@@ -158,6 +158,25 @@ void testTaperedDrawDistance() {
     }
 }
 
+void testEffectDrawDistance() {
+    const float far = 75.0f * 2048.0f; // Wartok Canyons and the other converted levels: 75 cells
+    // A trail puff's own size-based distance (26,000 to 45,000) reaches 70,000 units.
+    CHECK(effectDrawDistance(26000.0f, far) == kEffectDrawDistance);
+    CHECK(effectDrawDistance(45000.0f, far) == kEffectDrawDistance);
+    // A nearer view distance (fog) is the limit instead; no view distance yet: 70,000.
+    CHECK(effectDrawDistance(26000.0f, 40000.0f) == 40000.0f);
+    CHECK(effectDrawDistance(26000.0f, 0.0f) == kEffectDrawDistance);
+    CHECK(effectDrawDistance(26000.0f, std::numeric_limits<float>::quiet_NaN()) == kEffectDrawDistance);
+    // Further already, "no limit", zero, negative and NaN stay as they are.
+    CHECK(effectDrawDistance(90000.0f, far) == 90000.0f);
+    float unlimited;
+    const uint32_t bits = 0x5f0ac723u;
+    std::memcpy(&unlimited, &bits, 4);
+    CHECK(sameBits(effectDrawDistance(unlimited, far), unlimited));
+    CHECK(effectDrawDistance(0.0f, far) == 0.0f && effectDrawDistance(-5.0f, far) == -5.0f);
+    CHECK(std::isnan(effectDrawDistance(std::numeric_limits<float>::quiet_NaN(), far)));
+}
+
 } // namespace
 
 int main() {
@@ -167,6 +186,7 @@ int main() {
     testLookChangingLod();
     testDrawDistance();
     testTaperedDrawDistance();
+    testEffectDrawDistance();
     if (g_failed)
         std::fprintf(stderr, "world_model_detail_test: %d check(s) failed\n", g_failed);
     else

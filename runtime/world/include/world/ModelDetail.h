@@ -102,4 +102,21 @@ inline float taperedDrawDistance(float distance, float factor, float cap) {
     return distance > cap ? distance : cap;
 }
 
+// Sprite animations (smoke, puffs, explosion cards: engine class 0x10001) take the size-based draw distance of their
+// card, radius x 70.71 units: 26,000 to 45,000 for a breath trail puff. A breath projectile flies 40,000 units a
+// second and its puffs live about 1.5 s, so all but the first stretch of the trail was hidden although the puffs were
+// alive (docs/journal/2026-11-29/breath-smoke-trail.md). Such a sprite is drawn out to `kEffectDrawDistance`, or to
+// the level's view distance `viewFar` when that is nearer, and fades with the engine's own distance fade over the last
+// quarter. Further out a puff is a few pixels, and drawing every puff to the view distance doubled the added draws
+// (each sprite is a separate VU1 draw; continuous shooting costs about 3 ms a frame even at 70,000). Zero, negative,
+// non-finite and "no limit" distances are returned unchanged, and so is a distance already beyond the floor.
+inline constexpr float kEffectDrawDistance = 70000.0f;
+
+inline float effectDrawDistance(float distance, float viewFar) {
+    const float floor = viewFar > 0.0f && viewFar < kEffectDrawDistance ? viewFar : kEffectDrawDistance;
+    if (!(distance > 0.0f) || !(distance < kUnlimitedDrawDistance))
+        return distance;
+    return distance < floor ? floor : distance;
+}
+
 } // namespace world::model_detail

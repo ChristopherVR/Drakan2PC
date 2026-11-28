@@ -37,8 +37,13 @@ constexpr uint32_t kRamSize = PS2_RAM_SIZE;
 constexpr uint32_t kDrawDistance = 0xf8u;           // object: f32 draw distance
 constexpr uint32_t kDrawDistanceMode = 0x30000000u; // object +4: 0 = no own draw distance
 constexpr float kPickupDrawFactor = 4.0f;
+constexpr uint32_t kSizeDrawDistance = 0x10000000u;  // object +4 mode: radius x 70.71 (0x17f8d8)
+constexpr uint32_t kSpriteAnimationClass = 0x10001u; // engine class of sprite animations (rfl 1)
+constexpr uint32_t kViewDistanceCells = 0x4de968u;   // level view distance in cells (f32), world +0x388
+constexpr float kCellUnits = 2048.0f;
 
 std::atomic<bool> g_installed{false};
+bool g_effectDistance = true; // sprite animations drawn to 70,000 units (env DRAKAN_EFFECT_DRAW_DISTANCE=0: off)
 std::atomic<float> g_lodFactor{rules::kOff};
 std::atomic<float> g_drawFactor{rules::kOff};
 std::atomic<float> g_taperCap{0.0f};          // 0 = no taper
@@ -328,6 +333,24 @@ void restoreScope(uint8_t* ram, const DrawScope& scope) {
         std::memcpy(ram + scope.object + kDrawDistance, &scope.stored, 4);
 }
 
+// A sprite animation (smoke, puffs, explosion cards) whose draw distance comes from its card's size (object +4 mode
+// 0x10000000, set by 0x17f8d8): its resource record (object +0x10 index into the engine's resource table, 0x24 bytes
+// each, engine class at +8) is of engine class 0x10001. Rule: world::model_detail::effectDrawDistance.
+bool isSpriteAnimation(const uint8_t* ram, uint32_t object) {
+    if (!g_effectDistance || (u32(ram, object + 4) & kDrawDistanceMode) != kSizeDrawDistance)
+        return false;
+    const uint32_t ctx = u32(ram, drakan_layout::kEngineContextPtr) & kRamMask;
+    if (!inRam(ctx, drakan_layout::engine::kResourceDb + 4))
+        return false;
+    const uint32_t db = u32(ram, ctx + drakan_layout::engine::kResourceDb) & kRamMask;
+    if (!inRam(db, 0x14))
+        return false;
+    uint16_t index;
+    std::memcpy(&index, ram + object + 0x10, 2);
+    const uint32_t record = (u32(ram, db + 8) & kRamMask) + index * 0x24u;
+    return index <= u32(ram, db + 0x10) && inRam(record, 0x24) && u32(ram, record + 8) == kSpriteAnimationClass;
+}
+
 // Returns true when the object's draw distance was changed for this call.
 bool enterDrawScope(uint8_t* ram, R5900Context* c, PS2Runtime* rt, uint32_t function) {
     const uint32_t object = GPR_U32(c, 4) & kRamMask;
@@ -336,13 +359,15 @@ bool enterDrawScope(uint8_t* ram, R5900Context* c, PS2Runtime* rt, uint32_t func
         return false;
     const uint32_t type = u32(ram, object + world::handle::kType);
     const bool pickup = type == world::type::kWeapon || type == world::type::kUsable || type == world::type::kPowerUp;
+    const bool effect = !pickup && isSpriteAnimation(ram, object);
     const float factor = g_drawFactor.load(std::memory_order_relaxed);
-    if (!pickup && !(factor > rules::kOff))
+    if (!pickup && !effect && !(factor > rules::kOff))
         return false;
     const float stored = f32(ram, object + kDrawDistance);
-    const float scaled = pickup
-                             ? rules::drawDistance(stored, std::max(factor, kPickupDrawFactor))
-                             : rules::taperedDrawDistance(stored, factor, g_taperCap.load(std::memory_order_relaxed));
+    float scaled = pickup ? rules::drawDistance(stored, std::max(factor, kPickupDrawFactor))
+                          : rules::taperedDrawDistance(stored, factor, g_taperCap.load(std::memory_order_relaxed));
+    if (effect)
+        scaled = rules::effectDrawDistance(scaled, f32(ram, kViewDistanceCells) * kCellUnits);
     if (std::memcmp(&stored, &scaled, 4) == 0)
         return false;
     std::lock_guard<std::mutex> lock(g_scopeMutex);
@@ -475,6 +500,8 @@ void install(PS2Runtime& rt) {
     configureTaper(
         drakan_cfg::getBool("video", "draw_distance_taper", "DRAKAN_DRAW_DISTANCE_TAPER", rules::kDefaultTaper));
     g_log = std::getenv("DRAKAN_MODEL_DETAIL_LOG") != nullptr;
+    if (const char* e = std::getenv("DRAKAN_EFFECT_DRAW_DISTANCE"))
+        g_effectDistance = !(e[0] == '0' && e[1] == '\0');
     g_ram = rt.memory().getRDRAM();
     g_origLod = rt.lookupFunction(kLodSelect);
     g_origFarModel = rt.lookupFunction(kFarModelSelect);
@@ -485,8 +512,10 @@ void install(PS2Runtime& rt) {
     rt.replaceFunction(kDistanceTest, &hookDistanceTest);
     rt.replaceFunction(kRenderObject, &hookRenderObject);
     g_installed = true;
-    std::fprintf(stderr, "[model-detail] installed (LOD distance x%.2f, draw distance x%.2f, taper cap %.0f)\n",
-                 g_lodFactor.load(), g_drawFactor.load(), g_taperCap.load());
+    std::fprintf(stderr,
+                 "[model-detail] installed (LOD distance x%.2f, draw distance x%.2f, taper cap %.0f, sprite "
+                 "animations to 70000: %s)\n",
+                 g_lodFactor.load(), g_drawFactor.load(), g_taperCap.load(), g_effectDistance ? "on" : "off");
 }
 
 } // namespace drakan_model_detail

@@ -441,6 +441,7 @@ PAL addresses only):
 | `0x18b760` near / far model of static objects (model `+0xb4`, `+0xb8`) | f12 with one squared distance | same factor |
 | `0x18ba28` draw-distance test (a0 object): hidden when the camera is beyond `min(object +0xf8, level view distance * 2048) + radius`; flag 0x200 (fade) beyond 0.75 of it | object `+0xf8` | `[video] draw_distance` multiplies `+0xf8` for the call. With `draw_distance_taper` (default 1), the result is `max(own, min(own x factor, 70000))`. Pickups use at least 4× and bypass the taper. |
 | `0x189b38` render method (passes `+0xf8` to the VU1 distance fade) | object `+0xf8` | same factor, for the call |
+| both of the above, sprite animations (engine class `0x10001`, mode `0x10000000` = size-based `radius x 70.71`) | object `+0xf8` | at least 70,000 units (or the level view distance `+0x388` x 2048 when nearer) at any factor, rule `effectDrawDistance`; env `DRAKAN_EFFECT_DRAW_DISTANCE=0` turns it off. A breath trail puff's own distance is 13,000 to 45,000 units, so most of a 40,000 units/s projectile's trail was hidden ([breath smoke trail](../journal/2026-11-29/breath-smoke-trail.md)) |
 
 **View distance and distance fog** (`[video] view_distance`, 1 to 3, default 1, PAL; `drakan_view_distance.cpp`,
 rules `runtime/world/include/world/ViewDistance.h`). The "level view distance" above is one world field, written with

@@ -14,6 +14,9 @@
 //     call and put back afterwards. The level's view distance still caps it inside the guest code. With the taper
 //     on, large props (own distance at or beyond the cap) keep their own distance and the rest stop at the cap.
 //     Weapons, usable items and power-ups use at least 4x their own draw distance and bypass the taper.
+//     Sprite animations (engine class 0x10001: smoke, breath trail puffs, explosion cards) whose distance comes from
+//     their card's size are drawn out to 70,000 units (or the nearer view distance) at any factor, so a breath trail is
+//     seen along its path (world::model_detail::effectDrawDistance; env DRAKAN_EFFECT_DRAW_DISTANCE=0 turns it off).
 // The distance rules in runtime/world/include/world/ModelDetail.h are tested by world_model_detail_test.
 // PAL only (the addresses are PAL values; other disc profiles never install it).
 #pragma once
