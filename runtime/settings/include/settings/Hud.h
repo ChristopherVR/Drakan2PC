@@ -27,9 +27,10 @@ struct HudLayer {
 };
 
 // Draw order, bottom to top. Movie = a full-output cover (the pre-rendered opening, drakan_intro_movie.h). Stats,
-// Subtitles and Notice are also drawn while a settings menu is open; Overlay layers (crosshair, debug menu, cursor) are
-// not. Notice = a short message to the player (a refused quick load).
-enum class HudSlot { Movie, Stats, Subtitles, Notice, Crosshair, DebugMenu, Cursor, Count };
+// Subtitles, Notice and InputDisplay are also drawn while a settings menu is open (the input display shows the menu
+// keys too); Overlay layers (crosshair, debug menu, cursor) are not. Notice = a short message to the player (a refused
+// quick load).
+enum class HudSlot { Movie, Stats, Subtitles, Notice, InputDisplay, Crosshair, DebugMenu, Cursor, Count };
 
 class HudLayers {
 public:
@@ -60,6 +61,20 @@ struct DebugMenuRow {
 // the `selected` row highlighted and a key help line.
 void drawDebugMenuPanel(const std::string& title, const std::vector<DebugMenuRow>& rows, int selected,
                         const std::string& help, float w, float h, float uiScale);
+// The input display (debug menu > Input Display, for recordings): the controller's buttons and sticks and the held
+// keyboard keys / mouse buttons of this frame, as the player pressed them (before the port maps them to the game).
+struct InputDisplayState {
+    bool padConnected = false;
+    bool up = false, down = false, left = false, right = false;           // D-pad
+    bool triangle = false, circle = false, cross = false, square = false; // face buttons
+    bool l1 = false, l2 = false, l3 = false, r1 = false, r2 = false, r3 = false;
+    bool select = false, start = false;
+    float lx = 0, ly = 0, rx = 0, ry = 0; // sticks, -1..1, +y = up
+    std::vector<std::string> keys;        // held keys and mouse buttons ("W", "Left Shift", "Left Mouse")
+};
+// A pad diagram (shoulders, D-pad, sticks with their position, face buttons, Select / Start; pressed parts lit) and a
+// line of the held keys, in the bottom-right corner above the subtitle band. Visible in recordings of the window.
+void drawInputDisplay(const InputDisplayState& s, float w, float h, float uiScale);
 // Subtitle band: full-width translucent bar near the bottom, centred wrapped text.
 void drawSubtitleBand(const std::string& utf8, float alpha, float w, float h, float sizeFactor);
 // The same band near the top of the output: a short message to the player (HudSlot::Notice).

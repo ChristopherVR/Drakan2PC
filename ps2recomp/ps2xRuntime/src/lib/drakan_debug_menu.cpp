@@ -12,9 +12,11 @@
 #include "input/DragonSteer.h"
 #include "input/DrakanInput.h"
 #include "input/GuestInterface.h"
+#include "input/IniSchema.h"
 #include "input/PadSynth.h"
 #include "ps2_runtime.h"
 #include "ps2_runtime_macros.h"
+#include "settings/Bindings.h"
 #include "settings/Hud.h"
 
 #include <algorithm>
@@ -46,6 +48,10 @@ constexpr uint32_t kFormatValuePal = 0x1d49f0u;
 constexpr uint32_t kKeyCallbackPal = 0x131ff0u;
 constexpr uint32_t kRunOptionPal = 0x1d4580u;
 constexpr uint32_t kQuit = 107, kCrosshair = 108;
+// The port's Input Display takes the row of page 11's "Print Lines" (dead in retail: no case, no reader), found by its
+// name so both discs use it without an address.
+constexpr const char* kInputDisplayNative = "Print Lines";
+constexpr const char* kInputDisplayName = "Input Display";
 constexpr int kFlyCameraMode = 7;
 // PadMgr (InputDev): command callback slot at +0x410; Game_OnInputCommand while the menu is closed.
 constexpr uint32_t kPadMgrPal = 0x4e90c0u, kCallbackOffset = 0x410u;
@@ -91,6 +97,10 @@ std::atomic<bool> g_ootfGoldEnabled{false};
 std::atomic<bool> g_open{false};
 std::atomic<bool> g_closeRequest{false};
 std::atomic<bool> g_crosshairVisible{false};
+std::atomic<bool> g_inputDisplay{false};
+std::atomic<uint32_t> g_inputDisplayId{~0u}; // the option id of kInputDisplayNative, once a page showed it
+std::mutex g_inputM;
+dsettings::InputDisplayState g_inputState;
 // EE thread
 bool g_crosshairEnabled = false;
 uint32_t g_savedCallback = 0;
@@ -362,6 +372,8 @@ void hookRunOption(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         rt->requestStop();
     } else if (option == kCrosshair) {
         g_crosshairEnabled = !g_crosshairEnabled;
+    } else if (option == g_inputDisplayId.load()) {
+        g_inputDisplay.store(!g_inputDisplay.load());
     } else if (option == kFly && !g_cameraDetached) {
         g_toggleFlight = true;
     } else if (option != kIncreaseGold || !goldDisabledForCampaign()) {
@@ -371,11 +383,60 @@ void hookRunOption(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     c->pc = getRegU32(c, 31);
 }
 
+// This frame's physical input (the controller as the player holds it, the keys and mouse buttons down) for the
+// input display layer, copied on the EE thread.
+void captureInputDisplay(const drakan_input::InputModule& input) {
+    const drakan_input::FrameInput& f = input.frame();
+    dsettings::InputDisplayState st;
+    const drakan_input::GamepadState& gp = f.gamepad;
+    const auto on = [&](uint16_t mask) { return (gp.buttons & mask) != 0; };
+    st.padConnected = gp.connected;
+    st.up = on(Pad::UP);
+    st.down = on(Pad::DOWN);
+    st.left = on(Pad::LEFT);
+    st.right = on(Pad::RIGHT);
+    st.triangle = on(Pad::TRIANGLE);
+    st.circle = on(Pad::CIRCLE);
+    st.cross = on(Pad::CROSS);
+    st.square = on(Pad::SQUARE);
+    st.l1 = on(Pad::L1);
+    st.l2 = on(Pad::L2);
+    st.l3 = on(Pad::L3);
+    st.r1 = on(Pad::R1);
+    st.r2 = on(Pad::R2);
+    st.r3 = on(Pad::R3);
+    st.select = on(Pad::SELECT);
+    st.start = on(Pad::START);
+    st.lx = gp.lx;
+    st.ly = gp.ly;
+    st.rx = gp.rx;
+    st.ry = gp.ry;
+    for (int dik = 0; dik < 256 && st.keys.size() < 8; ++dik)
+        if (f.keyDown.test(static_cast<size_t>(dik)))
+            if (const char* name = drakan_input::nameOfKey(dik))
+                st.keys.push_back(dsettings::sourceDisplayName(name));
+    static constexpr const char* kMouse[] = {"MOUSE1", "MOUSE2", "MOUSE3", "MOUSE4", "MOUSE5"};
+    for (int i = 0; i < 5; ++i)
+        if (f.mouseDown & (1u << i))
+            st.keys.push_back(dsettings::sourceDisplayName(kMouse[i]));
+    if (f.wheel)
+        st.keys.push_back(dsettings::sourceDisplayName(f.wheel > 0 ? "WHEELUP" : "WHEELDOWN"));
+    std::lock_guard<std::mutex> l(g_inputM);
+    g_inputState = std::move(st);
+}
+
 } // namespace
 
 void configure() {
     g_enabled.store(drakan_cfg::getBool("general", "debug_menu", "DRAKAN_DEBUG_MENU", false));
     setOotfGoldEnabled(drakan_cfg::getBool("general", "ootf_debug_gold", "DRAKAN_OOTF_DEBUG_GOLD", false));
+    g_inputDisplay.store(drakan_cfg::getBool("general", "input_display", "DRAKAN_INPUT_DISPLAY", false));
+}
+bool inputDisplay() {
+    return g_inputDisplay.load();
+}
+void setInputDisplay(bool on) {
+    g_inputDisplay.store(on);
 }
 void setEnabled(bool on) {
     g_enabled.store(on);
@@ -411,6 +472,8 @@ void install(PS2Runtime& runtime) {
 void beforePadMgr(drakan_input::IGuest& g, drakan_input::InputModule& input, bool settingsOpen) {
     using FlightInput = drakan_input::DebugFlightInput;
     const bool closeRequested = g_closeRequest.exchange(false);
+    if (g_inputDisplay.load())
+        captureInputDisplay(input);
     if (settingsOpen || !g_enabled.load() || !g_origKey || !g_origRunOption) {
         g_rynnFlight.reset();
         g_toggleFlight = false;
@@ -498,7 +561,13 @@ void afterPadMgr(drakan_input::IGuest& g) {
         const uint32_t id = g.read32(ids + 4u * i);
         Row r;
         r.name = id < 126u ? guestString(g, g.read32(names + 4u * id)) : std::string();
-        if (id == kCrosshair)
+        if (r.name == kInputDisplayNative) {
+            g_inputDisplayId.store(id);
+            r.name = kInputDisplayName;
+        }
+        if (id == g_inputDisplayId.load())
+            r.value = g_inputDisplay.load() ? "ON" : "OFF";
+        else if (id == kCrosshair)
             r.value = g_crosshairEnabled ? "ON" : "OFF";
         else if (id == kFly && !g_cameraDetached)
             r.value = (g_rynnFlight.has_value() != g_toggleFlight) ? "ON" : "OFF";
@@ -561,6 +630,18 @@ void installHudLayer() {
         dsettings::drawDebugMenuPanel(title, rows, p.cursor, help, view.w, view.h, view.uiScale);
     };
     dsettings::hudLayers().set(dsettings::HudSlot::DebugMenu, std::move(layer));
+
+    dsettings::HudLayer input;
+    input.active = [] { return g_inputDisplay.load(); };
+    input.draw = [](const dsettings::HudView& view) {
+        dsettings::InputDisplayState st;
+        {
+            std::lock_guard<std::mutex> l(g_inputM);
+            st = g_inputState;
+        }
+        dsettings::drawInputDisplay(st, view.w, view.h, view.uiScale);
+    };
+    dsettings::hudLayers().set(dsettings::HudSlot::InputDisplay, std::move(input));
 }
 
 } // namespace drakan_debug_menu

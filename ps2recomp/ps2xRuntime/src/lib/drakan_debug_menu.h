@@ -24,6 +24,11 @@ void setEnabled(bool on); // thread safe; off closes an open menu at the next fr
 void setOotfGoldEnabled(bool on);
 bool enabled();
 bool isOpen(); // thread safe
+// The input display (debug menu page 11 > Input Display; [general] input_display / DRAKAN_INPUT_DISPLAY at start-up):
+// the controller, keys and mouse buttons of each frame drawn in a corner of the window (HudSlot::InputDisplay), for
+// recordings. Thread safe.
+bool inputDisplay();
+void setInputDisplay(bool on);
 bool crosshairVisible();
 
 void install(PS2Runtime& runtime); // the hook on the menu's key callback (Cross = Enter, Start = close), the HUD

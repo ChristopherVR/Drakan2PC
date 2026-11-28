@@ -104,7 +104,8 @@ measurable in this scene; **dead** = no case and no reader in retail, only the s
 | 11 | Drop, MrClean, Half Speed | runs (console commands); nothing measurable at the start of Surdana (no item to drop, no enemies; walking speed unchanged with Half Speed) |
 | 11 | Crosshair | Toggles the centred HUD crosshair during play |
 | 11 | Quit | Closes the game through the runtime's normal shutdown path |
-| 11 | Speed, Print Lines | dead |
+| 11 | Speed | dead |
+| 11 | Print Lines (dead in retail) | shown as **Input Display** by the port: Enter toggles the input display (below) |
 
 ## USA disc
 
@@ -149,6 +150,17 @@ input glue (`drakan_input_glue.cpp`, `hookPadMgrUpdate`) and the USA basic-input
   Enter (run). After closing, one `releaseAll` drops the keys that were down, so nothing leaks into play.
 - After PadMgr_Update the current page is copied (names, and values from the native formatter `0x1d49f0`) and drawn by
   the overlay HUD (`HudSlot::DebugMenu`, `dsettings::drawDebugMenuPanel`) at the top right.
+
+- **Input Display** (2026-11-29, issue #18): page 11's dead "Print Lines" row is renamed "Input Display" (found by its
+  name, so it works on both discs) and Enter toggles it (`hookRunOption`, as Crosshair). While on, every frame
+  `beforePadMgr` copies the physical input of the frame (`InputModule::frame()`: the controller's buttons and sticks,
+  the held keys and mouse buttons, the wheel) and the HUD layer `HudSlot::InputDisplay` (`dsettings::drawInputDisplay`)
+  draws a small pad diagram (shoulders, D-pad, Select / Start, face buttons in their colours, both sticks with their
+  position, L3 / R3 lighting the ring) and a line of the held keys ("W + Left Shift + Left Mouse") at the bottom right,
+  above the subtitle band. It is drawn into the presented frame like the other HUD layers, so window recordings show
+  it, and it stays up while menus (and the F1 overlay) are open. It shows what the player pressed, before the port
+  maps keys to the pad. `[general] input_display = 1` (env `DRAKAN_INPUT_DISPLAY=1`) turns it on at start-up; the
+  toggle itself is not saved.
 
 Verification (`scripts/harness/play_run.py`, New Game into Surdana):
 

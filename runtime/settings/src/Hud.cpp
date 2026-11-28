@@ -211,6 +211,102 @@ void drawBand(const std::string& s, float alpha, float w, float h, float sizeFac
 }
 } // namespace
 
+void drawInputDisplay(const InputDisplayState& s, float w, float h, float scale) {
+    if (!(w > 0 && h > 0))
+        return;
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    ImFont* font = ImGui::GetFont();
+    const float u = std::max(0.7f, scale); // design units: the diagram is 300 x 150 at 1080p
+    const float fs = std::max(13.0f, 16.0f * u);
+    std::string keys;
+    for (const auto& k : s.keys)
+        keys += (keys.empty() ? "" : " + ") + k;
+    if (keys.empty())
+        keys = s.padConnected ? "-" : "No controller";
+    const float keysW = font->CalcTextSizeA(fs, 100000.0f, 0.0f, keys.c_str()).x;
+    const float padH = s.padConnected ? 150.0f * u : 0.0f;
+    const float pw = std::max(300.0f * u, keysW + 24.0f * u), ph = padH + fs + 20.0f * u;
+    const float margin = 18.0f * u;
+    const float x0 = w - margin - pw, y0 = h * 0.80f - ph; // above the subtitle band
+    dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + pw, y0 + ph), IM_COL32(0, 0, 0, 150), 8.0f * u);
+    const ImU32 off = IM_COL32(255, 255, 255, 70), lit = IM_COL32(255, 205, 90, 255),
+                text = IM_COL32(240, 240, 235, 255);
+    const ImU32 dark = IM_COL32(20, 20, 20, 255);
+    if (s.padConnected) {
+        const float ox = x0 + (pw - 300.0f * u) * 0.5f, oy = y0;
+        const auto P = [&](float x, float y) { return ImVec2(ox + x * u, oy + y * u); };
+        const auto button = [&](float x0d, float y0d, float x1d, float y1d, bool on, const char* label) {
+            dl->AddRectFilled(P(x0d, y0d), P(x1d, y1d), on ? lit : IM_COL32(255, 255, 255, 25), 3.0f * u);
+            dl->AddRect(P(x0d, y0d), P(x1d, y1d), on ? lit : off, 3.0f * u, 0, 1.5f * u);
+            if (label) {
+                const float ls = fs * 0.8f;
+                const ImVec2 ts = font->CalcTextSizeA(ls, 1000.0f, 0.0f, label);
+                const ImVec2 c((P(x0d, 0).x + P(x1d, 0).x - ts.x) * 0.5f, (P(0, y0d).y + P(0, y1d).y - ts.y) * 0.5f);
+                dl->AddText(font, ls, c, on ? dark : text, label);
+            }
+        };
+        // Shoulders.
+        button(16, 10, 84, 26, s.l2, "L2");
+        button(16, 30, 84, 46, s.l1, "L1");
+        button(216, 10, 284, 26, s.r2, "R2");
+        button(216, 30, 284, 46, s.r1, "R1");
+        // D-pad.
+        button(43, 56, 57, 72, s.up, nullptr);
+        button(43, 88, 57, 104, s.down, nullptr);
+        button(27, 73, 43, 87, s.left, nullptr);
+        button(57, 73, 73, 87, s.right, nullptr);
+        // Select / Start.
+        button(118, 62, 142, 72, s.select, nullptr);
+        button(158, 62, 182, 72, s.start, nullptr);
+        // Face buttons in their PlayStation colours, the symbol drawn on top.
+        const auto face = [&](float cx, float cy, bool on, ImU32 colour, int shape) {
+            const ImVec2 c = P(cx, cy);
+            const float r = 10.0f * u, k = 4.5f * u;
+            dl->AddCircleFilled(c, r, on ? colour : IM_COL32(255, 255, 255, 25));
+            dl->AddCircle(c, r, on ? colour : off, 0, 1.5f * u);
+            const ImU32 sc = on ? dark : colour;
+            switch (shape) {
+                case 0:
+                    dl->AddTriangle(ImVec2(c.x, c.y - k), ImVec2(c.x - k, c.y + k * 0.75f),
+                                    ImVec2(c.x + k, c.y + k * 0.75f), sc, 1.5f * u);
+                    break;
+                case 1:
+                    dl->AddCircle(c, k, sc, 0, 1.5f * u);
+                    break;
+                case 2:
+                    dl->AddLine(ImVec2(c.x - k, c.y - k), ImVec2(c.x + k, c.y + k), sc, 1.5f * u);
+                    dl->AddLine(ImVec2(c.x - k, c.y + k), ImVec2(c.x + k, c.y - k), sc, 1.5f * u);
+                    break;
+                default:
+                    dl->AddRect(ImVec2(c.x - k, c.y - k), ImVec2(c.x + k, c.y + k), sc, 0, 0, 1.5f * u);
+                    break;
+            }
+        };
+        face(250, 60, s.triangle, IM_COL32(80, 220, 170, 255), 0);
+        face(272, 80, s.circle, IM_COL32(255, 100, 110, 255), 1);
+        face(250, 100, s.cross, IM_COL32(120, 170, 255, 255), 2);
+        face(228, 80, s.square, IM_COL32(240, 140, 220, 255), 3);
+        // Sticks: the ring (lit while clicked) and the stick's position.
+        const auto stick = [&](float cx, float cy, float x, float y, bool click) {
+            const ImVec2 c = P(cx, cy);
+            const float r = 22.0f * u, travel = 14.0f * u;
+            dl->AddCircleFilled(c, r, IM_COL32(255, 255, 255, click ? 70 : 20));
+            dl->AddCircle(c, r, click ? lit : off, 0, 1.5f * u);
+            const float m = std::sqrt(x * x + y * y);
+            const float sx = m > 1.0f ? x / m : x, sy = m > 1.0f ? y / m : y;
+            const ImVec2 d(c.x + sx * travel, c.y - sy * travel);
+            if (m > 0.05f)
+                dl->AddLine(c, d, lit, 2.0f * u);
+            dl->AddCircleFilled(d, 7.0f * u, m > 0.05f || click ? lit : IM_COL32(200, 200, 200, 160));
+        };
+        stick(110, 118, s.lx, s.ly, s.l3);
+        stick(190, 118, s.rx, s.ry, s.r3);
+    }
+    const ImVec2 kp(x0 + 12.0f * u, y0 + padH + 10.0f * u);
+    dl->AddText(font, fs, ImVec2(kp.x + 1.0f, kp.y + 1.0f), IM_COL32(0, 0, 0, 220), keys.c_str());
+    dl->AddText(font, fs, kp, s.keys.empty() ? IM_COL32(200, 200, 200, 160) : text, keys.c_str());
+}
+
 void drawSubtitleBand(const std::string& s, float alpha, float w, float h, float sizeFactor) {
     drawBand(s, alpha, w, h, sizeFactor, false);
 }
