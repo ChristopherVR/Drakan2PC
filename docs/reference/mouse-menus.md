@@ -804,7 +804,9 @@ ScreenLayer`):
   hudScaleX)) and Rynn's target (the screen's `previewRect`) go to the EE.
 * Rendering: backdrop = the frame copy blurred (17 additive taps over black) and dimmed, with a feathered sharp,
   lighter hole for each `WorldView`; panels and focus in the Drakan look below; item icons = crops of the frame copy at the captured native cells (footprint union),
-  drawn additively (black around the icon vanishes), fitted with their aspect; fonts: screen fonts baked at the exact
+  drawn additively (black around the icon vanishes), fitted with their aspect (so blank icons with a dark preview
+  mean the native frame lacked them: known issue, some inventory opens draw a garbage native 3D frame, also with the
+  native Tab screen, journal `2026-11-29/inventory-blank-icons.md`); fonts: screen fonts baked at the exact
   output pixel sizes (`UiFonts::screen`, re-baked when the output size changes) from the vendored Gelasio Bold /
   Regular (`third_party/fonts/gelasio`, OFL; no Windows fonts).
 * **Drakan look (2026-10-25, journal `modern-ui-authentic-look.md`).** One palette and one set of `Paint` helpers for
