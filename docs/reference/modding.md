@@ -443,7 +443,10 @@ was made with, and the game refuses a save it cannot vouch for.
 * **The OotF converter's build is a save format** (2026-11-16, formats `savelayout.ts`,
   [journal](../journal/2026-11-16/save-compat.md)). A save names classes by `(database, class id)` (the first word of
   each 0x102 record) and level objects by uid (0x24 / 0x21); everything else (models, textures, sounds, music, terrain,
-  positions, class defaults) is read from the pack again. The pack's *save layout* is therefore: every class record of
+  positions, class defaults) is read from the pack again. Exception: a 0x102 record keeps the object's own parameter
+  list (the values the level file set on it) from the pack that wrote the save, so a rebuild that adds an object
+  parameter reaches only objects the save lists as untouched; one saved as a record keeps the class default
+  ([journal](../journal/2026-11-29/grimstone-crusher-line.md)). The pack's *save layout* is therefore: every class record of
   `new/` and `overrides/` (`class|<ODB>|<id>` -> name, engine class, field count) and every level's database list and
   object table (`obj|<level>|<uid>` -> db:class). The guided builder uses the installed play folder's pack first, even
   if the build cache holds a different copy. The converter accepts this pack as `--previous <zip>` and otherwise uses
