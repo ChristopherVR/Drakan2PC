@@ -50,3 +50,24 @@ with the blue-arched corridor behind her.
    camera on the near side of the swept target (a port-side clamp on the follow tick).
 3. The near-plane loss of the VU1 clipper (no -z clipping, `graphics.md` section 0) still applies once the camera is
    that close to a wall; it is a secondary effect, not the cause.
+
+## 5. Follow-up: the holes are seams, not the camera (same day)
+
+* `DRAKAN_CAMERA_TRACE=1` now also logs the object sweep of each follow tick (`[cam-sweep]`: origin, target in and
+  out, result). On the backward walk it hit on 21 of 301 ticks (one wall); it does see the converted tiles.
+* A port-side sweep from the four near-rectangle corners (the object version of `0x21ad48`) was built and tried. It
+  pulled the camera in 17 times on the forward walk, but the clear-colour count of the frames did not change (doorway
+  frame 144,055 pixels before and after, the save's first view about 2,200). It was taken out again; the patch is
+  `build/review/tunnels/corner-sweep.patch`.
+* Clear-colour pixels (81, 83, 111) are an objective hole measure. They appear from ordinary camera positions in the
+  open hall: thin slits where the dark doorway walls (`Corner`, PC model 3691 `corner(temp)`) meet the ceiling
+  (`Ceiling`, 3690 `ceiling(temp)`) beside `Archway 01` (3689) at x 274432 to 278528, z 208896 to 212992.
+* Not the converter's placement: every PC object in that box is in the converted level with the same position,
+  rotation, scale and flags (`scratch/objdiff.ts`), and the terrain is identical.
+* Not dropped faces: PC `Archway01` and the converted RESOURES 6779 are both 42 triangles in a unit box; the ceiling
+  tile is 2 triangles on both sides.
+* Open: whether the PC tiles leave the same gaps (they are placeholder pieces) or the PS2 placement / drawing opens
+  them. A hand-placed render of the PC tiles (`cmp_pcmodels.png`) did not line up with the game frame and decides
+  nothing. Next: rebuild the scene from each tile's matrix in the RAM dump with the converted meshes
+  (`dump-pack-model.ts`, a folder-reading copy of `dump-ps2-model.ts`) and render it from the dumped camera; then the
+  same transforms with the PC meshes.

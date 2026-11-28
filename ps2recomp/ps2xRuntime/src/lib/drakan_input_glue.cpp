@@ -1163,12 +1163,26 @@ void hookCameraRays(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 void hookCameraObjects(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     const bool tick = c->pc == kCameraObjects && g_followCamera && g_followTarget &&
                       getRegU32(c, 4) == g_followCamera && getRegU32(c, 7) == 0;
-    const uint32_t target = getRegU32(c, 5), ra = getRegU32(c, 31);
+    const uint32_t target = getRegU32(c, 5), origin = getRegU32(c, 6), ra = getRegU32(c, 31);
+    // DRAKAN_CAMERA_TRACE=1 also logs the object sweep's own effect: origin, target in, target out and the result.
+    static const bool trace = std::getenv("DRAKAN_CAMERA_TRACE") && std::atoi(std::getenv("DRAKAN_CAMERA_TRACE")) != 0;
+    float in[3] = {}, from[3] = {};
+    if (tick && trace) {
+        RecompGuest g(rdram, c, rt);
+        for (uint32_t i = 0; i < 3; ++i) {
+            in[i] = g.readF(target + 4 * i);
+            from[i] = g.readF(origin + 4 * i);
+        }
+    }
     g_origCameraObjects(rdram, c, rt);
     if (tick && c->pc == ra) { // not a call that was suspended and resumed: then the first call's target stands
         RecompGuest g(rdram, c, rt);
         for (uint32_t i = 0; i < 3; ++i)
             g_followTargetAt[i] = g.readF(target + 4 * i);
+        if (trace)
+            ilog("[cam-sweep] f=%d o=(%.1f %.1f %.1f) in=(%.1f %.1f %.1f) out=(%.1f %.1f %.1f) r=%u\n",
+                 module().frameNo(), from[0], from[1], from[2], in[0], in[1], in[2], g_followTargetAt[0],
+                 g_followTargetAt[1], g_followTargetAt[2], getRegU32(c, 2));
     }
 }
 void hookBowSightController(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
