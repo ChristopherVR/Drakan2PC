@@ -34,6 +34,7 @@ struct PadSynthState {
     bool padLatched = false;
     uint16_t padLastDirections = 0;
     float padDirectionAge = 1.0e9f;
+    bool padModifierEngaged = false; // Modifier mode: the held modifier has turned the left stick into the D-pad
 };
 
 // The live controller scheme's buttons for the commands the pad synthesis rewrites (scePad masks, 0 = none: on Arokh,

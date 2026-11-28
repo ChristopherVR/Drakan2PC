@@ -100,6 +100,21 @@ void QuickSlotDriver::reset() {
     cell_ = -1;
     ctl_ = item_ = 0;
     retries_ = 0;
+    openMask_ = confirmMask_ = closeMask_ = 0;
+    fromBar_ = false;
+}
+
+void QuickSlotDriver::fail(IGuest& g, std::string* log, const char* why) {
+    say(log, why, slot_);
+    if (fromBar_ && closeMask_ && ctl_ && g.read32(ctl_ + q::kBarShown)) {
+        say(log, "slot %d: closing the released bar", slot_);
+        phase_ = Phase::Close;
+        cell_ = -1; // nothing is used: WaitClose reports a close
+        frames_ = 0;
+        overlay_ = {};
+        return;
+    }
+    reset();
 }
 
 bool QuickSlotDriver::press(uint16_t mask) {
@@ -117,7 +132,7 @@ bool QuickSlotDriver::press(uint16_t mask) {
     return true;
 }
 
-void QuickSlotDriver::tick(IGuest& g, int slot, bool allowed, uint32_t padMgr, std::string* log) {
+void QuickSlotDriver::tick(IGuest& g, int slot, bool allowed, uint32_t padMgr, std::string* log, bool fromBar) {
     if (!allowed) {
         if (phase_ != Phase::Idle)
             say(log, "slot %d: cancelled (gameplay no longer free)", slot_);
@@ -133,17 +148,30 @@ void QuickSlotDriver::tick(IGuest& g, int slot, bool allowed, uint32_t padMgr, s
     }
     switch (phase_) {
         case Phase::Idle: {
-            if (slot <= 0)
+            if (slot <= 0 && !fromBar)
                 return;
             if (!ctl) {
                 say(log, "slot %d: no player", slot);
                 return;
+            }
+            if (fromBar) {
+                // A released bar: whatever happens below, a bar left shown is closed (fail()).
+                fromBar_ = true;
+                slot_ = slot;
+                ctl_ = ctl;
+                closeMask_ = nativePadButton(g, padMgr, q::kCmdJump);
+                if (slot <= 0) {
+                    fail(g, log, "slot %d: released with nothing to use");
+                    return;
+                }
             }
             const uint32_t summon = g.read32(player + q::kSummonState);
             if (g.read32(q::kScriptedFlag) || g.read32(q::kStatsBlock + 0x34) || g.read32(ctl + q::kBusy) ||
                 (summon != 0 && summon != 5)) {
                 say(log, "slot %d: refused (scripted %d / busy or summon %d)", slot,
                     int(g.read32(q::kScriptedFlag) | g.read32(q::kStatsBlock + 0x34)), int(summon));
+                if (fromBar)
+                    fail(g, log, "slot %d: refused");
                 return;
             }
             std::vector<int> list = nativeQuickList(g, ctl);
@@ -160,6 +188,8 @@ void QuickSlotDriver::tick(IGuest& g, int slot, bool allowed, uint32_t padMgr, s
             }
             if (slot > int(list.size()) || list[size_t(slot - 1)] < 0) {
                 say(log, "slot %d: empty (%d quick items)", slot, int(list.size()));
+                if (fromBar)
+                    fail(g, log, "slot %d: empty");
                 return;
             }
             const int cell = list[size_t(slot - 1)];
@@ -167,10 +197,13 @@ void QuickSlotDriver::tick(IGuest& g, int slot, bool allowed, uint32_t padMgr, s
             const uint32_t item = g.read32(rec + q::kItem);
             if (item <= q::kMaxContinuation || !ram(item)) {
                 say(log, "slot %d: cell %d holds no item", slot, cell);
+                if (fromBar)
+                    fail(g, log, "slot %d: no item");
                 return;
             }
-            // Use on an equipped weapon puts it away (33f630 posts 0x1045 with -1): a hotkey only draws.
-            if (g.read32(rec + q::kEquipped) && g.read32(item + q::kItemType) == q::kTypeWeapon) {
+            // Use on an equipped weapon puts it away (33f630 posts 0x1045 with -1): a hotkey only draws, a released
+            // bar puts the weapon away like the native confirm.
+            if (!fromBar && g.read32(rec + q::kEquipped) && g.read32(item + q::kItemType) == q::kTypeWeapon) {
                 say(log, "slot %d: cell %d already equipped", slot, cell);
                 return;
             }
@@ -179,6 +212,8 @@ void QuickSlotDriver::tick(IGuest& g, int slot, bool allowed, uint32_t padMgr, s
             if (!openMask_ || !confirmMask_) {
                 say(log, "slot %d: no native pad button for Quick Inventory / Attack (%x / %x)", slot, openMask_,
                     confirmMask_);
+                if (fromBar)
+                    fail(g, log, "slot %d: no confirm button");
                 return;
             }
             slot_ = slot;
@@ -204,8 +239,7 @@ void QuickSlotDriver::tick(IGuest& g, int slot, bool allowed, uint32_t padMgr, s
                     break;
                 const std::vector<int> list = nativeQuickList(g, ctl);
                 if (slot_ > int(list.size()) || list[size_t(slot_ - 1)] != cell_) {
-                    say(log, "slot %d: the bar's list changed, not confirmed", slot_);
-                    reset();
+                    fail(g, log, "slot %d: the bar's list changed, not confirmed");
                     break;
                 }
                 g.write32(ctl + q::kListIndex, uint32_t(slot_ - 1));
@@ -237,7 +271,7 @@ void QuickSlotDriver::tick(IGuest& g, int slot, bool allowed, uint32_t padMgr, s
                 frames_ = 0;
                 const uint32_t rec = ctl + q::kSlots + uint32_t(cell_) * q::kSlotStride;
                 if (g.read32(rec + q::kItem) != item_ ||
-                    (g.read32(rec + q::kEquipped) && g.read32(item_ + q::kItemType) == q::kTypeWeapon)) {
+                    (!fromBar_ && g.read32(rec + q::kEquipped) && g.read32(item_ + q::kItemType) == q::kTypeWeapon)) {
                     say(log, "slot %d: cell %d changed or is equipped now, not retried", slot_, cell_);
                     reset();
                 } else if (g.read32(ctl + q::kBarShown)) {
@@ -256,8 +290,13 @@ void QuickSlotDriver::tick(IGuest& g, int slot, bool allowed, uint32_t padMgr, s
                 if (!g.read32(ctl + q::kBarShown) || (g.read32(player + q::kMoveFlags) & q::kMoveBlocked) ||
                     g.read32(ctl + q::kListIndex) != uint32_t(slot_ - 1) || slot_ > int(list.size()) ||
                     list[size_t(slot_ - 1)] != cell_ || g.read32(rec + q::kItem) != item_) {
-                    say(log, "slot %d: selection changed before the confirm", slot_);
-                    reset();
+                    if (g.read32(player + q::kMoveFlags) & q::kMoveBlocked) {
+                        // Attack would attack and the bar would not take Jump either: let the bar fade.
+                        say(log, "slot %d: the game blocks the confirm", slot_);
+                        reset();
+                    } else {
+                        fail(g, log, "slot %d: selection changed before the confirm");
+                    }
                     break;
                 }
             }
@@ -268,11 +307,20 @@ void QuickSlotDriver::tick(IGuest& g, int slot, bool allowed, uint32_t padMgr, s
             }
             break;
         }
+        case Phase::Close:
+            if (press(closeMask_))
+                phase_ = Phase::WaitClose;
+            else
+                overlay_.up |= Pad::LEFT | Pad::RIGHT | openMask_ | confirmMask_;
+            break;
         case Phase::WaitClose:
             overlay_ = {};
             if (!g.read32(ctl + q::kBarShown)) {
-                say(log, "slot %d: confirmed, cell %d equipped=%d", slot_, cell_,
-                    int(g.read32(ctl + q::kSlots + uint32_t(cell_) * q::kSlotStride + q::kEquipped)));
+                if (cell_ < 0)
+                    say(log, "slot %d: bar closed", slot_);
+                else
+                    say(log, "slot %d: confirmed, cell %d equipped=%d", slot_, cell_,
+                        int(g.read32(ctl + q::kSlots + uint32_t(cell_) * q::kSlotStride + q::kEquipped)));
                 reset();
             } else if (++frames_ > kCloseWait) {
                 say(log, "slot %d: the bar is still shown after the confirm", slot_);

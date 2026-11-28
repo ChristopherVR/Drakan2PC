@@ -266,6 +266,7 @@ QuickInventoryGesture::Sample g_quickInventorySample;
 QuickBarStickStepper g_quickBarStick; // [gamepad] quick_bar_stick: the right stick steps the held bar
 uint16_t g_quickBarStep = 0;          // D-pad bits pressed for the bar this update
 bool g_quickBarStickOwned = false;    // the right stick is the bar's while it is held: center it for the game
+uint16_t g_quickBarMask = 0;          // the bar's own step / confirm buttons, held released while the stick owns it
 PS2Runtime::RecompiledFunction g_origQuickInventoryHasItems = nullptr;
 uint32_t g_heldQuickInventoryCtl = 0, g_heldQuickInventoryIndex = 0;
 bool g_quickWeaponSelected = false;
@@ -556,6 +557,10 @@ void hookPadRead(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         s[2] &= static_cast<uint8_t>(~(bits >> 8));
         s[3] &= static_cast<uint8_t>(~bits);
         if (g_quickBarStickOwned) {
+            // One way to browse while the bar is held (issue #18): its L1 / R1 / D-pad steps and the Attack / Crouch
+            // confirms do not reach the game, only the right stick's steps; the release commits.
+            s[2] |= static_cast<uint8_t>(g_quickBarMask >> 8);
+            s[3] |= static_cast<uint8_t>(g_quickBarMask);
             s[2] &= static_cast<uint8_t>(~(g_quickBarStep >> 8));
             s[3] &= static_cast<uint8_t>(~g_quickBarStep);
             s[4] = s[5] = 0x80; // the right stick steps the bar: Rynn does not turn and the view stays put
@@ -674,6 +679,7 @@ void quickSlotsTick(RecompGuest& g, int scr, bool gameplay) {
 #endif
     const bool allowed = gameplay && scr < 0 && !m.suspended() && f.focused && !g_dragon.load() && !invHostView() &&
                          g_invViewRequest == drakan_views::View::None;
+    bool fromBar = false;
     if (g_origQuickInventoryHasItems) {
         namespace q = quickslot;
         const bool canUsePad = allowed && !slot && m.config().gamepadEnabled && f.gamepad.connected &&
@@ -692,16 +698,31 @@ void quickSlotsTick(RecompGuest& g, int scr, bool gameplay) {
         g_quickBarStickOwned = m.config().padQuickBarStick && g_quickInventoryGesture.holding() && barShown &&
                                ctl == g_heldQuickInventoryCtl;
         g_quickBarStep = g_quickBarStick.update(g_quickBarStickOwned, f.gamepad.rx, f.frameSeconds);
+        g_quickBarMask = 0;
+        if (g_quickBarStickOwned) {
+            const uint32_t padMgr = m.config().addrPadMgr;
+            g_quickBarMask = static_cast<uint16_t>((Pad::LEFT | Pad::RIGHT | Pad::L1 | Pad::R1 |
+                                                    nativePadButton(g, padMgr, q::kCmdAttack) |
+                                                    nativePadButton(g, padMgr, q::kCmdCrouch)) &
+                                                   ~binding);
+        }
         if (g_quickInventorySample.holdReleased && barShown && ctl == g_heldQuickInventoryCtl) {
             const auto items = nativeQuickList(g, ctl);
             const uint32_t index = g.read32(ctl + q::kListIndex);
-            const uint32_t start = g_heldQuickInventoryIndex < items.size() ? g_heldQuickInventoryIndex : 0;
-            if (index != start && index < items.size() && quickSlotIsWeapon(g, ctl, items[index]))
-                slot = int(index) + 1;
+            if (m.config().padQuickBarStick) {
+                // Release = commit: the highlighted item is used whatever it is (a drawn weapon is put away, a
+                // consumable drunk), and the bar closes even when nothing could be used.
+                fromBar = true;
+                slot = index < items.size() && items[index] >= 0 ? int(index) + 1 : 0;
+            } else {
+                const uint32_t start = g_heldQuickInventoryIndex < items.size() ? g_heldQuickInventoryIndex : 0;
+                if (index != start && index < items.size() && quickSlotIsWeapon(g, ctl, items[index]))
+                    slot = int(index) + 1;
+            }
         }
     }
     std::string log;
-    g_quickSlots.tick(g, slot, allowed, m.config().addrPadMgr, &log);
+    g_quickSlots.tick(g, slot, allowed, m.config().addrPadMgr, &log, fromBar);
     if (slot && !allowed)
         log += "[quick-slot] slot " + std::to_string(slot) + ": not in free gameplay\n";
     if (!log.empty())

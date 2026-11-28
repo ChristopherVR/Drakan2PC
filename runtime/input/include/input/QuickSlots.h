@@ -61,6 +61,7 @@ inline constexpr uint32_t kTypeWeapon = 10;
 inline constexpr uint32_t kCmdQuickInventory = 0x403a;
 inline constexpr uint32_t kCmdAttack = 0x4006;
 inline constexpr uint32_t kCmdCrouch = 0x4012;
+inline constexpr uint32_t kCmdJump = 0x4011; // with the bar shown: close it without using anything
 inline constexpr int kGridColumns = 8, kGridRows = 3, kGridCells = 24;
 } // namespace quickslot
 
@@ -79,7 +80,7 @@ uint16_t nativePadButton(IGuest& g, uint32_t padMgr, uint32_t command);
 
 class QuickSlotDriver {
 public:
-    enum class Phase { Idle, Open, WaitOpen, Retry, Confirm, WaitClose };
+    enum class Phase { Idle, Open, WaitOpen, Retry, Confirm, Close, WaitClose };
     // Pad overlay for the next samples: bits forced up (released) and forced down (pressed), scePad masks.
     struct Overlay {
         uint16_t up = 0, down = 0;
@@ -88,7 +89,11 @@ public:
     // EE thread, once per PadMgr update before the game reads the pad. `slot` = 1..kQuickSlotMax pressed this frame
     // (0 = none); `allowed` = free gameplay (no menu, cut scene, Arokh, focus loss or suspension). Log lines are
     // appended to *log.
-    void tick(IGuest& g, int slot, bool allowed, uint32_t padMgr, std::string* log);
+    // fromBar: the release of a held Quick Inventory bar (issue #18). The bar's item is used whatever it is (an
+    // equipped weapon is put away, a consumable drunk), and when nothing can be used the bar is closed with the
+    // scheme's Jump (its native "close without use"), so the bar never stays open after the release. slot 0 with
+    // fromBar = close.
+    void tick(IGuest& g, int slot, bool allowed, uint32_t padMgr, std::string* log, bool fromBar = false);
     Overlay overlay() const { return overlay_; }
     Phase phase() const { return phase_; }
     void reset();
@@ -100,12 +105,14 @@ public:
     static constexpr int kRetries = 6, kRetryGap = 15;
 
 private:
-    bool press(uint16_t mask); // drives overlay_; true once the press is complete
+    bool press(uint16_t mask);                               // drives overlay_; true once the press is complete
+    void fail(IGuest& g, std::string* log, const char* why); // reset, or close a bar a release left shown
     Phase phase_ = Phase::Idle;
     Overlay overlay_;
     int frames_ = 0, slot_ = 0, cell_ = -1, retries_ = 0;
     uint32_t ctl_ = 0, item_ = 0;
-    uint16_t openMask_ = 0, confirmMask_ = 0;
+    uint16_t openMask_ = 0, confirmMask_ = 0, closeMask_ = 0;
+    bool fromBar_ = false;
 };
 
 class QuickInventoryGesture {

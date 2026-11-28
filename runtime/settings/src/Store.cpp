@@ -912,7 +912,7 @@ std::string settingLabel(const std::string& key) {
     if (key == "input.gamepad.directional_attack")
         return "Stick directional attacks";
     if (key == "input.gamepad.directional_modifier")
-        return "Directional attack button";
+        return "Directional attack modifier";
     if (key == "input.gamepad.stick_click_crouch")
         return "L3 crouches";
     if (key == "input.gamepad.quick_bar_stick")

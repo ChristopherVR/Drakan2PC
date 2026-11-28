@@ -90,33 +90,44 @@ void testModifier() {
         CHECK(a.buttons == Pad::SQUARE && !centered(a));
     }
     s(pad(0));
-    // Holding L2 + stick + Attack: one neutral preparation sample, then Attack + the direction, stick centered.
+    // Holding L2 turns the left stick into the D-pad: one neutral sample, then the stick's direction as D-pad bits
+    // with the stick centered, so Rynn stands and every attack is a special move in the held direction.
     const float lx[] = {0.0f, 0.0f, -1.0f, 1.0f};
     const float ly[] = {1.0f, -1.0f, 0.0f, 0.0f};
     const uint16_t bit[] = {Pad::UP, Pad::DOWN, Pad::LEFT, Pad::RIGHT};
     for (int i = 0; i < 4; ++i) {
-        s(pad(Pad::L2, lx[i], ly[i]));
-        const PadSample prep = s(pad(Pad::L2 | Pad::SQUARE, lx[i], ly[i]));
-        CHECK(prep.buttons == Pad::L2 && centered(prep));
+        const PadSample engage = s(pad(Pad::L2, lx[i], ly[i]));
+        CHECK(engage.buttons == Pad::L2 && centered(engage));
+        const PadSample aim = s(pad(Pad::L2, lx[i], ly[i]));
+        CHECK(aim.buttons == (Pad::L2 | bit[i]) && centered(aim));
         const PadSample hit = s(pad(Pad::L2 | Pad::SQUARE, lx[i], ly[i]));
         CHECK(hit.buttons == (Pad::L2 | Pad::SQUARE | bit[i]) && centered(hit));
-        // Releasing the modifier mid-swing keeps the latched move.
-        const PadSample held = s(pad(Pad::SQUARE, lx[i], ly[i]));
-        CHECK(held.buttons == (Pad::SQUARE | bit[i]) && centered(held));
         s(pad(0));
     }
-    // L2 + Attack without a stick push is an ordinary attack; the modifier keeps its own meaning (passes through).
-    CHECK(s(pad(Pad::L2 | Pad::SQUARE)).buttons == (Pad::L2 | Pad::SQUARE));
+    // Repeated attacks keep the direction without the stick going back to the middle, and it can change between them.
+    s(pad(Pad::L2, 0.0f, 1.0f));
+    for (int i = 0; i < 3; ++i) {
+        CHECK(s(pad(Pad::L2 | Pad::SQUARE, 0.0f, 1.0f)).buttons == (Pad::L2 | Pad::SQUARE | Pad::UP));
+        CHECK(s(pad(Pad::L2, 0.0f, 1.0f)).buttons == (Pad::L2 | Pad::UP));
+    }
+    CHECK(s(pad(Pad::L2, 1.0f, 0.0f)).buttons == (Pad::L2 | Pad::RIGHT));
+    CHECK(s(pad(Pad::L2 | Pad::SQUARE, 1.0f, 0.0f)).buttons == (Pad::L2 | Pad::SQUARE | Pad::RIGHT));
+    // Releasing L2 gives the stick back to movement at once, even mid-swing.
+    const PadSample released = s(pad(Pad::SQUARE, 1.0f, 0.0f));
+    CHECK(released.buttons == Pad::SQUARE && !centered(released));
     s(pad(0));
-    // A short tap is buffered across the preparation sample.
+    // An attack pressed together with L2 waits for the neutral sample, then lands as the move.
     CHECK(s(pad(Pad::L2 | Pad::SQUARE, 0.0f, 1.0f)).buttons == Pad::L2);
-    CHECK(s(pad(Pad::L2, 0.0f, 1.0f)).buttons == (Pad::L2 | Pad::SQUARE | Pad::UP));
+    CHECK(s(pad(Pad::L2 | Pad::SQUARE, 0.0f, 1.0f)).buttons == (Pad::L2 | Pad::SQUARE | Pad::UP));
+    s(pad(0));
+    // L2 + Attack without a stick push is an ordinary attack; the modifier keeps its own meaning (passes through).
+    s(pad(Pad::L2));
+    CHECK(s(pad(Pad::L2 | Pad::SQUARE)).buttons == (Pad::L2 | Pad::SQUARE));
     s(pad(0));
     // Scheme C: Attack is R1, and its D-pad moves work the same way.
     Synth c;
     c.scheme = kSchemeC;
     c(pad(Pad::L2, 1.0f, 0.0f));
-    CHECK(c(pad(Pad::L2 | Pad::R1, 1.0f, 0.0f)).buttons == Pad::L2);
     CHECK(c(pad(Pad::L2 | Pad::R1, 1.0f, 0.0f)).buttons == (Pad::L2 | Pad::R1 | Pad::RIGHT));
     // No modifier configured: never directional.
     Synth n;

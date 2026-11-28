@@ -58,10 +58,11 @@ struct Guest final : IGuest {
 struct Game {
     static constexpr uint32_t ctx = 0x400000, handle = 0x410000, inner = 0x420000, player = 0x430000;
     static constexpr uint32_t ctl = player + q::kController, list = 0x440000, padMgr = 0x4e90c0;
-    static constexpr uint32_t kR1 = 0x8, kSquare = 0x80, kActR1 = 0x127, kActSquare = 0x124;
+    static constexpr uint32_t kR1 = 0x8, kSquare = 0x80, kTriangle = 0x10, kActR1 = 0x127, kActSquare = 0x124,
+                              kActTriangle = 0x122;
     Guest g;
     uint16_t prev = 0; // pad buttons of the previous sample (active high)
-    int opens = 0, confirms = 0, steps = 0;
+    int opens = 0, confirms = 0, steps = 0, closes = 0;
     int refuseOpens = 0; // the next R1 presses are refused (a weapon swap / drink still playing)
     explicit Game(std::initializer_list<int> hotCells, uint32_t weaponCell = 1000) {
         g.write32(q::kContextPtr, ctx);
@@ -77,6 +78,8 @@ struct Game {
         g.write32(table + 1 * q::kPadTableStride + 4, kSquare);
         g.write32(table + 2 * q::kPadTableStride, kActR1);
         g.write32(table + 2 * q::kPadTableStride + 4, kR1);
+        g.write32(table + 3 * q::kPadTableStride, kActTriangle);
+        g.write32(table + 3 * q::kPadTableStride + 4, kTriangle);
         auto key = [&](uint32_t act, uint16_t cmd) {
             g.write8(padMgr + q::kKeymap + act * 2, uint8_t(cmd));
             g.write8(padMgr + q::kKeymap + act * 2 + 1, uint8_t(cmd >> 8));
@@ -84,6 +87,7 @@ struct Game {
         key(0x120, q::kCmdAttack);
         key(kActSquare, q::kCmdAttack);
         key(kActR1, q::kCmdQuickInventory);
+        key(kActTriangle, q::kCmdJump);
         uint32_t n = 0;
         for (int cell : hotCells) {
             const uint32_t item = 0x500000 + uint32_t(cell) * 0x100;
@@ -117,9 +121,10 @@ struct Game {
             g.write32(ctl + q::kListDirty, 0);
         }
         const uint32_t count = g.read32(ctl + q::kListCount);
-        auto use = [&](uint32_t index) {
+        auto use = [&](uint32_t index) { // 33f630: an equipped weapon is put away, anything else used
             const int cell = int(g.read32(list + index * 8));
-            g.write32(rec(cell) + q::kEquipped, 1);
+            const bool weapon = g.read32(g.read32(rec(cell) + q::kItem) + q::kItemType) == q::kTypeWeapon;
+            g.write32(rec(cell) + q::kEquipped, weapon && equipped(cell) ? 0 : 1);
         };
         if ((edge & kR1) && refuseOpens > 0) {
             --refuseOpens;
@@ -141,11 +146,16 @@ struct Game {
             use(g.read32(ctl + q::kListIndex));
             g.write32(ctl + q::kBarShown, 0);
         }
+        if ((edge & kTriangle) && g.read32(ctl + q::kBarShown)) { // close without use
+            ++closes;
+            g.write32(ctl + q::kBarShown, 0);
+        }
     }
     // Runs the driver for `frames` updates; slot is pressed on the first one only.
-    void run(QuickSlotDriver& d, int slot, int frames, std::string* log, uint16_t physical = 0, bool allowed = true) {
+    void run(QuickSlotDriver& d, int slot, int frames, std::string* log, uint16_t physical = 0, bool allowed = true,
+             bool fromBar = false) {
         for (int i = 0; i < frames; ++i) {
-            d.tick(g, i == 0 ? slot : 0, allowed, padMgr, log);
+            d.tick(g, i == 0 ? slot : 0, allowed, padMgr, log, fromBar && i == 0);
             sample(d, physical);
         }
     }
@@ -206,7 +216,7 @@ int main() {
         check(nativeQuickList(game.g, Game::ctl).empty(), "an implausible count reads as empty");
         check(nativePadButton(game.g, Game::padMgr, q::kCmdQuickInventory) == Game::kR1, "Quick Inventory = R1");
         check(nativePadButton(game.g, Game::padMgr, q::kCmdAttack) == Game::kSquare, "Attack = Square, never Start");
-        check(nativePadButton(game.g, Game::padMgr, 0x4011) == 0, "an unbound command has no button");
+        check(nativePadButton(game.g, Game::padMgr, q::kCmdCrouch) == 0, "an unbound command has no button");
     }
     // ---- driver
     {
@@ -333,6 +343,49 @@ int main() {
         check(equippedQuickWeapon(game.g, Game::ctl) == 8, "weapon tap finds the weapon when a consumable is selected");
         game.g.write32(game.rec(8) + q::kEquipped, 0);
         check(equippedQuickWeapon(game.g, Game::ctl) == -1, "with no weapon drawn the game can choose one to draw");
+    }
+    // ---- release of a held bar (issue #18): always commits or closes
+    {
+        Game game({0, 8, 3}, 8); // 8 is a drawn weapon, 3 an elixir
+        game.g.write32(game.rec(8) + q::kEquipped, 1);
+        game.g.write32(Game::ctl + q::kBarShown, 1);
+        QuickSlotDriver d;
+        std::string log;
+        game.run(d, 2, 30, &log, 0, true, true);
+        check(!game.equipped(8) && game.confirms == 1 && !game.g.read32(Game::ctl + q::kBarShown),
+              "releasing on the drawn weapon puts it away and closes the bar");
+        game.g.write32(Game::ctl + q::kBarShown, 1);
+        game.run(d, 3, 30, &log, 0, true, true);
+        check(game.equipped(3) && game.confirms == 2 && !game.g.read32(Game::ctl + q::kBarShown),
+              "releasing on an elixir drinks it and closes the bar");
+        check(d.phase() == QuickSlotDriver::Phase::Idle, "idle after the released commit");
+    }
+    {
+        Game game({0, 8, 3});
+        game.g.write32(Game::ctl + q::kBarShown, 1);
+        QuickSlotDriver d;
+        std::string log;
+        game.run(d, 0, 30, &log, 0, true, true);
+        check(game.closes == 1 && game.confirms == 0 && !game.g.read32(Game::ctl + q::kBarShown),
+              "a release with nothing to use closes the bar with Jump");
+        check(log.find("bar closed") != std::string::npos, "the close is logged");
+        game.g.write32(Game::ctl + q::kBarShown, 1);
+        game.run(d, 7, 30, &log, 0, true, true);
+        check(game.closes == 2 && game.confirms == 0, "a release past the list closes the bar");
+        game.g.write32(Game::ctl + q::kBarShown, 1);
+        game.g.write32(q::kScriptedFlag, 1);
+        game.run(d, 1, 30, &log, 0, true, true);
+        game.g.write32(q::kScriptedFlag, 0);
+        check(game.closes == 3 && game.confirms == 0, "a refused release still closes the bar");
+    }
+    {
+        // A hotkey (not a release) still never puts a drawn weapon away.
+        Game game({0, 8}, 8);
+        game.g.write32(game.rec(8) + q::kEquipped, 1);
+        QuickSlotDriver d;
+        std::string log;
+        game.run(d, 2, 30, &log);
+        check(game.equipped(8) && game.confirms == 0, "a hotkey leaves the drawn weapon alone");
     }
     {
         QuickInventoryGesture gesture;

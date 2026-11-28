@@ -220,9 +220,8 @@ PadSample synthesizePad(const Config& cfg, const FrameInput& in, const std::vect
             case DirectionalAttackMode::Always:
                 st.padLatched = true;
                 break;
-            case DirectionalAttackMode::Modifier:
-                st.padLatched = cfg.padDirectionalModifier &&
-                                (padButtons & cfg.padDirectionalModifier) == cfg.padDirectionalModifier;
+            case DirectionalAttackMode::Modifier: // the held modifier below, not a per-press latch
+                st.padLatched = false;
                 break;
             case DirectionalAttackMode::Tap:
                 st.padLatched = padDirections && st.padDirectionAge <= kDirectionalTapSeconds;
@@ -232,9 +231,32 @@ PadSample synthesizePad(const Config& cfg, const FrameInput& in, const std::vect
                 break;
         }
     }
-    if (!allowDirectionalAttack || !padAttack || menuActive || !in.focused || (s.buttons & Pad::START) ||
-        directionalAttack) {
+    // Modifier mode: while the modifier is held the left stick is the D-pad (issue #18). The stick is centered and its
+    // direction is held as D-pad bits, so every attack while the modifier and the stick are held is a special move in
+    // that direction, and the direction can change between attacks without going back to the middle. The first
+    // sample is neutral (and holds back an attack pressed with it): the analog command must release before the D-pad
+    // presses, as for the single press below.
+    const bool padBlocked = !allowDirectionalAttack || !padAttack || menuActive || !in.focused ||
+                            (s.buttons & Pad::START) || directionalAttack;
+    const bool padModifierHeld = cfg.padDirectionalAttack == DirectionalAttackMode::Modifier &&
+                                 cfg.padDirectionalModifier &&
+                                 (padButtons & cfg.padDirectionalModifier) == cfg.padDirectionalModifier;
+    if (padBlocked || !padModifierHeld) {
+        st.padModifierEngaged = false;
+    } else {
         st.padPendingDirections = 0;
+        if (!st.padModifierEngaged) {
+            st.padModifierEngaged = true;
+            s.buttons &= static_cast<uint16_t>(~padAttack);
+        } else {
+            s.buttons |= padDirections;
+        }
+        padDirectional = true;
+    }
+    if (padBlocked) {
+        st.padPendingDirections = 0;
+    } else if (padDirectional) {
+        // held modifier: handled above
     } else if (st.padPendingDirections) {
         s.buttons |= padAttack | st.padPendingDirections;
         st.padPendingDirections = 0;
