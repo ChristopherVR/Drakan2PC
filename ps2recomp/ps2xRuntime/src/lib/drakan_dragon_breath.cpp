@@ -465,6 +465,49 @@ void fixBreathIcons(uint8_t* ram, uint32_t ctx, uint32_t h, uint32_t dragon) {
     }
 }
 
+// A breath without an alternate attack (entry word +4 = -1): right click did nothing with it chosen. Packs converted
+// before 2026-11-29 left the Order of the Flame poison gas power-up's Alt. Weapon empty (the PC "Alt Poison Breath",
+// a bouncing projectile (engine 70), was missing from the converter's engine list), and a breath taken then
+// keeps -1 in the saves. Such an entry gets the alternate of the pack's power-up with the same Weapon. The ids are the
+// RESOURES classes of the converted pack (kept from build to build by `--previous`, docs/reference/modding.md).
+struct BreathAlt {
+    uint32_t weapon, alt, altEngine;
+};
+constexpr uint32_t kBouncingProjectileClass = 0x10046u; // engine 70 (the disc's "!! Spike !!")
+constexpr BreathAlt kConvertedBreathAlts[] = {
+    {0x3477bu, 0x348f1u, kBouncingProjectileClass}, // "Main Poison Breath" 18299 -> "Alt Poison Breath" 18673
+};
+
+uint32_t g_noAlt = 0; // dragon handle whose missing alternate is not in this level's resources (not searched again)
+
+void fixBreathAlts(uint8_t* ram, uint32_t ctx, uint32_t h, uint32_t dragon) {
+    if (drakan_game::current() != drakan_game::Game::Ootf || drakan_arena::active() || h == g_noAlt)
+        return;
+    const uint32_t list = guest::readHeap32(ram, dragon + kBreathList),
+                   count = guest::readHeap32(ram, dragon + kBreathCount);
+    for (uint32_t i = 0; i < count && i < 16 && ramPtr(list + i * kBreathEntry, kBreathEntry); ++i) {
+        const uint32_t e = list + i * kBreathEntry;
+        if (guest::readHeap32(ram, e + 4u) != 0xffffffffu)
+            continue;
+        const uint32_t w = resourceRecord(ram, ctx, guest::readHeap32(ram, e));
+        const uint32_t wid = w ? guest::readHeap32(ram, w) : 0;
+        for (const auto& b : kConvertedBreathAlts) {
+            if (wid != b.weapon)
+                continue;
+            const uint32_t alt = findResource(ram, b.alt, b.altEngine);
+            if (alt == 0xffffffffu) {
+                g_noAlt = h; // an older pack without the class: the entry stays as it is
+                logf("dragon %x breath %u (record %x) has no alternate, and record %x is not loaded", h, i, wid, b.alt);
+                break;
+            }
+            guest::writeHeap32(ram, e + 4u, alt);
+            logf("dragon %x breath %u (weapon %x, record %x): alternate -1 -> %x (record %x)", h, i,
+                 guest::readHeap32(ram, e), wid, alt, b.alt);
+            break;
+        }
+    }
+}
+
 } // namespace
 
 void install(PS2Runtime& rt) {
@@ -518,6 +561,7 @@ void beforePadMgr(drakan_input::IGuest& guest, uint8_t* rdram, bool gameplay) {
         g_inFlight = false;
     if (drakan_lifecycle::transitionActive()) {
         g_tried = 0; // handles are reused by the next level or load
+        g_noAlt = 0;
         return;
     }
     if (!gameplay)
@@ -539,6 +583,7 @@ void beforePadMgr(drakan_input::IGuest& guest, uint8_t* rdram, bool gameplay) {
     releaseRider(rdram, ctx, dragon);
     removeTakenPowerUp(guest, rdram, ctx, h, dragon);
     fixBreathIcons(rdram, ctx, h, dragon);
+    fixBreathAlts(rdram, ctx, h, dragon);
 
     if (!g_give || g_inFlight || guest.postBusy() || h == g_tried ||
         drakan_game::current() != drakan_game::Game::Ootf || drakan_arena::active())
