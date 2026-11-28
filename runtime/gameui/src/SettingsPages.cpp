@@ -307,7 +307,7 @@ void SettingsPages::build() {
                     continue;
                 Item it{Item::Row, static_cast<int>(s), static_cast<int>(i), 0, {kInX, kListY + y, kLineW, kLineH}};
                 it.enabled = r.enabled;
-                it.navigable = r.kind != SettingKind::Info;
+                it.navigable = r.kind != SettingKind::Info || r.focusable;
                 it.scrolls = true;
                 items_.push_back(it);
                 y += kLineStep;
@@ -1543,7 +1543,7 @@ void SettingsPages::drawRow(const Item& it, int index, DrawList& d) const {
     const bool foc = (live && focus_ == id) || (!live && pageFocus_ == id);
     const bool hov = live && hover_ == id && r->enabled;
     const bool en = r->enabled;
-    if (r->kind != SettingKind::Info) {
+    if (r->kind != SettingKind::Info || r->focusable) {
         d.panel(rp, PanelStyle::Card, !en ? withAlpha(th.panel, 120) : (hov ? th.panelRaised : th.panel));
         if (foc)
             p.focus(d, rp);
@@ -1603,7 +1603,9 @@ void SettingsPages::drawRow(const Item& it, int index, DrawList& d) const {
             break;
         }
         case SettingKind::Info:
-            p.text(d, {area.x - 120, rd.y, area.w + 120, rd.h}, r->text, FontRole::Small, th.textMuted,
+            // A focusable Info row is a line of a read-only list (the controller layout): its text is the value.
+            p.text(d, {area.x - 120, rd.y, area.w + 120, rd.h}, r->text,
+                   r->focusable ? FontRole::Body : FontRole::Small, r->focusable ? valueC : th.textMuted,
                    TextAlign::Right);
             break;
         case SettingKind::Size:

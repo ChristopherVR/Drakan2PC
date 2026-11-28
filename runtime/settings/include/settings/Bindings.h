@@ -31,6 +31,23 @@ std::string actionHint(const ActionDef& d);
 // The game command a pad action token sends (0x4006 ...): the scheme table for the eight scheme buttons, 0x400a for
 // R3, 0 for anything else. `scheme` 0..2 = A..C (out of range = A).
 unsigned padCommand(std::string_view padAction, int scheme, PadMode mode);
+// The pad button a pad action token stands for ("TRIANGLE" -> "Triangle", "LSTICK_UP" -> "Left stick up"); "" for
+// tokens with no pad button (ACT:.., QUICK1 ...).
+const char* padButtonName(std::string_view padAction);
+// The scheme button token ("SQUARE" ...) that sends `command` in `scheme` / `mode`; nullptr when none does.
+const char* padButtonFor(unsigned command, int scheme, PadMode mode);
+// One line of the controller layout: a pad button (or the sticks / D-pad as a whole) and what it does.
+struct PadLayoutLine {
+    std::string id;      // "LSTICK", "RSTICK", "DPAD" or the catalogue token ("TRIANGLE" ... "R3", "SELECT", "START")
+    std::string button;  // "Left stick", "Triangle" ...
+    std::string onFoot;  // what it does on foot
+    std::string onArokh; // what it does riding Arokh when that differs; empty = the same
+};
+// The game's pad layout in controller scheme `scheme` (0..2 = A..C; out of range = A), in the order of the game's
+// controller screen: the sticks and the D-pad, then the scheme buttons (the gameActions() catalogue order), R3, Select
+// and Start. Labels follow commandLabel(); `twinStick` = the port's twin-stick stick layout on foot (gamepad layout
+// twin_stick), which describes the sticks as scheme C does.
+std::vector<PadLayoutLine> padLayout(int scheme, bool twinStick = false);
 // Short label of a game command (nullptr = unknown); follows gameHasSpells() for 0x4007.
 const char* commandLabel(unsigned command, PadMode mode);
 // Whether the current game has spells (the host sets it when the game is chosen; default true). Thread safe.

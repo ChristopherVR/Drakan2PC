@@ -68,6 +68,7 @@ struct SettingRow {
 
     // Info
     std::string text;
+    bool focusable = false; // the keys / pad can focus it (a read-only list such as the controller layout)
 
     bool shownIn(bool modern) const {
         return scope == SettingScope::Both ||

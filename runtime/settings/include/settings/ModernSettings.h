@@ -52,6 +52,7 @@ private:
     bool dirty_ = true;
     double nextCaps_ = 0;
     uint32_t revision_ = 0;
+    int scheme_ = -1; // controllerScheme() the schema was built for
     gameui::SettingsSchema schema_;
 };
 

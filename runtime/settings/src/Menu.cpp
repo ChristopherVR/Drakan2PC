@@ -1100,41 +1100,6 @@ void SettingsMenu::drawMouseGamepad() {
     drawSchemaPage("controls");
 }
 
-// The PS2 pad button an action id stands for; empty for actions with no pad equivalent (ACT:..).
-static const char* padButtonName(const std::string& id) {
-    static const struct {
-        const char* id;
-        const char* name;
-    } map[] = {{"LSTICK_UP", "Left stick up"},
-               {"LSTICK_DOWN", "Left stick down"},
-               {"LSTICK_LEFT", "Left stick left"},
-               {"LSTICK_RIGHT", "Left stick right"},
-               {"RSTICK_UP", "Right stick up"},
-               {"RSTICK_DOWN", "Right stick down"},
-               {"RSTICK_LEFT", "Right stick left"},
-               {"RSTICK_RIGHT", "Right stick right"},
-               {"DPAD_UP", "D-pad up"},
-               {"DPAD_DOWN", "D-pad down"},
-               {"DPAD_LEFT", "D-pad left"},
-               {"DPAD_RIGHT", "D-pad right"},
-               {"TRIANGLE", "Triangle"},
-               {"CROSS", "Cross"},
-               {"SQUARE", "Square"},
-               {"CIRCLE", "Circle"},
-               {"L1", "L1"},
-               {"L2", "L2"},
-               {"L3", "L3"},
-               {"R1", "R1"},
-               {"R2", "R2"},
-               {"R3", "R3"},
-               {"SELECT", "Select"},
-               {"START", "Start"}};
-    for (const auto& m : map)
-        if (id == m.id)
-            return m.name;
-    return "";
-}
-
 // Controller view of the Controls page: the game's own pad layout (read-only, the pad is not rebindable) and the
 // gamepad options.
 void SettingsMenu::drawControllerView() {

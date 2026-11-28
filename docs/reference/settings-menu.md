@@ -235,6 +235,19 @@ F1 overlay is unchanged (traditional menus, and F1 everywhere). The modern Optio
 `save_menu` / `title_menu` choices too (as the overlay's Gameplay page). Live notes:
 `docs/journal/2026-10-25/modern-save-title-settings-integration.md`.
 
+**Controller layout (2026-11-29, issue #18).** The modern menus hide the native Controller screen and its pad diagram,
+so the Controls page shows the layout itself, right under "Game controller": a "Controller layout (scheme A / B / C)"
+section with one read-only line per button (left stick, right stick, D-pad, the eight scheme buttons, R3, Select,
+Start): what it does on foot and, where it differs, on Arokh ("Jump   (Arokh: Climb)"). Then "Gamepad extras" lists the
+port's own pad features that are on, with the scheme's buttons: L3 crouch, Hold L2 + Left stick + Attack button
+(directional attack modifier; or Left stick + Attack for the tap / always modes), Hold Quick Inventory + Right stick
+(browse quick items). Data: `dsettings::padLayout(scheme, twinStick)` and `padButtonFor` (`settings/Bindings.h`, the same
+pad command tables and labels as the F1 overlay's controller view, which now shares `padButtonName` from there). The
+rows are `SettingKind::Info` with `focusable` (the pad and keys step through them; Confirm / Left / Right do nothing),
+scope ModernOnly, keys `pad_layout.<id>` / `pad_extra.<id>`. `ModernSettings::schema()` rebuilds when
+`controllerScheme()` changes, so changing Control scheme updates the list at once. Tests: `settings_schema_test`
+(`testControllerLayout`), `gameui_settings_test` "focusable_info".
+
 ## Mods page (2026-10-31)
 
 The schema (`buildSettingsSchema`) gets a fifth page `mods` when `SchemaEnv::mods` is set (`ISettingsHost::mods()`, a

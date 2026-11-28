@@ -603,11 +603,86 @@ void audioPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& env
     }
 }
 
+// "L2+R2" -> "L2 + R2" (a [gamepad] button combination as the player reads it).
+std::string comboName(const std::string& combo) {
+    std::string out;
+    for (char ch : combo)
+        out += ch == '+' ? std::string(" + ") : std::string(1, ch);
+    return out;
+}
+
+// The modern pages' read-only controller layout (the native Controller screen's pad diagram, which the modern menus
+// hide): what each button does in the game's current controller scheme on foot and on Arokh (padLayout), then the
+// port's gamepad extras that are on. Modern only: the F1 overlay has its own controller view with the same data. The
+// sections lead the Controls page (foldGameOptions puts the game's Control scheme above them).
+void controllerLayout(gameui::SettingPage& pg, const ControlSettings& c, bool pad) {
+    const int scheme = controllerScheme();
+    const char letter = controllerSchemeLetter(scheme);
+    const auto info = [](SettingSection& sec, std::string key, std::string label, std::string text, std::string help) {
+        SettingRow r;
+        r.key = std::move(key);
+        r.kind = SettingKind::Info;
+        r.scope = SettingScope::ModernOnly;
+        r.label = std::move(label);
+        r.text = std::move(text);
+        r.help = std::move(help);
+        r.focusable = true;
+        sec.rows.push_back(std::move(r));
+    };
+    pg.sections.push_back({std::string("Controller layout (scheme ") + letter + ")", {}});
+    SettingSection& lay = pg.sections.back();
+    for (const PadLayoutLine& l : padLayout(scheme, c.gamepadLayout == "twin_stick")) {
+        std::string text = l.onFoot, help = l.button + ": " + l.onFoot;
+        if (!l.onArokh.empty()) {
+            text += "   (Arokh: " + l.onArokh + ")";
+            help += " on foot, " + l.onArokh + " while riding Arokh";
+        }
+        help += std::string(". Controller scheme ") + letter + "; change it with Control scheme on this page.";
+        info(lay, "pad_layout." + l.id, l.button, std::move(text), std::move(help));
+    }
+    if (!pad)
+        return;
+    SettingSection extras{"Gamepad extras", {}};
+    const char* attack = padButtonFor(0x4006, scheme, PadMode::OnFoot);
+    const std::string attackName = attack ? padButtonName(attack) : "Attack";
+    if (c.padStickCrouch)
+        info(extras, "pad_extra.stick_crouch", "L3", "Crouch (on foot)",
+             "Click the left stick to crouch, or to dodge on the move (L3 crouches, under Gamepad).");
+    if (c.padDirectionalAttack != "off") {
+        const bool modifier = c.padDirectionalAttack == "modifier";
+        if (!modifier || (!c.padDirectionalModifier.empty() && c.padDirectionalModifier != "NONE")) {
+            const std::string mod = comboName(c.padDirectionalModifier);
+            const std::string help =
+                modifier ? "Hold " + mod +
+                               " (the directional attack modifier): Rynn stands and the left stick works "
+                               "as the D-pad; press " +
+                               attackName + " for a special move in the stick's direction, with a drawn melee weapon."
+                         : "Push the left stick and press " + attackName +
+                               " for a special move in that direction, with a drawn melee weapon.";
+            info(extras, "pad_extra.directional_attack",
+                 (modifier ? "Hold " + mod + " + Left stick + " : std::string("Left stick + ")) + attackName,
+                 "Directional attack", help + " (Stick directional attacks, under Gamepad).");
+        }
+    }
+    if (c.padQuickBarStick)
+        if (const char* quick = padButtonFor(0x403a, scheme, PadMode::OnFoot))
+            info(extras, "pad_extra.quick_bar_stick", std::string("Hold ") + padButtonName(quick) + " + Right stick",
+                 "Browse quick items",
+                 std::string("While you hold Quick Inventory (") + padButtonName(quick) +
+                     "), push the right stick left or right to step through the quick items. Release to use the "
+                     "highlighted item (a weapon is drawn, or put away if already in hand; a consumable is used), "
+                     "then the bar closes (Right stick browses quick items, under Gamepad).");
+    if (!extras.rows.empty())
+        pg.sections.push_back(std::move(extras));
+}
+
 void controlsPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& env) {
     const ControlSettings& c = st.controls;
     pg.id = "controls";
     pg.title = "Controls";
     pg.description = "Mouse look, sensitivity and combat, keyboard movement and the gamepad.";
+    // First on the page, so the modern Options screen shows it right under the game's Control scheme.
+    controllerLayout(pg, c, env.caps.gamepad && c.gamepadEnabled);
     Builder b{st};
     pg.sections.push_back({"Mouse", {}});
     b.sec = &pg.sections.back();
@@ -758,19 +833,21 @@ void controlsPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& 
     b.choice(
          "input.gamepad.directional_attack", "Stick directional attacks",
          "When the left stick with Attack makes a special move (needs a drawn melee weapon), so the thumb stays "
-         "on the stick instead of moving to the D-pad. Hold button: only while the Directional attack button is "
-         "held, so Rynn keeps moving through ordinary attacks. Tap: push the stick together with Attack. Always: "
-         "whenever the stick is pushed. D-pad only: the original controls.",
-         {{"modifier", "Hold button"}, {"tap", "Tap stick with attack"}, {"always", "Always"}, {"off", "D-pad only"}},
+         "on the stick instead of moving to the D-pad. Hold modifier: while the directional attack modifier is "
+         "held, the left stick works as the D-pad. Rynn stands, and every Attack goes in the direction the stick "
+         "points, also when you change direction between attacks. Release the modifier to move again. Tap: push "
+         "the stick together with Attack. Always: whenever the stick is pushed. D-pad only: the original controls.",
+         {{"modifier", "Hold modifier"}, {"tap", "Tap stick with attack"}, {"always", "Always"}, {"off", "D-pad only"}},
          false, pad)
         .needs = "Needs Use gamepad.";
     SettingRow& modifier =
-        b.choice("input.gamepad.directional_modifier", "Directional attack button",
-                 "Hold this button, push the left stick and attack for a special move in that direction. The button "
-                 "keeps its own job (L2 is Next Target in controller scheme A, so the move also faces the target).",
+        b.choice("input.gamepad.directional_modifier", "Directional attack modifier",
+                 "Hold this modifier to turn the left stick into the attack direction, then press Attack as usual. "
+                 "The modifier keeps its own job (L2 is Next Target in controller scheme A, so the move also faces "
+                 "the target).",
                  {{"L2", "L2 / LT"}, {"R2", "R2 / RT"}, {"L1", "L1 / LB"}, {"NONE", "None"}}, false,
                  pad && c.padDirectionalAttack == "modifier");
-    modifier.needs = "Needs Use gamepad and Stick directional attacks set to Hold button.";
+    modifier.needs = "Needs Use gamepad and Stick directional attacks set to Hold modifier.";
     if (modifier.current < 0)
         modifier.currentLabel = c.padDirectionalModifier; // a custom combination from drakan_input.ini
     b.toggle("input.gamepad.stick_click_crouch", "L3 crouches",
@@ -780,7 +857,9 @@ void controlsPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& 
         .needs = "Needs Use gamepad.";
     b.toggle("input.gamepad.quick_bar_stick", "Right stick browses quick items",
              "While you hold Quick Inventory, push the right stick left or right to step through the quick items "
-             "(hold it to keep stepping). Release Quick Inventory to equip the highlighted weapon.",
+             "(hold it to keep stepping). Release Quick Inventory to use the highlighted item: a weapon is drawn, "
+             "or put away when it is already in Rynn's hand, and a consumable is used. The bar then closes. While "
+             "you hold the bar, its other step and confirm buttons do nothing.",
              false, pad)
         .needs = "Needs Use gamepad.";
     SettingRow& combo =

@@ -4,6 +4,7 @@
 #include <sstream>
 
 #include "settings/Apply.h"
+#include "settings/Bindings.h"
 
 namespace dsettings {
 
@@ -33,7 +34,8 @@ void ModernSettings::tick(double now, double period) {
 }
 
 const gameui::SettingsSchema& ModernSettings::schema() {
-    if (dirty_) {
+    if (dirty_ || controllerScheme() != scheme_) { // the Controls page's layout follows the game's scheme at once
+        scheme_ = controllerScheme();
         SchemaEnv env;
         env.caps = caps_;
         env.monitor = monitor_;

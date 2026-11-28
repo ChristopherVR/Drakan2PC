@@ -347,6 +347,58 @@ void testModernApply() {
     CHECK(ms.schema().revision > r0);
 }
 
+// The Controls page's controller layout (modern pages only): the current scheme's buttons on foot and on Arokh, and
+// the port's gamepad extras that are on. ModernSettings rebuilds the schema when the game's scheme changes.
+void testControllerLayout() {
+    Host h;
+    h.caps.gamepad = true;
+    Settings s;
+    setControllerScheme(0);
+    gameui::SettingsSchema sc = buildSettingsSchema(s, env(h));
+    const gameui::SettingRow* tri = sc.find("pad_layout.TRIANGLE");
+    CHECK(tri && tri->kind == gameui::SettingKind::Info && tri->focusable);
+    CHECK(tri && tri->scope == gameui::SettingScope::ModernOnly && tri->label == "Triangle");
+    CHECK(tri && tri->text == "Jump   (Arokh: Climb)");
+    CHECK(sc.find("pad_layout.L1") &&
+          sc.find("pad_layout.L1")->text.find("Arokh: Previous breath") != std::string::npos);
+    CHECK(sc.find("pad_layout.LSTICK") && sc.find("pad_layout.LSTICK")->text == "Turn / move");
+    CHECK(sc.find("pad_layout.START") && sc.find("pad_layout.SELECT") && sc.find("pad_layout.R3"));
+    CHECK(!sc.find("pad_layout.L3") && !sc.find("pad_layout.LSTICK_UP"));
+    // The extras, with the scheme's own buttons: Attack is Square, Quick Inventory R1 in scheme A.
+    CHECK(sc.find("pad_extra.stick_crouch"));
+    const gameui::SettingRow* dir = sc.find("pad_extra.directional_attack");
+    CHECK(dir && dir->label == "Hold L2 + Left stick + Square");
+    const gameui::SettingRow* quick = sc.find("pad_extra.quick_bar_stick");
+    CHECK(quick && quick->label == "Hold R1 + Right stick");
+    // Scheme C: twin stick, Attack on R1, Quick Inventory on Square.
+    setControllerScheme(2);
+    sc = buildSettingsSchema(s, env(h));
+    CHECK(sc.find("pad_layout.LSTICK")->text == "Move / strafe");
+    CHECK(sc.find("pad_layout.TRIANGLE")->text.rfind("Call Arokh / Use", 0) == 0);
+    CHECK(sc.find("pad_extra.directional_attack")->label == "Hold L2 + Left stick + R1");
+    CHECK(sc.find("pad_extra.quick_bar_stick")->label == "Hold Square + Right stick");
+    // Extras off: their lines go; no gamepad: no extras section at all.
+    s.controls.padStickCrouch = s.controls.padQuickBarStick = false;
+    s.controls.padDirectionalAttack = "off";
+    sc = buildSettingsSchema(s, env(h));
+    CHECK(!sc.find("pad_extra.stick_crouch") && !sc.find("pad_extra.directional_attack") &&
+          !sc.find("pad_extra.quick_bar_stick"));
+    CHECK(sc.find("pad_layout.TRIANGLE"));
+    // ModernSettings follows a scheme change without an apply.
+    Files f;
+    SettingsStore store({}, f.io());
+    store.load();
+    ModernSettings ms(h, store);
+    ms.open();
+    setControllerScheme(0);
+    const uint32_t r0 = ms.schema().revision;
+    CHECK(ms.schema().find("pad_layout.TRIANGLE")->text.rfind("Jump", 0) == 0);
+    setControllerScheme(1);
+    CHECK(ms.schema().revision > r0);
+    CHECK(ms.schema().find("pad_layout.TRIANGLE")->text.rfind("Call Arokh / Use", 0) == 0);
+    setControllerScheme(0);
+}
+
 } // namespace
 
 int main() {
@@ -406,6 +458,7 @@ int main() {
     testCoverage();
     testRoundTrip();
     testModernApply();
+    testControllerLayout();
     std::printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

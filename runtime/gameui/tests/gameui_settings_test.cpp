@@ -285,6 +285,32 @@ void testScroll() {
     CHECK(d.pg.scroll() > 0 && d.pg.focus() == f);
 }
 
+// A focusable Info row (the Controls page's controller layout): the pad can step onto it, its text and help show,
+// Confirm and Left / Right change nothing.
+void testFocusableInfo() {
+    Driver d("display");
+    SettingSection lay{"Controller layout (scheme A)", {}};
+    SettingRow r;
+    r.key = "pad_layout.TRIANGLE";
+    r.kind = SettingKind::Info;
+    r.label = "Triangle";
+    r.text = "Jump   (Arokh: Climb)";
+    r.help = "Triangle: Jump on foot, Climb while riding Arokh.";
+    r.focusable = true;
+    lay.rows.push_back(r);
+    d.w.schema.pages[0].sections.push_back(lay);
+    d.frame();
+    for (int i = 0; i < 40 && d.pg.focusedKey() != "pad_layout.TRIANGLE"; ++i)
+        d.keys({UiKey::Down});
+    CHECK(d.pg.focusedKey() == "pad_layout.TRIANGLE");
+    const size_t n = d.all.size();
+    d.keys({UiKey::Confirm, UiKey::Right, UiKey::Left});
+    CHECK(d.all.size() == n);
+    const SettingsFrameOutput o = d.frame();
+    CHECK(hasText(o.draw, "Jump   (Arokh: Climb)"));
+    CHECK(hasText(o.draw, "Triangle: Jump")); // the help panel
+}
+
 void testBindings() {
     Driver d("game");
     CHECK(d.pg.view() == SettingsView::Bindings);
@@ -583,11 +609,18 @@ void testUnifiedOptions() {
 
 int main() {
     using Test = void (*)();
-    const std::pair<const char*, Test> tests[] = {
-        {"landing", &testLandingAndPages},   {"toggle", &testToggleChoiceSlider}, {"choices", &testChoicesAndKeepCard},
-        {"restart", &testRestartAndProblem}, {"pointer", &testPointer},           {"scroll", &testScroll},
-        {"bindings", &testBindings},         {"defaults", &testPageDefaults},     {"aspects", &testAspects},
-        {"pause", &testPauseHook},           {"unified", &testUnifiedOptions}};
+    const std::pair<const char*, Test> tests[] = {{"landing", &testLandingAndPages},
+                                                  {"toggle", &testToggleChoiceSlider},
+                                                  {"choices", &testChoicesAndKeepCard},
+                                                  {"restart", &testRestartAndProblem},
+                                                  {"pointer", &testPointer},
+                                                  {"scroll", &testScroll},
+                                                  {"bindings", &testBindings},
+                                                  {"defaults", &testPageDefaults},
+                                                  {"aspects", &testAspects},
+                                                  {"pause", &testPauseHook},
+                                                  {"unified", &testUnifiedOptions},
+                                                  {"focusable_info", &testFocusableInfo}};
     for (const auto& [name, fn] : tests) {
         std::printf("%s\n", name);
         std::fflush(stdout);

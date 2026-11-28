@@ -447,6 +447,10 @@ instead, so the glue executes them as in "Pause menu actions":
 
 Every other SettingsAction goes to `dsettings::ModernSettings` as before. Tests: `gameui_settings_test` "unified".
 
+The Controls page also carries the read-only controller layout of the current scheme (`SettingRow::focusable` Info
+rows built by `dsettings::buildSettingsSchema`; `docs/reference/settings-menu.md`, "Controller layout"). A focusable
+Info row is navigable and drawn as a card with its text as the value; activating it does nothing.
+
 ## Menu language
 
 The modern title, pause and save/load screens use `MenuText.h` for authored labels, descriptions, hints, card states

@@ -183,6 +183,76 @@ unsigned padCommand(std::string_view padAction, int scheme, PadMode mode) {
     return 0;
 }
 
+const char* padButtonName(std::string_view padAction) {
+    static const struct {
+        const char* id;
+        const char* name;
+    } map[] = {{"LSTICK_UP", "Left stick up"},
+               {"LSTICK_DOWN", "Left stick down"},
+               {"LSTICK_LEFT", "Left stick left"},
+               {"LSTICK_RIGHT", "Left stick right"},
+               {"RSTICK_UP", "Right stick up"},
+               {"RSTICK_DOWN", "Right stick down"},
+               {"RSTICK_LEFT", "Right stick left"},
+               {"RSTICK_RIGHT", "Right stick right"},
+               {"DPAD_UP", "D-pad up"},
+               {"DPAD_DOWN", "D-pad down"},
+               {"DPAD_LEFT", "D-pad left"},
+               {"DPAD_RIGHT", "D-pad right"},
+               {"TRIANGLE", "Triangle"},
+               {"CROSS", "Cross"},
+               {"SQUARE", "Square"},
+               {"CIRCLE", "Circle"},
+               {"L1", "L1"},
+               {"L2", "L2"},
+               {"L3", "L3"},
+               {"R1", "R1"},
+               {"R2", "R2"},
+               {"R3", "R3"},
+               {"SELECT", "Select"},
+               {"START", "Start"}};
+    for (const auto& m : map)
+        if (padAction == m.id)
+            return m.name;
+    return "";
+}
+
+const char* padButtonFor(unsigned command, int scheme, PadMode mode) {
+    for (const char* b : kSchemeButtons)
+        if (padCommand(b, scheme, mode) == command)
+            return b;
+    return nullptr;
+}
+
+std::vector<PadLayoutLine> padLayout(int scheme, bool twinStick) {
+    scheme = clampScheme(scheme);
+    const bool twin = twinStick || scheme == 2; // scheme C is the game's own twin-stick layout
+    // The sticks and the D-pad as the game's controller screen labels them (INTERFCE.XDB: "Turn/Move",
+    // "Pitch/Freelook", "Special Moves"; scheme C moves and strafes with the left stick, turns with the right).
+    std::vector<PadLayoutLine> v = {
+        {"LSTICK", "Left stick", twin ? "Move / strafe" : "Turn / move", ""},
+        {"RSTICK", "Right stick", twin ? "Turn / look" : "Pitch / free look", ""},
+        {"DPAD", "D-pad", "Special moves", ""},
+    };
+    for (const ActionDef& d : gameActions()) {
+        const std::string_view id(d.id);
+        if (id.starts_with("LSTICK") || id.starts_with("RSTICK") || id.starts_with("DPAD") || id == "L3")
+            continue; // the sticks and the D-pad are listed above; L3 has no game function
+        if (!*padButtonName(id))
+            continue;
+        PadLayoutLine l{d.id, padButtonName(id), d.label, ""};
+        if (const unsigned foot = padCommand(id, scheme, PadMode::OnFoot)) {
+            if (const char* f = commandLabel(foot, PadMode::OnFoot))
+                l.onFoot = f;
+            const unsigned air = padCommand(id, scheme, PadMode::OnArokh);
+            if (const char* a = commandLabel(air, PadMode::OnArokh); a && l.onFoot != a)
+                l.onArokh = a;
+        }
+        v.push_back(std::move(l));
+    }
+    return v;
+}
+
 const char* commandLabel(unsigned command, PadMode mode) {
     const bool air = mode == PadMode::OnArokh;
     switch (command) {
