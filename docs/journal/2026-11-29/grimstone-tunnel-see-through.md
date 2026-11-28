@@ -1,0 +1,52 @@
+# Grimstone Mines tunnels: see-through walls (reproduced, cause narrowed)
+
+Owner report (OotF 04 - Grimstone Mines, quicksave Slot 33 of 2026-11-29 06:24): "a lot of these tunnels have
+clipping textures where you can see through". The 2026-11-28 report in the same level was not reproduced
+([grimstone-see-through.md](../2026-11-28/grimstone-see-through.md)); this time it was. Nothing is changed yet.
+Runs, recipes, the private card copy and the evidence pictures: `build/review/tunnels/` (`runs/`, `recipes/`,
+`card_q/`, `evidence/`), not committed.
+
+## 1. Setup
+
+The quicksave was copied into a private card (`card_q`, with the Settings folder of the earlier review) and loaded with
+`play_run.py --save-ootf build/review/tunnels/card_q --env DRAKAN_GAME=d1` (the `dist` exe and its `drakan.ini`, so
+HD textures and the owner's video settings). Rynn starts in the pillared brick hall (Rynn about 275170, 56976, 206333)
+with the blue-arched corridor behind her.
+
+## 2. What the runs show
+
+| Run | Input | Seen |
+| --- | --- | --- |
+| `t-look` | turn 8 x 45 degrees, then pitched up and turned again | no hole; the ceiling stones have bright yellow lines along their seams |
+| `t-look-nohd` | the same with `DRAKAN_HD_TEXTURES=0` | the same yellow lines: they are torch light on the mortar of the original texture, and the stones are cut along triangle edges by the original mapping. Not see-through |
+| `t-walkf` | W held for 10 s | from f12 on Rynn stands pressed into the mouth of a narrow corridor and the camera is against the wall: a jagged strip through the dark wall shows a lit yellow wall, a pale stone surface and a sliver of the lilac clear colour (`evidence/hole_corridor_mouth_zoom.png`). **The reported fault.** |
+| `t-walkfd1`, `t-walkfd2` | the same with RAM dumps | Rynn's path differs between runs (she does not reach the same mouth); not reproduced. `t-walkfd2` f18: the camera inside Rynn's head |
+| `t-back`, `t-back-native` | S held (walk backwards through the blue-arched corridor), the second with `camera_follow 0` | the camera runs along and into the corridor's wall tiles; large slabs and dark wall backs fill the view (`evidence/backward_walk_sheet.png`). Same with the PC follow off, so the native camera does it too |
+| `t-back-trace` | the same with `DRAKAN_CAMERA_TRACE=1` | the camera trails its native target by about 200 units (towards Rynn while she walks back), so the rubber-band lag is not what puts it in the wall |
+
+## 3. Geometry and camera code
+
+* The corridor walls near the camera are registry objects of type 8 ("static level pieces"), classes `0x10011`,
+  `0x10013` and `0x10014` (dump `t-back/ram_s13.ram`, script logic as `live_drive.py`'s registry walk). In the
+  converted OotF levels the tunnel walls are these tile models, not terrain.
+* The follow tick `0x41f848` tests its target twice:
+  * `0x21ad48` casts four rays from the pivot to the corners of a 64 x 48 near rectangle through `0x376170`, which
+    gathers only terrain-layer entries of the target's layer (`0x374ed0` adds records with `+0x20 = 0` only, flags 2).
+    Terrain only.
+  * `0x21b280` sets an object filter on `ctx+0x348+0x578` (all classes, then off: class `0x10052` and types 10, 16, 11,
+    9; in one branch also `0x100b9` and types 3, 7, 6, 17) and sweeps with `0x375a80`. Type 8 is not filtered out, so
+    the wall tiles should count. The glue comment on the hook says it "finds the walls of an interior".
+* So the native camera does test the walls, yet the camera ends inside them in the converted tunnels. Not settled yet:
+  whether the sweep's sphere / segment misses the converted tile models (collision data of the converted models,
+  their bounds in the sweep's broad phase, or the layer `0x375a80` searches), or whether the target is right and the
+  camera body still crosses the walls on its way there.
+
+## 4. Next steps
+
+1. Make the fault repeatable with `place` at the corridor mouth of `t-walkf` f15 (no dump of that run; the f12 to f19
+   frames give the place), then log the `0x21b280` input and output target per tick with the camera trace.
+2. If the sweep misses the walls, compare a converted `0x10011` tile's collision data with a Drakan 2 interior wall
+   tile (Surdana cellar) and fix the converter; if the target is right but the camera body crosses, keep the eased
+   camera on the near side of the swept target (a port-side clamp on the follow tick).
+3. The near-plane loss of the VU1 clipper (no -z clipping, `graphics.md` section 0) still applies once the camera is
+   that close to a wall; it is a secondary effect, not the cause.
