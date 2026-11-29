@@ -27,7 +27,7 @@ class PackPreviewTests(unittest.TestCase):
             make_pack(mods / "on-pack.zip")
             make_pack(mods / "off-pack.zip", "[arena b]\nname = B\nlevel = L\n")
             (mods / "mods.ini").write_text("[mods]\noff-pack = off\n", encoding="utf-8")
-            found = mp.mod_arenas(Path(d))
+            found = mp.mod_maps(Path(d), campaigns=False)
             self.assertEqual([(m["id"], m["pack"]) for m in found], [("a-1", "on-pack.zip")])
 
     def test_pictures_are_injected_once(self):

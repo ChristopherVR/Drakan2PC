@@ -33,6 +33,35 @@ class MapPreviewTests(unittest.TestCase):
             [(m["id"], m.get("name"), m["level"]) for m in mp.arenas(text)], [("a", "A", "L"), ("b", None, "L2")]
         )
 
+    def test_campaign_pack_levels_are_listed_under_their_own_names(self):
+        with tempfile.TemporaryDirectory() as temp:
+            src = Path(temp)
+            (src / "mods").mkdir()
+            with zipfile.ZipFile(src / "mods" / "campaign.zip", "w") as pack:
+                pack.writestr("mod.toml", 'id = "example"\ncampaign = "story"\nlevels = ["Village", "Arena Level"]\n')
+                pack.writestr("maps/arena.ini", "[arena a]\nname = Arena\nlevel = Arena Level\n")
+
+            maps = mp.mod_maps(src, campaigns=True)
+            self.assertEqual([(m["name"], m.get("campaign")) for m in maps], [("Arena", None), ("Village", "story")])
+            self.assertEqual([m["name"] for m in mp.mod_maps(src, campaigns=False)], ["Arena"])
+            (src / "mods" / "mods.ini").write_text("example = off\n", encoding="utf-8")
+            self.assertEqual(mp.mod_maps(src, campaigns=True), [])
+
+    def test_campaign_picture_uses_the_level_active_at_the_screenshot(self):
+        log = (
+            "[lifecycle] afterLevelLoad level='Level 0 - Intro' path='intro.lvl' ok=1\n"
+            "[lifecycle] afterLevelLoad level='Level 1E - Inquisitor's Lair' path='lair.lvl' ok=1\n"
+            "[gsr] requested window screenshot 1600x900 -> preview.png\n"
+            "[lifecycle] afterLevelLoad level='Level 1A - Surdana' path='surdana.lvl' ok=1\n"
+        )
+        self.assertEqual(mp.shot_level(log), "Level 1E - Inquisitor's Lair")
+        self.assertIsNone(mp.shot_level(log.partition("[gsr]")[0]))
+
+    def test_obstructed_campaign_arrival_uses_an_authored_view(self):
+        scene = mp.campaign_map("OotF 10 - Succubus Lair", "ootf")
+        primary = mp.capture_recipe(scene, 150, alternate=False)
+        self.assertLess(primary.index(" place "), primary.index(" shot preview"))
+
     def test_crop_drops_the_hud_strip_and_is_16_9(self):
         x0, y0, x1, y1 = mp.crop_box(1600, 900)
         self.assertEqual(y0, 0)
@@ -42,6 +71,10 @@ class MapPreviewTests(unittest.TestCase):
         x0, _, x1, y1 = mp.crop_box(960, 720)  # a 4:3 window: full width, shorter
         self.assertEqual((x0, x1), (0, 960))
         self.assertEqual(y1, 540)
+        x0, y0, x1, y1 = mp.crop_box(1600, 900, mp.CAMPAIGN_TOP)
+        self.assertEqual(y0, 81)
+        self.assertLessEqual(y1, int(900 * mp.KEEP_TOP))
+        self.assertAlmostEqual((x1 - x0) / (y1 - y0), 16 / 9, places=2)
 
     def test_black_and_flat_frames_are_rejected(self):
         w, h = 64, 36
@@ -49,6 +82,13 @@ class MapPreviewTests(unittest.TestCase):
         self.assertFalse(mp.frame_ok(w, h, 3, bytes([120]) * (w * h * 3))[0])
         stripes = bytes(v for y in range(h) for x in range(w) for v in [((x // 4) % 2) * 200 + 20] * 3)
         self.assertTrue(mp.frame_ok(w, h, 3, stripes)[0])
+
+    def test_dark_campaign_scene_with_visible_detail_is_accepted(self):
+        w, h = 64, 36
+        pixels = bytes(55 if x < 8 else 3 for _ in range(h) for x in range(w) for _ in range(3))
+        self.assertFalse(mp.frame_ok(w, h, 3, pixels)[0])
+        self.assertTrue(mp.frame_ok(w, h, 3, pixels, allow_dark=True)[0])
+        self.assertFalse(mp.frame_ok(w, h, 3, bytes(w * h * 3), allow_dark=True)[0])
 
     def test_png_round_trip_and_crop(self):
         w, h = 32, 18
@@ -78,6 +118,10 @@ class FailFastTests(unittest.TestCase):
         self.assertEqual(mp.run_problem(self.LOAD_FAILED, False, 20), "the level did not load")
         self.assertEqual(mp.run_problem(self.LOAD_OK, False, 20), "")
 
+    def test_the_game_reports_unavailable_levels_before_loading(self):
+        log = "[drakan] start level 'Missing' is not a level on the disc or in an enabled pack\n"
+        self.assertEqual(mp.run_problem(log, False, 1), mp.LEVEL_NOT_INSTALLED)
+
     def test_mod_maps_need_the_packs_loaded(self):
         builtin = "[arena] maps: 3 from built-in\n"
         self.assertEqual(mp.run_problem(builtin, True, 10), "", "too early to tell")
@@ -95,7 +139,7 @@ class FailFastTests(unittest.TestCase):
             with zipfile.ZipFile(src / "mods" / "pack.zip", "w") as z:
                 z.writestr("maps/m.ini", ini)
 
-            def fake_capture(m, a, exe):
+            def fake_capture(m, a, exe, *, alternate):
                 calls.append(m["id"])
                 return results.pop(0)
 

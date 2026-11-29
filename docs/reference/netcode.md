@@ -1034,8 +1034,13 @@ after deploying the play folder (Windows, PAL; `-NoMapPictures` skips it). For e
 without a picture it starts the game once in the arena world mode (`DRAKAN_ARENA_FORCE`, `DRAKAN_ARENA_PREVIEW_SHOT`, a
 1600 x 900 16:9 window, no stats overlay, HUD scale 0.5), takes the shot from the map's `preview` point, rejects black or
 flat frames (one retry), cuts the bottom 16 % (HUD orbs) and centre-crops to 16:9 into `previews/maps/<safe map name>.png`.
-`previews/` survives the play folder clean, so later builds skip maps that have one (`--force` remakes them). The pictures
-are made from the player's disc and never committed. The shot is a "hero shot" with Rynn in it (no free camera yet).
+`previews/` survives the play folder clean, so later builds skip maps that have one (`--force` remakes them). The game
+generates missing pictures from the player's disc.
+
+Campaign pictures use each level's full engine name for the PNG. The same build step starts the base campaign and enabled
+campaign packs on disposable save cards, takes a still from the native camera and trims the HUD and opening objective
+messages. The capture is accepted only if the requested level was active when the screenshot was taken. Host, Join and
+Lobby all use that picture when they show the level in co-op.
 Mod-pack maps (journal 2026-11-08/ootf-mp-map-pictures.md): the same script also pictures the `[arena]` sections of the
 enabled packs in `<play folder>/mods` (`maps/*.ini` of each zip, `mods.ini` honoured; `--no-mods` skips them), e.g. the ten
 Order of the Flame maps; `DRAKAN_ARENA_FORCE` waits for the packs' maps if the id is not known at init. Then
@@ -1054,7 +1059,7 @@ current view is whatever the player happens to look at, and the menu then kept s
 the user's data folder, `%LOCALAPPDATA%/Drakan2PC/previews/<safe map name>.png` (`DRAKAN_PREVIEW_DIR` overrides; never the
 repository or the play folder), and the Host / Join / lobby map card picks it up (centre band only: the native HUD along the
 bottom and the stats overlay are cropped). Lookup order (`drakan_map_preview_policy.h`, `map_preview_policy` test):
-`previews/<name>.png` next to the exe, `previews/mods/`, `previews/maps/` (the generated built-in pictures above), then
+`previews/<name>.png` next to the exe, `previews/mods/`, `previews/maps/` (the generated pictures above), then
 `DRAKAN_PREVIEW_DIR` when set, then, with the capture on only,
 the data folder and `previews/captured/`. A map without a picture shows the drawn sketch. Test aid
 `DRAKAN_ARENA_PREVIEW_SHOT=<file>` takes the shot by itself with `DRAKAN_ARENA_FORCE`
