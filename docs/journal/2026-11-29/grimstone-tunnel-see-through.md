@@ -96,5 +96,30 @@ with the blue-arched corridor behind her.
   in this view) and still leaves holes at corners. Faces on the tile box planes only: the same.
 * Scripts and renders: `build/review/tunnels/remake/` (`reg.py`, `cam.py`, `soup2.py`, `rend3.py`, `shell*.py`).
 
-Open decision: draw the OotF dungeon kit again (closed, plainer), keep the remakes only where they close, or keep them
-and darken what shows through.
+The owner chose to keep the Drakan 2 kit and fill its gaps in the converter (section 7).
+
+## 7. Fix: seal patches for the Drakan 2 kit (same day)
+
+* `ootfseal.ts` `sealPatches`, used by `useDiscModel` for rows with `seal` (the dungeon kit rows of
+  `ootfps2worldprops.ts`: hallway kit, stairs, entrances). Every OotF polygon on a plane of the OotF tile's box is cut
+  into cells of 1/64 unit (32 world units). A cell is open when no remade triangle at or behind the face (within 0.3
+  units; stone in front of the face does not count, a glancing view passes behind it) covers its middle. Open cells,
+  grown by one cell, become patches 0.004 units (8 world units) behind the face, merged into rectangles and clipped to
+  the OotF polygon, with the texture of the nearest remade triangle and its UV mapping carried on. Ceiling and floor
+  faces also get the whole face as a backstop just past their deepest stone (the vaults reach about 52 units above the
+  OotF ceiling), which closes the pin holes between the remade triangles. Walls get no backstop: their far side can be a
+  neighbouring room.
+* The front of an OotF face comes from its winding (the PC winding, front = reverse of the right-hand normal); the
+  converted vertex normals do not always agree.
+* Cost: Archway01 1463 -> 1731 drawn triangles, Right Turn 743 -> about 1370, ceiling 252 -> 488. Frame rate in the
+  test views unchanged within run noise.
+* Checked first offline (the scene from the RAM dump with the drawn triangles of the converted models,
+  `build/review/tunnels/sealtry.mts`): every pixel where the game showed the clear colour in the first view is covered,
+  patches sit in front of remade stone on 406 of 2 million pixels by a few units.
+* In the game (quicksave, private play folder `build/ootf-run/play-tunnels` with the converted pack): pixels of the exact
+  clear colour (81, 83, 111) over the 17 look-around frames 27,137 -> 144, over the 16 backward-walk frames 9,009 -> 6.
+  The near-colour count (+-3) stays at a few hundred per frame: those are stone texels of that tint, not holes.
+  Evidence: `build/review/tunnels/evidence/seal_a0_before_after.png`, `seal_up1_before_after.png`; runs `seal2-look`,
+  `seal2-back`.
+* Left: a few pin holes in remade walls (88 pixels in the steepest upward frame). Players get the fix with the next pack
+  conversion.
