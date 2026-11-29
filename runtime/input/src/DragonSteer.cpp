@@ -24,22 +24,6 @@ DragonSteerStep DragonSteer::step(const DragonSteerConfig& c, float dt) {
     return s;
 }
 
-bool DragonLockBreak::step(bool locked, float steer, int frame) {
-    if (!locked) {
-        reset();
-        return false;
-    }
-    if (sentAt_ >= 0 && frame - sentAt_ >= 0 && frame - sentAt_ < kRetryFrames)
-        return false; // a tap is on its way: wait for the lock to clear
-    if (std::isfinite(steer))
-        accum_ += std::fabs(steer);
-    if (accum_ < kBreakAngle)
-        return false;
-    accum_ = 0.0f;
-    sentAt_ = frame;
-    return true;
-}
-
 float dragonYaw(const float m[9]) {
     return std::atan2(-m[6], m[0]);
 }

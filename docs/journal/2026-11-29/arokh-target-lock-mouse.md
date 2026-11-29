@@ -40,7 +40,12 @@ The lock is a native toggle and stays until the button is pressed again. Pressin
 also cycles the breaths) leaves the player with a "locked" camera and no visible reason. Breath alone does not lock
 (`arokhcam-breath`: no `0x4000` while firing at the creature).
 
-## Fix
+## Fix (reverted the same day)
+
+The owner did not want the lock's behaviour changed; the auto-release below was reverted (commit after
+`21b2e42a`). Their actual report: the lock was not shown on screen, and it was still active after a dismount and remount.
+Those two questions are followed up in `arokh-target-lock-indicator.md`.
+
 
 `runtime/input`: `DragonLockBreak` (`input/DragonSteer.h`, unit tested in `dragon_steer_tests.cpp`) and its use in
 `InputModule::steerDragon`. In `dragon_mode = mouse`, once the mouse has asked for 0.05 rad (yaw plus pitch) while bit
@@ -49,7 +54,7 @@ Using the game's own button keeps every native target and camera state consisten
 the flag to clear before it may tap again, so a slow response cannot toggle the lock back on. A lock without mouse
 motion is left alone. Each release logs `[dragon] f=<n> mouse turn releases the target lock (button <mask>)`.
 
-## Verification
+## Verification (of the reverted fix)
 
 Exe from `Build-LocalGame.ps1 -Incremental` (dist refreshed, copied into the private folder), same recipe,
 `arokhcam-lock-after`:
