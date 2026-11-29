@@ -132,7 +132,8 @@ inline drakan_input::CameraProfile inputCameraProfile() {
             supports(Feature::MovementInput),
             guestAddress(0x4e90c0),
             guestAddress(0x131fa8),
-            guestAddress(0x4af7f8)};
+            guestAddress(0x4af7f8),
+            guestAddress(0x4dba68)};
 }
 
 } // namespace drakan_region

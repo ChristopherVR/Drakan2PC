@@ -1262,12 +1262,13 @@ void InputModule::carryDragonCamera(IGuest& g, uint32_t ctx, uint32_t dragon, co
     }
 }
 
-// Handle flags (+4): bit 0x20 is clear while a scene's run/stop action holds the object (its controller does not run)
-// and set again when the scene gives it back (Arokh and Rynn on foot read 0x...1069 in play, Arokh 0x...1049 through
-// Wartok's quickening scene; RAM watch, docs/reference/input.md). Same offset on every disc profile.
-constexpr uint32_t kHandleFlags = 0x4, kHandleControlled = 0x20;
-
 bool InputModule::controlledActorHeld(IGuest& g) const {
+    constexpr uint32_t kActiveSequenceCount = 0x23c;
+    constexpr uint32_t kHandleFlags = 0x4, kHandleRunning = 0x20;
+    // Arokh can move under player control with bit 0x20 clear after a save restore. A sequence must be running
+    // for the clear bit to signal a scene's run/stop action.
+    if (camera_.sequenceManager && !g.read32(camera_.sequenceManager + kActiveSequenceCount))
+        return false;
     const auto& l = camera_.layout;
     const auto valid = [](uint32_t address, uint64_t bytes) {
         const uint32_t p = address & 0x1fffffffu;
@@ -1275,7 +1276,7 @@ bool InputModule::controlledActorHeld(IGuest& g) const {
     };
     const uint32_t ctx = g.read32(camera_.context);
     const uint32_t h = valid(ctx, uint64_t(l.contextActor) + 4) ? g.read32(ctx + l.contextActor) : 0;
-    return valid(h, uint64_t(kHandleFlags) + 4) && !(g.read32(h + kHandleFlags) & kHandleControlled);
+    return valid(h, uint64_t(kHandleFlags) + 4) && !(g.read32(h + kHandleFlags) & kHandleRunning);
 }
 
 // dragon_mode = mouse: the counts gathered since the last world tick turn the controlled Arokh's transform about the

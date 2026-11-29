@@ -800,6 +800,8 @@ static void testDragonMouseSteer() {
         // both come back when the scene gives him back
         FakeGuest g;
         setup(g);
+        const uint32_t sequenceCount = CameraProfile{}.sequenceManager + 0x23c;
+        g.write32(sequenceCount, 1);
         g.write32(actorHandle + 4, 0x1049);
         InputModule m;
         m.initHeadless(c);
@@ -820,6 +822,14 @@ static void testDragonMouseSteer() {
         m.beginFrame(f);
         m.beforePadMgrUpdate(g, true);
         NEAR(yawOf(g), -0.2, 1e-4); // the counts of the held tick are dropped, this tick's apply
+        CHECK(m.fillPadSample(0, 0, buf));
+        CHECK((unpackPadSample(buf).buttons & Pad::SQUARE) != 0);
+        // A restored Grimstone save has bit 0x20 clear during regular, steerable gameplay.
+        g.write32(sequenceCount, 0);
+        g.write32(actorHandle + 4, 0x1055);
+        m.beginFrame(f);
+        m.beforePadMgrUpdate(g, true);
+        NEAR(yawOf(g), -0.4, 1e-4);
         CHECK(m.fillPadSample(0, 0, buf));
         CHECK((unpackPadSample(buf).buttons & Pad::SQUARE) != 0);
     }

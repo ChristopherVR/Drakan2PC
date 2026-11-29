@@ -332,7 +332,7 @@ private:
     bool dragon_ = false; // controlled-actor role reported through beforePadMgrUpdate
     bool dragonTrace_ = false;
     DragonSteer dragonSteer_; // dragon_mode = mouse: counts not yet turned into Arokh's heading / pitch
-    // A scene holds the controlled actor (its handle flag 0x20 is clear): no mouse steering, and the live
+    // An active scene holds the controlled actor: no mouse steering, and the live
     // scheme's Attack button is taken out of the pad sample (sceneHeldButtons_), from the controller and the mouse
     // alike.
     bool sceneHeld_ = false;
