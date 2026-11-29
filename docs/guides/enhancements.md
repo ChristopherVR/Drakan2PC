@@ -35,7 +35,7 @@ Choose **30** (the original), **60** or **Uncapped** under PC Settings → Displ
 
 ## Ray tracing and DLSS
 
-**Modern water** adds ray-traced reflections and waves, and **ray-traced shadows** add soft sun and light shadows with ambient occlusion. The Direct3D 11 renderer traces them in hardware on a DirectX Raytracing GPU; the default WebGPU renderer traces them in compute shaders on any GPU, at a lower resolution and frame rate. **Renderer** (Display page, applied after a restart) switches between the two on Windows.
+**Modern water** adds waves, refraction, depth absorption, and shoreline foam. Turn on **Ray-traced reflections** as well to see scene reflections in modern water. **Ray-traced shadows** adds soft sun and light shadows with ambient occlusion. The Direct3D 11 renderer traces these effects in hardware on a DirectX Raytracing GPU. The WebGPU renderer traces them in compute shaders at a lower resolution and frame rate. **Renderer** on the Display page switches between the two on Windows after a restart.
 
 <!-- media:rt-compare -->
 
