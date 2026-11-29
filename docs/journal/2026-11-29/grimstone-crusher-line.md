@@ -83,3 +83,23 @@ owner's card.
   same class and parameters.
 * The gust and Triggered Sound location changes in other levels were not played.
 * The PC game was not run.
+
+## Follow-up: old saves are repaired on load (same day)
+
+The owner's quicksave (Slot33 of 06:29) still repeated the line with the fixed pack, as found above. Instead of patching
+the one file, the repair became a save revision rule, so every Grimstone save of an older pack is upgraded when it loads:
+
+* runtime `hle/SaveUpgrade` kind `ReclassObjects`, manifest `save_reclassed_objects = ["<rev> | <level> | <uid> |
+  <class hex> <class hex>"]`: the record a pair names for the uid, when its class id is the old one, gets the new class
+  (same database); wired in `ModPack.cpp` and `drakan_save_guard.cpp` (`N object(s) reclassed` in the `[saves]` line).
+  Test: `save_upgrade_test` (reclassed record keeps its bytes; another class, an untouched uid and a spawned record of
+  the same class are left alone; a second upgrade changes nothing).
+* formats: `convert.ts` reports the objects given PC class defaults (`pcDefaultObjects`); the pipeline takes the sound
+  objects among them whose Play Mode changed and picks a class of the same database, engine and fields whose defaults
+  are the PC values (`saverevisions.ts` `reclassTarget`, fewest other differences). Location or period changes
+  (Grotto, Succubus Lair, the gusts) only move or pace a sound and get no rule.
+* Pack: `save revision 5 (new)`, `5 | OotF 04 - Grimstone Mines | 2676 | 3f8 8ac` and `... | 2681 | 3f8 8ac` (class
+  1016 `Sound Trigger` -> 2220 `Sound FX`, the hand repair above); save build `493b53de681b8791` kept.
+* Run `save-reclass` (owner's Slot33, new exe and pack, `DRAKAN_SND_DBG=1`, idle 45 s at the crusher): `upgraded on
+  load: ... 2 object(s) reclassed`, the original archived in the run's `save-backups`, 0 plays of `3026b` (base-snd: 29
+  in 44 s), the level plays on (`build/review/crusher-save/runs/save-reclass/`).

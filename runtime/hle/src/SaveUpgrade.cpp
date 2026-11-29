@@ -96,7 +96,17 @@ bool parseSaveRevisionRule(const std::string& line, SaveRevisionRule::Kind kind,
         return false;
     r.revision = static_cast<int>(rev);
     r.level = f[1];
-    if (kind != SaveRevisionRule::Kind::ReplaceEffects) {
+    if (kind == SaveRevisionRule::Kind::ReclassObjects) {
+        const std::vector<std::string> cls = f.size() == 4 ? words(f[3]) : std::vector<std::string>();
+        u32 id = 0, from = 0, to = 0;
+        if (f.size() != 4 || !toU32(f[2], 10, id) || id == 0 || cls.size() != 2 || !toU32(cls[0], 16, from) ||
+            !toU32(cls[1], 16, to) || !from || !to || from > 0xFFFF || to > 0xFFFF || from == to)
+            return false;
+        r.ids.push_back(id);
+        r.needs.push_back(0);
+        r.fromClass = static_cast<u16>(from);
+        r.toClass = static_cast<u16>(to);
+    } else if (kind != SaveRevisionRule::Kind::ReplaceEffects) {
         if (f.size() != 3)
             return false;
         for (const std::string& w : words(f[2])) {
@@ -128,6 +138,11 @@ bool parseSaveRevisionRule(const std::string& line, SaveRevisionRule::Kind kind,
 
 std::string formatSaveRevisionRule(const SaveRevisionRule& r) {
     std::string s = std::to_string(r.revision) + " | " + r.level + " | ";
+    if (r.kind == SaveRevisionRule::Kind::ReclassObjects) {
+        char b[64];
+        std::snprintf(b, sizeof b, "%u | %x %x", r.ids.empty() ? 0u : r.ids[0], r.fromClass, r.toClass);
+        return s + b;
+    }
     if (r.kind != SaveRevisionRule::Kind::ReplaceEffects) {
         for (size_t i = 0; i < r.ids.size(); ++i) {
             s += (i ? " " : "") + std::to_string(r.ids[i]);
@@ -166,10 +181,12 @@ bool upgradeSave(const std::vector<u8>& in, const std::vector<const SaveRevision
     out.clear();
     report = {};
     std::vector<std::pair<u32, u32>> ids; // (id, required id or 0)
-    std::vector<const SaveRevisionRule*> replace, relink;
+    std::vector<const SaveRevisionRule*> replace, relink, reclass;
     std::vector<u32> togglers;
     for (const SaveRevisionRule* r : rules) {
-        if (r->kind == SaveRevisionRule::Kind::AddObjects)
+        if (r->kind == SaveRevisionRule::Kind::ReclassObjects)
+            reclass.push_back(r);
+        else if (r->kind == SaveRevisionRule::Kind::AddObjects)
             for (size_t i = 0; i < r->ids.size(); ++i)
                 ids.emplace_back(r->ids[i], i < r->needs.size() ? r->needs[i] : 0u);
         else if (r->kind == SaveRevisionRule::Kind::ResetTogglers)
@@ -332,6 +349,21 @@ bool upgradeSave(const std::vector<u8>& in, const std::vector<const SaveRevision
                 }
             }
         }
+    }
+    // Level objects: the record their pair names, when still of the old class, gets the rule's class.
+    for (const SaveRevisionRule* r : reclass) {
+        const auto s = r->ids.empty() ? slotOf.end() : slotOf.find(r->ids[0]);
+        if (s == slotOf.end() || s->second >= records)
+            continue; // not a saved record: the level file's object is the new one
+        const auto e = std::find_if(ents.begin(), ents.end(),
+                                    [&](const Ent& x) { return x.type == 0x102 && x.id == s->second + 1; });
+        std::vector<u8> d;
+        if (e == ents.end() || !unzlib(&in[e->off], e->size, d) || d.size() < 4 ||
+            (rd32(d.data()) & 0xFFFF) != r->fromClass)
+            continue;
+        wr32(d, 0, (rd32(d.data()) & 0xFFFF0000u) | r->toClass);
+        patches.push_back({e->type, e->id, e->sub, zlibStored(d), false});
+        ++report.reclassed;
     }
     for (const SaveRevisionRule* r : relink) {
         const auto dragon = slotOf.find(r->ids[0]);

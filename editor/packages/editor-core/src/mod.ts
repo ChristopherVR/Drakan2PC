@@ -123,6 +123,7 @@ export interface ModMeta {
     saveReplacedEffects?: string[];
     saveRelinkedPowerUps?: string[];
     saveResetTogglers?: string[];
+    saveReclassedObjects?: string[];
 }
 
 /** A `one_way_exits` entry: `Level title @ x, y, z` (numbers, the exit object's position). */
@@ -210,7 +211,10 @@ export function validateModMeta(m: ModMeta): void {
         if (why) throw new ModError(`level "${level}": ${why}`);
     }
     for (const [level, aspect] of Object.entries(m.levelAspect ?? {})) {
-        const [w, h] = aspect.replace(/ fill$/, '').split(':').map(Number);
+        const [w, h] = aspect
+            .replace(/ fill$/, '')
+            .split(':')
+            .map(Number);
         const value = h === undefined ? w! : w! / h;
         if (!LEVEL_ASPECT_PATTERN.test(aspect) || !(value >= 1 && value <= 4))
             throw new ModError(`levelAspect of "${level}" must be like 4:3 (between 1 and 4)`);
@@ -254,7 +258,8 @@ export function buildManifestToml(m: ModMeta): string {
     if (m.campaign && m.campaignTreasure === false) l.push('campaign_treasure = false');
     if (m.campaign && m.campaignGoldCounter === false) l.push('campaign_gold_counter = false');
     const aspects = Object.entries(m.levelAspect ?? {});
-    if (aspects.length) l.push(`level_aspect = [${aspects.map(([level, a]) => tomlStr(`${level} = ${a}`)).join(', ')}]`);
+    if (aspects.length)
+        l.push(`level_aspect = [${aspects.map(([level, a]) => tomlStr(`${level} = ${a}`)).join(', ')}]`);
     if (m.oneWayExits?.length) l.push(`one_way_exits = [${m.oneWayExits.map(tomlStr).join(', ')}]`);
     if (m.terrainChunkTextures !== undefined) l.push(`terrain_chunk_textures = ${m.terrainChunkTextures}`);
     if (m.saveScope) l.push(`save_scope = ${tomlStr(m.saveScope)}`);
@@ -265,6 +270,7 @@ export function buildManifestToml(m: ModMeta): string {
             ['save_replaced_effects', m.saveReplacedEffects],
             ['save_relinked_powerups', m.saveRelinkedPowerUps],
             ['save_reset_togglers', m.saveResetTogglers],
+            ['save_reclassed_objects', m.saveReclassedObjects],
         ];
         for (const [key, v] of lines) if (v?.length) l.push(`${key} = [${v.map(tomlStr).join(', ')}]`);
     }
@@ -392,9 +398,7 @@ export async function srscRoundTrips(reader: SrscReader, indices: number[]): Pro
 
 /** The manifest text with another pack id (and name), so a copy of a pack can sit beside the original. */
 export function retagManifestToml(toml: string, id: string, name: string): string {
-    return toml
-        .replace(/^id\s*=\s*".*"$/m, `id = "${id}"`)
-        .replace(/^name\s*=\s*".*"$/m, `name = "${name}"`);
+    return toml.replace(/^id\s*=\s*".*"$/m, `id = "${id}"`).replace(/^name\s*=\s*".*"$/m, `name = "${name}"`);
 }
 
 /**

@@ -431,6 +431,7 @@ bool parseManifest(const std::string& textIn, bool json, Manifest& m, std::strin
     m.saveReplacedEffects = many("save_replaced_effects");
     m.saveRelinkedPowerUps = many("save_relinked_powerups");
     m.saveResetTogglers = many("save_reset_togglers");
+    m.saveReclassedObjects = many("save_reclassed_objects");
     m.author = one("author");
     m.description = one("description");
     m.profiles = many("target.profile");

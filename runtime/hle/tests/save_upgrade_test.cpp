@@ -416,6 +416,33 @@ int main() {
         CHECK(upgradeSave(out, rules({}, {&tog}), again, rep, err) && rep.togglers == 0 && again == out);
     }
 
+    // ---- a level object's saved record gets another class of its database
+    {
+        const std::vector<Entry> src = levelSave();
+        const std::vector<u8> file = container(src);
+        SaveRevisionRule re, other, absent, bad;
+        CHECK(parseSaveRevisionRule("1 | L | 10 | 3a2b 8ac", SaveRevisionRule::Kind::ReclassObjects, re));
+        CHECK(re.ids.size() == 1 && re.ids[0] == 10 && re.fromClass == 0x3a2b && re.toClass == 0x8ac);
+        CHECK(formatSaveRevisionRule(re) == "1 | L | 10 | 3a2b 8ac");
+        CHECK(parseSaveRevisionRule("1 | L | 30 | 3a2b 8ac", SaveRevisionRule::Kind::ReclassObjects, other)); // 0x500
+        CHECK(parseSaveRevisionRule("1 | L | 20 | 3a2b 8ac", SaveRevisionRule::Kind::ReclassObjects, absent));
+        CHECK(!parseSaveRevisionRule("1 | L | 10 | 3a2b 3a2b", SaveRevisionRule::Kind::ReclassObjects, bad));
+        CHECK(!parseSaveRevisionRule("1 | L | 10 20 | 3a2b 8ac", SaveRevisionRule::Kind::ReclassObjects, bad));
+        std::vector<u8> out;
+        SaveUpgradeReport rep;
+        std::string err;
+        // object 30's record is another class, object 20 is untouched (no record): nothing changes
+        CHECK(upgradeSave(file, rules({}, {&other, &absent}), out, rep, err) && !rep.changed() && out == file);
+        CHECK(upgradeSave(file, rules({}, {&re}), out, rep, err) && rep.reclassed == 1 && rep.replaced == 0);
+        std::vector<Entry> es;
+        // record 1 (object 10) reclassed in its database; the spawned record 3 of the same class is left alone
+        CHECK(entries(out, es) && r32(es[0].data, 0) == 0x108acu && r32(es[2].data, 0) == 0x13a2bu);
+        CHECK(std::vector<u8>(es[0].data.begin() + 4, es[0].data.end()) ==
+              std::vector<u8>(src[0].data.begin() + 4, src[0].data.end()));
+        std::vector<u8> again;
+        CHECK(upgradeSave(out, rules({}, {&re}), again, rep, err) && rep.reclassed == 0 && again == out);
+    }
+
     printf("save_upgrade_test: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

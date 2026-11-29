@@ -504,6 +504,7 @@ was made with, and the game refuses a save it cannot vouch for.
   save_added_objects = ["1 | OotF 01 - Ruined Village | 3353@2855"]                 # rev | level | uid[@needed uid] ...
   save_replaced_effects = ["1 | OotF 01 - Ruined Village | 3a2b 48d5 | 321687 197611"] # rev | level | class inert | x z
   save_reset_togglers = ["1 | OotF 01 - Ruined Village | 2337 2684"]                 # rev | level | toggler ...
+  save_reclassed_objects = ["5 | OotF 04 - Grimstone Mines | 2676 | 3f8 8ac"]       # rev | level | uid | class new
   # save_relinked_powerups = ["<rev> | <level> | <dragon> <power-up> ..."]           # read by the game, not written yet
   ```
 
@@ -518,7 +519,8 @@ was made with, and the game refuses a save it cannot vouch for.
   pedestal); a spawned record without a uid of the old class at (x, z) +- 64 gets
   the inert twin class (same database, same engine class, no particles or sound: the converter adds `<name> (off)`);
   a dragon record whose power-up list is empty with the "taken" mark gets its power-up slots back; a toggler record's
-  saved state word `(state << 16) | 121` gets state 0. A save it cannot parse is read as it is (logged). Log: `[saves]
+  saved state word `(state << 16) | 121` gets state 0; the record a pair names for a reclassed uid, when its class id
+  is the old one, gets the new class of the same database. A save it cannot parse is read as it is (logged). Log: `[saves]
   <file> (pack '<id>' revision 0 < 1): upgraded on load: ...`.
 
   The converter computes the lists: added objects are the `obj|` layout keys missing from the previous pack (or, when
@@ -526,7 +528,10 @@ was made with, and the game refuses a save it cannot vouch for.
   with); effect swaps come from the falling-tree Movers whose class "Special Effect" it clears, relinks from every PC
   dragon (engine 28) and the Dragon Power-ups (57) it links (collected, not written: a breathless dragon of an older
   pack is given the fire stand-in by the game itself, `drakan_dragon_breath.cpp`, journal 2026-11-16/breath-old-saves.md), togglers from the zone-culling togglers, the needed uid of a
-  blow-up prop from its generator. Lines the previous
+  blow-up prop from its generator, reclassed uids from the sound objects (engine 6) that now take a PC class default
+  Play Mode onto the object: an old record keeps the parameter list its pack wrote and so the PS2 class default (a
+  one-shot line looped), and gets a class of the same database and fields whose defaults are the PC values
+  (`reclassTarget`; Grimstone's crusher lines 2676 and 2681 become the disc's `Sound FX`). Lines the previous
   pack listed keep their revision; anything new opens revision previous + 1 (`save revision N (new)` in the log). A new
   build (old saves refused) starts again at 0.
 * **The record.** When the game writes a save (`<saveId>Slot<n>/<level>.rsg`, manual, quick and level-change saves

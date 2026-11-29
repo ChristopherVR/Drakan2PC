@@ -348,6 +348,7 @@ PackRevisions revisionsOf(const hle::mods::Manifest& m) {
     take(m.saveReplacedEffects, Kind::ReplaceEffects);
     take(m.saveRelinkedPowerUps, Kind::RelinkPowerUps);
     take(m.saveResetTogglers, Kind::ResetTogglers);
+    take(m.saveReclassedObjects, Kind::ReclassObjects);
     std::fprintf(stderr, "[saves] content pack '%s' save revision %d: %zu upgrade rule(s) for older saves\n",
                  m.id.c_str(), pr.revision, pr.rules.size());
     return pr;
@@ -449,7 +450,8 @@ UpgradeState upgradeFile(const fs::path& host, std::vector<uint8_t>* data, std::
             visibility = &kVillageSpit;
         if (rev >= pr.revision)
             continue;
-        for (const Kind kind : {Kind::AddObjects, Kind::ReplaceEffects, Kind::RelinkPowerUps, Kind::ResetTogglers})
+        for (const Kind kind :
+             {Kind::AddObjects, Kind::ReplaceEffects, Kind::RelinkPowerUps, Kind::ResetTogglers, Kind::ReclassObjects})
             for (const auto* r : hle::mods::rulesFor(pr.rules, kind, level, rev))
                 rules.push_back(r);
         about += (about.empty() ? "" : ", ") + ("pack '" + pr.id + "' revision ") + std::to_string(rev) + " < " +
@@ -490,9 +492,10 @@ UpgradeState upgradeFile(const fs::path& host, std::vector<uint8_t>* data, std::
         std::fprintf(
             stderr,
             "[saves] %s (%s): upgraded on load: level objects added [%s], %zu spawned record(s) made inert, "
-            "%zu dragon(s) given their power-ups again, %zu toggler(s) reset, %zu creature class(es) mapped%s\n",
+            "%zu dragon(s) given their power-ups again, %zu toggler(s) reset, %zu object(s) reclassed, %zu creature "
+            "class(es) mapped%s\n",
             name.c_str(), about.c_str(), list.c_str(), report.replaced, report.relinked, report.togglers,
-            report.reclassified, report.visibilityRestored ? ", scenery visibility restored" : "");
+            report.reclassed, report.reclassified, report.visibilityRestored ? ", scenery visibility restored" : "");
         u.state = UpgradeState::Replaced;
     }
     if (u.state != UpgradeState::Replaced)

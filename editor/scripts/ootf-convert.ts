@@ -53,6 +53,7 @@ import {
     formatSaveRelinkedPowerUps,
     formatSaveReplacedEffects,
     formatSaveResetTogglers,
+    formatSaveReclassedObjects,
     packSaveLayout,
     planSaveRevisions,
     readSaveRevisions,
@@ -567,6 +568,7 @@ for (const w of [...res.warnings, ...pack.warnings]) console.warn('warning:', w)
         [],
         new Map(Object.entries(res.saveTogglers ?? {})),
         new Map(Object.entries(res.saveAddRequires ?? {})),
+        res.saveReclasses ?? [],
     );
     pack.files['mod.toml'] = strToU8(
         buildManifestToml({
@@ -580,19 +582,21 @@ for (const w of [...res.warnings, ...pack.warnings]) console.warn('warning:', w)
                       saveReplacedEffects: revisions.replaced.map(formatSaveReplacedEffects),
                       saveRelinkedPowerUps: revisions.relinked.map(formatSaveRelinkedPowerUps),
                       saveResetTogglers: revisions.resetTogglers.map(formatSaveResetTogglers),
+                      saveReclassedObjects: revisions.reclassed.map(formatSaveReclassedObjects),
                   }
                 : {}),
         }),
     );
     if (revisions.revision)
         console.log(
-            `save revision ${revisions.revision}${bumped ? ' (new)' : ''}: older saves get ${revisions.added.reduce((n, a) => n + a.ids.length, 0)} added object(s), ${revisions.replaced.length} retired effect(s), ${revisions.relinked.length} relinked dragon(s) and ${revisions.resetTogglers.reduce((n, t) => n + t.ids.length, 0)} reset toggler(s) when they load`,
+            `save revision ${revisions.revision}${bumped ? ' (new)' : ''}: older saves get ${revisions.added.reduce((n, a) => n + a.ids.length, 0)} added object(s), ${revisions.replaced.length} retired effect(s), ${revisions.relinked.length} relinked dragon(s), ${revisions.resetTogglers.reduce((n, t) => n + t.ids.length, 0)} reset toggler(s) and ${revisions.reclassed.length} reclassed object(s) when they load`,
         );
     for (const line of [
         ...revisions.added.map(formatSaveAddedObjects),
         ...revisions.replaced.map(formatSaveReplacedEffects),
         ...revisions.relinked.map(formatSaveRelinkedPowerUps),
         ...revisions.resetTogglers.map(formatSaveResetTogglers),
+        ...revisions.reclassed.map(formatSaveReclassedObjects),
     ])
         console.log(`  ${line}`);
     const d = choice.diff;

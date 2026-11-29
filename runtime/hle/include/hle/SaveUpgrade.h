@@ -33,6 +33,8 @@ struct SaveRevisionRule {
                         // <z>"]`
         RelinkPowerUps, // manifest `save_relinked_powerups = ["<rev> | <level title> | <dragon id> <power-up id> ..."]`
         ResetTogglers,  // manifest `save_reset_togglers = ["<rev> | <level title> | <toggler id> ..."]`
+        ReclassObjects, // manifest `save_reclassed_objects = ["<rev> | <level title> | <object id> | <class hex> <class
+                        // hex>"]`
     };
     Kind kind = Kind::AddObjects;
     int revision = 0;     // the pack revision that made the change: applies to saves of an older revision
@@ -43,6 +45,8 @@ struct SaveRevisionRule {
     std::vector<u32> needs;
     // ReplaceEffects: saved records without a level id whose class id (low 16 bits of the record's class word) is
     // `fromClass` and whose position is within kEffectRadius (x / z) of (x, z) get class `toClass` (same database).
+    // ReclassObjects: the saved record of level object `ids[0]`, when its class id is `fromClass`, gets `toClass` (same
+    // database): a sound object whose old record lacks the PC defaults the pack now writes onto the object.
     u16 fromClass = 0, toClass = 0;
     float x = 0, z = 0;
 };
@@ -85,10 +89,11 @@ struct SaveUpgradeReport {
     size_t replaced = 0;    // spawned records given their inert class
     size_t relinked = 0;    // dragons whose power-up links were restored
     size_t togglers = 0;    // togglers whose saved state was cleared
+    size_t reclassed = 0;   // level object records given their rule's class
     size_t reclassified = 0;
     bool visibilityRestored = false;
     bool changed() const {
-        return !added.empty() || replaced || relinked || togglers || reclassified || visibilityRestored;
+        return !added.empty() || replaced || relinked || togglers || reclassed || reclassified || visibilityRestored;
     }
 };
 
@@ -102,6 +107,7 @@ struct SaveUpgradeReport {
 //  * RelinkPowerUps: a saved dragon record with the "taken" mark and an empty list gets (0, n, power-up slots) back,
 //  for
 //    the power-ups the save names (in a pair, or added above); any other layout is left alone;
+//  * ReclassObjects: the record a pair names for the object id, when of the rule's class, gets the new class;
 //  * ResetTogglers: a saved toggler record with exactly one (state << 16) | kTogglerEngine word of a state 1..255 after
 //    the common header gets state 0.
 // The container keeps every other entry; bytes after the index (an old, longer save the game overwrote in place) are
