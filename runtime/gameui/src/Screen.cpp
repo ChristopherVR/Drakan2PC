@@ -1181,6 +1181,13 @@ void InventoryScreen::drawItemDetail(const Snapshot& s, const ItemEntry* it, con
     d.line({rule.x, rule.y}, {rule.right(), rule.y}, withAlpha(th.brassDim, 200), lf_.px(1.5f));
     y += 18;
 
+    for (const std::string_view effect : weaponEffectDescriptions(it->effects)) {
+        if (effect.empty())
+            continue;
+        textD(d, {x, y, w, 32}, std::string(effect), FontRole::Small, th.brass);
+        y += 34;
+    }
+
     // A stack (elixirs, potions, quivers): how many, above the native stat lines.
     if (it->stackable) {
         textD(d, {x, y, w, 36}, kAmountLabel, FontRole::Body, th.textMuted);
@@ -1766,6 +1773,12 @@ void InventoryScreen::drawShop(const Snapshot& s, DrawList& d) const {
         textD(d, {card.x + 220, card.y + 72, card.w - 240, 30}, categoryLabel(st.category), FontRole::Small,
               th.textMuted);
         float y = card.y + 112;
+        for (const std::string_view effect : weaponEffectDescriptions(st.effects)) {
+            if (effect.empty() || y >= card.bottom() - 30)
+                continue;
+            textD(d, {card.x + 220, y, card.w - 240, 32}, std::string(effect), FontRole::Small, th.brass);
+            y += 34;
+        }
         for (size_t i = 1; i < st.details.size() && y < card.bottom() - 30; ++i) {
             textD(d, {card.x + 220, y, card.w - 240, 32}, st.details[i], FontRole::Small, th.text);
             y += 34;

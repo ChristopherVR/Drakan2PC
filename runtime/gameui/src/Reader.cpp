@@ -1,6 +1,7 @@
 #include "gameui/Reader.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstring>
 
@@ -32,20 +33,24 @@ const char* readStatusName(ReadStatus s) {
     return "?";
 }
 
-uint32_t resourceClass(const IGuestMemory& m, uint32_t res, uint32_t index) {
+namespace {
+uint32_t resourceField(const IGuestMemory& m, uint32_t res, uint32_t index, uint32_t field) {
+    if (!isRamPointer(res))
+        return 0;
     const uint32_t table = m.read32(res + a::res::kRecordTable);
     const uint32_t count = m.read32(res + a::res::kRecordCount);
-    if (!isRamPointer(table) || index >= count)
+    if (!isRamPointer(table) || index > count || index >= 0xffff)
         return 0;
-    return m.read32(table + index * a::res::kRecordSize + a::res::kRecClass);
+    return m.read32(table + index * a::res::kRecordSize + field);
+}
+} // namespace
+
+uint32_t resourceClass(const IGuestMemory& m, uint32_t res, uint32_t index) {
+    return resourceField(m, res, index, a::res::kRecClass);
 }
 
 uint32_t resourceProps(const IGuestMemory& m, uint32_t res, uint32_t index) {
-    const uint32_t table = m.read32(res + a::res::kRecordTable);
-    const uint32_t count = m.read32(res + a::res::kRecordCount);
-    if (!isRamPointer(table) || index >= count)
-        return 0;
-    return m.read32(table + index * a::res::kRecordSize + a::res::kRecProps);
+    return resourceField(m, res, index, a::res::kRecProps);
 }
 
 uint32_t prop(const IGuestMemory& m, uint32_t block, uint32_t id) {
@@ -161,6 +166,63 @@ uint32_t slotRecord(uint32_t ctl, int slot) {
     return ctl + a::ctl::kSlots + static_cast<uint32_t>(slot) * a::ctl::kSlotStride;
 }
 
+WeaponEffect secondaryEffect(uint32_t id) {
+    // RESOURES generator IDs. Several weapons, including converted OotF weapons, reuse these effects.
+    switch (id & 0xffff) { // the resource bank is assigned when the level loads
+        case 0x3cd0:       // Frost Secondary Gen
+        case 0x3f0a:       // Rynn's Ice Ring Gen
+            return WeaponEffect::Freeze;
+        case 0x3cd2: // Fire Secondary Gen
+        case 0x4071: // Fire Ring Gen
+            return WeaponEffect::Burn;
+        case 0x3ccf: // Lightning Secondary Gen
+            return WeaponEffect::Lightning;
+        case 0x3cce: // Earth Secondary Gen
+            return WeaponEffect::Impale;
+        case 0x3cd3: // Dark Secondary Gen
+            return WeaponEffect::LifeDrain;
+        case 0x4145: // Rynn's Crystal Ring Gen
+            return WeaponEffect::CrystalRing;
+        default:
+            return WeaponEffect::None;
+    }
+}
+
+WeaponEffect hitEffect(const IGuestMemory& m, uint32_t res, uint32_t index) {
+    switch (resourceClass(m, res, index)) {
+        case 0x10020: // freeze damage effect
+            return WeaponEffect::Freeze;
+        case 0x10005: // burn damage effect
+            return WeaponEffect::Burn;
+        default:
+            return WeaponEffect::None;
+    }
+}
+
+WeaponEffects readWeaponEffects(const IGuestMemory& m, uint32_t res, uint32_t cls, uint32_t pb) {
+    WeaponEffects effects;
+    if (!isRamPointer(pb) || !isRamPointer(m.read32(pb + a::props::kData)))
+        return effects;
+    if (cls == a::cls::kMelee) {
+        const uint32_t secondary = prop(m, pb, a::props::kMeleeSecondary);
+        if (resourceClass(m, res, secondary) == 0x1003f) // object generator
+            effects.special = secondaryEffect(resourceField(m, res, secondary, a::res::kRecId));
+        effects.hit = hitEffect(m, res, prop(m, pb, a::props::kMeleeHitEffect));
+        const float health = std::bit_cast<float>(prop(m, pb, a::props::kMeleeHealthSteal));
+        effects.healsOnHit = health > 0.0f && health <= 100.0f;
+    } else if (cls == a::cls::kAmmoA || cls == a::cls::kBow) {
+        uint32_t ammo = prop(m, pb, cls == a::cls::kBow ? a::props::kBowAmmoObject : a::props::kAmmoProjectile);
+        if (cls == a::cls::kBow && resourceClass(m, res, ammo) == a::cls::kAmmoA)
+            ammo = prop(m, resourceProps(m, res, ammo), a::props::kAmmoProjectile);
+        if (resourceClass(m, res, ammo) == 0x1005f) { // weapon projectile
+            effects.hit = hitEffect(m, res, prop(m, resourceProps(m, res, ammo), a::props::kProjectileHitEffect));
+            if ((resourceField(m, res, ammo, a::res::kRecId) & 0xffff) == 0x37bd) // Hoarfrost's impact generator
+                effects.hit = WeaponEffect::Freeze;
+        }
+    }
+    return effects;
+}
+
 void readItem(const IGuestMemory& m, const GuestRoots& r, uint32_t h, ItemEntry& e) {
     e.handle = h;
     e.objectType = m.read32(h + a::actor::kType);
@@ -176,6 +238,7 @@ void readItem(const IGuestMemory& m, const GuestRoots& r, uint32_t h, ItemEntry&
             e.stance = prop(m, pb, dualwield::kPropStance);
         }
         e.dropAllowed = prop(m, pb, a::props::kDropAllowed) != 0;
+        e.effects = readWeaponEffects(m, r.res, e.classId, pb);
         if (e.category == ItemCategory::Bow && isRamPointer(m.read32(pb + a::props::kData))) {
             const uint32_t ammo = prop(m, pb, a::props::kBowAmmoObject);
             // An empty ODB reference (0 on disk) also appears as -1 after the engine resolves it.
@@ -201,6 +264,35 @@ void readItem(const IGuestMemory& m, const GuestRoots& r, uint32_t h, ItemEntry&
 }
 
 } // namespace
+
+WeaponEffects readSelectedWeaponEffects(const IGuestMemory& m, uint32_t ctl) {
+    if (!isRamPointer(ctl) || !m.read32(ctl + a::ctl::kDetailsValid))
+        return {};
+    const int pane = m.readS32(ctl + a::ctl::kPane);
+    int cell = m.readS32(ctl + a::ctl::kSelection);
+    if (pane == 1)
+        return {};
+    if (pane == 2)
+        cell = a::ctl::kSelShopStock;
+    if (cell != a::ctl::kSelShopStock && (cell < 0 || cell >= a::ctl::kSlotCount))
+        return {};
+    uint32_t handle = m.read32(slotRecord(ctl, cell) + a::slot::kItem);
+    if (cell < a::ctl::kSlotCount && handle > 0 && handle <= a::actor::kMaxContinuation) {
+        const int dx = static_cast<int>(handle / 10), dy = static_cast<int>(handle % 10);
+        if (cell % a::ctl::kGridColumns < dx || cell / a::ctl::kGridColumns < dy)
+            return {};
+        cell -= dx + dy * a::ctl::kGridColumns;
+        handle = m.read32(slotRecord(ctl, cell) + a::slot::kItem);
+    }
+    if (!isItemHandle(m, handle))
+        return {};
+    const uint32_t ctx = m.read32(a::kContextPtr);
+    if (!isRamPointer(ctx))
+        return {};
+    const uint32_t res = m.read32(ctx + a::ctx::kResourceDb);
+    const uint32_t cls = resourceClass(m, res, m.read16(handle + a::actor::kResIndex));
+    return readWeaponEffects(m, res, cls, m.read32(handle + a::actor::kProps));
+}
 
 void readItems(const IGuestMemory& m, const GuestRoots& r, Snapshot& out) {
     out.items.clear();

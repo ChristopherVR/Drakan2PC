@@ -67,6 +67,8 @@ uint32_t resourceProps(const IGuestMemory& m, uint32_t res, uint32_t index);
 uint32_t prop(const IGuestMemory& m, uint32_t block, uint32_t id);
 uint32_t propIndexed(const IGuestMemory& m, uint32_t block, uint32_t id, uint32_t k);
 
+WeaponEffects readSelectedWeaponEffects(const IGuestMemory& m, uint32_t ctl);
+
 void readStats(const IGuestMemory& m, uint32_t key, CharacterStats& out);
 void readSkills(const IGuestMemory& m, uint32_t key, SkillSheet& out);
 // Grid items (records 0..23) with footprints, cellItem, and the shop stock record.

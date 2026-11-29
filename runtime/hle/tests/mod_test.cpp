@@ -967,7 +967,7 @@ static void filesTests(const fs::path& root, const DiscProfile& pal) {
         CHECK(f4.lookup("\\Common\\System\\SYSTEM.SDB", sn) && !sn.mem);
     }
 
-    // Existing OotF packs display both inventory models face-on without replacing a class or model.
+    // Existing OotF packs repair their inventory models while retaining the item classes.
     {
         const fs::path d2 = root / "disc_ootf_bow";
         writeFile(d2 / "ENGLISH/COMMON/RESOURES/RESOURES.ODB", makeSrsc({}));
@@ -996,9 +996,21 @@ static void filesTests(const fs::path& root, const DiscProfile& pal) {
         rune[body + 4 + 3] = 0x1D;
         rune[body + 4 + 80] = 33;
         rune[specifyAxes + 4] = rune[upAxis + 4] = 1;
+        constexpr size_t arrowBody = 16;
+        std::vector<u8> arrows(arrowBody + 94 + 23 * 4, 0);
+        arrows[0] = arrowBody - 2;
+        const std::string arrowName = "Freeze Arrows";
+        std::copy(arrowName.begin(), arrowName.end(), arrows.begin() + 2);
+        arrows[arrowBody + 2] = 0x6c;
+        arrows[arrowBody + 3] = 0x1b;
+        arrows[arrowBody + 80] = 39;
+        arrows[arrowBody + 86] = 23;
+        arrows[arrowBody + 94 + 22 * 4] = 0x0f;
+        arrows[arrowBody + 94 + 22 * 4 + 1] = 0x47;
         writeFile(mods / "ootf-levels/new/RESOURES.ODB/0102_17394_6473.bin", bow);
         writeFile(mods / "ootf-levels/new/RESOURES.ODB/0102_17395_6473.bin", customBow);
         writeFile(mods / "ootf-levels/new/RESOURES.ODB/0102_17835_5921.bin", rune);
+        writeFile(mods / "ootf-levels/new/RESOURES.ODB/0102_17268_11569.bin", arrows);
         IsoFs bowDisc;
         CHECK(bowDisc.openFolder(d2.string(), &err));
         bowDisc.setLanguageRoot("\\English");
@@ -1013,6 +1025,9 @@ static void filesTests(const fs::path& root, const DiscProfile& pal) {
         rune[upAxis + 4] = 0;
         rune[upAxis + 8] = 1;
         CHECK(entryBytes(bowDisc, odbPath, 0x102, 17835, 5921, b) && b == rune);
+        arrows[arrowBody + 2] = 0x9c;
+        arrows[arrowBody + 3] = 0x14;
+        CHECK(entryBytes(bowDisc, odbPath, 0x102, 17268, 11569, b) && b == arrows);
     }
 
     // A pack level converted on the intro template names the intro's own database without a folder ("Level 0 - Intro"),

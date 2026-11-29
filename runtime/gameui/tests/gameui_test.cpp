@@ -119,6 +119,27 @@ void testExternalBowAndQuiver() {
     CHECK(resolved.itemAtCell(1) && resolved.itemAtCell(1)->quantityKind() == QuantityKind::Durability);
 }
 
+void testWeaponEffects() {
+    World w;
+    const uint32_t frost = w.g.resource(0x10020, w.g.props());
+    const uint32_t generator = w.g.resource(0x1003f, w.g.props());
+    w.g.w32(FakeGame::kResTable + generator * addr::res::kRecordSize + addr::res::kRecId, 0x33cd0);
+    const uint32_t weapon = w.g.rd(w.club + addr::actor::kProps);
+    w.g.setProp(weapon, addr::props::kMeleeSecondary, generator);
+    w.g.setProp(weapon, addr::props::kMeleeHitEffect, frost);
+    ReaderState st;
+    const auto s = w.read(st);
+    CHECK(weaponEffectDescriptions(s.itemAtCell(0)->effects)[0].empty());
+    auto lines = weaponEffectDescriptions(s.itemAtCell(2)->effects);
+    CHECK(lines[0] == "Special freezes enemies" && lines[1] == "Hits freeze enemies");
+    CHECK(readSelectedWeaponEffects(w.g.mem(), w.g.ctl).special == WeaponEffect::None);
+
+    w.g.setDetails(10, {"Ice Blade", "Damage: 15"});
+    CHECK(readSelectedWeaponEffects(w.g.mem(), w.g.ctl).special == WeaponEffect::Freeze);
+    w.g.setDetails(10, {"Ice Blast"}, 1);
+    CHECK(readSelectedWeaponEffects(w.g.mem(), w.g.ctl).special == WeaponEffect::None);
+}
+
 // The texts drawn inside `r` (a cell).
 std::vector<std::string> textsIn(const DrawList& d, const Rect& r) {
     std::vector<std::string> out;
@@ -1157,6 +1178,7 @@ int main() {
     testCodec();
     testReader();
     testExternalBowAndQuiver();
+    testWeaponEffects();
     testElixirStack();
     testShopAndGuards();
     testExchange();

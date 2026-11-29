@@ -802,15 +802,55 @@ void hookViewEquipment(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 // follow 0x12 apart; the block goes above the moved grid.
 void hookViewTextOrigin(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     const uint32_t ra = getRegU32(c, 31), out = getRegU32(c, 4);
-    const bool steer = c->pc == 0x4314a0u && ra == 0x433a2cu && invViewDrawing(drakan_views::View::Strip) &&
-                       g_strip.frame == module().frameNo();
+    const uint32_t section = getRegU32(c, 5);
+    const bool details = c->pc == 0x4314a0u && ra == 0x433a2cu;
     g_origViewTextOrigin(ram, c, rt);
-    if (steer && c->pc == ra) {
-        RecompGuest g(ram, c, rt);
-        const bool panel = g_strip.panelFrame == module().frameNo() && !g_strip.panel.fill.empty();
-        g.writeF(out, panel ? g_strip.panel.textLeft : g_strip.target.textLeft);
-        g.writeF(out + 4, panel ? g_strip.panel.textTop : g_strip.target.textTop);
+    if (!details || c->pc != ra)
+        return;
+    RecompGuest g(ram, c, rt);
+    if (invViewDrawing(drakan_views::View::Strip)) {
+        if (g_strip.frame == module().frameNo()) {
+            const bool panel = g_strip.panelFrame == module().frameNo() && !g_strip.panel.fill.empty();
+            g.writeF(out, panel ? g_strip.panel.textLeft : g_strip.target.textLeft);
+            g.writeF(out + 4, panel ? g_strip.panel.textTop : g_strip.target.textTop);
+        }
+        return;
     }
+
+    const gameui::FlatGuestMemory memory(ram, PS2_RAM_SIZE);
+    const uint32_t ctl = g.read32(section + 0x70);
+    if (!gameui::isRamPointer(ctl) || g.read32(ctl + gameui::addr::ctl::kShopMode))
+        return;
+    const auto effects = gameui::readSelectedWeaponEffects(memory, ctl);
+    if (effects.special == gameui::WeaponEffect::None && effects.hit == gameui::WeaponEffect::None &&
+        !effects.healsOnHit)
+        return;
+    const uint32_t sp = getRegU32(c, 29);
+    const auto x = static_cast<uint32_t>(std::lround(g.readF(out)));
+    const float top = g.readF(out + 4);
+    uint32_t y = static_cast<uint32_t>(std::lround(top)) + 124;
+    // Give the native charge glyph clearance above the first description.
+    if (effects.special != gameui::WeaponEffect::None)
+        g.writeF(out + 4, top - 8.0f);
+    // 433850's own scratch at +0xc0 is still unused. Keep the extra strings on its draw frame,
+    // and schedule the same text call the native stat lines use so it can yield to the renderer.
+    uint32_t scratch = sp + 0xc0;
+    std::vector<GuestCall> calls;
+    for (const std::string_view effect : gameui::weaponEffectDescriptions(effects)) {
+        if (effect.empty())
+            continue;
+        const auto line = gameui::utf8ToLatin1(effect);
+        if (line.size() + 1 > sp + 0x150 - scratch)
+            break;
+        for (size_t i = 0; i < line.size(); ++i)
+            g.write8(scratch + static_cast<uint32_t>(i), static_cast<uint8_t>(line[i]));
+        g.write8(scratch + static_cast<uint32_t>(line.size()), 0);
+        calls.emplace_back(
+            GuestCall(0x434080u).arg(section).arg(x).arg(y).arg(0).arg(scratch).arg(0x512660).arg(sp + 0x20).arg(0));
+        scratch += static_cast<uint32_t>(line.size() + 1);
+        y += 18;
+    }
+    drakan_guest::runCurrentSequence(ram, *c, *rt, calls);
 }
 // Grid draw 437170(section, frame), from the Equipment draw with the grid moved: before the items, the bar and the
 // details panel are drawn with the game's own 2D draws (see InvDrawBatch). The panel is sized to this frame's details

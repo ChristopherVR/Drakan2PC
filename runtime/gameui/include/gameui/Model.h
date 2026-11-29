@@ -8,6 +8,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace gameui {
@@ -30,6 +31,17 @@ enum class QuantityKind : uint8_t { None, Durability, Ammo, Charges };
 QuantityKind quantityKindFor(ItemCategory c);
 const char* quantityLabel(QuantityKind k);
 inline constexpr const char* kAmountLabel = "Amount"; // a stack's item count on the item cards
+
+enum class WeaponEffect : uint8_t { None, Freeze, Burn, Lightning, Impale, LifeDrain, CrystalRing };
+
+struct WeaponEffects {
+    WeaponEffect special = WeaponEffect::None;
+    WeaponEffect hit = WeaponEffect::None;
+    bool healsOnHit = false;
+};
+
+// Localized descriptions in display order. Empty entries take no space.
+std::array<std::string_view, 3> weaponEffectDescriptions(const WeaponEffects& effects);
 
 // ---- inventory ----
 struct ItemEntry {
@@ -74,6 +86,7 @@ struct ItemEntry {
     int32_t skillNeeded = 0; // prop 0x13
     int32_t meleeDamage = 0; // prop 0x1a, melee only [inf]
     bool dropAllowed = false;
+    WeaponEffects effects;
 };
 
 // ---- spells ----

@@ -523,6 +523,12 @@ void StripScreen::drawCard(const Snapshot& s, DrawList& d) const {
     const float barY = card.bottom() - 18 - 26;
     const float linesEnd = hasBar ? barY - 6 : card.bottom() - 14;
     constexpr float kLineH = 27;
+    for (const std::string_view effect : weaponEffectDescriptions(it->effects)) {
+        if (effect.empty() || y + kLineH > linesEnd)
+            continue;
+        p.text(d, {x, y, w, kLineH}, std::string(effect), FontRole::Small, th.brass, TextAlign::Left, 16);
+        y += kLineH;
+    }
     if (it->stackable && y + kLineH <= linesEnd) { // a stack's amount, above the native stat lines
         p.text(d, {x, y, w, kLineH}, kAmountLabel, FontRole::Small, th.textMuted, TextAlign::Left, 18);
         p.text(d, {x, y, w, kLineH}, fmtInt(it->amount), FontRole::Small, th.text, TextAlign::Right, 18);

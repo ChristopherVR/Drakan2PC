@@ -2095,8 +2095,7 @@ static bool isPlainReadContainer(const std::string& name) {
     return up.size() > 4 && (up.compare(up.size() - 4, 4, ".LVL") == 0 || up.compare(up.size() - 4, 4, ".ODB") == 0);
 }
 
-// Use the model's visible face in the inventory while keeping the campaign pack's class IDs and save compatibility.
-static void orientOotfInventoryPreview(std::vector<u8>& data) {
+static void fixOotfInventoryModels(std::vector<u8>& data) {
     constexpr size_t kRflClass = 80;
     constexpr size_t kFieldCount = 86;
     constexpr size_t kFields = 94;
@@ -2113,9 +2112,16 @@ static void orientOotfInventoryPreview(std::vector<u8>& data) {
     while (!name.empty() && name.back() == '\0')
         name.remove_suffix(1);
     u8* body = data.data() + bodyStart;
+    const auto model = rd16(body + 2), type = rd16(body + kRflClass);
+    // The imported FreezeQuiver mesh draws blank in the native item passes. Use the stock quiver from the same
+    // model database. The ammo class, projectile link and saves keep the original IDs.
+    if (name == "Freeze Arrows" && type == 39 && model == 7020 && rd16(body + 4) == 0) {
+        body[2] = 0x9c;
+        body[3] = 0x14; // StandardQuiver, model 5276
+        return;
+    }
     if (rd32(body + kFieldCount) < 9 || rd32(body + kSideAxis) != 0)
         return;
-    const auto model = rd16(body + 2), type = rd16(body + kRflClass);
     const auto specify = rd32(body + kSpecifyAxes), up = rd32(body + kUpAxis);
     if (name == "Long Bow" && model == 5259 && type == 79 && specify == 0 && up == 2) {
         body[kSpecifyAxes] = 1;
@@ -2429,7 +2435,7 @@ size_t ModManager::installFiles(IsoFs& fsys) {
             continue;
         }
         if (src.modId == "ootf-levels" && k.file == "RESOURES.ODB" && p.type == 0x0102)
-            orientOotfInventoryPreview(p.data);
+            fixOotfInventoryModels(p.data);
         byFile[k.file].push_back({src.modIndex, 1, std::move(p)});
     }
     for (auto& [file, items] : byFile) {

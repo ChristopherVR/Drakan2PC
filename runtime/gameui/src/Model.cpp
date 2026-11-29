@@ -4,13 +4,47 @@
 #include <cctype>
 #include <cstdlib>
 
-#include "gameui/Addresses.h"
 #include "common/Text.h"
+#include "gameui/Addresses.h"
+#include "gameui/MenuText.h"
 
 namespace gameui {
 
 using drakan::common::asciiLower;
 using drakan::common::trim;
+
+std::array<std::string_view, 3> weaponEffectDescriptions(const WeaponEffects& effects) {
+    std::array<std::string_view, 3> lines;
+    switch (effects.special) {
+        case WeaponEffect::Freeze:
+            lines[0] = menuText("Special freezes enemies");
+            break;
+        case WeaponEffect::Burn:
+            lines[0] = menuText("Special casts a fire ring");
+            break;
+        case WeaponEffect::Lightning:
+            lines[0] = menuText("Special strikes with lightning");
+            break;
+        case WeaponEffect::Impale:
+            lines[0] = menuText("Special raises spikes");
+            break;
+        case WeaponEffect::LifeDrain:
+            lines[0] = menuText("Special drains enemy health");
+            break;
+        case WeaponEffect::CrystalRing:
+            lines[0] = menuText("Special casts a crystal ring");
+            break;
+        default:
+            break;
+    }
+    if (effects.hit == WeaponEffect::Freeze)
+        lines[1] = menuText("Hits freeze enemies");
+    if (effects.hit == WeaponEffect::Burn)
+        lines[1] = menuText("Hits set enemies on fire");
+    if (effects.healsOnHit)
+        lines[2] = menuText("Hits restore your health");
+    return lines;
+}
 
 ItemCategory categoryFor(uint32_t classId, uint32_t objectType) {
     namespace c = addr::cls;

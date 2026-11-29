@@ -690,6 +690,10 @@ default) leaves everything as before; I (strip) and M (map) keep their views in 
 (README); research: `docs/journal/2026-10-24/tab-rework-rendering.md`, `tab-rework-data-model.md`; run notes:
 `docs/journal/2026-10-25/tab-rework-phase2.md`, `tab-rework-phase3.md`.
 
+The Original and Modern Equipment pages and the quick inventory strip describe recognized weapon effects. The item
+properties distinguish a charged special attack from an effect applied on hit. The imported OotF Ice Arrows use
+the stock quiver model when their class still points to the blank imported mesh.
+
 **Native side** (`ps2xRuntime/src/lib/drakan_tab_screen.{h,inl}`, bound in `drakan_inventory_views.inl`):
 
 * Tab opens screen 0x15 natively. Its activation (`430d68` msg 3) without a view request binds it as view
