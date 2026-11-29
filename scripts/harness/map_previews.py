@@ -36,7 +36,8 @@ ROOT = Path(__file__).resolve().parents[2]
 WIDTH, HEIGHT = 1600, 900  # 16:9 window, so the world uses the full widescreen view
 KEEP_TOP = 0.84  # the frame above the native HUD orbs (at HUD scale 0.5 they sit in the bottom ~14 %)
 CAMPAIGN_TOP = 0.09  # skip the opening objective and exit notifications above the world
-CUTSCENE_LEVELS = {"Level 6 - Transition to Desert", "OotF 00 - Intro", "OotF 02 - Ruined Village Book"}
+OOTF_INTRO = "OotF 00 - Intro"
+CUTSCENE_LEVELS = {"Level 6 - Transition to Desert", OOTF_INTRO, "OotF 02 - Ruined Village Book"}
 # An unobstructed view past the arrival point in these two converted levels (x, y, z, yaw in radians).
 CAMPAIGN_PREVIEW_POINTS = {
     "OotF 10 - Succubus Lair": "60421 221498 167939 -1.571",
@@ -115,8 +116,9 @@ def campaign_map(level: str, game: str, pack: str = "") -> dict[str, str]:
 
 def capture_recipe(m: dict[str, str], timeout: int, alternate: bool) -> str:
     if m["level"] in CUTSCENE_LEVELS:
-        # These levels never yield player control. Wait for the first world screen after the title before shooting.
-        script = "0 sync screen 8 60\n0 sync screen -1 60\n6500 shot preview\n8000 quit\n"
+        # These levels never yield player control. Let the Intro's opening logos finish before shooting the live scene.
+        shot_at = 28000 if m["level"] == OOTF_INTRO else 6500
+        script = f"0 sync screen 8 60\n0 sync screen -1 60\n{shot_at} shot preview\n{shot_at + 1500} quit\n"
     elif "campaign" in m:
         point = CAMPAIGN_PREVIEW_POINTS.get(m["level"])
         script = "0 sync play 90\n"
@@ -289,6 +291,8 @@ def capture(m: dict[str, str], a: argparse.Namespace, exe: Path, *, alternate: b
         extra.update(DRAKAN_ARENA_FORCE=m["id"], DRAKAN_ARENA_PREVIEW_SHOT=str(shot), DRAKAN_ARENA_LOG="1")
     elif m["level"] in CUTSCENE_LEVELS:
         extra["DRAKAN_AUTOPRESS_STOP_AFTER_LOAD"] = "1"
+        if m["level"] == OOTF_INTRO:
+            extra["DRAKAN_OOTF_INTRO_MOVIE"] = "0"
     if a.maps_file:
         extra["DRAKAN_MP_MAPS"] = str(a.maps_file.resolve())
     env = game_env(out, exe.parent, recipe, a.timeout, extra)

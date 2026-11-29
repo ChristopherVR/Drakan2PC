@@ -18,4 +18,4 @@ Switching from Surdana to Kragmor changed the Host picture from Rynn on foot to 
 Surdana picture on the Join Game card and again in the lobby with both players listed. Screenshots are under
 `build/harness/campaign-preview-menu`. The converted intro and book scenes also produced valid stills in the
 capture probe. Grimstone Mines keeps its low lighting, and Succubus Lair and Volcanic use camera placements beyond
-obstructed arrivals.
+obstructed arrivals. The Order of the Flame intro captures the live owl scene after the opening logos.

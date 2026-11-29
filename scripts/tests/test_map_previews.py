@@ -62,6 +62,13 @@ class MapPreviewTests(unittest.TestCase):
         primary = mp.capture_recipe(scene, 150, alternate=False)
         self.assertLess(primary.index(" place "), primary.index(" shot preview"))
 
+    def test_intro_preview_waits_for_the_live_scene_after_the_logos(self):
+        scene = mp.campaign_map(mp.OOTF_INTRO, "ootf")
+        recipe = mp.capture_recipe(scene, 150, alternate=False)
+        self.assertIn("sync screen -1", recipe)
+        shot_at = next(int(line.split()[0]) for line in recipe.splitlines() if line.endswith("shot preview"))
+        self.assertGreater(shot_at, 20000)
+
     def test_crop_drops_the_hud_strip_and_is_16_9(self):
         x0, y0, x1, y1 = mp.crop_box(1600, 900)
         self.assertEqual(y0, 0)
