@@ -81,7 +81,9 @@ std::atomic<bool> g_flowOk{false};
 std::atomic<int> g_flowScr{-1};
 std::atomic<bool> g_flowPlay{false}, g_flowScripted{false};
 std::atomic<long long> g_flowAtMs{0};
+std::atomic<long long> g_gameplayAtMs{0};
 std::atomic<uint64_t> g_inputSamples{0};
+constexpr long long kFlowFreshMs = 700;
 
 long long nowMs() {
     return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
@@ -98,12 +100,15 @@ void noteFlow(int guiScreen, bool gameplay, bool scriptedInput) {
     ++g_inputSamples;
     if (guiScreen == static_cast<int>(drakan_region::build().inputFlow.titleScreen))
         g_titleSeen.store(true);
-    const bool ok = g_titleSeen.load() && (menuScreen(guiScreen) || (guiScreen < 0 && gameplay && !scriptedInput));
+    const bool playing = guiScreen < 0 && gameplay && !scriptedInput;
+    const bool ok = g_titleSeen.load() && (menuScreen(guiScreen) || playing);
+    const auto sampleAt = nowMs();
+    g_gameplayAtMs.store(playing ? sampleAt : 0);
     g_flowOk.store(ok);
     g_flowScr.store(guiScreen);
     g_flowPlay.store(gameplay);
     g_flowScripted.store(scriptedInput);
-    g_flowAtMs.store(nowMs());
+    g_flowAtMs.store(sampleAt);
 }
 uint64_t inputSamples() {
     return g_inputSamples.load();
@@ -130,10 +135,14 @@ bool f1Allowed() {
     static const bool off = std::getenv("DRAKAN_F1_ALWAYS") != nullptr; // debugging aid: no gating
     if (off)
         return true;
-    return g_flowOk.load() && nowMs() - g_flowAtMs.load() < 700;
+    return g_flowOk.load() && nowMs() - g_flowAtMs.load() < kFlowFreshMs;
 }
 bool flowBlockedFresh() {
-    return g_titleSeen.load() && !g_flowOk.load() && nowMs() - g_flowAtMs.load() < 700;
+    return g_titleSeen.load() && !g_flowOk.load() && nowMs() - g_flowAtMs.load() < kFlowFreshMs;
+}
+bool gameplayFresh() {
+    const auto at = g_gameplayAtMs.load();
+    return at != 0 && nowMs() - at < kFlowFreshMs;
 }
 std::string flowDescription() {
     char b[160];

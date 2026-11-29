@@ -118,6 +118,11 @@ block) every EE tick and hands them to `drakan_netplay::setLocalVitals`; the par
 own health has no known address yet, so the dragon fields are sent as 0 and the HUD's second bar stays hidden (the field and
 bar are in place: `HudPartner::dragonKnown`).
 
+Each client draws the co-op HUD only while its own player camera is active and the engine accepts player input.
+Scripted scenes, the live or pre-rendered Order of the Flame intro, and loading screens hide the party panel,
+scoreboard, chat and match banners. An open chat line closes as the scene starts, returning input to the game.
+The co-op connection and the native subtitles continue during the scene.
+
 ## Protocol v9
 
 v9 (2026-11-07): no wire change; `PlayerState.tick` is the sender's pose time in milliseconds (strictly increasing,

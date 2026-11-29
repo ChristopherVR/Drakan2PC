@@ -50,6 +50,7 @@ bool f1Allowed(); // window thread; false when blocked or when the EE has not re
                   // hook does not run)
 bool flowBlockedFresh(); // a recent sample says "movie / cut scene / loading" (used to close an overlay that is already
                          // open)
+bool gameplayFresh();    // a recent sample has a player camera, no GUI and no scripted input
 std::string flowDescription();
 uint64_t inputSamples(); // Atomic EE-frame counter for harness progress checks.
 // True when only the focus rule asks for the hold (used for diagnostics).

@@ -457,9 +457,9 @@ void drainHarnessSettings() {
 void installScreenLayer() {
     dsettings::SettingsOverlay::ScreenLayer tl;
     tl.active = []() {
+        const bool mpHud = mpHudActive();
         return drakan_tab::shared().active.load() || g_tabUi.fade > 0.0f || pauseShown() || titleShown() ||
-               switchButtonShown() || slotsShown() || drakan_menu_screens::shared().quickOperation.load() != 0 ||
-               mpHudActive();
+               switchButtonShown() || slotsShown() || drakan_menu_screens::shared().quickOperation.load() != 0 || mpHud;
     };
     tl.wantsInput = []() {
         const auto& ms = drakan_menu_screens::shared();

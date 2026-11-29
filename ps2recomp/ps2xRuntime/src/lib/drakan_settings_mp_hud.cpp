@@ -20,6 +20,21 @@ MpHud g_mpHud;
 // The chat line is open: the screen layer takes the window messages (WM_CHAR is only fed to ImGui then).
 std::atomic<bool> g_mpChatOpen{false};
 
+namespace {
+bool worldHudAllowed(const drakan_netplay::State& s) {
+    return s.mode != 2 || (drakan_pause::gameplayFresh() && !drakan_intro_movie::introActive());
+}
+
+void closeChatLine(MpHud& h) {
+    if (!h.chatOpen)
+        return;
+    h.chatOpen = false;
+    h.chatInput.clear();
+    g_mpChatOpen.store(false);
+    drakan_input::module().setSuspended(drakan_settings_host::isOpen());
+}
+} // namespace
+
 // An active match in the Playing phase: the HUD draws (and the screen layer wakes up for it).
 bool mpHudActive() {
     (void)mpResultsUp();        // keeps the input hold in step with the results phase, drawn or not
@@ -29,12 +44,18 @@ bool mpHudActive() {
     const drakan_netplay::State s = drakan_netplay::state();
     if (!s.inSession || s.conn != drakan_netplay::Conn::Connected) {
         played = false;
+        closeChatLine(g_mpHud);
         return false;
     }
     if (s.phase == drakan_netplay::Phase::Playing)
         played = true;
     else if (s.phase == drakan_netplay::Phase::Loading)
         played = false;
+    if (!worldHudAllowed(s)) {
+        closeChatLine(g_mpHud);
+        g_mpHud.f6Was = true; // a held chat key must be released before it can open the chat again
+        return false;
+    }
     return s.phase == drakan_netplay::Phase::Playing || s.phase == drakan_netplay::Phase::Results ||
            (s.phase == drakan_netplay::Phase::Lobby && played);
 }
@@ -43,8 +64,8 @@ bool mpHudActive() {
 // buttons work. Rynn is held (the guest input is neutral) while it is.
 bool mpResultsUp() {
     const drakan_netplay::State s = drakan_netplay::state();
-    const bool up =
-        s.inSession && s.conn == drakan_netplay::Conn::Connected && s.phase == drakan_netplay::Phase::Results;
+    const bool up = s.inSession && s.conn == drakan_netplay::Conn::Connected &&
+                    s.phase == drakan_netplay::Phase::Results && worldHudAllowed(s);
     static bool was = false; // the single owner of the guest input hold: set with the results, released with them
     if (up != was) {
         was = up;
@@ -123,10 +144,7 @@ void readChatLine(MpHud& h, bool input) {
         if (enter || esc) {
             if (enter && !h.chatInput.empty())
                 drakan_netplay::sendChat(h.chatInput);
-            h.chatOpen = false;
-            g_mpChatOpen.store(false);
-            h.chatInput.clear();
-            drakan_input::module().setSuspended(false);
+            closeChatLine(h);
         }
     }
 }

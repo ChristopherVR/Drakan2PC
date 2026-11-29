@@ -41,6 +41,8 @@ struct Frame {
 };
 // True while the movie (or the black cover after it) is on screen.
 bool coverActive();
+// True while the opening scene is active, whether drawn live or covered by the movie.
+bool introActive();
 // The picture due now (null = black) and the cover's alpha 0..1 (fades in and out).
 std::shared_ptr<const Frame> currentFrame(float& alpha);
 
