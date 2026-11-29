@@ -18,8 +18,10 @@
 #include "drakan_text.h"
 #include "drakan_guest_layout.h"
 #include "ps2_runtime.h"
+#include "ps2_function_variants.h"
 #include "ps2_runtime_macros.h"
 #include "runtime/ee_scheduler.h"
+#include "runtime/guest_access.h"
 #include "Kernel/Syscalls/RPC.h"
 #include "Kernel/Stubs/IPU.h"
 
@@ -2300,6 +2302,31 @@ bool installHooks(PS2Runtime& runtime, std::initializer_list<GuestHook> hooks) {
     return true;
 }
 
+PS2Runtime::RecompiledFunction g_giantCanPickUp = nullptr;
+PS2Runtime::RecompiledFunction g_giantCanPickUpRigidBody = nullptr;
+
+void giantCanPickUp(uint8_t* ram, R5900Context* ctx, PS2Runtime* runtime) {
+    constexpr uint32_t kSceneryType = 8;
+    constexpr uint32_t kRigidBodyClass = 0x10010;
+    auto canPickUp = g_giantCanPickUp;
+    const uint32_t candidate = GPR_U32(ctx, 5);
+    if (drakan_game::current() == drakan_game::Game::Ootf &&
+        guest::readHeap32(ram, candidate + world::handle::kType) == kSceneryType) {
+        const uint16_t index = guest::readHeap16(ram, candidate + world::handle::kResIndex);
+        const uint32_t context = guest::readHeap32(ram, drakan_layout::kEngineContextPtr);
+        const uint32_t db = guest::readHeap32(ram, context + world::ctx::kResourceDb);
+        if (index != 0xffffu && guest::isHeapPtr(guest::phys(db), 0x14) &&
+            index <= guest::readHeap32(ram, db + world::resdb::kRecordCount)) {
+            const uint32_t table = guest::readHeap32(ram, db + world::resdb::kRecordTable);
+            const uint32_t record = table + index * world::resdb::kRecordSize;
+            if (guest::isHeapPtr(guest::phys(table)) &&
+                guest::readHeap32(ram, record + world::resdb::kRecClass) == kRigidBodyClass)
+                canPickUp = g_giantCanPickUpRigidBody;
+        }
+    }
+    canPickUp(ram, ctx, runtime);
+}
+
 // Engine hooks that need no game data: the feature modules wrap the guest functions they change. Registration order
 // matters where two modules wrap the same function (see the comments).
 void installEngineModules(PS2Runtime& runtime) {
@@ -2317,6 +2344,13 @@ void installEngineModules(PS2Runtime& runtime) {
     runtime.replaceFunction(guestAddress(kRand), &hookRand);
     if constexpr (supports(Feature::ControlsMenu))
         drakan_controls_menu::install(runtime);
+    if constexpr (drakan_region::build().identityAddresses) {
+        const auto variants = ps2FunctionVariants("giant_pickup_rigid_body");
+        if (variants.size() == 1 && variants.front().start == 0x2e7708u) {
+            g_giantCanPickUpRigidBody = variants.front().fn;
+            installHooks(runtime, {{0x2e7708u, &giantCanPickUp, &g_giantCanPickUp}});
+        }
+    }
     // Wide terrain chunk records: before any module wraps one of the functions it swaps (PAL).
     drakan_terrain_chunks::install(runtime);
     applyTraceEnv(runtime); // DRAKAN_TRACE_FN lists addresses of the running executable, any region

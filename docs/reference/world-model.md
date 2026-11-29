@@ -75,6 +75,11 @@ block, `+0x10` model id. **[RAM]**
 | 11 | 73 | `0x1006d`, `0x100b2` scroll, `0x1000a` elixir | usable items [RAM] |
 | 12, 13, 15 | 1, 323, 1 | `0x10006` (182), `0x1003f`, `0x10041`, `0x1002b` | **[?]**, class `0x10006` is the biggest type-13 group |
 
+Converted Order of the Flame boulders and snowballs are type 8 handles with rigid-body class `0x10010`.
+The PAL Giant pickup predicate normally limits type 8 to Ground Objects with an explosion generator.
+In the Order of the Flame campaign, `giantCanPickUp` routes rigid bodies through the same predicate's model
+and size checks so the Giant can use its native pickup and throw states. See [Giant rock throws](../journal/2026-11-29/ootf-giant-rock-throws.md).
+
 The items the player carries are handles too (same registry, positions are meaningless for carried items). Names are not
 read: item and spell names come from the string manager (`tab-rework-data-model.md` section 2) and are only resident on
 demand, so the snapshot carries ids, not text.

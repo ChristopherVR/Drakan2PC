@@ -876,6 +876,14 @@ instructions = [
   { address = "0x162ec4", value = "0x00000000" },
 ]
 
+# The OotF Giant pickup hook selects this entry for converted rigid bodies. Skip the Ground Object class and
+# explosion checks, then use the original size limit and pickup logic. The code after the branch is common to both.
+[[variants]]
+name = "giant_pickup_rigid_body"
+patches = [
+  { address = "0x2e775c", imm_from = "0x8", imm_to = "0x0" }, # type 8 goes directly to 0x2e7820
+]
+
 # Terrain chunks with up to 32 texture references (docs/journal/2026-11-14/ootf-wide-chunks.md). A second copy of every
 # function that uses the 0x4c-byte chunk record: stride 0xa4, ref[32] at +0x14, the weight-array descriptor moved from
 # +0x3c to +0x94, and the terrain mesh drawer's per-group flag array (10 words on its stack) moved to 64 words. The
