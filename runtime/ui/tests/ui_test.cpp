@@ -122,6 +122,9 @@ int main(int argc, char** argv) {
             return t;
         };
         CHECK(rw("INTERFCE.XDB", 73, 0, "Press \\033 to continue.") == "Press Enter to continue.");
+        CHECK(rw("INTERFCE.XDB", 85, 2, "Appuyez sur \\033 pour charger une sauvegarde.\r\n") ==
+              "Appuyez sur la touche Entr\xe9"
+              "e pour charger une sauvegarde.");
         CHECK(rw("LEVEL1ON.XDB", 29, 0, "Press \\033 to crouch") ==
               "Press \\033 to crouch"); // gameplay glyphs stay glyphs
         CHECK(rw("LEVEL1ON.XDB", 24, 0, "Press the R1 button to draw your weapon.") ==

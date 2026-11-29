@@ -443,6 +443,9 @@ bool memcardText(unsigned id, int lang, std::string& text) {
 bool rewriteText(const Bindings& b, const std::string& file, unsigned id, int lang, std::string& text) {
     const std::string orig = text;
     const bool intf = file == "INTERFCE.XDB";
+    // The French death hint ends in CRLF. The native banner formatter drops its final word with that suffix.
+    if (intf && id == 85 && lang == FR && endsWith(text, "\r\n"))
+        text.resize(text.size() - 2);
     if (intf && lang >= 0 && lang <= 4)
         memcardText(id, lang, text); // memory card wording -> save folder wording (before the key-name rules below)
     const bool hintBar = intf && id >= 35 && id <= 38; // "\033 Load, START to Exit": bare key names
