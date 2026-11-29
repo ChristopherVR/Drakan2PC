@@ -244,3 +244,14 @@ names (`ui_prompts = ps2`). `drakan_ui::glyphLabels` derives the names from the 
 generated from; `drakan_overrides.cpp` hands them to `gameui::setGlyphNames` at start. Menu prompts that the text rule
 already rewrote (the Cross glyph in confirm lines) are unaffected. Like the generated font, the names follow the
 bindings and prompt style read at start up. Language does not matter: the escapes are the same in every table.
+
+## 13. Automatic prompts in the modern Windows menus
+
+The title, pause, save/load and inventory menus use the last active input device for their action hints. A controller
+button or stick movement shows controller icons. A key press, mouse movement, click or wheel scroll brings back the
+keyboard hints. The hints stay with that device while it is idle. The default controller icons are Xbox, and the
+Button prompts setting can select PlayStation icons. Original game tutorial text and textures use the prompt style
+chosen at startup.
+
+On Windows the menu polls all four XInput slots with the same reader as gameplay. It can use an active controller
+while another one is idle and checks for newly connected devices while the menu is open.

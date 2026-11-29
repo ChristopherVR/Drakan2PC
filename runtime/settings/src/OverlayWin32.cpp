@@ -2,6 +2,7 @@
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include "OverlayImpl.h"
+#include "input/HostInput.h"
 
 #include <windows.h>
 #include <commctrl.h>
@@ -17,18 +18,6 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg
 namespace dsettings {
 
 namespace {
-
-// ---- minimal dynamic XInput (so there is no link dependency and the module also works on systems without it) ----
-struct XPad {
-    WORD buttons;
-    BYTE lt, rt;
-    SHORT lx, ly, rx, ry;
-};
-struct XState {
-    DWORD packet;
-    XPad pad;
-};
-typedef DWORD(WINAPI* XInputGetStateFn)(DWORD, XState*);
 
 // A key / button press message stamped (GetMessageTime, the GetTickCount clock) at or before the moment the screen
 // layer took the input. Equal ticks count as before: the clock steps in ~16 ms and the opening key's raw input reaches
@@ -57,8 +46,6 @@ public:
     ~Win32Platform() override {
         if (subclassed_)
             RemoveWindowSubclass(subclassed_, &SubclassProc, kSubclassId);
-        if (xinput_)
-            FreeLibrary(xinput_);
     }
 
     bool init(SettingsOverlay& overlay, SettingsOverlay::Impl& impl) override {
@@ -84,12 +71,19 @@ public:
         up_ = false;
     }
 
-    void poll() override { pollGamepadCombo(); }
+    void poll() override {
+        const HWND foreground = GetForegroundWindow();
+        const bool focused = foreground && GetAncestor(foreground, GA_ROOT) == GetAncestor(hwnd_, GA_ROOT);
+        pad_ = focused ? drakan_input::pollXInputGamepad(0.24f, true) : drakan_input::GamepadState{};
+        if (m_->init.enableGamepadCombo)
+            pollGamepadCombo();
+    }
 
     void newFrame(uint32_t w, uint32_t h) override {
         drainDeferred();
         ImGui_ImplWin32_NewFrame();
         ImGuiIO& io = ImGui::GetIO();
+        feedGamepad(io);
         io.DisplaySize = ImVec2(static_cast<float>(w), static_cast<float>(h));
         // the back buffer can differ from the client area (DPI, letterboxed child windows): map the pointer
         RECT rc{};
@@ -258,34 +252,45 @@ private:
             feed(e.h, e.msg, e.wp, e.lp);
     }
 
+    void feedGamepad(ImGuiIO& io) const {
+        if (pad_.connected)
+            io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
+        else
+            io.BackendFlags &= ~ImGuiBackendFlags_HasGamepad;
+        namespace P = drakan_input::Pad;
+        const auto button = [&](ImGuiKey key, uint16_t bit) { io.AddKeyEvent(key, (pad_.buttons & bit) != 0); };
+        button(ImGuiKey_GamepadStart, P::START);
+        button(ImGuiKey_GamepadBack, P::SELECT);
+        button(ImGuiKey_GamepadFaceDown, P::CROSS);
+        button(ImGuiKey_GamepadFaceRight, P::CIRCLE);
+        button(ImGuiKey_GamepadFaceLeft, P::SQUARE);
+        button(ImGuiKey_GamepadFaceUp, P::TRIANGLE);
+        button(ImGuiKey_GamepadDpadUp, P::UP);
+        button(ImGuiKey_GamepadDpadDown, P::DOWN);
+        button(ImGuiKey_GamepadDpadLeft, P::LEFT);
+        button(ImGuiKey_GamepadDpadRight, P::RIGHT);
+        button(ImGuiKey_GamepadL1, P::L1);
+        button(ImGuiKey_GamepadR1, P::R1);
+        button(ImGuiKey_GamepadL2, P::L2);
+        button(ImGuiKey_GamepadR2, P::R2);
+        button(ImGuiKey_GamepadL3, P::L3);
+        button(ImGuiKey_GamepadR3, P::R3);
+        const auto axis = [&](ImGuiKey key, float value) {
+            io.AddKeyAnalogEvent(key, value > 0.1f, value > 0.0f ? value : 0.0f);
+        };
+        axis(ImGuiKey_GamepadLStickLeft, -pad_.lx);
+        axis(ImGuiKey_GamepadLStickRight, pad_.lx);
+        axis(ImGuiKey_GamepadLStickUp, pad_.ly);
+        axis(ImGuiKey_GamepadLStickDown, -pad_.ly);
+        axis(ImGuiKey_GamepadRStickLeft, -pad_.rx);
+        axis(ImGuiKey_GamepadRStickRight, pad_.rx);
+        axis(ImGuiKey_GamepadRStickUp, pad_.ry);
+        axis(ImGuiKey_GamepadRStickDown, -pad_.ry);
+    }
+
     void pollGamepadCombo() {
-        if (!m_->init.enableGamepadCombo)
-            return;
-        if (!xGet_) {
-            if (!xinput_) {
-                const wchar_t* names[] = {L"xinput1_4.dll", L"xinput1_3.dll", L"xinput9_1_0.dll"};
-                for (auto n : names)
-                    if ((xinput_ = LoadLibraryW(n)))
-                        break;
-                if (!xinput_) {
-                    m_->init.enableGamepadCombo = false;
-                    return;
-                }
-            }
-            xGet_ = reinterpret_cast<XInputGetStateFn>(GetProcAddress(xinput_, "XInputGetState"));
-            if (!xGet_) {
-                m_->init.enableGamepadCombo = false;
-                return;
-            }
-        }
-        bool combo = false;
-        for (DWORD i = 0; i < 4 && !combo; ++i) {
-            XState st{};
-            if (xGet_(i, &st) == ERROR_SUCCESS) {
-                const WORD need = 0x0020 /*BACK*/ | 0x0100 /*LB*/ | 0x0200 /*RB*/;
-                combo = (st.pad.buttons & need) == need;
-            }
-        }
+        constexpr uint16_t kCombo = drakan_input::Pad::SELECT | drakan_input::Pad::L1 | drakan_input::Pad::R1;
+        const bool combo = (pad_.buttons & kCombo) == kCombo;
         const ULONGLONG now = GetTickCount64();
         if (!combo) {
             comboSince_ = 0;
@@ -307,8 +312,7 @@ private:
     bool up_ = false;
     std::mutex deferM_;
     std::vector<Deferred> deferred_;
-    HMODULE xinput_ = nullptr;
-    XInputGetStateFn xGet_ = nullptr;
+    drakan_input::GamepadState pad_;
     ULONGLONG comboSince_ = 0;
     bool comboFired_ = false;
 };

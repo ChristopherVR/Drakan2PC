@@ -104,12 +104,6 @@ struct HostInput::Impl {
     bool wasFocused = true;
     bool sink = false;
     int wheelRemainder = 0;
-    HMODULE xinput = nullptr;
-    PFN_XInputGetState getState = nullptr;
-    DWORD xinputUser = 0;
-    // XInputGetState on an empty slot is slow (it probes the device): a slot that failed is retried at most once a
-    // second, a connected one is read every frame.
-    ULONGLONG xinputRetryAt[4] = {};
     bool cursorHidden = false;
     std::vector<BYTE> rawBuf;
 
@@ -248,13 +242,6 @@ bool HostInput::init(void* hwnd, InputAccumulator* acc) {
         if (p_->sinkState != 1)
             return false; // failed (the thread has exited) or still starting: shutdown() stops and joins it
     }
-    for (const wchar_t* dll : {L"xinput1_4.dll", L"xinput9_1_0.dll", L"xinput1_3.dll"}) {
-        p_->xinput = LoadLibraryW(dll);
-        if (p_->xinput)
-            break;
-    }
-    if (p_->xinput)
-        p_->getState = reinterpret_cast<PFN_XInputGetState>(GetProcAddress(p_->xinput, "XInputGetState"));
     return true;
 }
 
@@ -271,11 +258,6 @@ void HostInput::shutdown() {
         p_->stop = false;
         p_->sinkState = 0;
         p_->sinkThreadId = 0;
-    }
-    if (p_->xinput) {
-        FreeLibrary(p_->xinput);
-        p_->xinput = nullptr;
-        p_->getState = nullptr;
     }
 }
 
@@ -305,11 +287,82 @@ bool HostInput::handleMessage(void*, unsigned msg, uintptr_t wParam, intptr_t lP
     }
 }
 
-namespace {
-float radial(float x, float y, float dz, float* ox, float* oy) {
-    return applyRadialDeadzone(x, y, dz, ox, oy);
+GamepadState pollXInputGamepad(float deadzone, bool preferActive) {
+    struct XInput {
+        HMODULE library = nullptr;
+        PFN_XInputGetState getState = nullptr;
+        XInput() {
+            for (const wchar_t* name : {L"xinput1_4.dll", L"xinput9_1_0.dll", L"xinput1_3.dll"}) {
+                library = LoadLibraryW(name);
+                if (library) {
+                    getState = reinterpret_cast<PFN_XInputGetState>(GetProcAddress(library, "XInputGetState"));
+                    if (getState)
+                        break;
+                    FreeLibrary(library);
+                    library = nullptr;
+                }
+            }
+        }
+        ~XInput() {
+            if (library)
+                FreeLibrary(library);
+        }
+    };
+    static const XInput xinput;
+    if (!xinput.getState)
+        return {};
+
+    // Empty slots are slow to probe. The connected pad is read every frame, and empty slots are retried once a second.
+    thread_local DWORD preferredSlot = 0;
+    thread_local ULONGLONG retryAt[XUSER_MAX_COUNT] = {};
+    const ULONGLONG now = GetTickCount64();
+    XINPUT_STATE state{};
+    GamepadState idle;
+    for (DWORD offset = 0; offset < XUSER_MAX_COUNT; ++offset) {
+        const DWORD slot = (preferredSlot + offset) % XUSER_MAX_COUNT;
+        if (now < retryAt[slot])
+            continue;
+        if (xinput.getState(slot, &state) != ERROR_SUCCESS) {
+            retryAt[slot] = now + 1000;
+            continue;
+        }
+        retryAt[slot] = 0;
+        const XINPUT_GAMEPAD& pad = state.Gamepad;
+        GamepadState g;
+        g.connected = true;
+        const auto map = [&](WORD button, uint16_t bit) {
+            if (pad.wButtons & button)
+                g.buttons |= bit;
+        };
+        map(XINPUT_GAMEPAD_A, Pad::CROSS);
+        map(XINPUT_GAMEPAD_B, Pad::CIRCLE);
+        map(XINPUT_GAMEPAD_X, Pad::SQUARE);
+        map(XINPUT_GAMEPAD_Y, Pad::TRIANGLE);
+        map(XINPUT_GAMEPAD_LEFT_SHOULDER, Pad::L1);
+        map(XINPUT_GAMEPAD_RIGHT_SHOULDER, Pad::R1);
+        map(XINPUT_GAMEPAD_BACK, Pad::SELECT);
+        map(XINPUT_GAMEPAD_START, Pad::START);
+        map(XINPUT_GAMEPAD_LEFT_THUMB, Pad::L3);
+        map(XINPUT_GAMEPAD_RIGHT_THUMB, Pad::R3);
+        map(XINPUT_GAMEPAD_DPAD_UP, Pad::UP);
+        map(XINPUT_GAMEPAD_DPAD_DOWN, Pad::DOWN);
+        map(XINPUT_GAMEPAD_DPAD_LEFT, Pad::LEFT);
+        map(XINPUT_GAMEPAD_DPAD_RIGHT, Pad::RIGHT);
+        if (pad.bLeftTrigger > XINPUT_GAMEPAD_TRIGGER_THRESHOLD)
+            g.buttons |= Pad::L2;
+        if (pad.bRightTrigger > XINPUT_GAMEPAD_TRIGGER_THRESHOLD)
+            g.buttons |= Pad::R2;
+        applyRadialDeadzone(pad.sThumbLX / 32767.0f, pad.sThumbLY / 32767.0f, deadzone, &g.lx, &g.ly);
+        applyRadialDeadzone(pad.sThumbRX / 32767.0f, pad.sThumbRY / 32767.0f, deadzone, &g.rx, &g.ry);
+        if (!preferActive || g.buttons || g.lx || g.ly || g.rx || g.ry) {
+            preferredSlot = slot;
+            return g;
+        }
+        if (!idle.connected)
+            idle = g;
+    }
+    return idle;
 }
-} // namespace
 
 void HostInput::poll(FrameInput& in, bool gamepadEnabled, float dz) {
     bool foc = p_->processFocus();
@@ -328,52 +381,7 @@ void HostInput::poll(FrameInput& in, bool gamepadEnabled, float dz) {
             in.clientH = rc.bottom - rc.top;
         }
     }
-    in.gamepad = GamepadState{};
-    if (gamepadEnabled && p_->getState) {
-        XINPUT_STATE st = {};
-        DWORD r = ERROR_DEVICE_NOT_CONNECTED;
-        const ULONGLONG now = GetTickCount64();
-        for (DWORD u = 0; u < 4 && r != ERROR_SUCCESS; ++u) {
-            DWORD user = (p_->xinputUser + u) & 3;
-            if (now < p_->xinputRetryAt[user])
-                continue;
-            r = p_->getState(user, &st);
-            if (r == ERROR_SUCCESS) {
-                p_->xinputUser = user;
-                p_->xinputRetryAt[user] = 0;
-            } else
-                p_->xinputRetryAt[user] = now + 1000;
-        }
-        if (r == ERROR_SUCCESS) {
-            GamepadState& g = in.gamepad;
-            g.connected = true;
-            WORD b = st.Gamepad.wButtons;
-            auto m = [&](WORD x, uint16_t d) {
-                if (b & x)
-                    g.buttons |= d;
-            };
-            m(XINPUT_GAMEPAD_A, Pad::CROSS);
-            m(XINPUT_GAMEPAD_B, Pad::CIRCLE);
-            m(XINPUT_GAMEPAD_X, Pad::SQUARE);
-            m(XINPUT_GAMEPAD_Y, Pad::TRIANGLE);
-            m(XINPUT_GAMEPAD_LEFT_SHOULDER, Pad::L1);
-            m(XINPUT_GAMEPAD_RIGHT_SHOULDER, Pad::R1);
-            m(XINPUT_GAMEPAD_BACK, Pad::SELECT);
-            m(XINPUT_GAMEPAD_START, Pad::START);
-            m(XINPUT_GAMEPAD_LEFT_THUMB, Pad::L3);
-            m(XINPUT_GAMEPAD_RIGHT_THUMB, Pad::R3);
-            m(XINPUT_GAMEPAD_DPAD_UP, Pad::UP);
-            m(XINPUT_GAMEPAD_DPAD_DOWN, Pad::DOWN);
-            m(XINPUT_GAMEPAD_DPAD_LEFT, Pad::LEFT);
-            m(XINPUT_GAMEPAD_DPAD_RIGHT, Pad::RIGHT);
-            if (st.Gamepad.bLeftTrigger > 30)
-                g.buttons |= Pad::L2;
-            if (st.Gamepad.bRightTrigger > 30)
-                g.buttons |= Pad::R2;
-            radial(st.Gamepad.sThumbLX / 32767.0f, st.Gamepad.sThumbLY / 32767.0f, dz, &g.lx, &g.ly);
-            radial(st.Gamepad.sThumbRX / 32767.0f, st.Gamepad.sThumbRY / 32767.0f, dz, &g.rx, &g.ry);
-        }
-    }
+    in.gamepad = gamepadEnabled ? pollXInputGamepad(dz) : GamepadState{};
 }
 
 void HostInput::setCapture(bool want) {

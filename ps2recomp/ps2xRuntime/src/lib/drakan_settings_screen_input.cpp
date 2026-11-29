@@ -22,7 +22,14 @@ gameui::UiInput deviceInput(bool take) {
         return in;
     ImGuiIO& io = ImGui::GetIO();
     gameui::KeyGate& gate = g_tabUi.gate;
-    bool pad = false, kbm = false;
+    const auto pressed = [](int first, int last) {
+        for (int key = first; key <= last; ++key)
+            if (ImGui::IsKeyPressed(static_cast<ImGuiKey>(key), false))
+                return true;
+        return false;
+    };
+    const bool pad = pressed(ImGuiKey_GamepadStart, ImGuiKey_GamepadRStickDown);
+    bool kbm = pressed(ImGuiKey_Tab, ImGuiKey_GamepadStart - 1);
     if (g_capture) {
         for (int key = ImGuiKey_NamedKey_BEGIN; key < ImGuiKey_GamepadStart && g_capturedKey.empty(); ++key)
             if (key != ImGuiKey_Escape && ImGui::IsKeyPressed(static_cast<ImGuiKey>(key), false))
@@ -32,12 +39,10 @@ gameui::UiInput deviceInput(bool take) {
         for (int b = 2; b <= 4 && g_capturedKey.empty(); ++b)
             if (ImGui::IsMouseClicked(b))
                 g_capturedKey = kButtons[b - 2];
-        if (!g_capturedKey.empty())
-            kbm = true;
     }
     // `vk`: the key's physical state comes from the OS (ImGui's is cleared when the screen takes the input, and the
     // key-down message of the opening press can arrive after that: raw input, which the game reads, runs on its own
-    // thread). Pad buttons: ImGui's state is the backend's XInput poll.
+    // thread). Pad buttons come from the platform overlay's controller poll.
     if (g_textEdit) { // typed characters and Backspace for the multiplayer text fields
         for (int i = 0; i < io.InputQueueCharacters.Size; ++i) {
             const ImWchar ch = io.InputQueueCharacters[i];
@@ -57,10 +62,8 @@ gameui::UiInput deviceInput(bool take) {
              key == ImGuiKey_Delete))
             return; // typing: letters, Space and Backspace belong to the text field
         const bool down = ImGui::IsKeyDown(key) || (vk && drakan_win::keyDown(vk));
-        if (gate.accept(static_cast<int>(key), down, ImGui::IsKeyPressed(key, repeat))) {
+        if (gate.accept(static_cast<int>(key), down, ImGui::IsKeyPressed(key, repeat)))
             in.keys.push_back(u);
-            (key >= ImGuiKey_GamepadStart && key <= ImGuiKey_GamepadRStickDown ? pad : kbm) = true;
-        }
     };
     k(ImGuiKey_UpArrow, drakan_win::vk::Up, UiKey::Up, true);
     k(ImGuiKey_W, 'W', UiKey::Up, true);
@@ -118,8 +121,10 @@ gameui::UiInput deviceInput(bool take) {
     in.rightClick = gate.accept(kGateRight, button(ImGuiMouseButton_Right, drakan_win::vk::RightButton),
                                 ImGui::IsMouseClicked(ImGuiMouseButton_Right));
     in.wheel = io.MouseWheel;
-    if (in.pointerMoved || in.leftClick || in.rightClick || in.wheel != 0)
+    if (in.pointerMoved || in.wheel != 0)
         kbm = true;
+    for (int b = 0; b < ImGuiMouseButton_COUNT; ++b)
+        kbm |= ImGui::IsMouseClicked(b);
     if (pad)
         g_tabUi.device = gameui::InputDevice::Gamepad;
     else if (kbm)
@@ -177,7 +182,6 @@ gameui::UiInput scriptInput(bool take, float bbW, float bbH) {
             (void)counts(e);
         return in;
     }
-    bool pad = false, kbm = false;
     for (const InputModule::HostScreenEvent& e : events) {
         if (e.kind != InputModule::HostScreenEvent::Cursor && !counts(e))
             continue;
@@ -186,16 +190,15 @@ gameui::UiInput scriptInput(bool take, float bbW, float bbH) {
                 if (e.clientW > 0 && e.clientH > 0) {
                     px = float(e.x) * bbW / float(e.clientW);
                     py = float(e.y) * bbH / float(e.clientH);
-                    in.pointerMoved = kbm = true;
+                    in.pointerMoved = true;
+                    g_tabUi.device = gameui::InputDevice::KeyboardMouse;
                 }
                 break;
             case InputModule::HostScreenEvent::Key: {
-                if (!e.down)
-                    break;
+                g_tabUi.device = gameui::InputDevice::KeyboardMouse;
                 if (g_capture && e.code != 0x01) { // capturing: the key to bind (Esc still cancels)
                     if (const char* name = drakan_input::nameOfKey(e.code); name && g_capturedKey.empty())
                         g_capturedKey = name;
-                    kbm = true;
                     break;
                 }
                 struct M {
@@ -211,16 +214,12 @@ gameui::UiInput scriptInput(bool take, float bbW, float bbH) {
                                         {0x21, UiKey::Tertiary},   {0x10, UiKey::PagePrev},  {0x12, UiKey::PageNext},
                                         {0x2C, UiKey::FilterPrev}, {0x2E, UiKey::FilterNext}};
                 for (const M& m : map)
-                    if (m.dik == e.code) {
+                    if (m.dik == e.code)
                         in.keys.push_back(m.key);
-                        kbm = true;
-                    }
                 break;
             }
             case InputModule::HostScreenEvent::MouseButton:
-                if (!e.down)
-                    break;
-                kbm = true;
+                g_tabUi.device = gameui::InputDevice::KeyboardMouse;
                 if (e.code == drakan_input::MBTN_LEFT) {
                     in.leftClick = true;
                     const double t = ImGui::GetTime();
@@ -237,8 +236,7 @@ gameui::UiInput scriptInput(bool take, float bbW, float bbH) {
                 }
                 break;
             case InputModule::HostScreenEvent::Pad: {
-                if (!e.down)
-                    break;
+                g_tabUi.device = gameui::InputDevice::Gamepad;
                 namespace P = drakan_input::Pad;
                 struct M {
                     int bit;
@@ -259,10 +257,8 @@ gameui::UiInput scriptInput(bool take, float bbW, float bbH) {
                                         {P::SELECT, UiKey::Close},
                                         {P::START, UiKey::Back}};
                 for (const M& m : map)
-                    if (m.bit == e.code) {
+                    if (m.bit == e.code)
                         in.keys.push_back(m.key);
-                        pad = true;
-                    }
                 break;
             }
         }
@@ -271,10 +267,6 @@ gameui::UiInput scriptInput(bool take, float bbW, float bbH) {
     in.pointerValid = px >= 0 && py >= 0;
     in.pointerX = px;
     in.pointerY = py;
-    if (pad)
-        g_tabUi.device = gameui::InputDevice::Gamepad;
-    else if (kbm)
-        g_tabUi.device = gameui::InputDevice::KeyboardMouse;
     in.device = g_tabUi.device;
     if (in.device == gameui::InputDevice::Gamepad)
         in.pointerMoved = false;

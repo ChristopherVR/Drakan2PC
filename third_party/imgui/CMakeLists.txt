@@ -20,6 +20,8 @@ if(WIN32)
     add_library(drakan_imgui_dx11 STATIC backends/imgui_impl_win32.cpp backends/imgui_impl_dx11.cpp)
     add_library(drakan::imgui_dx11 ALIAS drakan_imgui_dx11)
     target_link_libraries(drakan_imgui_dx11 PUBLIC drakan_imgui)
+    # The Windows overlay feeds the same XInput slots as gameplay.
+    target_compile_definitions(drakan_imgui_dx11 PRIVATE IMGUI_IMPL_WIN32_DISABLE_GAMEPAD)
     if(MSVC)
         target_compile_options(drakan_imgui_dx11 PRIVATE /utf-8 /W3 /permissive-)
         target_compile_definitions(drakan_imgui_dx11 PRIVATE _CRT_SECURE_NO_WARNINGS)

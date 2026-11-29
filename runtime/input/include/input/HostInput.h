@@ -22,6 +22,10 @@ public:
 void setHostInputBackendFactory(std::unique_ptr<HostInputBackend> (*factory)());
 // Radial stick deadzone shared by the hosts: (x, y) in -1..1 -> rescaled outside `deadzone`; returns the raw length.
 float applyRadialDeadzone(float x, float y, float deadzone, float* outX, float* outY);
+#ifdef _WIN32
+// Shared by gameplay and the Windows menu overlay. Each calling thread keeps its own slot and retry times.
+GamepadState pollXInputGamepad(float deadzone, bool preferActive = false);
+#endif
 
 class HostInput {
 public:

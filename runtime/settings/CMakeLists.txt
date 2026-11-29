@@ -44,7 +44,7 @@ if(WIN32)
     add_library(drakan_settings_d3d11 STATIC src/Overlay.cpp src/OverlayWin32.cpp src/OverlayD3D11.cpp)
     target_include_directories(drakan_settings_d3d11 PUBLIC include)
     target_link_libraries(drakan_settings_d3d11 PUBLIC drakan_settings_ui drakan::imgui_dx11
-        d3d11 dxgi dwmapi comctl32 PRIVATE drakan::options)
+        d3d11 dxgi dwmapi comctl32 PRIVATE drakan::input drakan::options)
     target_link_libraries(drakan_settings INTERFACE drakan_settings_d3d11)
 endif()
 
