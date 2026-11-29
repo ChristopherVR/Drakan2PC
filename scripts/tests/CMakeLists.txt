@@ -166,6 +166,8 @@ target_include_directories(host_services_test PRIVATE "${PS2X_RUNTIME_SOURCE}/ps
 drakan_enable_asserts(host_services_test)
 add_test(NAME host_services COMMAND host_services_test "$<TARGET_FILE_DIR:host_services_test>"
   "${CMAKE_CURRENT_BINARY_DIR}/host services.ini")
+add_test(NAME host_services_deep_logging COMMAND host_services_test "$<TARGET_FILE_DIR:host_services_test>"
+  "${CMAKE_CURRENT_BINARY_DIR}/host services deep logging.ini" deep)
 
 # Exercise the production VU SIMD headers on both native compilers without game
 # data or the full runtime. Covers PS2 conversion/normalization across rounding modes.

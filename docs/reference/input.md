@@ -77,6 +77,10 @@ flight. `DRAKAN_DRAGON_MODE` / `_SENS` / `_SMOOTHING` / `_STRAFE` override the f
 place: `dragon_mode = stick` (the default every earlier file was written with) becomes `mouse`, and
 `controls_version` becomes 3. F1 > Controls > Arokh has the rows.
 
+With Arokh under control, the default wheel bindings `ACT:0x114` / `ACT:0x115` resolve to the native previous/next
+breath commands `0x4034` / `0x4035`. The callbacks run in order on the guest scheduler so the resource loader can wait
+and resume during a breath change. Each wheel notch still sends a press and a release.
+
 Target lock on Arokh ([journal](../journal/2026-11-29/arokh-target-lock-indicator.md)): Toggle Targeting (`0x400b`, R2:
 `F` and the middle mouse button) calls `0x45ef50` and the dragon's target search `0x45f568` (from `0x27ef30`) locks the
 controlled actor's data: `+0x90` bit `0x4000`, target slot `+0x4da`, camera flag `0x10000`. While locked his controller

@@ -1,4 +1,5 @@
 // Level change from the host (drakan_levelchange.h). See docs/journal/2026-10-31/level-change.md for the mechanism.
+#include "drakan_config.h"
 #include "drakan_levelchange.h"
 #include "drakan_text.h"
 #include "drakan_guest_layout.h"
@@ -389,7 +390,7 @@ void arrivalEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
             const char* text = reinterpret_cast<const char*>(rdram + (a0 & 0x1fffffffu));
             old.assign(text, strnlen(text, std::min<size_t>(0x100, PS2_RAM_SIZE - (a0 & 0x1fffffffu))));
         }
-        static const bool trace = std::getenv("DRAKAN_LEVELCHANGE_TRACE") != nullptr;
+        static const bool trace = drakan_cfg::diagnosticValue("DRAKAN_LEVELCHANGE_TRACE") != nullptr;
         if (trace)
             std::fprintf(stderr, "[levelchange] arrival lookup for '%s'\n", old.c_str());
         // The argument is the old level's path as the engine keeps it, lower case
@@ -562,7 +563,7 @@ void respawnEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
             g_footArrival = true;
             std::fprintf(stderr,
                          "[levelchange] arrived on a mount in a level without a dragon: Rynn arrives on foot\n");
-        } else if (std::getenv("DRAKAN_LEVELCHANGE_TRACE"))
+        } else if (drakan_cfg::diagnosticValue("DRAKAN_LEVELCHANGE_TRACE"))
             std::fprintf(stderr, "[levelchange] rider respawn: rider controlled %d, dragon follows %d\n", rider ? 1 : 0,
                          dragonFollows ? 1 : 0);
     }
@@ -955,7 +956,7 @@ void install(PS2Runtime& rt) {
         g_origArrival = rt.lookupFunction(addr(kArrivalLookup));
         rt.replaceFunction(addr(kArrivalLookup), &arrivalEntry);
     }
-    if (std::getenv("DRAKAN_LEVELCHANGE_TRACE")) {
+    if (drakan_cfg::diagnosticValue("DRAKAN_LEVELCHANGE_TRACE")) {
         g_traceHandlers = true;
         if (rt.hasFunction(addr(kTouchHandler))) {
             g_origTouch = rt.lookupFunction(addr(kTouchHandler));

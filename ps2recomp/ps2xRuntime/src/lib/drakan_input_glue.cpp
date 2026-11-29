@@ -118,11 +118,11 @@ constexpr uint32_t kPadInit = 0x4b0948u, kPadPortOpen = 0x4b0ba8u, kPadRead = 0x
 // Bow diagnostics switches, read once: the bow hooks below run on every call of the player's update and getenv walks
 // the environment each time.
 bool bowLog() {
-    static const bool on = std::getenv("DRAKAN_BOW_LOG") != nullptr;
+    static const bool on = drakan_cfg::diagnosticValue("DRAKAN_BOW_LOG") != nullptr;
     return on;
 }
 bool bowLog2() {
-    static const bool on = std::getenv("DRAKAN_BOW_LOG2") != nullptr;
+    static const bool on = drakan_cfg::diagnosticValue("DRAKAN_BOW_LOG2") != nullptr;
     return on;
 }
 
@@ -302,7 +302,7 @@ public:
             g_quickInventory.intercept(*this, c, !input.menuActive() && input.frame().focused && !input.suspended(),
                                        ilog))
             return 1;
-        const bool trace = c.addr == 0x131fa8u && std::getenv("DRAKAN_COMBAT_CALL_TRACE");
+        const bool trace = c.addr == 0x131fa8u && drakan_cfg::diagnosticValue("DRAKAN_COMBAT_CALL_TRACE");
         const auto& registers = c.integerRegisters();
         if (trace)
             ilog("[combat-call] enter target=%x cmd=%x action=%x pressed=%u sp=%x\n", c.addr, registers[1],
@@ -574,7 +574,7 @@ void hookPadRead(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         s[2] &= static_cast<uint8_t>(~(quick.down >> 8));
         s[3] &= static_cast<uint8_t>(~quick.down);
         static uint16_t last = 0;
-        if (bits != last && std::getenv("DRAKAN_COMBAT_CALL_TRACE"))
+        if (bits != last && drakan_cfg::diagnosticValue("DRAKAN_COMBAT_CALL_TRACE"))
             ilog("[quick-inventory] frame=%d native pad overlay %04x -> %04x\n", input.frameNo(), last, bits);
         last = bits;
     }
@@ -748,7 +748,7 @@ drakan_input::DragonLockWatch g_watch;
 std::atomic<bool> g_loaded{false}; // a level load or save restore finished: the next sample starts the mount window
 uint32_t g_dragonHandle = 0, g_dragonData = 0; // the dragon last controlled (watched after a dismount)
 bool g_trace = [] {
-    const char* e = std::getenv("DRAKAN_DRAGON_LOCK_TRACE");
+    const char* e = drakan_cfg::diagnosticValue("DRAKAN_DRAGON_LOCK_TRACE");
     return e && *e && *e != '0';
 }();
 
@@ -1041,8 +1041,7 @@ void hookPadMgrUpdate(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     }
     drakan_parry_audit::frame = upcoming;
     g_origPadMgrUpdate(rdram, c, rt);
-    if (!(g_skipBits & 8))
-        afterPadMgrUpdate(g);
+    const auto breathCallbacks = (g_skipBits & 8) ? std::vector<GuestCall>{} : m.afterPadMgrUpdate(g);
     if constexpr (drakan_region::supports(drakan_region::Feature::DebugMenu))
         drakan_debug_menu::afterPadMgr(g);
 #if defined(PS2X_HAVE_GSR)
@@ -1243,6 +1242,7 @@ void hookPadMgrUpdate(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         } else
             ilog("[in] debug shop: %d shop(s) in this level, none opened\n", found);
     }
+    drakan_guest::runCurrentSequence(rdram, *c, *rt, breathCallbacks);
 }
 
 uint32_t cameraObject(RecompGuest& g) {
@@ -1272,13 +1272,21 @@ void hookCameraUpdateLook(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     g_lookCalls++;
     afterCameraUpdateLook(g, player, limits, dragon);
 }
+bool cameraTraceEnabled() {
+    static const bool enabled = [] {
+        const char* trace = drakan_cfg::diagnosticValue("DRAKAN_CAMERA_TRACE");
+        return trace && std::atoi(trace) != 0;
+    }();
+    return enabled;
+}
+
 // FUN_0041f848 (a0 = camera object): mode-6 camera tick, eases the camera position behind the player.
 void hookCameraFollow(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     const uint32_t cam = getRegU32(c, 4);
     RecompGuest g(rdram, c, rt);
     // DRAKAN_CAMERA_TRACE=1: one [cam-tick] line per follow tick (camera position before the PC carry, after it and
     // after the native tick, the native follow fields), for camera jump investigations (issue 6 item 3).
-    static const bool trace = std::getenv("DRAKAN_CAMERA_TRACE") && std::atoi(std::getenv("DRAKAN_CAMERA_TRACE")) != 0;
+    const bool trace = cameraTraceEnabled();
     const uint32_t obj = trace && cam ? g.read32(cam + drakan_region::build().camera.cameraTransform) : 0;
     float p0[3] = {}, p1[3] = {};
     if (obj)
@@ -1326,7 +1334,7 @@ void hookCameraObjects(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
                       getRegU32(c, 4) == g_followCamera && getRegU32(c, 7) == 0;
     const uint32_t target = getRegU32(c, 5), origin = getRegU32(c, 6), ra = getRegU32(c, 31);
     // DRAKAN_CAMERA_TRACE=1 also logs the object sweep's own effect: origin, target in, target out and the result.
-    static const bool trace = std::getenv("DRAKAN_CAMERA_TRACE") && std::atoi(std::getenv("DRAKAN_CAMERA_TRACE")) != 0;
+    const bool trace = cameraTraceEnabled();
     float in[3] = {}, from[3] = {};
     if (tick && trace) {
         RecompGuest g(rdram, c, rt);
@@ -1694,6 +1702,8 @@ void drakanInputAfterMovement(uint8_t* ram, R5900Context* context, PS2Runtime* r
 
 void drakanInstallInput(PS2Runtime& rt) {
     module().setDirectLookAvailable(drakan_region::supports(drakan_region::Feature::DirectMouseLook));
+    const char* dragonTrace = drakan_cfg::diagnosticValue("DRAKAN_DRAGON_TRACE");
+    module().enableDragonTrace(dragonTrace && dragonTrace[0] && dragonTrace[0] != '0');
     installParryAudit(rt);
     const char* on = std::getenv("DRAKAN_INPUT");
     if (on && on[0] == '0') {
@@ -1715,7 +1725,7 @@ void drakanInstallInput(PS2Runtime& rt) {
         g_noScreenLayer = std::atoi(e) == 0;
     if (const char* e = std::getenv("DRAKAN_INPUT_MENU"))
         g_menuForce = std::atoi(e) ? 1 : 0;
-    if (const char* e = std::getenv("DRAKAN_INPUT_LOG")) {
+    if (const char* e = drakan_cfg::diagnosticValue("DRAKAN_INPUT_LOG", "60")) {
         g_logEvery = std::atoi(e);
         g_hookLog = 400;
     }

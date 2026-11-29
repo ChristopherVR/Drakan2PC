@@ -417,6 +417,7 @@ enum class CoopKind : uint8_t {
     SyncReq = 10,     // client -> authority:    (empty) the sender keyed the level: send the catch-up state
 };
 constexpr uint8_t kCoopKindMin = 2, kCoopKindMax = 10;
+constexpr uint16_t kCoopChestSpew = 0xfff1u; // authority's chest RNG state, carried by ObjMsg
 inline bool coopKindValid(uint8_t k) {
     return k >= kCoopKindMin && k <= kCoopKindMax;
 }

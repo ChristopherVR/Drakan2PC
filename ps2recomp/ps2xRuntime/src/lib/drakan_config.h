@@ -1,5 +1,5 @@
 // Drakan port: user settings from drakan.ini (next to the exe). Simple "[section]" / "key = value" lines, ';' or '#'
-// comments. Every setting has an environment variable that overrides the file. The file is created with the defaults on
+// comments. Settings can have environment variables that override the file. The file is created with the defaults on
 // first run; an existing file (possibly written by other modules, e.g. [general] skip_memcard_warning) is kept and only
 // missing keys/sections are appended.
 #pragma once
@@ -27,6 +27,9 @@ std::string getString(const char* section, const char* key, const char* env, con
 int getInt(const char* section, const char* key, const char* env, int def);
 double getFloat(const char* section, const char* key, const char* env, double def);
 bool getBool(const char* section, const char* key, const char* env, bool def);
+// Startup-only report diagnostics. Explicit process environment values keep their existing meanings.
+bool deepLoggingEnabled();
+const char* diagnosticValue(const char* env, const char* deepDefault = "1");
 // Case-insensitive ASCII comparison of setting values (0 = equal), like _stricmp.
 int compareNoCase(const char* a, const char* b);
 // True when the value (env or file) is something other than "auto" / empty.

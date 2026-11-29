@@ -1,3 +1,4 @@
+#include "../../drakan_config.h"
 #include "Common.h"
 #include "MemoryCard.h"
 
@@ -423,7 +424,7 @@ MemoryCardDebugSnapshot getMemoryCardDebugSnapshot() {
 // DRAKAN_MC_TRACE=1: one stderr line per card call with the calling host thread, the guest ra and the pending flag
 // (diagnoses a guest polling loop that never sees its command finish).
 void mcTrace(const char* name, R5900Context* ctx) {
-    static const bool on = std::getenv("DRAKAN_MC_TRACE") != nullptr;
+    static const bool on = drakan_cfg::diagnosticValue("DRAKAN_MC_TRACE") != nullptr;
     if (!on)
         return;
     std::fprintf(stderr, "[mc-trace] %s thread=%zu ra=0x%x a0=%d a1=%d pending=%d\n", name,

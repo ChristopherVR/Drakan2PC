@@ -555,6 +555,7 @@ void MatchServer::resetMatch() {
         p.hasState = false;
         p.hasHit = false;
         p.respawnAtMs = 0;
+        p.nextCoopSyncMs = 0;
         scoreFor(p);
     }
 }
@@ -1418,6 +1419,7 @@ void MatchServer::onCoopEvent(ServerPlayer& p, const std::vector<uint8_t>& data)
     }
     const bool fromAuthority = p.id == coopAuthority_;
     if ((coopFromAuthorityOnly(e.kind) && !fromAuthority) || (coopToAuthorityOnly(e.kind) && fromAuthority) ||
+        (e.kind == CoopKind::ObjMsg && e.msgType == kCoopChestSpew && !fromAuthority) ||
         (e.kind == CoopKind::Claim && (e.value < 0 || e.value > 10000)) ||
         (e.kind == CoopKind::Hurt && (e.value < 0 || e.value > 10000))) {
         ++stats_.coopRejected;
@@ -1429,6 +1431,13 @@ void MatchServer::onCoopEvent(ServerPlayer& p, const std::vector<uint8_t>& data)
         if (auth == players_.end()) {
             ++stats_.coopRejected;
             return;
+        }
+        if (e.kind == CoopKind::SyncReq) {
+            if (now_ < p.nextCoopSyncMs) {
+                ++stats_.coopRejected;
+                return;
+            }
+            p.nextCoopSyncMs = now_ + 1000;
         }
         ++stats_.coopRelayed;
         sendTo(auth->second.peer, encode(e), Channel::Reliable);
@@ -1475,6 +1484,8 @@ void MatchServer::onLevelChange(ServerPlayer& p, const std::vector<uint8_t>& dat
         return;
     }
     lc.player = p.id;
+    for (auto& [id, player] : players_)
+        player.nextCoopSyncMs = 0;
     ++stats_.coopRelayed;
     log("player " + std::to_string(p.id) + " changed level (dest hash " + std::to_string(lc.destHash) + ")");
     sendExcept(p.id, encode(lc), Channel::Reliable);

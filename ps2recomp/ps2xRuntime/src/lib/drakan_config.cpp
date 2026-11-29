@@ -109,6 +109,9 @@ const Entry kEntries[] = {
      "(env DRAKAN_CHECK_FOR_UPDATES)"},
     {"general", "settings_ui_scale", "auto", "size of the F1 settings menu: auto (by window height) or 0.75 .. 2.5"},
     {"general", "show_issue_reporting", "1", "Show Report an Issue in the PC menus"},
+    {"general", "deep_logging", "0",
+     "1 = record detailed diagnostics for Report an Issue after restarting. Set back to 0 after reproducing the "
+     "issue."},
     {"general", "dual_wield", "0",
      "1 = using a second one-handed weapon while Rynn holds one puts it in her left hand (instead of a shield); her "
      "strikes then alternate hands. 0 = original, one weapon (env DRAKAN_DUAL_WIELD)"},
@@ -487,6 +490,17 @@ bool getBool(const char* section, const char* key, const char* env, bool def) {
     if (s.empty() || s == "auto")
         return def;
     return !(s == "0" || s == "false" || s == "no" || s == "off");
+}
+
+bool deepLoggingEnabled() {
+    static const bool enabled = getBool("general", "deep_logging", nullptr, false);
+    return enabled;
+}
+
+const char* diagnosticValue(const char* env, const char* deepDefault) {
+    if (const char* value = std::getenv(env))
+        return value;
+    return deepLoggingEnabled() ? deepDefault : nullptr;
 }
 
 bool isSet(const char* section, const char* key, const char* env) {

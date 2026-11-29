@@ -3,10 +3,12 @@
 #include "net/ServerBrowser.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstring>
 #include <deque>
 #include <random>
+#include <span>
 #include <unordered_map>
 
 #ifdef _WIN32
@@ -94,8 +96,9 @@ constexpr size_t kMaxBacklog = 2048;
 constexpr size_t kHeaderSize = 3; // kMagic0, kMagic1, PacketType
 // recvfrom buffer: a larger datagram is dropped (Windows: WSAEMSGSIZE) or truncated (POSIX), so every protocol
 // message must stay below it (a full 16-player Snapshot is about 1.2 KB).
-constexpr size_t kMaxDatagramBytes = 2048;
-// Datagrams read per poll at most, so a flood cannot keep the frame thread in receiveAll; the rest waits a frame.
+constexpr size_t kSequenceSize = sizeof(uint32_t);
+constexpr size_t kMaxDatagramBytes = kHeaderSize + kSequenceSize + kMaxPacketPayload;
+// Datagram budget for a complete poll loop, including packets that produce no transport event.
 constexpr size_t kMaxDatagramsPerPoll = 512;
 // Listen side limits against address floods. A server peer is half open from its Connect until the first other packet
 // from it (an Ack keep-alive or the Hello): a spoofed source never gets that far, so half-open peers are capped (in
@@ -159,12 +162,14 @@ struct UdpTransport::Impl {
     std::unordered_map<PeerId, Peer> peers;
     std::unordered_map<uint64_t, PeerId> byAddr;
     std::deque<TransportEvent> events;
+    bool pumped = false;
     QueryResponder queryResponder;
     struct QueryBucket {
         double tokens = kQueryBurst;
         int64_t at = 0;
     };
     std::unordered_map<uint32_t, QueryBucket> queryBuckets; // source IPv4 -> reply budget
+    int64_t nextQueryPrune = 0;
 
     Impl() { started = socketsStartup(); }
     ~Impl() {
@@ -212,7 +217,7 @@ struct UdpTransport::Impl {
         return true;
     }
 
-    void rawSend(const sockaddr_in& to, const std::vector<uint8_t>& pkt) {
+    void rawSend(const sockaddr_in& to, std::span<const uint8_t> pkt) {
         if (sock == kBadSocket)
             return;
         ::sendto(sock, reinterpret_cast<const char*>(pkt.data()), static_cast<int>(pkt.size()), 0,
@@ -222,24 +227,28 @@ struct UdpTransport::Impl {
     static std::vector<uint8_t> header(uint8_t type) { return {kMagic0, kMagic1, type}; }
 
     void sendControl(Peer& p, uint8_t type) {
-        rawSend(p.addr, header(type));
+        const std::array<uint8_t, kHeaderSize> pkt{kMagic0, kMagic1, type};
+        rawSend(p.addr, pkt);
         p.lastSend = nowMs();
     }
 
     void sendAck(Peer& p) {
-        auto pkt = header(kAck);
-        putU32(pkt, p.expectedSeq);
+        std::array<uint8_t, kHeaderSize + kSequenceSize> pkt{kMagic0, kMagic1, kAck};
+        for (size_t i = 0; i < kSequenceSize; ++i)
+            pkt[kHeaderSize + i] = static_cast<uint8_t>(p.expectedSeq >> (8 * i));
         rawSend(p.addr, pkt);
         p.lastSend = nowMs();
         p.ackPending = false;
     }
 
-    void queueReliable(Peer& p, std::vector<uint8_t> payload) {
+    void queueReliable(Peer& p, std::span<const uint8_t> payload) {
         InFlight f;
         f.seq = p.nextSeq++;
-        f.packet = header(kReliable);
+        f.packet.reserve(kHeaderSize + kSequenceSize + payload.size());
+        f.packet.insert(f.packet.end(), {kMagic0, kMagic1, kReliable});
         putU32(f.packet, f.seq);
-        f.packet.insert(f.packet.end(), payload.begin(), payload.end());
+        if (!payload.empty())
+            f.packet.insert(f.packet.end(), payload.begin(), payload.end());
         f.lastSent = nowMs();
         rawSend(p.addr, f.packet);
         p.lastSend = f.lastSent;
@@ -283,15 +292,16 @@ struct UdpTransport::Impl {
         const int64_t now = nowMs();
         auto it = queryBuckets.find(ip);
         if (it == queryBuckets.end()) {
-            if (queryBuckets.size() >= kMaxQuerySources) {
+            if (queryBuckets.size() >= kMaxQuerySources && now >= nextQueryPrune) {
                 // Forget sources whose bucket has refilled (they are as good as new); if every one is still in use,
                 // refuse rather than grow without bound.
                 const auto refillMs = static_cast<int64_t>(kQueryBurst / kQueryPerSec * 1000.0);
+                nextQueryPrune = now + 1000;
                 for (auto b = queryBuckets.begin(); b != queryBuckets.end();)
                     b = now - b->second.at >= refillMs ? queryBuckets.erase(b) : std::next(b);
-                if (queryBuckets.size() >= kMaxQuerySources)
-                    return false;
             }
+            if (queryBuckets.size() >= kMaxQuerySources)
+                return false;
             it = queryBuckets.emplace(ip, QueryBucket{kQueryBurst, now}).first;
         }
         QueryBucket& b = it->second;
@@ -319,7 +329,7 @@ struct UdpTransport::Impl {
     }
 
     void handleDatagram(const sockaddr_in& from, const uint8_t* d, size_t n) {
-        if (n < kHeaderSize || d[0] != kMagic0 || d[1] != kMagic1)
+        if (n < kHeaderSize || n > kMaxDatagramBytes || d[0] != kMagic0 || d[1] != kMagic1)
             return;
         const uint8_t type = d[2];
         const uint8_t* body = d + kHeaderSize;
@@ -339,7 +349,7 @@ struct UdpTransport::Impl {
         Peer* p = known == byAddr.end() ? nullptr : &peers.at(known->second);
 
         if (type == kConnect) {
-            if (!listening)
+            if (!listening || bodyLen != 0)
                 return;
             if (!p) {
                 if (!roomForPeer(from))
@@ -354,63 +364,72 @@ struct UdpTransport::Impl {
         }
         if (!p)
             return;
-        p->lastRecv = nowMs();
-        p->confirmed = true;
         switch (type) {
             case kConnectAck:
-                if (!p->connected) {
-                    p->connected = true;
-                    emitConnected(p->id);
-                }
+                if (p->connected || bodyLen != 0)
+                    return;
+                p->connected = true;
+                emitConnected(p->id);
                 break;
             case kDisconnect:
+                if (bodyLen != 0)
+                    return;
                 removePeer(p->id, true);
+                return;
+            case kUnreliable: {
+                if (!p->connected || bodyLen > kMaxPacketPayload)
+                    return;
+                TransportEvent ev;
+                ev.type = TransportEventType::Message;
+                ev.peer = p->id;
+                ev.channel = Channel::Unreliable;
+                ev.data.assign(body, body + bodyLen);
+                events.push_back(std::move(ev));
                 break;
-            case kUnreliable:
-                if (p->connected) {
+            }
+            case kReliable: {
+                if (!p->connected || bodyLen < kSequenceSize)
+                    return;
+                const uint32_t seq = getU32(body);
+                if (seq == p->expectedSeq) {
+                    ++p->expectedSeq;
                     TransportEvent ev;
                     ev.type = TransportEventType::Message;
                     ev.peer = p->id;
-                    ev.channel = Channel::Unreliable;
-                    ev.data.assign(body, body + bodyLen);
+                    ev.channel = Channel::Reliable;
+                    ev.data.assign(body + kSequenceSize, body + bodyLen);
                     events.push_back(std::move(ev));
                 }
+                p->ackPending = true; // duplicates and gaps also re-announce what we expect
                 break;
-            case kReliable:
-                if (p->connected && bodyLen >= 4) {
-                    const uint32_t seq = getU32(body);
-                    if (seq == p->expectedSeq) {
-                        ++p->expectedSeq;
-                        TransportEvent ev;
-                        ev.type = TransportEventType::Message;
-                        ev.peer = p->id;
-                        ev.channel = Channel::Reliable;
-                        ev.data.assign(body + 4, body + bodyLen);
-                        events.push_back(std::move(ev));
-                    }
-                    p->ackPending = true; // duplicates and gaps also re-announce what we expect
+            }
+            case kAck: {
+                if (!p->connected || bodyLen != kSequenceSize)
+                    return;
+                const uint32_t first = p->inflight.empty() ? p->nextSeq : p->inflight.front().seq;
+                const uint32_t acknowledged = getU32(body) - first; // unsigned sequence arithmetic also wraps
+                if (acknowledged > p->inflight.size())
+                    return;
+                for (uint32_t i = 0; i < acknowledged; ++i)
+                    p->inflight.pop_front();
+                while (!p->backlog.empty() && p->inflight.size() < kWindow) {
+                    queueReliable(*p, p->backlog.front());
+                    p->backlog.pop_front();
                 }
                 break;
-            case kAck:
-                if (p->connected && bodyLen >= 4) {
-                    const uint32_t next = getU32(body);
-                    while (!p->inflight.empty() && static_cast<int32_t>(next - p->inflight.front().seq) > 0)
-                        p->inflight.pop_front();
-                    while (!p->backlog.empty() && p->inflight.size() < kWindow) {
-                        queueReliable(*p, std::move(p->backlog.front()));
-                        p->backlog.pop_front();
-                    }
-                }
-                break;
+            }
             default:
-                break;
+                return;
         }
+        p->lastRecv = nowMs();
+        p->confirmed = true;
     }
 
     void receiveAll() {
         if (sock == kBadSocket)
             return;
-        uint8_t buf[kMaxDatagramBytes];
+        // One extra byte lets POSIX distinguish a truncated datagram from a valid maximum-sized packet.
+        uint8_t buf[kMaxDatagramBytes + 1];
         for (size_t i = 0; i < kMaxDatagramsPerPoll; ++i) {
             sockaddr_in from{};
             socklen_t len = sizeof(from);
@@ -500,24 +519,30 @@ void UdpTransport::disconnect(PeerId peer) {
 }
 
 bool UdpTransport::send(PeerId peer, Channel channel, const uint8_t* data, size_t size) {
-    if (size > kMaxPacketPayload)
+    if (size > kMaxPacketPayload || (size != 0 && !data))
         return false;
     auto it = impl_->peers.find(peer);
     if (it == impl_->peers.end() || !it->second.connected)
         return false;
     Impl::Peer& p = it->second;
     if (channel == Channel::Unreliable) {
-        auto pkt = Impl::header(kUnreliable);
-        pkt.insert(pkt.end(), data, data + size);
-        impl_->rawSend(p.addr, pkt);
+        std::array<uint8_t, kHeaderSize + kMaxPacketPayload> pkt;
+        pkt[0] = kMagic0;
+        pkt[1] = kMagic1;
+        pkt[2] = kUnreliable;
+        if (size != 0)
+            std::memcpy(pkt.data() + kHeaderSize, data, size);
+        impl_->rawSend(p.addr, std::span(pkt).first(kHeaderSize + size));
         p.lastSend = nowMs();
         return true;
     }
-    std::vector<uint8_t> payload(data, data + size);
+    const std::span<const uint8_t> payload(data, size);
     if (p.inflight.size() < kWindow && p.backlog.empty()) {
-        impl_->queueReliable(p, std::move(payload));
+        impl_->queueReliable(p, payload);
     } else if (p.backlog.size() < kMaxBacklog) {
-        p.backlog.push_back(std::move(payload));
+        auto& queued = p.backlog.emplace_back();
+        if (!payload.empty())
+            queued.assign(payload.begin(), payload.end());
     } else {
         // The peer has stopped acking or is being flooded. Dropping this one message would silently break the in-order
         // exactly-once promise (a lost Death or Score), so the connection is treated as broken: the remote side is
@@ -530,12 +555,15 @@ bool UdpTransport::send(PeerId peer, Channel channel, const uint8_t* data, size_
 }
 
 bool UdpTransport::poll(TransportEvent& out) {
-    if (impl_->events.empty()) {
+    if (!impl_->pumped) {
+        impl_->pumped = true;
         impl_->receiveAll();
         impl_->timers();
     }
-    if (impl_->events.empty())
+    if (impl_->events.empty()) {
+        impl_->pumped = false;
         return false;
+    }
     out = std::move(impl_->events.front());
     impl_->events.pop_front();
     return true;

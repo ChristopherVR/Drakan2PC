@@ -1,3 +1,4 @@
+#include "drakan_config.h"
 #include "ps2_perf.h"
 
 #include "drakan_polyclip.h"
@@ -130,7 +131,7 @@ std::string sampleThreadChain(DWORD tid) {
 } // namespace
 
 void start(void* gameThreadNativeHandle, uint64_t (*vsyncTick)(void*), void* vsyncUser) {
-    const char* perf = std::getenv("PS2X_PERF");
+    const char* perf = drakan_cfg::diagnosticValue("PS2X_PERF");
     if (perf && perf[0] && perf[0] != '0') {
         HANDLE gameH = reinterpret_cast<HANDLE>(gameThreadNativeHandle);
         const DWORD gameTid = GetThreadId(gameH);
@@ -265,7 +266,8 @@ void start(void* gameThreadNativeHandle, uint64_t (*vsyncTick)(void*), void* vsy
         });
     }
 
-    if (const char* fa = std::getenv("DRAKAN_FRAME_AUDIT"); fa && std::atoi(fa) >= 3 && gameThreadNativeHandle) {
+    if (const char* fa = drakan_cfg::diagnosticValue("DRAKAN_FRAME_AUDIT", "2");
+        fa && std::atoi(fa) >= 3 && gameThreadNativeHandle) {
         // Diagnostic: timestamped RIP samples of the EE thread, "[ft] X <us> <rva> <caller rva>".
         HANDLE gameH = reinterpret_cast<HANDLE>(gameThreadNativeHandle);
         HANDLE dup = nullptr;

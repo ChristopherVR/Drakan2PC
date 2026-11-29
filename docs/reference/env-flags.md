@@ -8,6 +8,10 @@ environment of a running process has no effect; nothing in the repo does that. N
 Parse rules: **presence** = variable exists (even empty); **not-0** = exists and is not exactly `0`;
 **first-char** = looks only at the first character; **atoi** = `atoi(v) != 0`; numbers use the C function named.
 
+For player reports, use [deep logging](stability.md#deep-logging) in `drakan.ini`. It supplies defaults for the
+runtime diagnostics used in those reports. Explicit environment values still take precedence for individual diagnostics.
+Target-specific debugging such as texture dumps and arbitrary guest function traces uses the flags below.
+
 ## Water, ray tracing
 
 | Variable | Type / rule | Default | Effect |

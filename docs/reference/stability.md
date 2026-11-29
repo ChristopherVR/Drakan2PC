@@ -6,7 +6,8 @@ Work is committed as **`7f4a650f1cd0ec3964ce5617a00f415e102dc234`** on branch `d
 ## Player reports
 
 **Report an Issue** is available in the modern title and pause menus and in the **F1 → Gameplay** overlay.
-On Windows it captures the session log in `%LOCALAPPDATA%\DrakanPC\reports`. The report is capped at 4 MiB of log text. Large logs
+On Windows it captures the session log in `%LOCALAPPDATA%\DrakanPC\reports`. The report captures up to 4 MiB of log text
+normally and up to 16 MiB with deep logging enabled. Large logs
 retain the first 64 KiB for startup details and the most recent entries for the failure. The log and the
 GitHub form include the Windows build, CPU, usable RAM and graphics adapters when available.
 Select **Yes** to prepare a ZIP with the log and open the report folder and GitHub form.
@@ -27,6 +28,17 @@ a prompt, and `DRAKAN_LOG_DIR` can relocate reports for a test run.
 The browser player offers a download of the recent session log and a link to the matching GitHub form. Fresh browser
 profiles start with the modern title and pause menus. Existing profiles keep their menu settings. When the game
 runtime fails, the player page can show this prompt while the page itself is still running.
+
+### Deep logging
+
+To capture more detail in the native game, open `drakan.ini` beside the game executable. Set `deep_logging = 1`
+in the existing `[general]` section, restart, and reproduce the issue. Use **Report an Issue** to prepare the report.
+On Windows, if the game freezes and you have to close it, attach `drakan.log` from the game folder before starting a new run.
+Set `deep_logging = 0` and restart when you are finished.
+
+Deep logging records input, camera and combat activity, frame and stall timings, graphics, level loads, saves,
+audio and multiplayer diagnostics as those systems run. The native reports keep up to 16 MiB of session log text,
+with the startup and most recent entries retained when the log exceeds the limit.
 
 ## 0. Summary
 

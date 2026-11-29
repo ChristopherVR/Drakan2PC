@@ -213,7 +213,7 @@ void EeScheduler::configureRun() {
     g_hostVblank = drakan_host::asciiEqual(worldRate, "uncapped");
     g_nextVblankPollCycle = 0u;
     g_vblankAudit = {};
-    const char* frameAudit = std::getenv("DRAKAN_FRAME_AUDIT");
+    const char* frameAudit = drakan_cfg::diagnosticValue("DRAKAN_FRAME_AUDIT", "2");
     g_vblankAudit.enabled = frameAudit && std::atoi(frameAudit) != 0;
     g_vblankAudit.trace = frameAudit && std::atoi(frameAudit) >= 2;
     if (g_vblankAudit.enabled) {

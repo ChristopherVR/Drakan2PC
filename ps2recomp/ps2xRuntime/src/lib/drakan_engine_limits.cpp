@@ -167,7 +167,7 @@ void install(PS2Runtime& rt) {
         return;
     if (g_installed.exchange(true))
         return;
-    g_log = std::getenv("DRAKAN_ENGINE_LIMITS_LOG") != nullptr;
+    g_log = drakan_cfg::diagnosticValue("DRAKAN_ENGINE_LIMITS_LOG") != nullptr;
     g_shadowFactor = sd::clampFactor(
         static_cast<float>(drakan_cfg::getFloat("video", "shadow_distance", "DRAKAN_SHADOW_DISTANCE", sd::kDefault)));
     // "auto": raised budgets when the game heap may grow past the retail RAM (their bytes come from there)

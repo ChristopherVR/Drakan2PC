@@ -1,4 +1,5 @@
 #pragma once
+#include "drakan_config.h"
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -39,7 +40,7 @@ public:
     const bool enabled;
     Profile()
         : enabled([] {
-              const char* v = std::getenv("DRAKAN_RUNTIME_PROFILE");
+              const char* v = drakan_cfg::diagnosticValue("DRAKAN_RUNTIME_PROFILE");
               return v && std::atoi(v) > 0;
           }()) {
         if (enabled)

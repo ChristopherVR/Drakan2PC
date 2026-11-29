@@ -30,6 +30,7 @@ public:
     void disconnect(PeerId peer) override;
     using Transport::send;
     bool send(PeerId peer, Channel channel, const uint8_t* data, size_t size) override;
+    // Drain one capped receive batch before returning false. Call again on the next tick to pump another batch.
     bool poll(TransportEvent& out) override;
     uint16_t localPort() const override;
 

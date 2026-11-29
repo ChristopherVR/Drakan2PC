@@ -122,6 +122,7 @@ struct ServerPlayer {
     bool eliminated = false;         // out of lives: not respawned, cannot hurt or be hurt until the next match
     float lobbyMsgTokens = -1.0f;    // Chat / Ready / Character budget (< 0: untouched, a full bucket)
     uint64_t lobbyMsgAtMs = 0;
+    uint64_t nextCoopSyncMs = 0; // earliest next catch-up request from this guest
 };
 
 struct ServerStats {

@@ -62,7 +62,7 @@ int main() {
     }
     uint8_t big[kMaxPacketPayload + 1] = {};
     CHECK(!client.send(toServer, Channel::Reliable, big, sizeof(big))); // too large
-    CHECK(client.send(toServer, Channel::Unreliable, big, 100));
+    CHECK(client.send(toServer, Channel::Unreliable, big, kMaxPacketPayload));
 
     int next = 0;
     bool gotUnreliable = false;
@@ -73,7 +73,7 @@ int main() {
             if (ev.type != TransportEventType::Message)
                 continue;
             if (ev.channel == Channel::Unreliable) {
-                gotUnreliable = ev.data.size() == 100;
+                gotUnreliable = ev.data.size() == kMaxPacketPayload;
                 continue;
             }
             CHECK(ev.data.size() == 3);
@@ -96,6 +96,16 @@ int main() {
                 gotPong = true;
         return gotPong;
     }));
+
+    // A drain pass takes one receive batch. A message sent while handling that batch arrives on the next pass.
+    CHECK(server.send(fromClient, Channel::Reliable, big, kMaxPacketPayload));
+    TransportEvent maxPayload;
+    CHECK(waitFor([&] { return client.poll(maxPayload); }));
+    CHECK(maxPayload.channel == Channel::Reliable && maxPayload.data.size() == kMaxPacketPayload);
+    CHECK(server.send(fromClient, Channel::Unreliable, pong, sizeof(pong)));
+    CHECK(!client.poll(maxPayload));
+    CHECK(waitFor([&] { return client.poll(maxPayload); }));
+    CHECK(maxPayload.channel == Channel::Unreliable && maxPayload.data.size() == sizeof(pong));
 
     // Disconnect is seen by the other side.
     client.disconnect(toServer);

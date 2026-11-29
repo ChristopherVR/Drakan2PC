@@ -2,6 +2,7 @@
 // controlled-actor setter. "After" events must survive a guest thread switch inside the hooked call (the loader waits
 // on semaphores), so the return address is redirected to a host trampoline that fires them whenever the call finally
 // returns. The hook itself fires "before" only on a real entry (c->pc == the function), never on a resume.
+#include "drakan_config.h"
 #include "runtime/ee_no_preempt.h"
 #include "drakan_guest_layout.h"
 #include "drakan_game.h"
@@ -634,7 +635,7 @@ void install(PS2Runtime& runtime) {
         return;
     if (const char* off = std::getenv("DRAKAN_LIFECYCLE"); off && off[0] == '0')
         return;
-    const char* log = std::getenv("DRAKAN_LIFECYCLE_LOG");
+    const char* log = drakan_cfg::diagnosticValue("DRAKAN_LIFECYCLE_LOG");
     g_log = log && log[0] && log[0] != '0';
     if (!drakan_region::build().identityAddresses) {
         std::fprintf(stderr, "[lifecycle] not installed: addresses are SCES-500.06 only (profile %s)\n",

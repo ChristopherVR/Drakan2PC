@@ -32,6 +32,15 @@ QueryReply (8) (v5, no connection: an encoded `Query` / `ServerInfo` message, se
 per-peer sequence, receiver accepts only the next sequence, sender resends unacked packets every 150 ms (window 128,
 excess queued). Connect retried every 250 ms for 5 s; a peer silent for 10 s is dropped.
 
+A UDP drain loop reads up to 512 datagrams per tick, then returns to the caller. The transport validates packet lengths
+before updating peer liveness, accepts cumulative acknowledgements within the sent window, and builds unreliable packet
+headers and payloads without a heap allocation. A full discovery source table is swept at most once a second.
+
+The transport uses source addresses and ports for peer association. The wire protocol sends gameplay traffic and lobby
+passwords in plaintext and supplies no cryptographic peer authentication. Public hosting needs an authenticated,
+encrypted transport. The dedicated server enforces match roles, while co-op peers still simulate their own worlds and
+share some object interactions. See the [multiplayer guide](../guides/multiplayer.md#hosting-over-the-internet).
+
 ## Results screen, custom modes, dedicated server (2026-11-01, no version bump)
 
 Addenda on v8, every new field is trailing and optional (older peers read the old body, see `net_protocol_test`).
@@ -212,8 +221,8 @@ PlayerJoin for each existing player and the newcomer (the newcomer learns its ow
 | `CoopCreatures` | authority only | every other player, unreliable, forwarded byte for byte |
 | `CoopEvent` CreatureDied | authority only | every other player |
 | `CoopEvent` Hurt, Respawn | authority only | the player named in `player`, or every other player when 0; an unknown target or the sender itself drops it |
-| `CoopEvent` Claim, PlayerDied, SyncReq | not the authority | the authority only (nobody there: dropped); Claim `value` must be 0..10000 |
-| `CoopEvent` ObjGone, ObjMsg, ObjState | anyone | every other player |
+| `CoopEvent` Claim, PlayerDied, SyncReq | guests | the authority only. Claim `value` must be 0..10000. Each guest can request catch-up once a second, with the cooldown reset on match start and accepted level changes. |
+| `CoopEvent` ObjGone, ObjMsg, ObjState | anyone for ordinary objects. Chest loot generation (`ObjMsg`, `kCoopChestSpew`) is authority-only. | every other player |
 | `LevelChange` | the authority (Coop) / the lowest player id (other modes: the host of a listen server) | every other player; exit coordinates beyond 1e6 are refused |
 
 * **Event kinds** are the ones the first prototype used on its private socket (the numbers match, see
@@ -223,6 +232,11 @@ PlayerJoin for each existing player and the newcomer (the newcomer learns its ow
   (either side), ObjMsg = a door / lever message to replay, ObjState = a door or chest changed state (late-join catch-up),
   SyncReq = the guest keyed the level, send the catch-up. Every event and creature slice carries the sender's `levelHash`; a
   receiver on another level ignores them.
+* **Pickup catch-up.** A shared pickup removal applies only to a pickup the local world recognizes. Up to 1,024
+  unknown keys in a level can wait for late-spawned loot. The catch-up history records a deferred removal when it is
+  matched to a pickup. The client checks the sender of a chest loot update against the current authority and accepts
+  the update for known chest keys only.
+* **Creature hits.** The authority queues up to 256 pending guest hit claims while the engine applies them.
 * **Game side.** `drakan_coop` keeps its game logic and internal datagram form; its transport (`netThread`, the conversion
   functions `eventFromLegacy` / `eventToLegacy` / `creaturesFromLegacy`) now exchanges `net::CoopCreatures` / `net::CoopEvent`
   with `drakan_netplay` (`coopLink()`, `coopSend()`, `coopPoll()`), whose network thread sends them through the session's

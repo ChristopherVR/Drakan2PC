@@ -50,7 +50,7 @@ constexpr uint32_t kPrivBase = 0x12000000u;
 // lines (U, F, V) they give a per-frame timeline on one steady_clock axis (docs/reference/env-flags.md).
 bool frameTraceEnabled() {
     static const bool on = [] {
-        const char* v = std::getenv("DRAKAN_FRAME_AUDIT");
+        const char* v = drakan_cfg::diagnosticValue("DRAKAN_FRAME_AUDIT", "2");
         return v && std::atoi(v) >= 2;
     }();
     return on;
@@ -954,7 +954,7 @@ std::unique_ptr<GsrBridge> GsrBridge::create(void* parentHwnd, GSRegisters* priv
     }
     drakan_dlss::configure(cfg); // [video] dlss / dlss_preset / dlss_sharpness
     cfg.allowWarp = true;
-    cfg.logUnsupported = std::getenv("PS2X_GS_LOG") != nullptr;
+    cfg.logUnsupported = drakan_cfg::diagnosticValue("PS2X_GS_LOG") != nullptr;
     s.gs = gsr::Renderer::create(cfg);
     if (!s.gs || !s.gs->valid()) {
         std::fprintf(stderr, "[gsr] renderer creation failed\n");
@@ -1015,7 +1015,7 @@ std::unique_ptr<GsrBridge> GsrBridge::create(void* parentHwnd, GSRegisters* priv
         if (const char* df = std::getenv("PS2X_GS_DISPLOG_FROM"))
             s.dispLogFrom = std::strtoull(df, nullptr, 10);
     }
-    if (const char* st = std::getenv("PS2X_GS_STATS"))
+    if (const char* st = drakan_cfg::diagnosticValue("PS2X_GS_STATS", "120"))
         s.statsEvery = std::strtoull(st, nullptr, 10);
     std::fprintf(stderr,
                  "[gsr] %s renderer on '%s', window %dx%d, internal scale %u (%ux%u), aspect %.3f%s, vsync %d, "

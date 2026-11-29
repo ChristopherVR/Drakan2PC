@@ -140,6 +140,16 @@ void relayRules() {
     CHECK(dA[1].kind == CoopKind::PlayerDied && dA[1].player == c.playerId());
     CHECK(dA[2].kind == CoopKind::SyncReq && dA[2].player == c.playerId());
     CHECK(coopEvents(collect(b)).empty() && coopEvents(collect(c)).empty());
+    CHECK(c.sendCoopEvent(event(CoopKind::SyncReq)));
+    CHECK(b.sendCoopEvent(event(CoopKind::SyncReq)));
+    rig.run(100);
+    dA = coopEvents(collect(a));
+    CHECK(dA.size() == 1 && dA[0].kind == CoopKind::SyncReq && dA[0].player == b.playerId());
+    rig.run(1000);
+    CHECK(c.sendCoopEvent(event(CoopKind::SyncReq)));
+    rig.run(100);
+    dA = coopEvents(collect(a));
+    CHECK(dA.size() == 1 && dA[0].kind == CoopKind::SyncReq && dA[0].player == c.playerId());
     a.sendCoopEvent(event(CoopKind::Claim, 1, 1));
     a.sendCoopEvent(event(CoopKind::SyncReq));
     b.sendCoopEvent(event(CoopKind::Claim, 1, 20000)); // absurd damage
@@ -166,6 +176,17 @@ void relayRules() {
     CHECK(dB.size() == 2 && dB[0].kind == CoopKind::ObjMsg && dB[0].msgType == 0x1001 && dB[0].w[2] == -7 &&
           dB[0].player == a.playerId() && dB[1].kind == CoopKind::ObjState && dB[1].value == 1);
     CHECK(coopEvents(collect(c)).size() == 2);
+
+    // Chest loot generation belongs to the authority. Regular object interactions above remain bidirectional.
+    msg.msgType = kCoopChestSpew;
+    CHECK(a.sendCoopEvent(msg));
+    rig.run(100);
+    dB = coopEvents(collect(b));
+    dC = coopEvents(collect(c));
+    CHECK(dB.size() == 1 && dC.size() == 1 && dB[0].msgType == kCoopChestSpew && dB[0].player == a.playerId());
+    CHECK(b.sendCoopEvent(msg));
+    rig.run(100);
+    CHECK(coopEvents(collect(a)).empty() && coopEvents(collect(c)).empty());
 
     // No PvP, no limits in Coop: a hit claim is rejected and neither frag nor time limit ends the match.
     CHECK(b.sendHit(a.playerId(), kHitMeleeRight, 10));

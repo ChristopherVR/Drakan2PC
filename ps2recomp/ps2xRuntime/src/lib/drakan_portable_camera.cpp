@@ -180,7 +180,7 @@ void pad(uint8_t* memory, R5900Context* context, PS2Runtime* runtime) {
     g_quickOverlay = g_quickSlots.overlay();
     g_quickButtons = g_quickInventory.buttons(guest, gameplay);
     g_pad(memory, context, runtime);
-    g_controls.afterPadMgrUpdate(guest);
+    drakan_guest::runCurrentSequence(memory, *context, *runtime, g_controls.afterPadMgrUpdate(guest));
 }
 
 void look(uint8_t* memory, R5900Context* context, PS2Runtime* runtime) {
@@ -230,6 +230,8 @@ void drakanInstallPortableCamera(PS2Runtime& runtime) {
     config.menu.clear();
     config.strafeKeys = false;
     g_camera.initHeadless(config);
+    const char* dragonTrace = drakan_cfg::diagnosticValue("DRAKAN_DRAGON_TRACE");
+    g_camera.enableDragonTrace(dragonTrace && dragonTrace[0] && dragonTrace[0] != '0');
     drakanInstallPortableMenuHooks(runtime);
     runtime.replaceFunction(drakan_layout::fn::kPadMgrUpdate, &pad);
     runtime.replaceFunction(0x44e4a8u, &look);

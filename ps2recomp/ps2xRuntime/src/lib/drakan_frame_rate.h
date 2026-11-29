@@ -44,7 +44,7 @@ inline bool validWorker(uint8_t* ram, uint32_t object, int thread) {
 // DRAKAN_FRAME_AUDIT=4: one `[ft] K <us> <event> <a> <b>` line per step of the display worker hand-shake.
 inline bool handshakeTrace() {
     static const bool on = [] {
-        const char* v = std::getenv("DRAKAN_FRAME_AUDIT");
+        const char* v = drakan_cfg::diagnosticValue("DRAKAN_FRAME_AUDIT", "2");
         return v && std::atoi(v) >= 4;
     }();
     return on;
@@ -141,7 +141,7 @@ inline void flipHook(uint8_t* ram, R5900Context* ctx, PS2Runtime* rt) {
 #endif
         ++completedFlips;
         static const bool trace = [] {
-            const char* v = std::getenv("DRAKAN_FRAME_AUDIT");
+            const char* v = drakan_cfg::diagnosticValue("DRAKAN_FRAME_AUDIT", "2");
             return v && std::atoi(v) >= 2;
         }();
         if (trace)
@@ -335,7 +335,7 @@ inline void tickTimeHook(uint8_t* ram, R5900Context* ctx, PS2Runtime* rt) {
     const float given = static_cast<float>(snapTickToRefresh(measured / scale, refresh, tickTimeCarry) * scale);
     std::memcpy(ram + out, &given, 4);
     static const bool trace = [] {
-        const char* v = std::getenv("DRAKAN_FRAME_AUDIT");
+        const char* v = drakan_cfg::diagnosticValue("DRAKAN_FRAME_AUDIT", "2");
         return v && std::atoi(v) >= 2;
     }();
     if (trace)
@@ -494,7 +494,7 @@ inline void timerHook(uint8_t* ram, R5900Context* ctx, PS2Runtime* rt) {
     std::memcpy(&dt, ram + drakan_layout::kWorldDt, 4);
     drakan_presentation::g_frameMetrics.gameDelta(dt);
     static const int audit = [] {
-        const char* value = std::getenv("DRAKAN_FRAME_AUDIT");
+        const char* value = drakan_cfg::diagnosticValue("DRAKAN_FRAME_AUDIT", "2");
         return value ? std::atoi(value) : 0;
     }();
     const bool trace = audit >= 2;
@@ -658,7 +658,7 @@ inline void install(PS2Runtime& rt) {
         std::fprintf(stderr, "[readback] frame queue: display commits and vertical blanks follow the VU1 work in "
                              "its queue\n");
     }
-    const char* audit = std::getenv("DRAKAN_FRAME_AUDIT");
+    const char* audit = drakan_cfg::diagnosticValue("DRAKAN_FRAME_AUDIT", "2");
     if (((audit && std::atoi(audit) != 0) || metrics) && rt.hasFunction(0x143448u)) {
         timerOriginal = rt.lookupFunction(0x143448u);
         rt.replaceFunction(0x143448u, timerHook);

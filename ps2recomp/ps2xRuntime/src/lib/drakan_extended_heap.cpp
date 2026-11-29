@@ -318,7 +318,8 @@ void install(PS2Runtime& rt) {
         return;
     if (!drakan_region::build().identityAddresses)
         return;
-    g_log = std::getenv("DRAKAN_EXTENDED_HEAP_LOG") != nullptr || std::getenv("DRAKAN_TERRAIN_PAGES_LOG") != nullptr;
+    g_log = drakan_cfg::diagnosticValue("DRAKAN_EXTENDED_HEAP_LOG") != nullptr ||
+            std::getenv("DRAKAN_TERRAIN_PAGES_LOG") != nullptr;
     const uint32_t clamped = extendedMb();
     g_extLimit = kExtBase + (clamped << 20);
     if (!clamped) {

@@ -1282,10 +1282,11 @@ bool InputModule::controlledActorHeld(IGuest& g) const {
 // world up axis and pitch it about his own right axis (input/DragonSteer.h), before the game's controller integrates
 // its own rates for this tick. Keys and a pad keep the game's flight model; nothing else is written.
 void InputModule::steerDragon(IGuest& g, bool dragon) {
-    static const bool trace = [] {
+    static const bool traceFromEnv = [] {
         const char* e = std::getenv("DRAKAN_DRAGON_TRACE");
         return e && e[0] && e[0] != '0';
     }();
+    const bool trace = traceFromEnv || dragonTrace_;
     const auto& l = camera_.layout;
     const auto valid = [](uint32_t address, uint64_t bytes) {
         const uint32_t p = address & 0x1fffffffu;
@@ -1412,8 +1413,9 @@ void InputModule::updateWalkCommand(IGuest& g) {
     }
 }
 
-void InputModule::afterPadMgrUpdate(IGuest& g) {
+std::vector<GuestCall> InputModule::afterPadMgrUpdate(IGuest& g) {
     std::lock_guard<std::mutex> lock(m_);
+    std::vector<GuestCall> breathCallbacks;
     restorePadMapping(g);
     // If ownership changed after beginFrame, discard presses and release held
     // commands here on the EE thread. Releases must reach the guest even while
@@ -1447,7 +1449,11 @@ void InputModule::afterPadMgrUpdate(IGuest& g) {
             }
             GuestCall c(cfg_.addrInvokeCallback);
             c.arg(cfg_.addrPadMgr).arg(cmd).arg(actionId).arg(e.pressed ? 1u : 0u).arg(ms);
-            g.call(c);
+            // Cycling Arokh's breath can load resources and wait on the guest scheduler.
+            if (dragon_ && !layerIsMenu_ && (cmd == 0x4034 || cmd == 0x4035))
+                breathCallbacks.push_back(c);
+            else
+                g.call(c);
         }
         pending_.clear();
     }
@@ -1488,7 +1494,7 @@ void InputModule::afterPadMgrUpdate(IGuest& g) {
 
     if (blocked) {
         mm_.reset(&g);
-        return;
+        return breathCallbacks;
     }
 
     // ---- mouse on the game's own menus (hover / click / wheel)
@@ -1530,7 +1536,7 @@ void InputModule::afterPadMgrUpdate(IGuest& g) {
     }
     // ---- legacy menu cursor / clicks (UNVERIFIED, behind config flags)
     if (!layerIsMenu_)
-        return;
+        return breathCallbacks;
     if (cfg_.menuCursor && frame_.clientW > 0 && frame_.clientH > 0) {
         uint32_t scr = g.read32(cfg_.addrScreenPtr);
         if (scr) {
@@ -1579,6 +1585,7 @@ void InputModule::afterPadMgrUpdate(IGuest& g) {
             g.write32(cfg_.addrPadMgr + 0x444, bits);
         }
     }
+    return breathCallbacks;
 }
 
 // ---- global wrappers
@@ -1615,9 +1622,6 @@ void noteCameraTarget(const float target[3]) {
 }
 void beforePadMgrUpdate(IGuest& g, bool d, bool orderOfTheFlame) {
     module().beforePadMgrUpdate(g, d, orderOfTheFlame);
-}
-void afterPadMgrUpdate(IGuest& g) {
-    module().afterPadMgrUpdate(g);
 }
 void setMenuActive(bool a) {
     module().setMenuActive(a);

@@ -196,6 +196,8 @@ int main(int argc, char* argv[]) {
     redirectStdioToLogcat();
 #endif
     drakan_log::init(); // GUI-subsystem exe: stdout / stderr -> async log (never blocks the game threads)
+    if (drakan_cfg::deepLoggingEnabled())
+        std::fprintf(stderr, "[diagnostics] Deep logging enabled by drakan.ini\n");
     drakan_issue::watchForCrashes();
     drakan_crash::install();
     setupTerminateLogger();

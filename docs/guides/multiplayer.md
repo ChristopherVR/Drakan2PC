@@ -10,7 +10,7 @@ Multiplayer is new and still growing. Some menu rows are placeholders that are g
 
 1. On the title screen choose **Multiplayer**.
 2. Set your **Player Name** and **Player Color**, then choose **Host Game**.
-3. Pick the **Starting Level**: a disc level or a map from an installed mod pack (marked "(custom)"). Set the **Maximum Number of Players** (2 to 12), the **Kills Limit** and the **Time Limit**. **Number of Teams: 2** makes it team deathmatch. A **Password** keeps strangers out.
+3. Pick the **Starting Level** from the disc levels or installed maps marked **(custom)**. Set the **Maximum Number of Players** (2 to 12), the **Kills Limit** and the **Time Limit**. **Number of Teams: 2** makes it team deathmatch. A **Password** limits who can join. Choose a password unique to this game.
 4. Choose **Begin Game**. You are now in the lobby. When everyone has joined and pressed **Ready**, press **Start Match**.
 
 ### Join a game
@@ -39,7 +39,10 @@ If the host quits, the game ends for everyone.
 
 ## Hosting over the internet
 
-The host's game listens on UDP port **47800** (or the next free port up to 47809). For players outside your home network, forward that UDP port on your router to the host PC and allow `drakan.exe` through the Windows firewall. Joiners use **Add Server** with the host's public address. On a local network nothing needs to be set up.
+Multiplayer uses unencrypted UDP. The lobby password travels in plaintext, and players should trust the people they play with.
+For remote games, use a private VPN shared with your group. Allow `drakan.exe` through the firewall for that network and
+use **Add Server** with the host's VPN address and UDP port **47800** (or the next free port up to 47809). Leave the
+router's port forwarding disabled. On a trusted local network, use the game's LAN discovery.
 
 ## Make your own arena
 

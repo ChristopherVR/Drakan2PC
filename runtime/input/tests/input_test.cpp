@@ -1291,12 +1291,33 @@ static void testCommands() {
     CHECK(g.calls.empty());
     g.write16(PAD + 8 + 2 * 0x114, 0x4034);
     m.beginFrame(w);
-    m.afterPadMgrUpdate(g);
+    CHECK(m.afterPadMgrUpdate(g).empty());
     int inv2 = 0;
     for (auto& c : g.calls)
         if (c.addr == 0x131fa8)
             ++inv2;
     CHECK(inv2 == 2); // press + release
+
+    // Mounted breath cycling needs the scheduler. Preserve both edges, the action id and every notch in order.
+    g.write16(PAD + 8 + 2 * 0x115, 0x4035);
+    for (int notches : {1, -3}) {
+        g.calls.clear();
+        w.wheel = notches;
+        m.beginFrame(w);
+        m.beforePadMgrUpdate(g, true);
+        const auto callbacks = m.afterPadMgrUpdate(g);
+        CHECK(g.calls.size() == 1 && g.calls.front().addr == 0x4af7f8);
+        CHECK(callbacks.size() == static_cast<size_t>(2 * std::abs(notches)));
+        for (size_t i = 0; i < callbacks.size(); ++i) {
+            const auto& c = callbacks[i];
+            const uint32_t command = notches > 0 ? 0x4034 : 0x4035;
+            const uint32_t action = notches > 0 ? 0x114 : 0x115;
+            CHECK(c.addr == 0x131fa8 && c.integers().size() == 5);
+            CHECK(c.integerRegisters()[0] == PAD && c.integerRegisters()[1] == command &&
+                  c.integerRegisters()[2] == action && c.integerRegisters()[3] == 1 - i % 2 &&
+                  c.integerRegisters()[4] == 1234);
+        }
+    }
 }
 
 static void testExternalCapture() {

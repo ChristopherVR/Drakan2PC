@@ -236,11 +236,11 @@ void install(PS2Runtime& rt) {
     // only splits them into triangles), so the preemption handling runs thousands of times per second.
     if (const char* e = std::getenv("DRAKAN_POLY_NEAR_TRIGGER"))
         g_params.trigger = static_cast<float>(std::atof(e));
-    g_log = std::getenv("DRAKAN_POLY_NEAR_CLIP_LOG") != nullptr;
+    g_log = drakan_cfg::diagnosticValue("DRAKAN_POLY_NEAR_CLIP_LOG") != nullptr;
     g_guardOn = std::getenv("DRAKAN_POLY_NEAR_CLIP_GUARD") != nullptr;
     if (const char* e = std::getenv("DRAKAN_POLY_NEAR_CLIP_FORCE_PREEMPT"))
         g_forceEvery = static_cast<uint32_t>(std::strtoul(e, nullptr, 10));
-    g_perf = std::getenv("PS2X_PERF") != nullptr;
+    g_perf = drakan_cfg::diagnosticValue("PS2X_PERF") != nullptr;
     if (g_perf) {
         const auto a = Clock::now();
         for (int i = 0; i < 20000; ++i)

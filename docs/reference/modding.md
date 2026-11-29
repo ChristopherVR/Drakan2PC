@@ -1199,3 +1199,7 @@ all. Name-mapped Drakan 2 classes (Rynn, Arokh, same-named creatures and items) 
 and keep their sounds, as do enemies shown with a Drakan 2 model. `ootf-convert.ts --class-sounds 0` (pipeline
 `classSounds: false`) keeps every clone's template sounds; `DRAKAN_DBG_CLASSSOUNDS=1` logs each field
 (`ootfclasssounds.ts`, `journal/2026-11-14/ootf-class-sounds.md`).
+
+The Order of the Flame miner classes (`male slave`, `male slave2` and `male slave3`) name their death voice in
+the PC animation header. When their class death-sound list is empty, conversion resolves that sound in the
+animation's database and writes it into the converted class's `Death Sounds` list.

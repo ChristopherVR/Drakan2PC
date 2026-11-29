@@ -2,6 +2,7 @@
 #include "drakan_clip_subtitles.h"
 
 #include "drakan_clip_subtitles_policy.h"
+#include "drakan_config.h"
 #include "drakan_lifecycle.h"
 #include "drakan_region.h"
 #include "drakan_subtitles.h"
@@ -91,7 +92,7 @@ void install(PS2Runtime& rt) {
         return;
     if (!drakan_region::build().identityAddresses || !rt.hasFunction(kSetGain) || !rt.hasFunction(kSetSubtitle))
         return;
-    g_log = std::getenv("DRAKAN_SUB_LOG") != nullptr;
+    g_log = drakan_cfg::diagnosticValue("DRAKAN_SUB_LOG") != nullptr;
     g_setGain = rt.lookupFunction(kSetGain);
     g_setSubtitle = rt.lookupFunction(kSetSubtitle);
     if (!g_setGain || !g_setSubtitle)

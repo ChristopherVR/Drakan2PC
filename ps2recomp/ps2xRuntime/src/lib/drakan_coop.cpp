@@ -98,14 +98,16 @@ constexpr uint8_t kMsgCreatures = 1, kMsgDied = 2, kMsgClaim = 3, kMsgHurt = 4, 
 constexpr uint64_t kRespawnDelayMs = 5000;     // the death clip runs about 4.7 s
 constexpr size_t kHeaderBytes = 1 + 4 + 4 + 2; // creature datagram header (type, level, seq, count)
 constexpr size_t kEventInMax = 4096;           // reliable events waiting for the EE thread
+constexpr size_t kMaxPendingClaims = 256;      // creature hit claims, applied one at a time by the authority
 constexpr size_t kObjEventQueueMax = 256;      // pending object message replays (one is replayed per frame)
+constexpr size_t kMaxPendingGone = 1024;       // unknown pickups waiting for their local copy to spawn
 constexpr size_t kEventHeader = 1 + 4 + 1;     // type, level, player (the sender; for Hurt / Respawn the target)
 constexpr size_t kEntryBytes = 4 + 12 + 4 + 4;
 constexpr size_t kEntriesPerPacket = std::min<size_t>((drakan::net::kMaxPacketPayload - kHeaderBytes) / kEntryBytes,
                                                       drakan::net::kMaxCoopCreatures); // the message's own limit
 constexpr uint64_t kSendIntervalMs = 100;                                              // 10 Hz
-constexpr uint16_t kChestSpewType = 0xfff1u; // ObjMsg pseudo type: w[0] RNG state, w[1] gold carry (host -> client)
-constexpr int32_t kNoBudget = INT32_MIN;     // the chest has no entry in the gold generator's table
+constexpr uint16_t kChestSpewType = drakan::net::kCoopChestSpew; // ObjMsg: w[0] RNG state, w[1] gold carry
+constexpr int32_t kNoBudget = INT32_MIN;                         // the chest has no entry in the gold generator's table
 constexpr int32_t kStateDoorClosed = 0, kStateDoorOpen = 1, kStateChestOpen = 2; // ObjState values
 constexpr uint16_t kMsgTaken = 0x10c1;  // an item's message to itself when it is picked up
 constexpr uint16_t kMsgDamage = 0x10db; // the engine's damage message (type word at +0, damage at +0x10)
@@ -1357,6 +1359,8 @@ void drainEvents(drakan_input::IGuest& guest, uint8_t* rdram, uint32_t level) {
             coopLog("client: creature %08x (key %08x) died on the host: own handler %s, lethal hit follows", hi->second,
                     key, restored ? "restored" : "NOT restored");
         } else if (type == kMsgClaim && g_host && n >= 8) {
+            if (g_claims.size() >= kMaxPendingClaims)
+                continue;
             Claim cl;
             std::memcpy(&cl.key, p, 4);
             std::memcpy(&cl.damage, p + 4, 4);
@@ -1365,8 +1369,10 @@ void drainEvents(drakan_input::IGuest& guest, uint8_t* rdram, uint32_t level) {
         } else if (type == kMsgHurt && !g_host && n >= 4) {
             int32_t dmg;
             std::memcpy(&dmg, p, 4);
-            if (!g_life.dead)
-                g_pendingHurt += std::clamp(static_cast<int32_t>(dmg * g_hurtScale), 0, 1000);
+            if (!g_life.dead) {
+                const auto damage = static_cast<int32_t>(std::clamp(dmg * g_hurtScale, 0.0f, 1000.0f));
+                g_pendingHurt += std::min(damage, INT32_MAX - g_pendingHurt);
+            }
         } else if (type == kMsgPlayerDied && g_host) {
             PlayerSlot& slot = g_players[d[5]];
             slot.dead = true;
@@ -1407,12 +1413,12 @@ void drainEvents(drakan_input::IGuest& guest, uint8_t* rdram, uint32_t level) {
             ++g_st.goneRecv;
             auto oi = g_objKeyToHandle.find(key);
             if (oi == g_objKeyToHandle.end()) {
-                g_pendingGone.insert(key); // loot that is not here yet (a spew still to come): removed when it appears
-                g_goneKeys.insert(key);
+                if (g_pendingGone.size() < kMaxPendingGone && !g_goneKeys.count(key))
+                    g_pendingGone.insert(key);
                 continue;
             }
             Obj& o = g_obj[oi->second];
-            if (o.gone)
+            if (!o.pickup || o.gone)
                 continue;
             o.gone = true; // do not echo the removal back
             g_goneKeys.insert(key);
@@ -1427,6 +1433,12 @@ void drainEvents(drakan_input::IGuest& guest, uint8_t* rdram, uint32_t level) {
                 uint32_t key;
                 int32_t w[4];
                 std::memcpy(&key, p, 4);
+                const auto handle = g_objKeyToHandle.find(key);
+                if (handle == g_objKeyToHandle.end())
+                    continue;
+                const auto chest = g_obj.find(handle->second);
+                if (chest == g_obj.end() || chest->second.classId != kChestClass)
+                    continue;
                 std::memcpy(w, p + 8, 16);
                 ChestSync& cs = g_chest[key];
                 cs.spewKnown = true;
@@ -2021,8 +2033,9 @@ void applyPendingGone(drakan_input::IGuest& guest, uint8_t* rdram) {
             continue;
         }
         Obj& o = g_obj[oi->second];
-        if (!o.gone && world::isLiveHandle(RdramMemory(rdram), g_globals, oi->second, o.ref - 1)) {
+        if (o.pickup && !o.gone && world::isLiveHandle(RdramMemory(rdram), g_globals, oi->second, o.ref - 1)) {
             o.gone = true;
+            g_goneKeys.insert(o.key);
             destroyActor(guest, rdram, oi->second);
             coopLog("%s: pickup %08x (class %x key %08x) was taken by the partner earlier: removed",
                     g_host ? "host" : "client", oi->second, o.classId, o.key);
@@ -2659,8 +2672,11 @@ void install(PS2Runtime& rt) {
         g_to.key = static_cast<uint32_t>(std::strtoul(s, nullptr, 16));
     if (const char* s = std::getenv("DRAKAN_COOP_TEST_TO_FLIP"))
         g_to.flipMs = static_cast<uint32_t>(std::strtoul(s, nullptr, 10));
-    if (const char* s = std::getenv("DRAKAN_COOP_TEST_HURT_SCALE"))
-        g_hurtScale = std::strtof(s, nullptr);
+    if (const char* s = std::getenv("DRAKAN_COOP_TEST_HURT_SCALE")) {
+        const float scale = std::strtof(s, nullptr);
+        if (std::isfinite(scale))
+            g_hurtScale = scale;
+    }
     if (const char* s = std::getenv("DRAKAN_COOP_TEST_CLAIM"))
         g_claimEveryMs = static_cast<uint32_t>(std::strtoul(s, nullptr, 10));
     g_rt = &rt;

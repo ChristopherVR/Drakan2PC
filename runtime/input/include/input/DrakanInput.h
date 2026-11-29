@@ -33,6 +33,7 @@ public:
     bool init(void* hwnd, const std::string& configPath);
     // Headless (tests): no Win32; frames are supplied through beginFrame(const FrameInput&).
     void initHeadless(const Config& cfg);
+    void enableDragonTrace(bool enabled) { dragonTrace_ = enabled; }
     void shutdown();
 
     bool onWindowMessage(void* hwnd, unsigned msg, uintptr_t wParam, intptr_t lParam, intptr_t* result);
@@ -108,8 +109,8 @@ public:
     // counts of this tick (steerDragon, DragonSteer.h) before the game's controller runs.
     void beforePadMgrUpdate(IGuest& g, bool dragon, bool orderOfTheFlame = false);
 
-    // After-hook for PadMgr_Update (0x1e3970): delivers ACT:/CMD: bindings and (optionally) menu cursor / clicks.
-    void afterPadMgrUpdate(IGuest& g);
+    // Delivers ACT:/CMD: bindings and menu input. Returns callbacks that must run on the guest scheduler, in order.
+    std::vector<GuestCall> afterPadMgrUpdate(IGuest& g);
     // Shared native walk delivery without menu, inventory or arbitrary command hooks.
     void afterMovementInput(IGuest& g);
 
@@ -328,7 +329,8 @@ private:
     std::atomic<bool> menuCtx_{false};
     bool modeFlagSaved_ = false;
     uint32_t modeFlagValue_ = 0;
-    bool dragon_ = false;     // controlled-actor role reported through beforePadMgrUpdate
+    bool dragon_ = false; // controlled-actor role reported through beforePadMgrUpdate
+    bool dragonTrace_ = false;
     DragonSteer dragonSteer_; // dragon_mode = mouse: counts not yet turned into Arokh's heading / pitch
     // A scene holds the controlled actor (its handle flag 0x20 is clear): no mouse steering, and the live
     // scheme's Attack button is taken out of the pad sample (sceneHeldButtons_), from the controller and the mouse
@@ -417,7 +419,6 @@ bool fillPadSample(int port, int slot, uint8_t out[32]);
 bool afterCameraUpdateLook(IGuest& g, uint32_t playerAddr, uint32_t limitsAddr, bool dragonMode);
 void beforeCameraUpdateLook(IGuest& g, bool dragonMode, uint32_t playerAddr = 0);
 void beforePadMgrUpdate(IGuest& g, bool dragon, bool orderOfTheFlame);
-void afterPadMgrUpdate(IGuest& g);
 void beforeCameraFollow(IGuest& g, uint32_t cam);
 void noteCameraTarget(const float target[3]);
 void afterCameraFollow(IGuest& g, uint32_t cam);

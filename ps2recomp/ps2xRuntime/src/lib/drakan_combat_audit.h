@@ -1,6 +1,7 @@
 // Optional SCES_500.06 combat input audit. No guest writes or forced actions.
 // DRAKAN_COMBAT_AUDIT=N: log input edges, plus an idle sample every N frames.
 #pragma once
+#include "drakan_config.h"
 #include "runtime/ps2_memory.h"
 #include "drakan_guest_layout.h"
 
@@ -16,7 +17,7 @@ inline bool ram(uint32_t address, uint32_t bytes) {
 template <class Guest, class Module, class Log>
 void sample(Guest& g, Module& module, Log log, int frame, int screen, bool dragon) {
     static const int every = [] {
-        const char* e = std::getenv("DRAKAN_COMBAT_AUDIT");
+        const char* e = drakan_cfg::diagnosticValue("DRAKAN_COMBAT_AUDIT", "60");
         return e ? std::atoi(e) : 0;
     }();
     if (every <= 0)

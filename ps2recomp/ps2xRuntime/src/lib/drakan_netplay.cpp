@@ -1,4 +1,5 @@
 // Drakan: networked ghosts (drakan_netplay.h).
+#include "drakan_config.h"
 #include "drakan_game.h"
 #include "drakan_netplay.h"
 #include "drakan_netplay_policy.h"
@@ -1854,7 +1855,7 @@ void install(PS2Runtime& rt) {
     g_globals = g;
     if (const char* n = std::getenv("DRAKAN_NET_NAME"); n && *n)
         g_name = std::string(n).substr(0, drakan::net::kMaxNameLength);
-    const char* tr = std::getenv("DRAKAN_NET_TRACE");
+    const char* tr = drakan_cfg::diagnosticValue("DRAKAN_NET_TRACE");
     g_trace = tr && tr[0] && tr[0] != '0';
     const auto& prof = drakan_region::build();
     g_profileHash = fnv64(std::string(prof.serial ? prof.serial : "") + "|" + (prof.saveId ? prof.saveId : ""));

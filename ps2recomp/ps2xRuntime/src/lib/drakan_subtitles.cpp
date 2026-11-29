@@ -273,15 +273,14 @@ void installHudLayer() {
                         break;
                     }
         }
-        if (const char* level = std::getenv("DRAKAN_SUB_LOG"); level && level[0] == '2')
+        if (const char* level = drakan_cfg::diagnosticValue("DRAKAN_SUB_LOG"); level && level[0] == '2')
             std::fprintf(stderr, "[subframe] %.1f %.1f %.3f %.12s @%lld\n", audioMs(), trackMs,
                          text.empty() ? 0.0f : alpha, text.c_str(),
                          static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
                                                     std::chrono::system_clock::now().time_since_epoch())
                                                     .count()));
-        if (std::getenv("DRAKAN_SUB_LOG")) // diagnostics: when does each cue appear (audio clock), for comparison with
-                                           // an audio dump
-        {
+        // Use the audio clock so cue timing can be compared with an audio dump.
+        if (drakan_cfg::diagnosticValue("DRAKAN_SUB_LOG")) {
             static std::string lastText;
             if (text != lastText) {
                 std::fprintf(stderr, "[subtitles] cue %s at audio time %.3f s (track time %.3f s): %.50s\n",

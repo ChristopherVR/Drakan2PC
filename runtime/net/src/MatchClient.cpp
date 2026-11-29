@@ -420,8 +420,12 @@ void MatchClient::handleMessage(const TransportEvent& ev) {
         }
         case MsgType::CoopEvent: {
             CoopEvent e;
-            if (decode(ev.data, e))
-                events_.push_back(e);
+            if (!decode(ev.data, e))
+                break;
+            if (e.kind == CoopKind::ObjMsg && e.msgType == kCoopChestSpew &&
+                (coopAuthority_ == kNoPlayer || e.player != coopAuthority_))
+                break;
+            events_.push_back(e);
             break;
         }
         case MsgType::LevelChange: {

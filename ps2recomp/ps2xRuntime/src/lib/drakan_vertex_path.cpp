@@ -143,7 +143,7 @@ void pollCapability() {
 
 void frameTick() {
     pollCapability();
-    static const bool log = std::getenv("DRAKAN_VERTEX_LOG") != nullptr;
+    static const bool log = drakan_cfg::diagnosticValue("DRAKAN_VERTEX_LOG") != nullptr;
     if (!log)
         return;
     using Clock = std::chrono::steady_clock;

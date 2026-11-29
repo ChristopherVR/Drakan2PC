@@ -76,6 +76,10 @@ In the game's Options, open **Gameplay** and turn off **Show Report an Issue** t
 
 The reporting link opens an editable GitHub draft with the build, platform and disc version when available. A report from the pause menu also includes the current campaign and location. Review the saved session log before attaching it.
 
+For more detail, change `deep_logging` to `1` under `[general]` in `drakan.ini` beside the game executable. Restart,
+reproduce the issue, then choose **Report an Issue**. If the game freezes on Windows, attach `drakan.log` from the
+game folder before starting the game again. Set `deep_logging` back to `0` and restart when you are done.
+
 ## CPU cores
 
 Gameplay > Performance > CPU cores sets how much of your processor the game may use (Automatic, or 4, 6, 8, 12 or 16 cores). Leave it on Automatic unless you have a reason to change it. It takes effect the next time you start the game. For an exact set, write a hex mask in `drakan.ini` (or the environment variable `DRAKAN_CPU_AFFINITY`):

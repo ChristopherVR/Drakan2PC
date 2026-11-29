@@ -874,7 +874,7 @@ public:
     void setCoreAttr(hle::u16 e, hle::u16 v) override { m_s.setCoreAttr(e, v); }
     hle::u16 getCoreAttr(hle::u16 e) override { return m_s.getCoreAttr(e); }
     static int envLevel() {
-        const char* e = std::getenv("DRAKAN_SND_LOG");
+        const char* e = drakan_cfg::diagnosticValue("DRAKAN_SND_LOG", "2");
         return e ? std::atoi(e) : 0;
     }
 
@@ -1302,7 +1302,7 @@ void soundPump(HleHost* h) {
                     nax[c * 24 + v] = h->spu.getAddr(static_cast<uint16_t>(spu2::SD_VADDR_NAX | spu2::SD_VOICE(c, v)));
             uint32_t dummy = 0;
             const int r = h->ee.post(kSidVoicePos, 0, nax, sizeof(nax), &dummy, 0, false);
-            if (std::getenv("DRAKAN_SND_LOG") != nullptr) {
+            if (drakan_cfg::diagnosticValue("DRAKAN_SND_LOG", "2") != nullptr) {
                 std::string act;
                 for (unsigned i = 0; i < 48; ++i)
                     if (nax[i] < 0x5000u || nax[i] > 0x5010u) {
@@ -2057,10 +2057,11 @@ void musicBaseGainHook(uint8_t* rdram, R5900Context* ctx, PS2Runtime* rt) {
 }
 
 void applyTraceEnv(PS2Runtime& rt) {
-    const char* e = std::getenv("DRAKAN_TRACE_FN");
+    const char* defaultTrace = drakan_region::build().identityAddresses ? "23ce18,270848" : nullptr;
+    const char* e = drakan_cfg::diagnosticValue("DRAKAN_TRACE_FN", defaultTrace);
     if (!e)
         return;
-    if (const char* n = std::getenv("DRAKAN_TRACE_N"))
+    if (const char* n = drakan_cfg::diagnosticValue("DRAKAN_TRACE_N", "20000"))
         g_traceBudget = std::atol(n);
     std::vector<uint32_t> addrs;
     std::string list = e;
@@ -2998,9 +2999,9 @@ bool configureResourceDelivery(HleHost& host) {
         host.resLatency = std::chrono::microseconds(std::atol(lat));
     if (std::getenv("DRAKAN_RES_NOFAIL"))
         host.iop.res.skipFailureCompletions = true;
-    if (const char* audit = std::getenv("DRAKAN_FRAME_AUDIT"))
+    if (const char* audit = drakan_cfg::diagnosticValue("DRAKAN_FRAME_AUDIT", "2"))
         host.ioTrace = std::atoi(audit) >= 2;
-    if (const char* stats = std::getenv("DRAKAN_IO_STATS"); stats && stats[0] && stats[0] != '0')
+    if (const char* stats = drakan_cfg::diagnosticValue("DRAKAN_IO_STATS"); stats && stats[0] && stats[0] != '0')
         host.startIoStats();
     if (const char* startLevel = std::getenv("DRAKAN_START_LEVEL"); startLevel && *startLevel) {
         // A start level with no file loads nothing: the game sits on an empty world until a harness times out (a pack
@@ -3058,7 +3059,7 @@ void applyDrakanOverrides(PS2Runtime& runtime) {
     uint32_t osdLanguage = selectedLanguage.osdLanguage;
     if (selectedLanguage.fallback)
         std::fprintf(stderr, "[drakan] invalid or unsupported language; using English for this disc profile\n");
-    const char* logEnv = std::getenv("DRAKAN_HLE_LOG");
+    const char* logEnv = drakan_cfg::diagnosticValue("DRAKAN_HLE_LOG", "2000");
     if (logEnv)
         g_logBudget = std::atol(logEnv);
 

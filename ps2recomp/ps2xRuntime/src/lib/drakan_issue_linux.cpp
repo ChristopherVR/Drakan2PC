@@ -1,6 +1,7 @@
 #include "drakan_issue.h"
 
 #if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+#include "drakan_config.h"
 #include "drakan_issue_url.h"
 #include <algorithm>
 #include <array>
@@ -27,7 +28,6 @@ namespace {
 namespace fs = std::filesystem;
 constexpr int kManual = -1;
 constexpr int kRuntimeFailure = 0;
-constexpr off_t kLogLimit = 4 * 1024 * 1024;
 volatile sig_atomic_t g_notice = -1;
 int g_reports = -1;
 using ReportUrl = std::array<char, 2048>;
@@ -113,16 +113,18 @@ fs::path captureReport(int log, int reason, std::string_view url) {
     if (reason > 0)
         out << "Process signal: " << reason << '\n';
     out << "\n--- Session log ---\n";
+    const int limitMiB = drakan_cfg::deepLoggingEnabled() ? 16 : 4;
+    const off_t logLimit = limitMiB * 1024 * 1024;
     const off_t size = lseek(log, 0, SEEK_END);
     if (size <= 0) {
         out << "No session log was available.\n";
-    } else if (size <= kLogLimit) {
+    } else if (size <= logLimit) {
         copyLog(out, log, 0, size);
     } else {
         constexpr off_t kHead = 64 * 1024;
         copyLog(out, log, 0, kHead);
-        out << "\n--- Middle of session log omitted (4 MiB capture limit) ---\n";
-        copyLog(out, log, size - (kLogLimit - kHead), kLogLimit - kHead);
+        out << "\n--- Middle of session log omitted (" << limitMiB << " MiB capture limit) ---\n";
+        copyLog(out, log, size - (logLimit - kHead), logLimit - kHead);
     }
     out.close();
     const bool captured = out.good();

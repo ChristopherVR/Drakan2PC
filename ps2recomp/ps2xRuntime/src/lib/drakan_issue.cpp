@@ -3,6 +3,7 @@
 #include <string>
 
 #if defined(_WIN32)
+#include "drakan_config.h"
 #include "drakan_issue_url.h"
 #include "drakan_game.h"
 #include "drakan_lifecycle.h"
@@ -40,7 +41,6 @@ namespace drakan_issue {
 namespace {
 namespace fs = std::filesystem;
 constexpr char kHelperArgument[] = "--drakan-crash-reporter";
-constexpr LONGLONG kLogLimit = 4 * 1024 * 1024;
 using Handle = std::unique_ptr<void, decltype([](HANDLE h) { CloseHandle(h); })>;
 HANDLE g_crashEvent = nullptr;
 std::atomic_flag g_reporting;
@@ -155,7 +155,7 @@ fs::path reportDirectory() {
     return ec ? fs::path() : temp / L"DrakanPC" / L"reports";
 }
 
-fs::path captureLog(HANDLE log, bool crashed, DWORD pid, DWORD status, const SystemDetails& system) {
+fs::path captureLog(HANDLE log, bool crashed, DWORD pid, DWORD status, const SystemDetails& system, bool deepLogging) {
     const fs::path base = reportDirectory();
     if (base.empty())
         return {};
@@ -183,18 +183,20 @@ fs::path captureLog(HANDLE log, bool crashed, DWORD pid, DWORD status, const Sys
     if (crashed)
         out << "Process exit status: 0x" << std::hex << status << std::dec << '\n';
     out << "\n--- Session log ---\n";
+    const int limitMiB = deepLogging ? 16 : 4;
+    const LONGLONG logLimit = limitMiB * 1024LL * 1024;
     LARGE_INTEGER size{};
     if (!log || !GetFileSizeEx(log, &size) || size.QuadPart == 0) {
         out << "No session log was available.\n";
-    } else if (size.QuadPart <= kLogLimit) {
+    } else if (size.QuadPart <= logLimit) {
         if (!copyLog(out, log, 0, size.QuadPart))
             out << "\nThe session log could only be copied in part.\n";
     } else {
         constexpr LONGLONG kLogHead = 64 * 1024;
-        constexpr LONGLONG kLogTail = kLogLimit - kLogHead;
+        const LONGLONG logTail = logLimit - kLogHead;
         const bool head = copyLog(out, log, 0, kLogHead);
-        out << "\n--- Middle of session log omitted (4 MiB capture limit) ---\n";
-        if (!copyLog(out, log, size.QuadPart - kLogTail, kLogTail) || !head)
+        out << "\n--- Middle of session log omitted (" << limitMiB << " MiB capture limit) ---\n";
+        if (!copyLog(out, log, size.QuadPart - logTail, logTail) || !head)
             out << "\nThe session log could only be copied in part.\n";
     }
     out.close();
@@ -389,7 +391,7 @@ Handle inheritedHandle(const char* value) {
     return parsed.ec == std::errc{} && parsed.ptr == end ? Handle(reinterpret_cast<HANDLE>(handle)) : Handle{};
 }
 
-void watchParent(HANDLE parent, HANDLE event, HANDLE log) {
+void watchParent(HANDLE parent, HANDLE event, HANDLE log, bool deepLogging) {
     DWORD status = 0;
     if (WaitForSingleObject(parent, INFINITE) != WAIT_OBJECT_0 || !GetExitCodeProcess(parent, &status))
         return;
@@ -405,7 +407,7 @@ void watchParent(HANDLE parent, HANDLE event, HANDLE log) {
     SystemDetails system;
     try {
         system = systemDetails();
-        captured = captureLog(log, true, GetProcessId(parent), status, system);
+        captured = captureLog(log, true, GetProcessId(parent), status, system, deepLogging);
     } catch (...) {
         // The prompt can still open the crash form when the log cannot be copied.
     }
@@ -418,12 +420,12 @@ void watchParent(HANDLE parent, HANDLE event, HANDLE log) {
 bool runHelper(int argc, char* argv[]) {
     if (argc < 2 || std::strcmp(argv[1], kHelperArgument) != 0)
         return false;
-    if (argc == 5) {
+    if (argc == 6) {
         const Handle parent = inheritedHandle(argv[2]);
         const Handle event = inheritedHandle(argv[3]);
         const Handle log = inheritedHandle(argv[4]);
         if (parent && event)
-            watchParent(parent.get(), event.get(), log.get());
+            watchParent(parent.get(), event.get(), log.get(), std::strcmp(argv[5], "1") == 0);
     }
     return true;
 }
@@ -457,6 +459,7 @@ void watchForCrashes() {
         std::wstring command = L"\"" + exe + L"\" --drakan-crash-reporter";
         for (HANDLE h : handles)
             command += L" " + std::to_wstring(reinterpret_cast<uintptr_t>(h));
+        command += drakan_cfg::deepLoggingEnabled() ? L" 1" : L" 0";
 
         SIZE_T bytes = 0;
         InitializeProcThreadAttributeList(nullptr, 1, 0, &bytes);
@@ -539,7 +542,8 @@ void report(std::string_view screen, std::string_view campaign, std::string_view
                         c.system = systemDetails();
                         drakan_log::flush();
                         const Handle log = openLog();
-                        c.log = captureLog(log.get(), false, GetCurrentProcessId(), 0, c.system);
+                        c.log = captureLog(log.get(), false, GetCurrentProcessId(), 0, c.system,
+                                           drakan_cfg::deepLoggingEnabled());
                     } catch (...) {
                     }
                     std::fprintf(
