@@ -21,7 +21,8 @@
 extern "C" __declspec(dllimport) int __stdcall SetThreadStackGuarantee(unsigned long* stackSizeInBytes);
 #endif
 void drakanShutdownAudio(); // drakan_overrides.cpp
-void ps2PollHostPad();      // Window thread snapshot for the portable libpad backend.
+void drakanShutdownHle(PS2Runtime& runtime);
+void ps2PollHostPad(); // Window thread snapshot for the portable libpad backend.
 #include <cctype>
 #include <cstdio>
 #include "ps2_perf.h"
@@ -569,6 +570,8 @@ void PS2Runtime::setDebugUiCallbacks(DebugUiCallback initCallback, DebugUiCallba
 PS2Runtime::~PS2Runtime() {
     try {
         requestStop();
+        m_gs.shutdownD3D11();
+        drakanShutdownHle(*this);
         vu1async::sync();
         vu1batch::unbind(m_memory);
         m_iopSubsystem.reset();
@@ -2935,6 +2938,9 @@ void PS2Runtime::shutdownRun(RunLoopState& state) {
     } else
 #endif
         CloseWindow();
+    const auto windowEnd = std::chrono::steady_clock::now();
+    drakanShutdownHle(*this);
+    const auto hleEnd = std::chrono::steady_clock::now();
 
     if (vu1check::shadowRequested()) { // DRAKAN_VERTEX_SHADOW: the totals of the comparison
         vu1async::sync();
@@ -2947,9 +2953,9 @@ void PS2Runtime::shutdownRun(RunLoopState& state) {
     {
         // Where the time after a quit goes (the rest, up to the end of the process, is the process teardown in main).
         const auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
-        std::fprintf(stderr, "[run] shutdown: threads %.0f ms, renderer %.0f ms, window %.0f ms\n",
-                     ms(shutdownStart, rendererStart), ms(rendererStart, rendererEnd),
-                     ms(rendererEnd, std::chrono::steady_clock::now()));
+        std::fprintf(stderr, "[run] shutdown: threads %.0f ms, renderer %.0f ms, window %.0f ms, HLE %.0f ms\n",
+                     ms(shutdownStart, rendererStart), ms(rendererStart, rendererEnd), ms(rendererEnd, windowEnd),
+                     ms(windowEnd, hleEnd));
     }
     if (auto& rb = ps2x_readback::state(); rb.reads.load() != 0)
         std::fprintf(stderr,

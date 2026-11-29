@@ -34,6 +34,7 @@ namespace drakan_subtitles {
 // language: drakan.ini [general] language, lower case ("english"); rdram: guest memory (the game's subtitle option is
 // read from it).
 void init(spu2::AudioOutput* audio, uint8_t* rdram, const std::string& language);
+void shutdown();
 void setEnabled(bool on);
 void setSize(float size); // 0 = auto
 // hle::ResourceService::RequestObserver

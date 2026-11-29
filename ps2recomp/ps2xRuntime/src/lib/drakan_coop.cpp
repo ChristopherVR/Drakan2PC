@@ -34,6 +34,7 @@
 #include <set>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -101,6 +102,7 @@ constexpr size_t kEventInMax = 4096;           // reliable events waiting for th
 constexpr size_t kMaxPendingClaims = 256;      // creature hit claims, applied one at a time by the authority
 constexpr size_t kObjEventQueueMax = 256;      // pending object message replays (one is replayed per frame)
 constexpr size_t kMaxPendingGone = 1024;       // unknown pickups waiting for their local copy to spawn
+constexpr size_t kMaxUnkeyedCreatures = 1024;  // first host snapshots while the client keys the local level
 constexpr size_t kEventHeader = 1 + 4 + 1;     // type, level, player (the sender; for Hurt / Respawn the target)
 constexpr size_t kEntryBytes = 4 + 12 + 4 + 4;
 constexpr size_t kEntriesPerPacket = std::min<size_t>((drakan::net::kMaxPacketPayload - kHeaderBytes) / kEntryBytes,
@@ -119,17 +121,14 @@ struct Entry {
     int32_t hp = 0;
 };
 
-struct Remote {
-    Entry e;
-    uint64_t atMs = 0;
-};
-
 struct Shared {
     std::mutex m;
-    std::vector<std::vector<uint8_t>> outbox;   // EE -> net: unreliable creature datagrams (host)
-    std::vector<std::vector<uint8_t>> relOut;   // EE / hook -> net: reliable events
-    std::vector<std::vector<uint8_t>> evIn;     // net -> EE: reliable events
-    std::unordered_map<uint32_t, Remote> inbox; // net -> EE (client): key -> latest
+    std::vector<std::vector<uint8_t>> outbox;  // EE -> net: unreliable creature datagrams (host)
+    std::vector<std::vector<uint8_t>> relOut;  // EE / hook -> net: reliable events
+    std::vector<std::vector<uint8_t>> evIn;    // net -> EE: reliable events
+    std::unordered_map<uint32_t, Entry> inbox; // net -> EE (client): key -> latest
+    std::unordered_set<uint32_t> creatureKeys;
+    bool keysReady = false;
     uint32_t inLevel = 0;
     uint64_t packets = 0, datagramsOut = 0, eventsOut = 0, eventsIn = 0;
 };
@@ -289,25 +288,32 @@ bool creaturesFromLegacy(const std::vector<uint8_t>& d, drakan::net::CoopCreatur
 // relayed into the logic's inboxes. No socket here: drakan_netplay's network thread owns the connection.
 void netThread() {
     while (!g_stop.load()) {
-        const uint64_t now = nowMs();
         drakan::net::CoopCreatures cc;
         while (drakan_netplay::coopPoll(cc)) {
-            if (g_host || !g_enabled.load())
-                continue; // the owner of the creature world never takes a stream
             std::lock_guard<std::mutex> l(g_s.m);
+            if (g_host || !g_enabled.load() || cc.levelHash == 0 || cc.levelHash != g_levelHash.load())
+                continue;
             if (cc.levelHash != g_s.inLevel) {
-                g_s.inbox.clear(); // the host changed level: forget the old level's creatures
+                g_s.inbox.clear();
                 g_s.inLevel = cc.levelHash;
             }
             ++g_s.packets;
             for (const drakan::net::CoopCreature& e : cc.creatures) {
-                Remote r;
-                r.e.key = e.key;
-                std::memcpy(r.e.pos, e.pos, sizeof r.e.pos);
-                r.e.yaw = e.yaw;
-                r.e.hp = e.hp;
-                r.atMs = now;
-                g_s.inbox[r.e.key] = r;
+                constexpr float kMaxWorldCoord = 4.0e6f; // same world extent as player poses and level exits
+                if (std::any_of(std::begin(e.pos), std::end(e.pos),
+                                [](float value) { return std::fabs(value) > kMaxWorldCoord; }))
+                    continue;
+                auto it = g_s.inbox.find(e.key);
+                if (it == g_s.inbox.end()) {
+                    if (g_s.keysReady ? !g_s.creatureKeys.count(e.key) : g_s.inbox.size() >= kMaxUnkeyedCreatures)
+                        continue;
+                    it = g_s.inbox.try_emplace(e.key).first;
+                }
+                Entry& entry = it->second;
+                entry.key = e.key;
+                std::memcpy(entry.pos, e.pos, sizeof entry.pos);
+                entry.yaw = e.yaw;
+                entry.hp = e.hp;
             }
         }
         drakan::net::CoopEvent ce;
@@ -952,6 +958,11 @@ void forgetLevel() {
         std::lock_guard<std::mutex> l(g_s.m);
         g_s.evIn.clear();
         g_s.relOut.clear();
+        g_s.outbox.clear();
+        g_s.inbox.clear();
+        g_s.creatureKeys.clear();
+        g_s.keysReady = false;
+        g_s.inLevel = 0;
     }
     std::lock_guard<std::mutex> l(g_origM);
     g_orig.clear(); // the pools are torn down with the level, every proxy is gone
@@ -1021,6 +1032,13 @@ void keyCreatures(const world::Snapshot& s) {
             g_objKeyToHandle[o.key] = e.handle;
             ++hist[{e.classId, e.type}];
         }
+    }
+    if (!g_host) {
+        std::lock_guard<std::mutex> l(g_s.m);
+        for (const auto& [key, handle] : g_keyToHandle)
+            g_s.creatureKeys.insert(key);
+        std::erase_if(g_s.inbox, [](const auto& item) { return !g_s.creatureKeys.count(item.first); });
+        g_s.keysReady = true;
     }
     g_keyedThisLevel = true;
     coopLog("%s: keyed %zu creatures and %zu watched objects in '%s'", g_host ? "host" : "client", g_keyed.size(),
@@ -2210,19 +2228,19 @@ void hostTick(drakan_input::IGuest& guest, uint8_t* rdram, uint32_t levelHash) {
         packets.push_back(std::move(d));
     }
     std::lock_guard<std::mutex> l(g_s.m);
-    g_s.outbox.insert(g_s.outbox.end(), packets.begin(), packets.end());
+    g_s.outbox.swap(packets);
 }
 
 void clientTick(drakan_input::IGuest& guest, uint8_t* rdram, uint32_t levelHash, double dt) {
-    std::unordered_map<uint32_t, Remote> in;
-    uint32_t inLevel;
+    std::vector<Entry> in;
     {
         std::lock_guard<std::mutex> l(g_s.m);
-        in = g_s.inbox;
-        inLevel = g_s.inLevel;
+        if (g_s.inLevel != levelHash)
+            return;
+        in.reserve(g_s.inbox.size());
+        for (const auto& item : g_s.inbox)
+            in.push_back(item.second);
     }
-    if (in.empty() || inLevel != levelHash)
-        return;
     if (!g_keyedThisLevel) {
         if (!refreshSnapshot(rdram))
             return;
@@ -2251,8 +2269,8 @@ void clientTick(drakan_input::IGuest& guest, uint8_t* rdram, uint32_t levelHash,
     const float alpha = static_cast<float>(std::min(1.0, dt * 12.0));
     uint32_t matched = 0, swapped = 0, dead = 0, unmatched = 0, over200 = 0, refiled = 0;
     double curSum = 0, curMax = 0;
-    for (const auto& kv : in) {
-        auto hi = g_keyToHandle.find(kv.first);
+    for (const Entry& e : in) {
+        auto hi = g_keyToHandle.find(e.key);
         if (hi == g_keyToHandle.end()) {
             ++unmatched;
             continue;
@@ -2262,7 +2280,6 @@ void clientTick(drakan_input::IGuest& guest, uint8_t* rdram, uint32_t levelHash,
         if (!world::isLiveHandle(mem, g_globals, h, k.ref - 1))
             continue; // destroyed locally (or recycled): leave it
         ++matched;
-        const Entry& e = kv.second.e;
         if (k.dying) {
             // The creature's own handler is back; the lethal damage message makes its own death logic run (animation,
             // loot). If it is still in the registry a few seconds later it is taken out.

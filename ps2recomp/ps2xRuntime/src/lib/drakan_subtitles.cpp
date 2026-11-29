@@ -138,6 +138,13 @@ void init(spu2::AudioOutput* audio, uint8_t* rdram, const std::string& language)
         g_track.setClock([audio]() { return static_cast<double>(audio->framesRendered()) * 1000.0 / 48000.0; });
 }
 
+void shutdown() {
+    stop();
+    g_track.setClock({});
+    g_audio = nullptr;
+    g_rdram = nullptr;
+}
+
 void setEnabled(bool on) {
     // Visibility is independent of the media timeline. Keep following the
     // soundtrack while hidden so re-enabling resumes at the current cue.

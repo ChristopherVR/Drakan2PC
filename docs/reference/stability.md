@@ -40,6 +40,12 @@ Deep logging records input, camera and combat activity, frame and stall timings,
 audio and multiplayer diagnostics as those systems run. The native reports keep up to 16 MiB of session log text,
 with the startup and most recent entries retained when the log exceeds the limit.
 
+## Runtime teardown
+
+On a normal quit, the HLE resource worker, I/O statistics thread and sound pump are signalled and joined before the
+HLE host releases its disc, audio state and queues. The shutdown log reports the HLE time separately from renderer
+and window teardown.
+
 ## 0. Summary
 
 * **Mass run of the current `drakan` HEAD** (50 boots, 5 scenarios, 4 in parallel, `PS2X_TRACE_RING=1`): see section 2. The two known crash classes of the earlier reports

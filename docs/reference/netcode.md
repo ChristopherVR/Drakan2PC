@@ -237,6 +237,9 @@ PlayerJoin for each existing player and the newcomer (the newcomer learns its ow
   matched to a pickup. The client checks the sender of a chest loot update against the current authority and accepts
   the update for known chest keys only.
 * **Creature hits.** The authority queues up to 256 pending guest hit claims while the engine applies them.
+* **Creature snapshots.** Clients keep up to 1,024 creature keys while the local level is being keyed. After keying,
+  clients accept snapshots only for creatures in their current level registry. Level and session changes clear the
+  buffered poses. Hosts replace any unsent unreliable creature batch with the newest one.
 * **Game side.** `drakan_coop` keeps its game logic and internal datagram form; its transport (`netThread`, the conversion
   functions `eventFromLegacy` / `eventToLegacy` / `creaturesFromLegacy`) now exchanges `net::CoopCreatures` / `net::CoopEvent`
   with `drakan_netplay` (`coopLink()`, `coopSend()`, `coopPoll()`), whose network thread sends them through the session's

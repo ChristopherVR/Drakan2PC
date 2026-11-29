@@ -896,6 +896,8 @@ struct HleHost {
               }),
           audio(spu), runtime(&rt), rdramPtr(rdram) {}
 
+    ~HleHost() { stopThreads(); }
+
     hle::IsoFs fs;
     RdramMemory mem;
     EeRpcPoster ee;
@@ -924,9 +926,24 @@ struct HleHost {
     std::chrono::microseconds resLatency{50};
     std::mutex qm;
     std::condition_variable qcv;
+    std::condition_variable stopCv;
     std::deque<Job> queue;
-    std::thread worker;
-    bool workerStarted = false;
+    std::thread worker, ioStatsWorker, soundWorker;
+    std::atomic<bool> stopping{false};
+
+    void stopThreads() {
+        {
+            std::lock_guard<std::mutex> lock(qm);
+            if (stopping.exchange(true))
+                return;
+            queue.clear();
+        }
+        qcv.notify_all();
+        stopCv.notify_all();
+        for (std::thread* thread : {&worker, &ioStatsWorker, &soundWorker})
+            if (thread->joinable())
+                thread->join();
+    }
 
     // Latency of the IOP in *guest* time (EE cycles executed), not wall time: the completion must not overtake the
     // requester's own bookkeeping, and that depends on how far the guest got, not on how fast or loaded the host is. If
@@ -965,19 +982,23 @@ struct HleHost {
             gate->cv.notify_all();
         });
         std::unique_lock<std::mutex> lock(gate->m);
-        gate->cv.wait_for(lock, std::chrono::seconds(5), [&] { return gate->open; });
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (!gate->open && !stopping.load() && !runtime->isStopRequested() &&
+               std::chrono::steady_clock::now() < deadline)
+            gate->cv.wait_for(lock, std::chrono::milliseconds(25));
     }
 
     void startWorker() {
-        if (workerStarted)
+        if (worker.joinable())
             return;
-        workerStarted = true;
         worker = std::thread([this] {
             for (;;) {
                 Job job;
                 {
                     std::unique_lock<std::mutex> lock(qm);
-                    qcv.wait(lock, [this] { return !queue.empty(); });
+                    qcv.wait(lock, [this] { return stopping.load() || !queue.empty(); });
+                    if (stopping.load())
+                        return;
                     job = std::move(queue.front());
                     queue.pop_front();
                 }
@@ -986,6 +1007,8 @@ struct HleHost {
                     ioLatencySkips.fetch_add(1, std::memory_order_relaxed);
                 else
                     waitGuestLatency();
+                if (stopping.load() || runtime->isStopRequested())
+                    return;
                 const auto begun = std::chrono::steady_clock::now();
                 const hle::ResourceService::Stats before = ioTrace ? iop.res.stats() : hle::ResourceService::Stats{};
                 iop.call(hle::SID_RESOURCE, job.fno, job.send.data(), static_cast<uint32_t>(job.send.size()), nullptr,
@@ -1015,12 +1038,11 @@ struct HleHost {
                         known ? file.node.key.c_str() + (slash == std::string::npos ? 0 : slash + 1) : "?",
                         static_cast<unsigned long long>(nanos(begun - taken) / 1000));
                 }
-                if (job.endFunction != 0) {
+                if (job.endFunction != 0 && !runtime->isStopRequested()) {
                     runtime->eeScheduler().postGuestCall(job.endFunction, job.endParameter, 0, 0, 0, nullptr);
                 }
             }
         });
-        worker.detach();
     }
 
     // Load-time measurement (`DRAKAN_IO_STATS=1`, docs/reference/env-flags.md): what the disc and resource services
@@ -1030,7 +1052,7 @@ struct HleHost {
     std::atomic<uint64_t> ioFileCalls{0}, ioFileNanos{0}; // File Command calls, served on the calling guest thread
     bool ioTrace = false;
     void startIoStats() {
-        std::thread([this] {
+        ioStatsWorker = std::thread([this] {
             struct Totals {
                 uint64_t isoReads, isoBytes, isoNanos, fileCalls, fileNanos, batches, queueNanos, latencyNanos,
                     serviceNanos, requests, bytes, overridden, eeNanos, latencySkips;
@@ -1055,7 +1077,11 @@ struct HleHost {
             };
             Totals last = read();
             for (;;) {
-                std::this_thread::sleep_for(std::chrono::seconds(1));
+                {
+                    std::unique_lock<std::mutex> lock(qm);
+                    if (stopCv.wait_for(lock, std::chrono::seconds(1), [this] { return stopping.load(); }))
+                        return;
+                }
                 const Totals now = read();
                 if (now.isoReads == last.isoReads && now.fileCalls == last.fileCalls && now.batches == last.batches)
                     continue;
@@ -1077,11 +1103,11 @@ struct HleHost {
                     static_cast<unsigned long long>(now.latencySkips - last.latencySkips));
                 last = now;
             }
-        }).detach();
+        });
     }
 };
 
-HleHost* g_host = nullptr;                     // intentionally leaked: its threads outlive static destruction
+std::unique_ptr<HleHost> g_host;
 std::unique_ptr<hle::mods::ModManager> g_mods; // mod packs (docs/reference/modding.md); kept for the process lifetime
 // Mod packs opened and read while the renderer starts (drakanStartModsEarly): the manager, the folder it was made
 // for and the number of packs load() returned. applyDrakanOverrides takes it when the folder still matches.
@@ -1256,7 +1282,7 @@ void soundPump(HleHost* h) {
     const char* testSub = std::getenv("DRAKAN_TEST_SUB");
     const double testSubAt = std::getenv("DRAKAN_TEST_SUB_AT") ? std::atof(std::getenv("DRAKAN_TEST_SUB_AT")) : 45.0;
     bool testSubDone = false;
-    for (;;) {
+    while (!h->stopping.load() && !h->runtime->isStopRequested()) {
         std::this_thread::sleep_for(std::chrono::milliseconds(4));
         if (drakan_region::supports(drakan_region::Feature::Subtitles) && testSub && !testSubDone && h->rdramPtr &&
             nowS() >= testSubAt) {
@@ -1342,7 +1368,7 @@ void startSound(HleHost& h) {
                      err.c_str());
     const char* pump = std::getenv("DRAKAN_SND_PUMP");
     if (!(pump && pump[0] == '0'))
-        std::thread(soundPump, &h).detach();
+        h.soundWorker = std::thread(soundPump, &h);
 }
 
 // Debug aid: DRAKAN_TRACE_FN="1bf6e0,12b640" logs a0..a3 (+16 bytes behind each a-register that looks like a pointer)
@@ -3104,7 +3130,7 @@ void applyDrakanOverrides(PS2Runtime& runtime) {
                  iso.c_str(), lang.c_str(), directDelivery ? "direct" : "rpc1301");
     if constexpr (supports(Feature::Subtitles))
         host->iop.res.setRequestObserver(&drakan_subtitles::onResourceRequest); // narration subtitles trigger
-    g_host = host.release();
+    g_host = std::move(host);
     runtime.replaceFunction(guestAddress(kSdRemote), &hookSdRemote);
     startSound(*g_host);
     drakan_settings_host::setAudio(&g_host->audio);
@@ -3187,6 +3213,25 @@ void drakanShutdownAudio() {
     g_host->audio.setMuted(true);
     std::this_thread::sleep_for(std::chrono::milliseconds(40));
     g_host->audio.stop();
+}
+
+// The guest and renderer are stopped before the disc and audio objects they reference are destroyed.
+void drakanShutdownHle(PS2Runtime& runtime) {
+    if (!g_host || g_host->runtime != &runtime)
+        return;
+    g_host->stopThreads();
+    g_host->audio.stop();
+    runtime.setHleRpcHooks({});
+    drakan_pause::setAudio(nullptr);
+    drakan_settings_host::setAudio(nullptr);
+    drakan_subtitles::shutdown();
+#if defined(PS2X_HAVE_DRAKAN_SETTINGS) || defined(PS2X_HAVE_PORTABLE_UI)
+    drakan_settings_host::setArtSource(nullptr);
+#if defined(PS2X_HAVE_GSR)
+    drakan_dlss::setAssetSource(nullptr);
+#endif
+#endif
+    g_host.reset();
 }
 
 // Referenced from game_overrides.cpp so the linker keeps this object file out of the static library.

@@ -38,3 +38,28 @@ AddressSanitizer run with a longer process deadline. The watchdog released the s
 once the test submitted the affected frame.
 The broader AddressSanitizer run also timed out in ray water, world readback and renderer teardown. The Release baseline
 passed all three. The extended sanitizer renderer checks ended before every case could be verified.
+
+## Follow-up
+
+- The HLE host used to stay allocated because its resource worker, statistics thread and sound pump were detached.
+  Those threads now stop and join during teardown. Pending resource jobs are cleared and the guest-latency wait
+  checks for shutdown before issuing more work. Once the renderer is stopped, the host releases the disc source and
+  audio state and clears the references held by the UI and subtitle track.
+- Guest co-op pose buffering now expires on level and session changes and accepts only locally keyed creatures once
+  the level is ready. It stages at most 1,024 creature keys before keying. Limited world coordinates protect the
+  engine's spatial data, and a host keeps one outstanding unreliable creature batch.
+- A longer baseline run completed all 24 requested transitions between Surdana and the City of the Damned. Over 331
+  seconds the private-memory median fell from 2,388 MiB in the first sampled gameplay window to 2,018 MiB in the
+  last. The final sample before the scripted quit was 1,938 MiB. The handle count settled near 790 and the game
+  exited with code 0. The run measured process memory and handles.
+- The normal incremental Windows build recovered with explicit SDK and toolset paths and single-node MSBuild.
+  Release ray water, lost-signal recovery, world readback and renderer teardown all passed in a serial run.
+- The rebuilt player completed 12 transitions and exited with code 0 in 166 seconds. It ended gameplay at 1,952 MiB
+  of private memory and 792 handles. The HLE phase took 12 ms with I/O statistics enabled. The 13 multiplayer
+  checks and seven headless renderer and audio checks passed under Windows AddressSanitizer.
+- A second scripted run quit during startup with resource latency deliberately increased. The resource worker
+  had completed two batches before the quit. The game exited with code 0 and HLE teardown again took 12 ms.
+- The final executable was deployed to `dist/DrakanPC`. The native two-player harness loaded Surdana in both
+  instances, but the host's local client and the guest both timed out before joining. A plain localhost UDP
+  datagram and the UDP smoke test also timed out in this environment. In-process multiplayer tests passed.
+  Direct public hosting still uses the existing unencrypted UDP protocol.
