@@ -774,7 +774,8 @@ int tabSteerSpell() {
 
 // Grid draw 437170(section) on the modern screen, after the grid was placed: the cells for the icon crops.
 void tabCaptureGrid(RecompGuest& g, uint32_t section) {
-    if (!tabModern() || !g_invView.screen)
+    // Only a grid placed under the host grid (tabPlaceGrid) this draw: an unplaced one sits elsewhere in the frame.
+    if (!tabModern() || !g_invView.screen || !g_tabGrid.moved || g_tabGrid.section != section)
         return;
     const uint32_t ctl = g.read32(section + 0x70), transform = g.read32(section + 0xc);
     const auto ok = [](uint32_t a) { return a >= 0x100000u && a < PS2_RAM_SIZE - 0x500u; };

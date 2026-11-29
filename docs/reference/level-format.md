@@ -420,7 +420,12 @@ All records of a model share its SRSC id.
   RESOURES bow models have no 0x0211 (LongBow_Wooden 0x148b, longbow_wooden_e, ShortBow_RuneBone, shortbow_runebone_e,
   BowOfTheOrder, LonBow_War, ClkWrkBow_Savage, Bow_E3), so they cast no shadow in Drakan 2 either; the OotF converter adds one to the
   disc weapon models its weapon classes show when the model fits one window in its own vertex order
-  (`heldItemDisplayList`, [bow shadow](../journal/2026-11-28/bow-shadow.md)).
+  (`heldItemRecords`, [bow shadow](../journal/2026-11-28/bow-shadow.md)) and pads their 0x0203 / 0x0208 vertex total to
+  a multiple of 4 with zero vertices. **[game]** The pad is required: a group is loaded with a V3-32 UNPACK of `count`
+  vertices sent as whole quadwords, so the words up to the next quadword reach the VIF as commands; only zero pad vertices
+  make them NOPs. LongBow_Wooden (142 vertices) without the pad put stale heap words there (MPG / UNPACK codes: missing
+  vertex passes, raw positions drawn as huge polygons, overwritten microcode;
+  [inventory blank icons](../journal/2026-11-29/inventory-blank-icons.md)).
 * **Unit [inf]**: model space is in terrain cells (bounds of the Birch tree 3.8 x 4.9 x 3.8, a crate 0.3 x 0.2 x 0.2): multiply
   by 2048 for world units. No comparison with a live actor dump was made; the numbers are plausible against each other
   (tree about 12 x Rynn's height).

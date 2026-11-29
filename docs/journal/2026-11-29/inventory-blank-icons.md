@@ -1,9 +1,9 @@
-# Tab screen: "sometimes the inventory doesn't load the images" (cause found outside the Tab screen, not fixed)
+# Tab screen: "sometimes the inventory doesn't load the images" (fixed: unpadded long bow display list)
 
 Report (owner, OotF 04 - Grimstone Mines, modern Tab screen): on some opens every item picture is blank (grid, Equipped
 row, quick inventory, details panel) and Rynn's preview is dark; text, bars, counts and marks are drawn; closing and
-reopening shows them again. Runs, recipes, card copies and contact sheets: `build/review/inventory-icons/` (not
-committed).
+reopening shows them again. Runs, recipes, card copies, tools and contact sheets: `build/review/inventory-icons/` (not
+committed; `runs/` = first session, `runs2/` = diagnosis, `runs3/` = after the fix).
 
 ## 1. How the pictures are made
 
@@ -16,52 +16,77 @@ independent of it, which is exactly the reported picture.
 
 ## 2. Reproduction
 
-`play_run.py --save-ootf <copy of the owner's Slot 33> --env DRAKAN_GAME=d1`, the `dist` exe and `drakan.ini`, recipe
+`play_run.py --save-ootf <copy of the owner's Slot 33> --env DRAKAN_GAME=d1 --exe <private copy of dist>`, recipe
 `recipes/many.txt` (12 Tab open / close cycles with gaps of 60 ms to 2 s, window shots 350 ms and 1.5 s after each
-open). Three runs: the owner's picture in `ii-many3` (sessions 2 and 3), pale grey crops in `ii-before1` and
-`ii-many2`, magenta / lavender crops in `ii-many2`, black world in `ii-many1`. Roughly one open in five to ten.
+open). `DRAKAN_DEBUG_TAB_PEEK=1` (host screen draws nothing) shows the native frame: in the failing sessions it is a
+screen of huge flat or smoothly shaded polygons (magenta / blue / lime, green / purple, white / black), the same
+layout in every run, with the 2D sprites (tab glow, details text, cell fills) still on top. The same happens with
+`DRAKAN_INVENTORY_SCREEN=native`. A rarer second form: from one open on the world stays black for the rest of the run
+with a flood of `[VU1 reserved lower]` lines. Before the fix every one of about 20 runs had at least one failing open.
 
-`DRAKAN_DEBUG_TAB_PEEK=1` (host screen draws nothing, the shot is the native frame): in the failing sessions the native
-frame is not the inventory at all but a screen of huge flat-shaded polygons (green / purple, or magenta / blue / lime,
-or white / black), the same layout every time, with lens-flare sprites; no grid, no black fill, no Rynn
-(`ii-peek1`, `ii-peek2`, `ii-peek4`). The next open is normal again.
+## 3. Bisection (all failed, so not the cause)
 
-## 3. Not the modern Tab screen
+`PS2X_VU1_THREAD=0`, `DRAKAN_VU_AOT=0`, `GSR_DRAW_STATE_CACHE=0`, `GSR_GPU_COPY=0`, `DRAKAN_HEAP_EXTEND=0`,
+`DRAKAN_MODEL_CACHE_MB=64` (`runs2/vuthr0*`, `aot0*`, `dsc0*`, `gc0*`, `he0*`, `mc64*`). The first session's notes
+(world camera, screen state, STCYCL / STMOD) also stand.
 
-`DRAKAN_INVENTORY_SCREEN=native` (no host screen is ever bound, 0 `host screen ... bound` lines): the same garbage
-frames appear on the game's own Tab screen, page art and 3D items gone, the 2D details text still drawn
-(`ii-native1` k01, k02, k06; `ii-native2` k03 to k06, k09, k10). So the cause is in the native 3D path during an
-inventory session, not in the Tab screen's crop logic.
+## 4. Cause
 
-Checked and ruled out in failing sessions (RAM dumps `ii-dump1`, `ii-dump2`, native screen):
+* Draw log of every inventory session (`GSR_INVENTORY_DRAWLOG=0`, new `GSR_INVENTORY_DRAWLOG_EVERY=10`,
+  `GSR_DRAWLOGV=1000`, `runs2/ev*`, `vv*`): the failing frames contain inventory-page draws (`world=0 inventory=1`,
+  624 vertices, flags 0x031) whose vertices are raw model data, not VU output: Q 0, fog 0, XYZ2 Z = float bit patterns,
+  bounding box -1792..2236 on a 512 frame. They cover the screen; everything below them is fine.
+* VU1 ring capture (`DRAKAN_VU_RING` with the GS trigger extended to such vertices, `runs2/ring1-ring.bin`, replay
+  `vu1ref_ringscan ... -raw`): the bad packets come from a batch (flags `0x14`) whose set-up MSCAL is followed directly
+  by index-list MSCNTs (pc 0x1018): the vertex pass (MSCNT 0x0e70) never ran, and the VIF wrote that batch's vertex data
+  to quadwords 28-207, 344-509 and 635-890 instead of 66.., 291.., 516.. (`ringwrites.py`): the VIF1 stream was parsed
+  out of step.
+* `PS2X_VIF_REGLOG=1` (`runs2/rl1`, `rl2`): in the failing runs MPG codes `4a057120`, `4a0ac000`, `4a334000` and an
+  `UNPACK NUM=0` appear in a level. The trace before the first: `UNPACK 788e0042` (V3-32, 142 vertices to VU 66) whose
+  data is a REF of 107 quadwords; 142 x 12 = 1704 bytes, so the last 8 bytes of the 107th quadword are parsed as VIF
+  commands. They held `4a057120 437f0000`: stale heap words after the vertex buffer (`fa5450`), different in every
+  allocation, hence one open in a few and a different picture each time. An MPG there overwrites microcode (the black
+  world form), other codes swallow or misplace the next UNPACKs (the huge polygons).
+* 142 vertices, one group: LongBow_Wooden (RESOURES 0x148b, the model of every OotF bow, two of them in the owner's
+  grid). Since 2026-11-28 ([bow shadow](../2026-11-28/bow-shadow.md)) the converter adds a 0x0211 strip display list
+  to it and keeps 0x0203 / 0x0208 byte for byte. On the disc every model with a list has its vertex total padded to a
+  multiple of 4 with zero vertices (`level-format.md` 0x0211): those zero words are what the engine's whole-quadword
+  sends deliver to the VIF after a group, VIF NOPs. Without the pad the inventory (which draws the bows through the new
+  list) fed heap garbage into the VIF. The `lit-after` VU1 error run of the bow shadow work was the same bug.
 
-* world camera (`ctx+0x4b4 -> +0xfc -> +0x10`): zoom `+0x70 / +0x74 / +0x78`, camera object position and 3 x 3,
-  world view matrix `0x4dad58`: the same as in good sessions;
-* inventory screen `+0x158 .. +0x168` and the crop globals `0x4fb604 / 0x4fb608`: ordinary values (open or close
-  animation in progress);
-* VIF1 stream: `PS2X_VIF_REGLOG` reports no new `STCYCL` / `STMOD` after boot in a run with four failing sessions
-  (`ii-vif2`), so this is not the out-of-step VIF parse of `2026-11-07/vu1-reserved-lower.md`;
-* `[VU1 reserved lower]` appeared in only one run (`ii-many1`, from the open of session 11 on, the world stayed black
-  after the close); the owner's log has none, so that is a second, rarer failure.
-* The owner's settings: DLSS off, ray effects off, D3D11, internal scale 5.
+## 5. Fix
 
-The failing sessions also run the EE at 10 to 17 fps (good ones 60+), consistent with the renderer drawing very large
-polygons. Where the garbage comes from (the GS renderer's handling of the inventory's world / page draws, or the VU1
-stage on the GPU vertex-program path) is open.
+* formats `598db34` (`ootfdisplaylist.ts` `heldItemRecords`, `ootfpipeline.ts`): when the converter adds the list it
+  also pads 0x0203 (positions and normals) and the 0x0208 vertex total / LOD vertex count to a multiple of 4 with zero,
+  unweighted vertices; the skeleton is rewritten only when the encoder reproduces the disc record exactly. The bow
+  keeps its shadow. Convert log: `held weapon model 5259: strip display list added for the character shadow (2 zero
+  pad vertices)`, `save build 493b53de681b8791 kept`. Tests: `ootfdisplaylist.test.ts` `heldItemRecords`.
+* Tab screen crop defects found on the way (`drakan_settings_tab.cpp`, `drakan_tab_screen.inl`): a new session starts
+  from the current grid / map capture serial instead of 0, so the previous session's cells are not cropped for its
+  first 0.3 s; `tabCaptureGrid` publishes cells only while the grid is placed under the host grid (`g_tabGrid.moved`).
+* Diagnostics kept: the per-session inventory draw log and `_EVERY`, the renderer frame in the window screenshot line,
+  the GS VU trigger on untransformed vertices, `PS2X_VIF_REGLOG` reporting `UNPACK NUM=0`, `vu1ref_ringscan -raw`
+  (`env-flags.md`).
 
-## 4. Smaller defects seen in the Tab screen crop logic (not the reported bug)
+## 6. Verification
 
-* `tabDraw` resets `ui.gridSerial` to 0 on a new session while `Shared::grid.serial` keeps the previous session's
-  count, so the first 0.3 s of an open crop the previous session's cells.
-* `tabCaptureGrid` publishes cells whenever the grid is drawn on section 0, also before the grid was placed under the
-  host grid (`g_tabGrid.moved` false), so a slow first frame can crop unplaced content.
+Private copy of `dist` with the fixed exe and the reconverted pack, owner's settings, `recipes/many.txt`, all with
+`PS2X_VIF_REGLOG=1` and the draw log every 10th inventory frame:
 
-Neither makes a whole session blank; left as they are until the native cause is fixed, since crops of a broken frame
-cannot be repaired on the overlay side.
+| Runs | Screen | Opens | Logged inventory frames | Raw-vertex draws | Stray VIF codes | `VU1 reserved` | Shots flagged |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| before: `runs2/ev1-3`, `rl1-2`, `tr1-2`, `mc64a-c` | native / modern | about 90 | 1032 | in 10 of 10 runs (132 frames) | MPG / NUM=0 in `rl1`, `rl2` | several runs | most runs |
+| after: `runs3/fix-m1`, `fix-m2`, `fix-m3` | modern | 30 | 326 | 0 | 0 | 0 | 0 |
+| after: `runs3/fix-n1`, `fix-n2` | native | 16 | 178 | 0 | 0 | 0 | 0 |
+| after: `runs3/fix-p1` | modern, peek | 10 | 113 | 0 | 0 | 0 | 0 |
 
-## 5. Next steps
+Contact sheets: before `runs2/base1-sheet.png` (peek), `runs2/ev1-sheet.png` (native); after
+`runs3/fix-m1-sheet.png`, `fix-m2-sheet.png`, `fix-m3-sheet.png` (every open shows the item pictures and Rynn),
+`fix-n1-sheet.png`, `fix-n2-sheet.png`, `fix-p1-sheet.png`.
 
-* Narrow the native failure with `GSR_INVENTORY_DRAWLOG` (draw log of the inventory's first frames) in a failing
-  session versus a good one, and with the GPU vertex program off for the world, to tell renderer from VU stage.
-* Check whether original Drakan 2 levels fail the same way (a D2 attempt from the owner's mc0 Slot 33 did not reach
-  gameplay in the harness).
+## Open
+
+* The engine reads the pad bytes of every group load; any other converted model with a list must keep the disc's pad
+  rule (the converter's own `withDisplayList` path always did). A pack converted before formats `598db34` keeps the
+  bug until it is converted again.
+* Not checked in a native Drakan 2 level (the disc's LongBow_Wooden has no list there, so it cannot happen).

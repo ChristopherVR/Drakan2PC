@@ -217,9 +217,10 @@ void tabDraw(const dsettings::SettingsOverlay::ScreenFrame& f) {
         ui.strip = gameui::StripScreen(cfg);
         ui.map = gameui::MapScreen(cfg);
         hostOpenScreen(ui, *snap);
-        ui.gridSerial = 0;
+        // The previous session's grid cells and map capture are not fresh: only a capture of this session counts.
+        ui.gridSerial = sh.nativeGrid().serial;
         ui.gridTime = -10;
-        ui.mapSerial = 0;
+        ui.mapSerial = sh.mapCapture().serial;
         ui.mapTime = -10;
         ui.gate.reset(); // the key that opened the screen is held over: it counts only after its release
         // Start mostly opaque: the first frames under the screen are the native open (the page window cleared, the

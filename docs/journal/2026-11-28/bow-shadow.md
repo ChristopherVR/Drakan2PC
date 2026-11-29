@@ -93,3 +93,8 @@ are in Rynn's shadow at every angle (`f_bow0`, `f_bow1`). Side by side with the 
 * No screenshot of the sword's shadow: in the harness the mouse wheel and the quick slot keys did not swap the bow
   for the sword with this save. The sword model (0x31f5b) already had its list and its records are unchanged.
 * Firing the bow with the new list (another session works on bow firing; not touched here).
+
+## Follow-up (2026-11-29)
+
+The unpadded list broke the Tab screen and caused the `lit-after` VU1 errors: the 142-vertex group needs the disc's zero
+pad vertices. Fixed in formats `598db34`; see [inventory blank icons](../2026-11-29/inventory-blank-icons.md).
