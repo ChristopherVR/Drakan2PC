@@ -383,6 +383,7 @@ inline bool campaignGoldHidden() {
 #include "drakan_map_mouse_hooks.inl"
 #include "drakan_inventory_content_hooks.inl"
 #include "drakan_inventory_views.inl"
+#include "drakan_bow_hud.inl"
 #include "drakan_campaign_spells.inl"
 #include "drakan_campaign_treasure.inl"
 #include "drakan_tab_screen.inl"
@@ -1880,6 +1881,7 @@ void drakanInstallInput(PS2Runtime& rt) {
         if (!(skip & 64))
             installBowSightControls(rt);
         installNoArrowsHook(rt);
+        installBowHudHooks(rt);
         g_origQuickInventoryHasItems = rt.lookupFunction(0x341388u);
         if (g_origQuickInventoryHasItems)
             rt.replaceFunction(0x341388u, &hookQuickInventoryHasItems);
@@ -1914,6 +1916,7 @@ void drakanInstallPortableMenuHooks(PS2Runtime& rt) {
             rt.replaceFunction(0x32cf30u, &hookBowShotMotion);
         installBowSightControls(rt);
         installNoArrowsHook(rt);
+        installBowHudHooks(rt);
     }
     if (g_origBowLaunch)
         rt.replaceFunction(kBowLaunch, &hookBowLaunch); // modern bow aim, as on Windows

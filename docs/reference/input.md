@@ -678,11 +678,14 @@ shot running (`+0x94` bit 0x80, `+0xab0` bit 0x200000). The bow update `0x20ff00
 on the torso channel finishes, so it asked for a new arrow every frame, got "no arrows" again, and Rynn stayed in the
 attack for good (no walking, turning, jumping or weapon change). Native PS2 behaviour, in every bow mode and at 30 fps
 too. `hookNoArrows` now ends such a shot with the bow's own end of shot `0x305460` before the handler runs
-(`DRAKAN_BOW_EMPTY_QUIVER=0`: native). Open: with the owner's converted bow the HUD's bottom-right number (61, one less
-per shot) did not match the arrows in the quiver (6); see [bow-spam-lockup.md](../journal/2026-11-28/bow-spam-lockup.md).
+(`DRAKAN_BOW_EMPTY_QUIVER=0`: native).
 
-Crossbows are holder mode 4, not the bow's mode 5, and are not covered by any of these adapters yet (their
-attack mask already allows jumping); they keep the native press-to-fire.
+In Order of the Flame, the right HUD orb for an external-ammo bow uses the quiver selected by the firing path
+(`0x49cac8`). It displays that quiver's stack count (`instance +0x2c`), including zero when no quiver is available.
+The native counter read the drawn bow's durability (`instance +0x14`, PAL load `0x3add94`).
+See [the OotF bow HUD investigation](../journal/2026-11-29/ootf-bow-hud-count.md).
+
+Crossbows use holder mode 4. They keep the native press-to-fire and already allow jumping during attacks.
 
 The original [publisher manual](https://www.arokhslair.net/downloads/Drakan_Manual.pdf), printed page 15, specifies
 press-to-fire in third person with automatic aiming near the screen centre; alternate attack toggles a zoomed
