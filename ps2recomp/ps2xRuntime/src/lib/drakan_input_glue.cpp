@@ -21,6 +21,7 @@
 #include "ps2_runtime_macros.h"
 #include "runtime/ee_scheduler.h"
 
+#include "input/DragonLock.h"
 #include "input/DrakanInput.h"
 #include "drakan_settings_host.h"
 #include "drakan_debug_menu.h"
@@ -35,6 +36,7 @@
 #include "drakan_arena.h"
 #include "drakan_crystals.h"
 #include "drakan_dragon_breath.h"
+#include "drakan_lifecycle.h"
 #include "drakan_playtest.h"
 #include "drakan_coop.h"
 #include "drakan_netplay.h"
@@ -729,6 +731,164 @@ void quickSlotsTick(RecompGuest& g, int scr, bool gameplay) {
         ilog("[in] frame %d %s", m.frameNo(), log.c_str());
 }
 
+// The mounted dragon's target lock (drakan_input::DragonLockWatch decides; docs/reference/input.md "Target lock on
+// Arokh"). The native lock search 0x45f568 keeps a locked target while it is within the class's lock range and screen
+// box but never tests its line of sight again; the owner wants it released once the target is out of sight, and on
+// every mount and dismount. The release is the game's own unlock, 0x45ef50(data, 0, 0) (clears +0x90 bits 0x4000 /
+// 0x80000, the target slot +0x4da and camera flag 0x10000), posted to a guest thread because it frees memory under a
+// semaphore.
+namespace dragon_lock {
+constexpr uint32_t kSetTargetLock = 0x45ef50u, kSightRay = 0x372b70u;
+constexpr uint32_t kFilterBegin = 0x127988u, kFilterFlag = 0x1278a8u, kFilterClass = 0x127a48u, kFilterEnd = 0x1277f8u;
+constexpr uint32_t kCtxCollision = 0x348u, kCollisionFilter = 0x578u, kCtxRegistry = 0x7cu, kCtxRegistryCount = 0x84u;
+constexpr uint32_t kFlags = 0x90u, kLocked = 0x4000u, kTargetSlot = 0x4dau, kHandleProps = 0x54u;
+constexpr uint32_t kRangeProperty = 0xa2u; // x 2048 = the lock search's range (0x27ef30 -> 0x45f568)
+constexpr uint32_t kObjectCell = 0x7cu, kObjectSphere = 0xe8u; // the target's cell, its bounding-sphere centre
+drakan_input::DragonLockWatch g_watch;
+std::atomic<bool> g_loaded{false}; // a level load or save restore finished: the next sample starts the mount window
+uint32_t g_dragonHandle = 0, g_dragonData = 0; // the dragon last controlled (watched after a dismount)
+bool g_trace = [] {
+    const char* e = std::getenv("DRAKAN_DRAGON_LOCK_TRACE");
+    return e && *e && *e != '0';
+}();
+
+bool guestPtr(uint32_t a, uint32_t bytes = 4) {
+    const uint32_t p = a & 0x1fffffffu;
+    return p >= 0x100000u && p < drakan_input::kGuestRamEnd && bytes <= drakan_input::kGuestRamEnd - p;
+}
+
+// Ray flags of 0x372b70 / 0x375a80: bit 1 skips the terrain cells (cell type 2, 0x374ed0). The lock search passes 2, so
+// its sight test sees objects only and a creature behind a rock wall of terrain stays "visible"; this test passes 0.
+uint32_t g_rayFlags = [] {
+    const char* e = std::getenv("DRAKAN_DRAGON_LOCK_RAYFLAGS");
+    return e && *e ? static_cast<uint32_t>(std::strtoul(e, nullptr, 0)) : 0u;
+}();
+
+// The renderer's own visibility: the view layer (0x4dad58 +0x8c, refiled every frame behind the camera) lists the
+// terrain layers it can see (layer record +0x70 u16 list, +0x78 count; records at ctx+0x31c: +8 base, 0x164 stride,
+// +0x10 count). A target whose layer (+0x7c) is not on that list is in another cave or room. 1 / 0 / -1 unknown.
+constexpr uint32_t kViewLayer = 0x4dad58u + 0x8cu, kCtxLayers = 0x31cu, kLayerStride = 0x164u;
+int layerVisible(RecompGuest& g, uint32_t ctx, uint32_t target) {
+    const uint32_t layers = g.read32(ctx + kCtxLayers);
+    if (!guestPtr(layers, 0x14))
+        return -1;
+    const uint32_t base = g.read32(layers + 8), count = g.read32(layers + 0x10);
+    const uint32_t view = g.read32(drakan_region::guestAddress(kViewLayer)), layer = g.read32(target + kObjectCell);
+    if (view >= count || layer >= count || !guestPtr(base, count * kLayerStride))
+        return -1;
+    if (view == layer)
+        return 1;
+    const uint32_t record = base + view * kLayerStride;
+    const uint32_t list = g.read32(record + 0x70), n = g.read32(record + 0x78);
+    if (n > 4096 || !guestPtr(list, n * 2))
+        return -1;
+    for (uint32_t i = 0; i < n; ++i)
+        if (g.read16(list + 2 * i) == layer)
+            return 1;
+    return 0;
+}
+
+// 1 visible, 0 hidden, -1 unknown. Within the visible layers, the lock search's candidate test with the terrain
+// included: its filter (bit 8, class 0x100d8), the ray from the target's sphere centre in its layer to the camera,
+// then the filter reset.
+int rayVisible(RecompGuest& g, uint32_t ctx, uint32_t target) {
+    const uint32_t collision = g.read32(ctx + kCtxCollision), camera = g.read32(ctx + 0x4b4u);
+    const uint32_t cell = g.read32(target + kObjectCell);
+    if (!guestPtr(collision, kCollisionFilter + 4) || !guestPtr(camera, 0x20) || cell == 0xffffffffu)
+        return -1;
+    const uint32_t filter = collision + kCollisionFilter;
+    if (!g.tryCall(GuestCall(kFilterBegin).arg(filter).arg(0)) ||
+        !g.tryCall(GuestCall(kFilterFlag).arg(filter).arg(8).arg(1)) ||
+        !g.tryCall(GuestCall(kFilterClass).arg(filter).arg(0x100d8u).arg(0))) {
+        (void)g.tryCall(GuestCall(kFilterEnd).arg(filter));
+        return -1;
+    }
+    // f12 = the cone's minimum cosine: -2 accepts every direction, so the direction argument only has to be finite.
+    const auto clear = g.tryCall(GuestCall(kSightRay)
+                                     .argf(-2.0f)
+                                     .arg(0)
+                                     .arg(cell)
+                                     .arg(target + kObjectSphere)
+                                     .arg(camera + 0x14u)
+                                     .arg(camera + 0x14u)
+                                     .arg(g_rayFlags));
+    (void)g.tryCall(GuestCall(kFilterEnd).arg(filter));
+    return clear ? (*clear ? 1 : 0) : -1;
+}
+
+int targetVisible(RecompGuest& g, uint32_t ctx, uint32_t target) {
+    const int layer = layerVisible(g, ctx, target);
+    if (layer == 0)
+        return 0;
+    const int ray = rayVisible(g, ctx, target);
+    return ray >= 0 ? ray : layer;
+}
+
+void tick(RecompGuest& g, bool dragon, bool play) {
+    if constexpr (!drakan_region::build().identityAddresses)
+        return;
+    const uint32_t ctx = g.read32(drakan_layout::kEngineContextPtr);
+    if (!guestPtr(ctx, 0x4c0))
+        return;
+    const uint32_t controlled = g.read32(ctx + 0x4b0u);
+    const auto dataOf = [&](uint32_t handle) {
+        const uint32_t inner = guestPtr(handle, 0x100) ? g.read32(handle + 0xfcu) : 0;
+        return guestPtr(inner, 0x14) ? g.read32(inner + 0x10u) : 0u;
+    };
+    if (dragon) {
+        g_dragonHandle = controlled;
+        g_dragonData = dataOf(controlled);
+    } else if (g_dragonData && dataOf(g_dragonHandle) != g_dragonData) {
+        g_dragonHandle = g_dragonData = 0; // the level was rebuilt
+    }
+    if (g_loaded.exchange(false))
+        g_watch.reset(); // a save keeps the lock (quick load in the locked state): start unlocked after a load
+    const uint32_t data = g_dragonData;
+    drakan_input::DragonLockSample s;
+    s.dragonControlled = dragon;
+    s.play = play && !g.read32(drakan_region::guestAddress(0x4fbafcu));
+    s.dt = g.readF(ctx + 0x24u); // the world tick's seconds
+    s.locked = guestPtr(data, 0x600) && (g.read32(data + kFlags) & kLocked);
+    if (s.locked && dragon && s.play) {
+        const uint32_t slot = g.read16(data + kTargetSlot), table = g.read32(ctx + kCtxRegistry);
+        const uint32_t target = slot && slot <= g.read32(ctx + kCtxRegistryCount) + 1 && guestPtr(table, slot * 8)
+                                    ? g.read32(table + (slot - 1) * 8)
+                                    : 0u;
+        if (guestPtr(target, 0x100)) {
+            float d2 = 0.0f;
+            for (uint32_t i = 0; i < 3; ++i) {
+                const float v = g.readF(target + kObjectSphere + 4 * i) - g.readF(controlled + 0x14u + 4 * i);
+                d2 += v * v;
+            }
+            s.distance = std::isfinite(d2) ? std::sqrt(d2) : -1.0f;
+            const uint32_t props = g.read32(controlled + kHandleProps);
+            const uint32_t values = guestPtr(props, 8) ? g.read32(props + 4) : 0u;
+            if (guestPtr(values, (kRangeProperty + 1) * 4)) {
+                const float r = g.readF(values + kRangeProperty * 4) * 2048.0f;
+                s.range = std::isfinite(r) ? r : 0.0f;
+            }
+            s.visible = targetVisible(g, ctx, target);
+        }
+    }
+    const auto release = g_watch.step(s);
+    if (g_trace && s.locked)
+        ilog("[dragon-lock] dragon=%d play=%d dist=%.0f range=%.0f visible=%d hidden=%.2f\n", dragon ? 1 : 0,
+             s.play ? 1 : 0, static_cast<double>(s.distance), static_cast<double>(s.range), s.visible,
+             static_cast<double>(g_watch.hiddenSeconds()));
+    if (release == drakan_input::DragonLockRelease::None)
+        return;
+    const bool posted = g.post(GuestCall(kSetTargetLock).arg(data).arg(0).arg(0));
+    ilog("[dragon] lock released: %s (dragon data %x, distance %.0f, range %.0f%s)\n",
+         drakan_input::dragonLockReleaseName(release), data, static_cast<double>(s.distance),
+         static_cast<double>(s.range), posted ? "" : ", the unlock call was refused");
+}
+void install() {
+    const auto loaded = [](const drakan_lifecycle::Event&) { g_loaded = true; };
+    drakan_lifecycle::subscribe(drakan_lifecycle::Kind::AfterLevelLoad, loaded);
+    drakan_lifecycle::subscribe(drakan_lifecycle::Kind::AfterSaveRestore, loaded);
+}
+} // namespace dragon_lock
+
 bool inputGameplay(RecompGuest& guest, uint8_t* ram, int upcoming) {
     const drakan_input_flow::Reader flow({ram, PS2_RAM_SIZE});
     // A mode-1/6 camera also exists during the opening scripted walk. On foot,
@@ -875,6 +1035,7 @@ void hookPadMgrUpdate(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     menuScreensTick(rdram, c, rt, g); // the modern title / Save / Load screens (after the pause: input mode)
     quickSaveTick(rdram, c, rt, g, scr, gameplay);
     if (!(g_skipBits & 8)) {
+        dragon_lock::tick(g, g_dragon.load(), gameplay);
         beforePadMgrUpdate(g, g_dragon.load(), drakan_game::current() == drakan_game::Game::Ootf);
         updateBowAim(g);
     }
@@ -1693,6 +1854,7 @@ void drakanInstallInput(PS2Runtime& rt) {
     drakan_arena::install(rt);
     drakan_crystals::install(rt);
     drakan_dragon_breath::install(rt);
+    dragon_lock::install();
 #endif
     if constexpr (drakan_region::supports(drakan_region::Feature::DebugMenu))
         drakan_debug_menu::install(rt);

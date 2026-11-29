@@ -233,6 +233,8 @@ variable exists it wins over the `drakan.ini` value of `[section] key`. `DRAKAN_
 | `DRAKAN_CAMERA_TRACE` | `1`: one `[cam-tick]` line per camera follow tick (camera position before the PC carry, after it, after the native tick; native follow fields), for camera jump investigations (`input.md` section 15) | off |
 | `DRAKAN_DRAGON_MODE` / `DRAKAN_DRAGON_SENS` / `DRAKAN_DRAGON_SMOOTHING` / `DRAKAN_DRAGON_STRAFE` | `drakan_input.ini` `[mouse] dragon_mode` (`mouse` = the mouse turns and pitches Arokh directly, `stick` = through the game's right stick) / `[mouse] dragon_sensitivity` (multiplier of `sensitivity_x` / `_y` while steering Arokh) / `[mouse] dragon_smoothing` (ms) / `[keyboard] dragon_strafe` (`0` / `1`: A / D strafe Arokh, flying or on the ground, either `dragon_mode`); for one run, the file is not changed (`input.md`, "Arokh on mouse and keyboard") | `mouse` / 1.0 / 0 / 1 |
 | `DRAKAN_DRAGON_TRACE` | `1`: one `[dragon]` line per world tick while Arokh is the controlled actor (mouse counts, angles applied, his heading / pitch / position, the view heading, the pad sample's stick bytes), for flight-feel measurements | off |
+| `DRAKAN_DRAGON_LOCK_TRACE` | `1`: one `[dragon-lock]` line per tick while the dragon is target-locked (distance, native range, target visible, seconds hidden) | off |
+| `DRAKAN_DRAGON_LOCK_RAYFLAGS` | Flags of the sight ray `0x372b70` used to release a hidden lock (2 = the lock search's own, which skips terrain) | `0` |
 | `DRAKAN_CPU_AFFINITY` | `[general] cpu_affinity` | `auto` |
 | `DRAKAN_PAUSE_UNFOCUSED` / `DRAKAN_RESUME_ON_CLOSE` | `[general] pause_when_unfocused` / `resume_on_close` | off / off |
 | `DRAKAN_SUBTITLES` | `[subtitles] narration` | on |

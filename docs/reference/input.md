@@ -77,13 +77,26 @@ flight. `DRAKAN_DRAGON_MODE` / `_SENS` / `_SMOOTHING` / `_STRAFE` override the f
 place: `dragon_mode = stick` (the default every earlier file was written with) becomes `mouse`, and
 `controls_version` becomes 3. F1 > Controls > Arokh has the rows.
 
-Target lock on Arokh (native, unchanged; [journal](../journal/2026-11-29/arokh-target-lock-indicator.md)): Toggle
-Targeting (`0x400b`, R2: `F` and the middle mouse button) calls `0x45ef50` and locks the controlled actor's data:
-`+0x90` bit `0x4000`, target slot `+0x4da`, camera flag `0x10000`. While locked his controller turns him toward the
-target every tick, so the mouse steering is undone (0.03 rad from 600 counts). The only indicator is the native ring of
-arcs around the target; there is no HUD element. The lock is kept at any distance and behind walls (32000 units into
-another cave in Grimstone Mines), so the view can be held toward a creature the player cannot see. A Cross dismount
-cleared it in every run; the remount was unlocked.
+Target lock on Arokh ([journal](../journal/2026-11-29/arokh-target-lock-indicator.md)): Toggle Targeting (`0x400b`, R2:
+`F` and the middle mouse button) calls `0x45ef50` and the dragon's target search `0x45f568` (from `0x27ef30`) locks the
+controlled actor's data: `+0x90` bit `0x4000`, target slot `+0x4da`, camera flag `0x10000`. While locked his controller
+turns him toward the target every tick, so the mouse steering is undone (0.03 rad from 600 counts). The only indicator
+is the native ring of arcs around the target. Natively the search keeps the target while it is within the class range
+(property `0xa2` x 2048: 45 x 2048 = 92160 units for the OotF Arokh) and the screen box (properties `0xa3` / `0xa4`), and
+unlocks (`0x45ef50(data, 0, 1)`) when no candidate is left. Its sight test (`0x372b70`, ray flags 2) runs only for new
+candidates and skips terrain layers (flag 2 skips cell type 2 in `0x374ed0`), so a locked creature behind cave rock stayed
+locked at any distance up to the range. Since 2026-11-29 the port releases it through the same `0x45ef50(data, 0, 0)`
+(posted to a guest thread; `dragon_lock` in `drakan_input_glue.cpp`, decisions in `input/DragonLock.h`):
+
+* out of sight for 1 s without a break: the target's terrain layer (`+0x7c`) is not on the view layer's `visible` list
+  (`0x4dad58 +0x8c`), or the engine ray `0x372b70` with terrain included (flags 0, the lock search's filter) is blocked;
+* beyond the native range for 1 s (normally the native search has already let go);
+* mount: within 0.5 s of play after Rynn mounts or dismounts him, or after a level load or save restore (a quick save
+  keeps the lock, and the quick load restored it before this).
+
+Each release logs `[dragon] lock released: out of sight|range|mount`; `DRAKAN_DRAGON_LOCK_TRACE=1` logs every locked tick
+(distance, range, visible, hidden seconds) and `DRAKAN_DRAGON_LOCK_RAYFLAGS` overrides the ray flags. A lock in view is
+unchanged. In Drakan 2's Ravenshold the Arokh property `0xa2` reads 0 and F did not lock (before and after).
 
 Flight model facts used here ([M], `FUN_003a5210`, called by controllers A, B and C with the player object):
 `+0xc` pitch rate and `+0x10` yaw rate are first-order lags `rate += min(1, dt x k) x (gain x input - rate)` with
