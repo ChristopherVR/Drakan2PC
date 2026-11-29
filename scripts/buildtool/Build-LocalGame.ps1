@@ -511,6 +511,9 @@ if ($windowsHost -and -not $NoNvidia) {
     }
 }
 Write-BuildStep 'Setting up the C++ build'
+if ($windowsHost -and (Test-Path -LiteralPath (Join-Path $RepoRoot 'KIT-VERSION.txt') -PathType Leaf)) {
+    Invoke-Checked $Python @((Join-Path $PSScriptRoot 'refresh_kit_sources.py'), $RepoRoot)
+}
 Write-Detail "NVIDIA options: DLSS=$dlssBuild$(if ($DlssSdkDirectory) { " (SDK $DlssSdkDirectory)" })  [-NoNvidia disables]"
 # One CMake root: the `game` preset (CMakePresets.json) selects drakan.exe, release logging and no debug UI.
 $preset = if ($webBuild) { 'web-game' } elseif ($WindowsNinja) { 'game-ninja' } elseif ($windowsHost) { 'game' } else { 'linux-game' }

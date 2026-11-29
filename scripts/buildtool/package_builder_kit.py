@@ -140,6 +140,7 @@ BUILDER_FILES = {
             "prepare_iso.py",
             "prepare_launch.py",
             "prepare_web_deps.py",
+            "refresh_kit_sources.py",
             "regions.json",
             "serve_web.py",
             "stage_texture_pack.py",
@@ -274,6 +275,7 @@ def write_zip(path, prefix, entries):
     """Entries map a kit path to its bytes, or to a file on disk (the prebuilt files, streamed)."""
     with zipfile.ZipFile(path, "x", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
         for name, data in sorted(entries.items()):
+            # Build-LocalGame refreshes this fixed timestamp on changed C++ build inputs after extraction.
             info = zipfile.ZipInfo(f"{prefix}/{name}", date_time=(1980, 1, 1, 0, 0, 0))
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = 0o644 << 16

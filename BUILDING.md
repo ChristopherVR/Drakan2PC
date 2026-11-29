@@ -402,6 +402,13 @@ a runtime fix (`runtime/*`, `ps2recomp/ps2xRuntime`) recompiles a few files and 
 batches recompile. `-Regenerate` forces the recompile step. Build directories configured before the
 single CMake root (2026-10-22) are refused; do one full build into a fresh `WorkDir` first.
 
+The Windows builder ZIP uses fixed archive timestamps. When you extract an update over an existing
+builder folder, the builder refreshes timestamps for changed C++ inputs and restores the timestamps
+of matching files. The first run with this fix can recompile more files because it has no previous
+source fingerprints. If v0.1.51 already fails with LNK2019 for `deepLoggingEnabled` and
+`pollXInputGamepad`, rename `build/game/runtime-build` and rerun the builder. Keep the rest of
+`build/game` to reuse the disc extraction and generated C++.
+
 ### Optional Windows build CPU affinity
 
 `Build-Drakan.ps1 -Cores 6 -CpuAffinity 0xFFF` restricts build processes to the

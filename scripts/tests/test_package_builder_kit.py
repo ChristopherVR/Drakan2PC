@@ -2,11 +2,15 @@
 
 import importlib.util
 import json
+import os
 import re
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
@@ -81,6 +85,38 @@ class BuilderKitTests(unittest.TestCase):
             kit.write_zip(path, "DrakanPC-Builder", {"Build-Drakan.cmd": b"@echo off\r\n", "a/b.txt": b"b"})
             with zipfile.ZipFile(path) as archive:
                 self.assertEqual(archive.namelist(), ["DrakanPC-Builder/Build-Drakan.cmd", "DrakanPC-Builder/a/b.txt"])
+
+    def test_timestamp_preserving_zip_updates_only_changed_build_inputs(self):
+        helper = "scripts/buildtool/refresh_kit_sources.py"
+        changed = "runtime/input/src/HostInput.cpp"
+        unchanged = "ps2recomp/ps2xRuntime/src/lib/drakan_config.cpp"
+        guard = kit.load_guard()
+        with tempfile.TemporaryDirectory() as temp:
+            temp = Path(temp)
+            root = temp / "K"
+
+            def overlay(version, host_input):
+                bundle = temp / f"{version}.zip"
+                files = {"CMakeLists.txt": b"# CMake", changed: host_input, unchanged: b"// same config"}
+                inputs = [(helper, (ROOT / helper).read_bytes()), *files.items()]
+                kit.write_zip(bundle, "K", kit.select(inputs, guard))
+                with zipfile.ZipFile(bundle) as archive:
+                    for entry in archive.infolist():
+                        unpacked = Path(archive.extract(entry, temp))
+                        stamp = datetime(*entry.date_time).timestamp()
+                        os.utime(unpacked, (stamp, stamp))
+
+            def refresh():
+                subprocess.run([sys.executable, str(root / helper), str(root)], check=True, capture_output=True)
+                return [(root / name).stat().st_mtime_ns for name in (changed, unchanged, "CMakeLists.txt")]
+
+            overlay("old", b"// old")
+            before = refresh()
+            overlay("new", b"// new")
+            after = refresh()
+            self.assertGreater(after[0], before[0])
+            self.assertEqual(after[1:], before[1:])
+            self.assertEqual(refresh(), after)
 
     def test_only_versioned_kits_carry_a_release_tag(self):
         sources = [
