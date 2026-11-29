@@ -366,6 +366,9 @@ double getFloat(const char*, const char*, const char*, double fallback) {
 bool getBool(const char*, const char*, const char*, bool fallback) {
     return fallback;
 }
+const char* diagnosticValue(const char*, const char*) {
+    return nullptr;
+}
 bool isSet(const char*, const char*, const char*) {
     return false;
 }

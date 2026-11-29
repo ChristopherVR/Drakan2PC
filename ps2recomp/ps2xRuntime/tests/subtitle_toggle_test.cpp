@@ -9,6 +9,9 @@ const std::string& exeDir() {
 bool getBool(const char*, const char*, const char*, bool value) {
     return value;
 }
+const char* diagnosticValue(const char*, const char*) {
+    return nullptr;
+}
 std::string getString(const char*, const char*, const char*, const char* value) {
     return value;
 }
