@@ -1082,6 +1082,8 @@ skeleton, clips and HD textures) instead of the converted PC one (formats `ootfp
   model of the host's own `RESOURES.MOD`, named in place (`OotfAssetBuilder.useNativeModel`). One PC model shared by several
   classes takes the first row's model. Magic, elemental and quest weapons (Runeblade, Atimar Blade, Flame Sword ...) are not in
   the table.
+* Order of the Flame trap darts keep their PC mesh. The converter writes its `0x0211` strip display list so the PS2 engine
+  draws the darts in flight. [Islands cave investigation](../journal/2026-11-30/ootf-islands-dart-trap.md)
 * Rynn and Arokh are always the disc's: the player class and the player's dragon are name-mapped onto the Drakan 2 Rynn and
   Arokh. The OotF villagers, Delon, the slaves and the scene-only characters have no Drakan 2 counterpart.
 * CLI: `--ps2-models 0` converts the OotF models of the table's enemies and weapons; `--ps2-model-map <file.json>` edits the
