@@ -214,7 +214,8 @@ int main() {
                     return 24;
             }
         }
-    if (!tutorialBand(12, 28, 512) || !tutorialBand(0, 42, 512) || tutorialBand(65, 80, 512))
+    if (!tutorialBand(12, 28, 512) || !tutorialBand(0, 42, 512) || !tutorialBand(47, 69, 512) ||
+        tutorialBand(85, 92, 512))
         return 25;
     // Objective popup (Surdana start): its first line 65..354 sits in the top rows but is left aligned beside the
     // icon; tutorial text is centred or the full-width band itself.

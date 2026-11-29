@@ -262,7 +262,9 @@ Searched (web, PCSX2 patches repo search for `SCES-50006`, general searches for 
   its centre within 0.45 of that side anchors to it (objective popup, 2026-10-24). A wrapped hint line arrives as
   separate word draws, so any draw inside the rows of a full-width top band seen this frame or the last
   (`hud::TutorialBandRows`) takes the band map too; checking only that each draw was centred split the death hint's
-  second line ("key to" ... "go to the main" ... "menu.") into left, centre and right anchors.
+  second line ("key to" ... "go to the main" ... "menu.") into left, centre and right anchors. The top-band
+  candidate region extends through the upper sixth of the native frame. The death prompt's second line reaches
+  row 69 in a 512-row frame, beyond the previous cutoff at row 64.
 * Not done: sector / portal visibility hook (section 8; no pop-in seen), true wide internal buffer.
 
 ## Loading screen after the title (2026-10-31)

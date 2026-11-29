@@ -261,10 +261,10 @@ struct SubtitleBounds {
         return textureWidth == 256 && textureHeight == 256 && y0 >= top - 1 && y1 <= bottom + 1;
     }
 };
-// Tutorial glyphs are submitted in separate words/sprites. They share the
-// top band's center/top origin, regardless of gaps between words.
+// Tutorial glyphs are submitted in separate words/sprites. Reserve enough of the top
+// of the frame for the band and a wrapped second line (the death hint reaches row 69).
 constexpr bool tutorialBand(float y0, float y1, float height) {
-    return y0 >= 0 && y1 <= height * 0.125f;
+    return y0 >= 0 && y1 <= height / 6.0f;
 }
 // Horizontal anchor of a HUD cluster: the nearest screen edge or the centre. A cluster that starts at the left
 // margin and is clearly left of centre is left-aligned content (the objective popup's first line beside its icon,
