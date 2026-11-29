@@ -15,3 +15,16 @@ The installed pack update changed the Grotto level and its distant terrain textu
 PROCTEES. The pack kept build `493b53de681b8791` and save revision 6. A replay of slot 1 from the play folder showed
 the ice following the slopes, with shadows on the floor. The original save matched the replay copy byte for byte.
 The formats suite passed all 860 tests. Captures and the original pack are under `build/grotto-ice/`.
+
+## General detection
+
+`TerrainTextureBuilder` now identifies decorative overlays by their source data. A candidate has ordinary ground
+materials on every painted triangle, no water vertex types, and one invisible collision floor with the same grid
+and heights. The converter keeps the collision floor's diagonals and holes. A translucent tile is blended with the
+opaque tile on the closest visible floor below it. If the material, pairing, or underlay is ambiguous, the layer
+stays on the existing conversion path.
+
+The converter checked 23 original levels and found the same four overlays in Grotto. The other 505 type-2 layers
+were unchanged before standard water conversion. Grotto's eight revised layers matched the installed repair's heights,
+flags, and visibility lists. The baked texture matched byte for byte. Synthetic fixtures also cover opaque overlays,
+multiple underlays, genuine water and lava, mixed materials, water vertices, and missing data.

@@ -1029,8 +1029,10 @@ rock and wood texture pairs, ground families for the Islands World, Volcanic and
 World block floor, and 57 prop rows, most of them the disc's PS2 remake of the OotF dungeon kit. See
 [the surveys](../journal/2026-11-17/ootf-world-surveys.md).
 
-Grotto's translucent ice tile is blended over its original snow tile during conversion. The converter paints the result
-on the existing collision floors, so the ice follows their slopes when rendered by the PS2 engine.
+The converter detects decorative overlays stored in water layers. Every painted triangle must use a ground material,
+and the layer must match one invisible collision floor. The converter transfers the paint onto that floor. For a
+translucent overlay, it blends each tile with the nearest visible floor underneath. The normal water conversion handles
+liquids, mixed materials, and layers whose materials or underlay cannot be resolved.
 [Grotto ice investigation](../journal/2026-11-29/ootf-grotto-ice.md)
 
 ## Drakan 2 characters and weapons for converted OotF levels
