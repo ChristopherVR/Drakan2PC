@@ -908,9 +908,9 @@ Journal `docs/journal/2026-11-16/ootf-fire-crystal.md`.
 ### Intro movie (pre-rendered opening)
 
 The PC install has no intro movie: "Psygnosis Presents", the owl and the title scenes are the engine-rendered level
-`OotF 00 - Intro` (three scenes, then a 44 s timer hands over to Ruined Village). Played live they are only as smooth as the
-frame times of that moment, so the player renders them once into `movies/ootf_intro.mkv` next to the exe and the campaign
-start plays that file instead. Nothing from either game is committed: the file is made on the player's machine
+`OotF 00 - Intro` (three scenes; the last one hands over to Ruined Village, skipped or not, with a 41.4 s timer as the
+fallback). Played live they are only as smooth as the frame times of that moment, so the player renders them once into
+`movies/ootf_intro.mkv` next to the exe and the campaign start plays that file instead. Nothing from either game is committed: the file is made on the player's machine
 (`python analysis/scripts/ootf_intro_movie.py [--play-dir <folder>] [--scale 3] [--height 1440] [--crf 15]`, needs ffmpeg with
 libx264 and aac, the Order of the Flame pack in `mods/` and the ISO in `drakan.ini`; about a minute). It is not part of
 `Build-LocalGame.ps1`, and `Build-LocalGame.ps1` keeps `movies/`.

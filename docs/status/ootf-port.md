@@ -621,6 +621,13 @@ linked to a cable excepted) and a loaded rope gets its saved length back. Seen i
 Rynn stands on it, it stays up after a quick load. A save made after the failed lift keeps the platform down. See
 [pulley platform](../journal/2026-11-28/grimstone-pulley-platform.md).
 
+**November 29 Intro skip (issue 25).** Skipping the Intro's owl shot ("Intro 3") left the perched owl standing frozen
+for about 35 s: the PC ends the Intro with a message to its GUI Builder, which the converter drops, so the hand-over
+waited for the 41.4 s level Timer, which a skip does not shorten. The scene now sends the hand-over exit the Timer's
+message at the GUI trigger time (formats `guiEndScenes`), so a skip ends the Intro at once; the Timer stays as the
+fallback. Seen in game: Intro loaded to exit 40.8 s before, 4.6 s after with every scene skipped; watched unchanged at
+40.7 s. Needs a regenerated pack. See [Intro skip](../journal/2026-11-29/issue-25-intro-skip-stall.md).
+
 **November 12 church stair scene (the Book): framing and subtitles.** The owner's "cinematic" on entering the church
 stair is the walked exit into the Ruined Village Book and its 250 s backstory. At 16:9 it showed black beside the paintings
 (they are flat pictures framed for the PC's 4:3 screen at field of view 80; the port widened the view), and it had no
