@@ -1022,9 +1022,13 @@ See [the matching survey](../journal/2026-11-08/ootf-ps2-texture-substitution.md
 no Drakan 2 counterpart.
 
 The world rows of the 2026-11-17 surveys join these tables (formats `ootfps2world.ts`, `ootfps2worldprops.ts`): 69 building,
-rock and wood texture pairs, ground families for the Islands World, Volcanic and Rift World containers (and the Mountain
-World block floor and Grotto snow), and 57 prop rows, most of them the disc's PS2 remake of the OotF dungeon kit. See
+rock and wood texture pairs, ground families for the Islands World, Volcanic and Rift World containers and the Mountain
+World block floor, and 57 prop rows, most of them the disc's PS2 remake of the OotF dungeon kit. See
 [the surveys](../journal/2026-11-17/ootf-world-surveys.md).
+
+Grotto's translucent ice tile is blended over its original snow tile during conversion. The converter paints the result
+on the existing collision floors, so the ice follows their slopes when rendered by the PS2 engine.
+[Grotto ice investigation](../journal/2026-11-29/ootf-grotto-ice.md)
 
 ## Drakan 2 characters and weapons for converted OotF levels
 
