@@ -57,6 +57,7 @@ import {
     packSaveLayout,
     planSaveRevisions,
     readSaveRevisions,
+    reclassifiedLevelObjects,
     Iso9660,
     SrscReader,
     parseSubtitleFile,
@@ -557,6 +558,13 @@ for (const w of [...res.warnings, ...pack.warnings]) console.warn('warning:', w)
         if (title) addedObjects.set(title, ids);
         else console.warn(`warning: save revisions: objects added to ${path}, which is not a level of this pack`);
     }
+    const reclasses = [...(res.saveReclasses ?? [])];
+    if (previousLayout) {
+        for (const { path, ...object } of reclassifiedLevelObjects(previousLayout, layout)) {
+            const level = titleOf.get(path);
+            if (level) reclasses.push({ level, ...object });
+        }
+    }
     const { revisions, bumped } = planSaveRevisions(
         previousRevisions,
         choice.kept,
@@ -568,7 +576,7 @@ for (const w of [...res.warnings, ...pack.warnings]) console.warn('warning:', w)
         [],
         new Map(Object.entries(res.saveTogglers ?? {})),
         new Map(Object.entries(res.saveAddRequires ?? {})),
-        res.saveReclasses ?? [],
+        reclasses,
     );
     pack.files['mod.toml'] = strToU8(
         buildManifestToml({
