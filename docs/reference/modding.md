@@ -721,6 +721,32 @@ What the runtime does with it (`drakan_game.cpp`):
   title and the Mods page ("New packs", Game choice explained).
   `scripts/harness/ootf_level_run.py --campaign ...` converts the level as a campaign pack and runs with `DRAKAN_GAME=d1`.
 
+### Level objectives
+
+A pack can ship **`story/objectives.ini`** (at most 64 KiB, UTF-8): per level title the objectives the modern map ("M")
+and pause screens show (`hle::mods::ModManager::objectiveFiles`, `drakan_level_objectives`, `gameui/Objectives.h`).
+Use it for levels whose journal says nothing (converted Order of the Flame levels, custom levels without quest
+classes) or to write clearer sentences than the level's own records.
+
+```ini
+; comment
+[OotF 04 - Grimstone Mines]
+objective = Find Hider in the Grimstone Mines. | done = Find Hider
+objective = Destroy the crystal power generator. | after = Find Hider | done = Destroy Crystal Power Gen
+optional = Free the slaves held in the prisons.
+```
+
+* `objective` (main) and `optional` lines, in the order the player meets them: the first open main one is shown as the
+  current objective. The sentence ends at the first `|`.
+* `done = <name>`: the objective is struck through once the level's journal / map record of that name (its journal text
+  or map caption; case and a final full stop do not matter) is completed. That record is not listed again; its map
+  marker belongs to the objective. Without `done` the objective stays open while the level lasts.
+* `after = <name>`: the objective appears only once that record is completed.
+* The level title is the level's name in the pack's `levels` (the folder and file stem). Lookup order: the current
+  campaign's pack, the other enabled packs in load order, then the built-in table of Order of the Flame
+  (`runtime/gameui/data/ootf-objectives.ini`, compiled into the game). Mistakes are logged (`[objectives] mod <id>:
+  story/objectives.ini line N: ...`) and the line is skipped. The text is shown as written (no translation).
+
 ### Campaign title music
 
 `campaign_title_music = <id>` names a PS2MUSIC.SDB sound the pack adds with `new/PS2MUSIC.SDB/0302_<id>_<group>.bin` and

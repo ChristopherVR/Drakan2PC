@@ -1,7 +1,7 @@
 // The modern Escape (pause) menu of docs/journal/2026-10-25/modern-pause-menu.md.
 // Phase 1: the root page (Resume, Save Game, Load Game, Options, Quit, with disabled states) and a status strip
-// (location, up to three open objectives, health / mana / level / gold), in the Tab screen's style. Rows emit
-// PauseActions; the native sub-screens (Save, Load, the Options tree, the Quit box) stay native.
+// (location, the current objective and the other open ones, health / mana / level / gold), in the Tab screen's style.
+// Rows emit PauseActions; the native sub-screens (Save, Load, the Options tree, the Quit box) stay native.
 // `PauseConfig::hostOptions`: Options opens a host Options page whose entries still open the native screens.
 // Phase 2, `PauseConfig::hostPages`: the Options, Audio and Controller pages are host drawn (sliders, toggles, the
 // scheme selector) over native screens 9 / 13 / 10 the glue keeps open and hidden; values come from guest memory
@@ -264,6 +264,7 @@ private:
     void drawRow(PauseRow r, const Rect& rd, bool live, const PauseState& st, DrawList& d) const;
     void drawCard(const PauseState& st, DrawList& d) const;
     void drawStatus(const Snapshot& s, const PauseState& st, DrawList& d) const;
+    void drawStatusStats(const Snapshot& s, DrawList& d) const; // the Rynn block (level, bars, gold)
 };
 
 namespace design::pause {

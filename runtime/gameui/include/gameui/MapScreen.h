@@ -1,8 +1,9 @@
 // The "M" map view's objectives overlay. The map image is drawn natively (full screen); this screen draws only the
 // objectives panel docked at the viewport's right edge and the highlight ring on the selected marker, and handles
 // navigation. Order of the Flame letters the objectives on the parchment and strikes completed ones through; here
-// they are a modern panel in the Tab screen's style: the location, the main and optional objectives (completed ones
-// struck through) and the places marked on the map.
+// they are a modern panel in the Tab screen's style: the location, the current objective in its own card (what to do
+// next, gameui/Objectives.h), the main and optional objectives (completed ones struck through) and the places marked
+// on the map.
 //
 // Objectives and markers are linked both ways through their quest record: focusing a row rings its marker on the
 // map, focusing a marker (pointer, or Left from the list) highlights its row. The glue passes the markers' screen
@@ -33,7 +34,7 @@ class MapScreen {
 public:
     explicit MapScreen(ScreenConfig cfg = {});
 
-    // `quest` = the record to focus first (-1: the first open main objective).
+    // `quest` = the record to focus first (-1: the current objective).
     void open(const Snapshot& s, int quest = -1);
     void close();
     bool isOpen() const { return open_; }
@@ -41,8 +42,8 @@ public:
     // One UI frame. Back / Close (and right click) set wantsClose (no UiAction: the glue closes the native view).
     FrameOutput frame(const Snapshot& s, const MapInput& m, const UiInput& in, const Viewport& vp);
 
-    // Quest record of the focused row or marker, -1 when nothing is focused.
-    int selectedQuest() const { return focus_.kind == TargetKind::None ? -1 : focus_.index; }
+    // Quest record of the focused row or marker, -1 when nothing (or a row without a record) is focused.
+    int selectedQuest() const;
     TargetId focus() const { return focus_; }
     TargetId hover() const { return hover_; }
     const std::vector<HitTarget>& targets() const { return targets_; }
@@ -57,7 +58,9 @@ public:
 private:
     struct Row {
         enum Kind : uint8_t { Heading, Objective, Place } kind = Heading;
-        int quest = -1;
+        int id = -1;    // target id (TargetKind::Quest): ObjectiveItem::id, or the record index of a place
+        int quest = -1; // the quest record behind the row (its map marker), -1 = none
+        bool current = false;
         std::string label;
         std::vector<std::string> lines;
         bool done = false;
@@ -77,12 +80,18 @@ private:
     std::vector<Rect> hintRects_;
     std::vector<MapMarker> markers_;
     std::string location_;
+    std::string currentText_; // the current objective (card above the list), empty = none open
+    bool currentOptional_ = false;
+    std::vector<std::string> currentLines_;
+    bool anyObjective_ = false;
+    float rowsTop_ = 0; // design y of the list (below the current objective card)
     LayoutFrame lf_;
     Rect panelPx_;
 
     const HitTarget* findTarget(const TargetId& id) const;
     const MapMarker* markerFor(int quest) const;
-    const Row* rowFor(int quest) const;
+    const Row* rowFor(int id) const;          // row of a target id
+    const Row* rowForMarker(int quest) const; // row standing for a quest record
     void buildRows(const Snapshot& s);
     void buildTargets();
     void ensureFocus();

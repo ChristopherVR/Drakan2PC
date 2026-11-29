@@ -390,6 +390,7 @@ add_library(ps2_runtime STATIC
     src/lib/drakan_item_overlay.cpp
     src/lib/drakan_region.cpp
     src/lib/drakan_game.cpp
+    src/lib/drakan_level_objectives.cpp
     src/lib/gs/ps2_gif_arbiter.cpp
     src/lib/ps2_audio.cpp
     src/lib/ps2_audio_vag.cpp

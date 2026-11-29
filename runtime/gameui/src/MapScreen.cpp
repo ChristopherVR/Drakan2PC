@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "Paint.h"
+#include "gameui/MenuText.h"
 
 namespace gameui {
 
@@ -12,7 +13,9 @@ namespace {
 constexpr float kPanelW = 540, kPanelMargin = 40;
 constexpr float kPanelX = kDesignW - kPanelMargin - kPanelW;
 constexpr float kPanelY = 48, kPanelH = kDesignH - 2 * kPanelY;
-constexpr float kRowsTop = kPanelY + 168;
+constexpr float kRowsTop = kPanelY + 168; // the list's top without a current objective card
+constexpr float kCardY = kPanelY + 146, kCardLabelH = 44, kCardLineH = 34, kCardTextSize = 27, kCardPad = 16;
+constexpr int kCardMaxLines = 3;
 constexpr float kRowsBottom = kPanelY + kPanelH - 84;
 constexpr float kRowX = kPanelX + 16, kRowW = kPanelW - 32;
 constexpr float kTextX = 40, kPinW = 44; // inside a row: status glyph column, marker pin column
@@ -62,6 +65,15 @@ void MapScreen::close() {
     hintRects_.clear();
 }
 
+int MapScreen::selectedQuest() const {
+    if (focus_.kind == TargetKind::Marker)
+        return focus_.index;
+    if (focus_.kind == TargetKind::Quest)
+        if (const Row* r = rowFor(focus_.index))
+            return r->quest;
+    return -1;
+}
+
 const HitTarget* MapScreen::findTarget(const TargetId& id) const {
     for (const HitTarget& t : targets_)
         if (t.id == id)
@@ -76,7 +88,16 @@ const MapMarker* MapScreen::markerFor(int quest) const {
     return nullptr;
 }
 
-const MapScreen::Row* MapScreen::rowFor(int quest) const {
+const MapScreen::Row* MapScreen::rowFor(int id) const {
+    for (const Row& r : rows_)
+        if (r.kind != Row::Heading && r.id == id)
+            return &r;
+    return nullptr;
+}
+
+const MapScreen::Row* MapScreen::rowForMarker(int quest) const {
+    if (quest < 0)
+        return nullptr;
     for (const Row& r : rows_)
         if (r.kind != Row::Heading && r.quest == quest)
             return &r;
@@ -97,22 +118,40 @@ void MapScreen::buildRows(const Snapshot& s) {
         y += r.h;
         rows_.push_back(std::move(r));
     };
-    const std::vector<const QuestEntry*> objectives = orderedObjectives(s, true);
+    const ObjectiveList objectives = gatherObjectives(s, location_);
+    anyObjective_ = !objectives.items.empty();
+    const ObjectiveItem* cur = objectives.currentItem();
+    currentText_ = cur ? cur->text : std::string();
+    currentOptional_ = cur && cur->optional;
+    currentLines_.clear();
+    rowsTop_ = kRowsTop;
+    if (anyObjective_) {
+        currentLines_ =
+            cur ? p.wrap(currentText_, kRowW - 40, FontRole::Heading, kCardTextSize)
+                : p.wrap(menuText("All known objectives are complete."), kRowW - 40, FontRole::Body, kTextSize);
+        if (currentLines_.size() > kCardMaxLines) {
+            currentLines_.resize(kCardMaxLines);
+            currentLines_.back() += "...";
+        }
+        rowsTop_ = kCardY + kCardLabelH + static_cast<float>(currentLines_.size()) * kCardLineH + kCardPad + 18;
+    }
     for (int optional = 0; optional < 2; ++optional) {
         bool first = true;
-        for (const QuestEntry* q : objectives) {
-            if (q->optional != (optional == 1))
+        for (const ObjectiveItem& q : objectives.items) {
+            if (q.optional != (optional == 1))
                 continue;
             if (first) {
-                heading(optional ? "Optional Objectives" : "Main Objectives");
+                heading(optional ? menuText("Optional Objectives") : menuText("Main Objectives"));
                 first = false;
             }
             Row r;
             r.kind = Row::Objective;
-            r.quest = q->index;
-            r.done = q->done();
-            r.optional = q->optional;
-            r.label = objectiveLabel(s, *q, location_);
+            r.id = q.id;
+            r.quest = q.quest;
+            r.current = cur && q.id == cur->id;
+            r.done = q.done;
+            r.optional = q.optional;
+            r.label = q.text;
             r.lines = p.wrap(r.label, textW, FontRole::Body, kTextSize);
             if (r.lines.size() > kMaxLines) {
                 r.lines.resize(kMaxLines);
@@ -128,15 +167,18 @@ void MapScreen::buildRows(const Snapshot& s) {
     bool first = true;
     int n = 0;
     for (const QuestEntry& q : s.quests) {
-        if (!q.marker() || !q.enabled || q.listed())
+        if (!q.marker() || !q.enabled || q.listed() ||
+            std::find(objectives.linkedQuests.begin(), objectives.linkedQuests.end(), q.index) !=
+                objectives.linkedQuests.end())
             continue;
         ++n;
         if (first) {
-            heading("Places");
+            heading(menuText("Places"));
             first = false;
         }
         Row r;
         r.kind = Row::Place;
+        r.id = q.index;
         r.quest = q.index;
         r.label = q.caption.empty() ? "Location " + detail::fmtInt(n) : q.caption;
         r.y = y;
@@ -151,8 +193,8 @@ void MapScreen::buildTargets() {
     for (const Row& r : rows_) {
         if (r.kind == Row::Heading)
             continue;
-        const Rect d{kRowX, kRowsTop + r.y - scroll_, kRowW, r.h};
-        targets_.push_back({{TargetKind::Quest, r.quest}, lf_.map(d), true, true});
+        const Rect d{kRowX, rowsTop_ + r.y - scroll_, kRowW, r.h};
+        targets_.push_back({{TargetKind::Quest, r.id}, lf_.map(d), true, true});
     }
     const float rad = lf_.px(kRing);
     for (const MapMarker& m : markers_)
@@ -164,14 +206,19 @@ void MapScreen::ensureFocus() {
         return;
     focus_ = {};
     if (initialQuest_ >= 0) {
-        if (findTarget({TargetKind::Quest, initialQuest_}))
-            focus_ = {TargetKind::Quest, initialQuest_};
+        if (const Row* r = rowForMarker(initialQuest_))
+            focus_ = {TargetKind::Quest, r->id};
         else if (findTarget({TargetKind::Marker, initialQuest_}))
             focus_ = {TargetKind::Marker, initialQuest_};
         initialQuest_ = -1;
         if (focus_.kind != TargetKind::None)
             return;
     }
+    for (const Row& r : rows_)
+        if (r.current) {
+            focus_ = {TargetKind::Quest, r.id}; // the current objective
+            return;
+        }
     if (!targets_.empty())
         focus_ = targets_.front().id; // rows first (open main objectives lead), then markers
 }
@@ -179,8 +226,8 @@ void MapScreen::ensureFocus() {
 void MapScreen::buildHints() {
     hints_.clear();
     const bool onRow = focus_.kind == TargetKind::Quest;
-    const bool linked = onRow ? markerFor(focus_.index) != nullptr
-                              : (focus_.kind == TargetKind::Marker && rowFor(focus_.index) != nullptr);
+    const bool linked = onRow ? markerFor(selectedQuest()) != nullptr
+                              : (focus_.kind == TargetKind::Marker && rowForMarker(focus_.index) != nullptr);
     hints_.push_back({Prompt::Confirm, focus_.kind == TargetKind::Marker ? "Show in List" : "Show on Map", linked});
     hints_.push_back({Prompt::Back, "Close"});
     const detail::Paint p(lf_, cfg_);
@@ -195,10 +242,11 @@ void MapScreen::press(Prompt pr, FrameOutput& out) {
     switch (pr) {
         case Prompt::Confirm:
             // Jump between an objective and its marker.
-            if (focus_.kind == TargetKind::Quest && markerFor(focus_.index))
-                focus_ = {TargetKind::Marker, focus_.index};
-            else if (focus_.kind == TargetKind::Marker && rowFor(focus_.index))
-                focus_ = {TargetKind::Quest, focus_.index};
+            if (focus_.kind == TargetKind::Quest && markerFor(selectedQuest()))
+                focus_ = {TargetKind::Marker, selectedQuest()};
+            else if (focus_.kind == TargetKind::Marker)
+                if (const Row* r = rowForMarker(focus_.index))
+                    focus_ = {TargetKind::Quest, r->id};
             break;
         case Prompt::Back:
             out.wantsClose = true;
@@ -211,7 +259,7 @@ void MapScreen::press(Prompt pr, FrameOutput& out) {
 void MapScreen::applyInput(const UiInput& in, FrameOutput& out) {
     hover_ = {};
     if (in.pointerValid) {
-        const Rect rows = lf_.map({kRowX, kRowsTop, kRowW, kRowsBottom - kRowsTop});
+        const Rect rows = lf_.map({kRowX, rowsTop_, kRowW, kRowsBottom - rowsTop_});
         for (size_t i = targets_.size(); i-- > 0;) {
             const HitTarget& t = targets_[i];
             if (!t.rect.contains(in.pointerX, in.pointerY))
@@ -309,8 +357,11 @@ FrameOutput MapScreen::frame(const Snapshot& s, const MapInput& m, const UiInput
         return out;
     }
     // Keep the focused row (or the row linked to the focused marker) inside the list.
-    if (const Row* r = rowFor(focus_.index); r && focus_.kind != TargetKind::None) {
-        const float area = kRowsBottom - kRowsTop;
+    const Row* focusedRow = focus_.kind == TargetKind::Quest    ? rowFor(focus_.index)
+                            : focus_.kind == TargetKind::Marker ? rowForMarker(focus_.index)
+                                                                : nullptr;
+    if (const Row* r = focusedRow) {
+        const float area = kRowsBottom - rowsTop_;
         float top = r->y;
         // show the section heading above the first row of a section
         for (size_t i = 0; i < rows_.size(); ++i)
@@ -322,14 +373,14 @@ FrameOutput MapScreen::frame(const Snapshot& s, const MapInput& m, const UiInput
             scroll_ = r->y + r->h - area;
     }
     const float content = rows_.empty() ? 0 : rows_.back().y + rows_.back().h;
-    scroll_ = std::clamp(scroll_, 0.0f, std::max(0.0f, content - (kRowsBottom - kRowsTop)));
+    scroll_ = std::clamp(scroll_, 0.0f, std::max(0.0f, content - (kRowsBottom - rowsTop_)));
     buildTargets();
     ensureFocus();
     buildHints();
     // The game's map selection follows the focused record (row or marker) when it has a marker on this map: the
     // native selection state (and caption) then name the same place as the panel. One action per focus change; the
     // queue keeps only the newest.
-    const int focused = focus_.kind == TargetKind::Quest || focus_.kind == TargetKind::Marker ? focus_.index : -1;
+    const int focused = selectedQuest();
     if (focused >= 0 && markerFor(focused) && focused != lastMarkerSteer_ && s.native.section == 3 &&
         s.native.mapSelection >= 0) {
         lastMarkerSteer_ = focused;
@@ -361,7 +412,7 @@ void MapScreen::draw(const Snapshot& s, DrawList& d) const {
             d.outline({m.x - r, m.y - r, 2 * r, 2 * r}, th.select, p.px(2.5f), r);
             d.outline({m.x - r - p.px(5), m.y - r - p.px(5), 2 * r + p.px(10), 2 * r + p.px(10)},
                       withAlpha(th.heading, 150), p.px(1.5f), r + p.px(5));
-            const Row* row = rowFor(m.quest);
+            const Row* row = rowForMarker(m.quest);
             const std::string label = row ? row->label : std::string();
             if (!label.empty()) {
                 const float w = std::min(420.0f, p.textWidth(label, FontRole::Small) + 28);
@@ -390,12 +441,40 @@ void MapScreen::draw(const Snapshot& s, DrawList& d) const {
     p.text(d, {x, pd.y + 50, w, 56}, location_.empty() ? std::string("Map") : location_, FontRole::Title, th.heading);
     p.rule(d, x, pd.y + 128, w);
 
-    d.pushClip(p.map({kRowX - 8, kRowsTop - 4, kRowW + 16, kRowsBottom - kRowsTop + 8}));
+    // The current objective: what to do next, in its own card above the list.
+    if (anyObjective_) {
+        const float ch = kCardLabelH + static_cast<float>(currentLines_.size()) * kCardLineH + kCardPad;
+        const Rect card{kRowX, kCardY, kRowW, ch};
+        const bool open = !currentText_.empty();
+        d.panel(p.map(card), PanelStyle::Card, withAlpha(th.panelRaised, 245));
+        if (open)
+            d.gradient(p.map({card.x, card.y, card.w, ch * 0.7f}), withAlpha(th.emberGlow, 70),
+                       withAlpha(th.emberGlow, 0));
+        d.rect(p.map({card.x, card.y + 10, 4, ch - 20}), open ? th.ember : th.brassDim);
+        // A small gilt diamond before the label, as the crest's gem.
+        const float gx = card.x + 26, gy = card.y + 26;
+        d.rect(p.map({gx - 5, gy - 5, 10, 10}), open ? th.ember : th.brassDim, p.px(2));
+        p.label(d, {gx + 16, card.y + 14, card.w - 64, 24}, menuText("Current Objective"), th.brass);
+        if (open && currentOptional_)
+            p.label(d, {card.x, card.y + 14, card.w - 20, 24}, menuText("Optional"), th.brassDim, TextAlign::Right);
+        float ly = card.y + kCardLabelH - 4;
+        for (const std::string& line : currentLines_) {
+            if (open)
+                p.text(d, {card.x + 22, ly, card.w - 40, kCardLineH}, line, FontRole::Heading, th.heading,
+                       TextAlign::Left, kCardTextSize);
+            else
+                p.text(d, {card.x + 22, ly, card.w - 40, kCardLineH}, line, FontRole::Body, th.textMuted,
+                       TextAlign::Left, kTextSize);
+            ly += kCardLineH;
+        }
+    }
+
+    d.pushClip(p.map({kRowX - 8, rowsTop_ - 4, kRowW + 16, kRowsBottom - rowsTop_ + 8}));
     if (rows_.empty())
-        p.text(d, {x, kRowsTop + 8, w, 34}, "No objectives yet.", FontRole::Body, th.textDisabled);
+        p.text(d, {x, rowsTop_ + 8, w, 34}, menuText("No objectives yet."), FontRole::Body, th.textDisabled);
     for (const Row& r : rows_) {
-        const float y = kRowsTop + r.y - scroll_;
-        if (y + r.h < kRowsTop - 4 || y > kRowsBottom + 4)
+        const float y = rowsTop_ + r.y - scroll_;
+        if (y + r.h < rowsTop_ - 4 || y > kRowsBottom + 4)
             continue;
         if (r.kind == Row::Heading) {
             p.label(d, {kRowX + 8, y + 12, kRowW - 16, r.h - 14}, r.label, th.brass);
@@ -403,14 +482,16 @@ void MapScreen::draw(const Snapshot& s, DrawList& d) const {
         }
         const Rect rd{kRowX, y, kRowW, r.h};
         const Rect rp = p.map(rd);
-        const bool focused = focus_.kind == TargetKind::Quest && focus_.index == r.quest;
-        const bool linked = !focused && r.quest == sel; // its marker has the focus
-        const bool hovered = hover_.kind == TargetKind::Quest && hover_.index == r.quest;
+        const bool focused = focus_.kind == TargetKind::Quest && focus_.index == r.id;
+        const bool linked = !focused && r.quest >= 0 && r.quest == sel; // its marker has the focus
+        const bool hovered = hover_.kind == TargetKind::Quest && hover_.index == r.id;
         d.panel(rp, PanelStyle::Card, linked || hovered ? th.panelRaised : withAlpha(th.panel, 190));
         if (focused)
             p.focus(d, rp);
         if (linked)
             d.rect(p.map({rd.x, rd.y + 8, 3, rd.h - 16}), th.select);
+        else if (r.current && !focused)
+            d.rect(p.map({rd.x, rd.y + 8, 3, rd.h - 16}), th.ember); // the objective of the card above
 
         const Color tc = r.done ? th.textDisabled : (focused ? th.heading : th.text);
         if (r.kind == Row::Objective) {
@@ -433,10 +514,10 @@ void MapScreen::draw(const Snapshot& s, DrawList& d) const {
                    focused ? th.heading : th.text, TextAlign::Left, kTextSize);
         }
         // Map pin: the record has a marker on the visible map.
-        if (markerFor(r.quest)) {
+        if (r.quest >= 0 && markerFor(r.quest)) {
             const float pr = 9;
             const Rect pin{rd.right() - kPinW * 0.5f - pr, y + kRowPad * 0.5f + kLineH * 0.5f - pr, 2 * pr, 2 * pr};
-            const bool lit = r.quest == sel;
+            const bool lit = r.quest >= 0 && r.quest == sel;
             d.outline(p.map(pin), lit ? th.ember : th.brassDim, p.px(2), p.px(pr));
             d.rect(p.map(pin.inset(5)), lit ? th.ember : th.brassDim, p.px(pr - 5));
         }
@@ -445,8 +526,8 @@ void MapScreen::draw(const Snapshot& s, DrawList& d) const {
     // Scroll cues.
     const float content = rows_.empty() ? 0 : rows_.back().y + rows_.back().h;
     if (scroll_ > 0)
-        d.gradient(p.map({kRowX, kRowsTop - 4, kRowW, 24}), withAlpha(th.panel, 240), withAlpha(th.panel, 0));
-    if (content - scroll_ > kRowsBottom - kRowsTop)
+        d.gradient(p.map({kRowX, rowsTop_ - 4, kRowW, 24}), withAlpha(th.panel, 240), withAlpha(th.panel, 0));
+    if (content - scroll_ > kRowsBottom - rowsTop_)
         d.gradient(p.map({kRowX, kRowsBottom - 20, kRowW, 24}), withAlpha(th.panel, 0), withAlpha(th.panel, 240));
 
     for (size_t i = 0; i < hints_.size() && i < hintRects_.size(); ++i) {

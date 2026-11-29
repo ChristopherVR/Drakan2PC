@@ -1304,39 +1304,80 @@ void PauseScreen::drawStatus(const Snapshot& s, const PauseState& st, DrawList& 
     p.rule(d, x, y, w);
     y += 16;
 
-    p.label(d, {x, y, w, 28}, menuText("Objectives"), th.brass);
-    y += 40;
-    const std::vector<const QuestEntry*> open = orderedObjectives(s, false);
+    // The current objective leads (what to do next, gameui/Objectives.h), larger and with the ember accent; the
+    // other open objectives follow in the body size.
+    const ObjectiveList objectives = gatherObjectives(s, loc);
+    const ObjectiveItem* cur = objectives.currentItem();
     const float limit = panel.y + 400;
-    if (open.empty()) {
-        p.text(d, {x, y, w, 32}, menuText("No open objectives."), FontRole::Body, th.textDisabled, TextAlign::Left, 23);
+    p.label(d, {x, y, w, 28}, menuText("Current Objective"), th.brass);
+    if (cur && cur->optional)
+        p.label(d, {x, y, w, 28}, menuText("Optional"), th.brassDim, TextAlign::Right);
+    y += 38;
+    if (!cur) {
+        p.text(d, {x, y, w, 32},
+               objectives.items.empty() ? menuText("No open objectives.")
+                                        : menuText("All known objectives are complete."),
+               FontRole::Body, th.textDisabled, TextAlign::Left, 23);
+        return drawStatusStats(s, d);
+    }
+    std::vector<std::string> lines = p.wrap(cur->text, w - 26, FontRole::Heading, 27);
+    if (lines.size() > 3) {
+        lines.resize(3);
+        lines.back() += "...";
+    }
+    const float blockH = static_cast<float>(lines.size()) * 34;
+    d.rect(p.map({x, y + 4, 4, blockH - 8}), th.ember);
+    for (const std::string& line : lines) {
+        p.text(d, {x + 20, y, w - 20, 34}, line, FontRole::Heading, th.heading, TextAlign::Left, 27);
+        y += 34;
+    }
+    y += 14;
+
+    std::vector<const ObjectiveItem*> others;
+    for (const ObjectiveItem& it : objectives.items)
+        if (!it.done && &it != cur)
+            others.push_back(&it);
+    if (!others.empty() && y + 28 + 30 <= limit) {
+        p.label(d, {x, y, w, 24}, menuText("Other Objectives"), th.brassDim, TextAlign::Left, 14);
+        y += 30;
     }
     int shown = 0;
-    for (const QuestEntry* q : open) {
-        if (shown >= 3 || y + 30 > limit)
+    const float listLimit = limit - 28; // room for the "+N more" line under the list
+    for (const ObjectiveItem* q : others) {
+        const bool last = shown + 1 == static_cast<int>(others.size());
+        if (y + 30 > (last ? limit : listLimit))
             break;
         const Rect box{x + 2, y + 9, 12, 12};
         d.outline(p.map(box), q->optional ? th.brassDim : th.brass, p.px(2), p.px(2));
-        std::vector<std::string> lines = p.wrap(objectiveLabel(s, *q, loc), w - 30, FontRole::Body, 23);
-        if (lines.size() > 2) {
-            lines.resize(2);
-            lines.back() += "...";
+        std::vector<std::string> ol = p.wrap(q->text, w - 30, FontRole::Body, 22);
+        if (ol.size() > 2) {
+            ol.resize(2);
+            ol.back() += "...";
         }
-        for (const std::string& line : lines) {
-            if (y + 30 > limit)
+        if (y + 30 * static_cast<float>(ol.size()) > (last ? limit : listLimit) && shown > 0)
+            break;
+        for (const std::string& line : ol) {
+            if (y + 30 > (last ? limit : listLimit))
                 break;
-            p.text(d, {x + 30, y, w - 30, 30}, line, FontRole::Body, th.text, TextAlign::Left, 23);
+            p.text(d, {x + 30, y, w - 30, 30}, line, FontRole::Body, th.textMuted, TextAlign::Left, 22);
             y += 30;
         }
-        y += 10;
+        y += 6;
         ++shown;
     }
-    if (static_cast<int>(open.size()) > shown && y + 26 <= limit + 26)
+    if (static_cast<int>(others.size()) > shown)
         p.text(d, {x + 30, y, w - 30, 26},
-               menuFormat("+{0} more in the journal", {fmtInt(static_cast<int32_t>(open.size()) - shown)}),
+               menuFormat("+{0} more on the map", {fmtInt(static_cast<int32_t>(others.size()) - shown)}),
                FontRole::Small, th.textMuted);
+    drawStatusStats(s, d);
+}
 
-    y = panel.y + 420;
+void PauseScreen::drawStatusStats(const Snapshot& s, DrawList& d) const {
+    const detail::Paint p(lf_, cfg_.screen);
+    const Theme& th = cfg_.screen.theme;
+    const Rect panel = design::pause::statusPanel();
+    const float x = panel.x + 32, w = panel.w - 64;
+    float y = panel.y + 420;
     p.rule(d, x, y, w);
     y += 16;
     p.label(d, {x, y, w, 28}, "Rynn", th.brass);

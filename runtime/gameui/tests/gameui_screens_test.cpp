@@ -696,6 +696,140 @@ void testPauseHostOptionsAndMissing() {
           hasText(o.draw, "No open objectives."));
 }
 
+// ---- objectives ----
+
+void testObjectivesIni() {
+    std::vector<std::string> problems;
+    const std::vector<LevelObjectives> t = parseObjectivesIni("\xEF\xBB\xBF; comment\n"
+                                                              "objective = outside\n"
+                                                              "[Level A]\n"
+                                                              "objective = First thing. | done = Find Hider\n"
+                                                              "optional = Side thing. | after = Find Hider | done = X\n"
+                                                              "colour = red\n"
+                                                              "objective = | done = Y\n"
+                                                              "# another comment\n"
+                                                              "[level b]\r\n"
+                                                              "objective = Only one.\r\n"
+                                                              "[LEVEL A]\n"
+                                                              "objective = Replaced. | when = z\n",
+                                                              &problems);
+    CHECK(t.size() == 2 && problems.size() == 4);
+    const LevelObjectives* a = findLevelObjectives(t, " level a ");
+    CHECK(a && a->objectives.size() == 1 && a->objectives[0].text == "Replaced.");
+    const LevelObjectives* b = findLevelObjectives(t, "Level B");
+    CHECK(b && b->objectives.size() == 1 && b->objectives[0].text == "Only one." && !b->objectives[0].optional);
+    CHECK(!findLevelObjectives(t, "Level C"));
+    const std::vector<LevelObjectives> one =
+        parseObjectivesIni("[L]\nobjective = A. | done = Find Hider\noptional = B. | after = Find Hider | done = X\n");
+    CHECK(one.size() == 1 && one[0].objectives.size() == 2);
+    CHECK(one[0].objectives[0].done == "Find Hider" && one[0].objectives[0].after.empty());
+    CHECK(one[0].objectives[1].optional && one[0].objectives[1].after == "Find Hider" &&
+          one[0].objectives[1].done == "X");
+    // The built-in Order of the Flame table parses cleanly and covers the campaign's play levels.
+    problems.clear();
+    const std::vector<LevelObjectives> ootf = parseObjectivesIni(builtinObjectivesIni("ootf"), &problems);
+    CHECK(problems.empty() && ootf.size() >= 10);
+    CHECK(findLevelObjectives(ootf, "OotF 04 - Grimstone Mines") && findLevelObjectives(ootf, "OotF 12 - Rift World"));
+    CHECK(builtinObjectivesIni("d2").empty());
+}
+
+QuestEntry record(int index, int status, const char* text, bool optional = false) {
+    QuestEntry q;
+    q.index = index;
+    q.status = status;
+    q.optional = optional;
+    q.text = text;
+    q.textResident = true;
+    q.captionId = 1;
+    q.caption = text;
+    q.enabled = true;
+    return q;
+}
+
+void testObjectivesCurrent() {
+    // Journal only (Drakan 2): the newest open entry naming the location leads, else the newest open main entry.
+    Snapshot s;
+    s.quests = {record(0, 1, "Find Lady Myschala at the palace in Surdana."), record(1, 2, "Escape."),
+                record(2, 1, "Retrieve the Cypher Rune."), record(3, 1, "Locate Semira.", true),
+                record(4, 1, "Investigate the evil in the Brotherhood's catacombs.", true)};
+    ObjectiveList l = gatherObjectives(s, "Catacombs");
+    CHECK(l.currentItem() && l.currentItem()->id == 4 && l.openCount() == 4);
+    l = gatherObjectives(s, "Shadowmire");
+    CHECK(l.currentItem() && l.currentItem()->id == 2);
+    // Order: main open, main done, optional open.
+    CHECK(l.items.size() == 5 && l.items[0].id == 0 && l.items[1].id == 2 && l.items[2].id == 1 && l.items[2].done &&
+          l.items[3].optional);
+    s.quests[2].status = 2;
+    s.quests[0].status = 2;
+    l = gatherObjectives(s, "Shadowmire");
+    CHECK(l.currentItem() && l.currentItem()->id == 4); // no main left: the newest optional one
+    for (QuestEntry& q : s.quests)
+        q.status = 2;
+    l = gatherObjectives(s, "Shadowmire");
+    CHECK(!l.currentItem() && l.items.size() == 5 && l.openCount() == 0);
+
+    // Authored (Order of the Flame): the first open authored main objective, linked to the records by name.
+    Snapshot o;
+    o.quests = {record(0, 2, "Find Grimstone Mine"), record(1, 2, "Find Troll Gate")};
+    o.authored = {{"Find Hider in the mines.", false, "Find Hider", ""},
+                  {"Destroy the crystal power generator.", false, "destroy crystal power gen.", "find hider"},
+                  {"Free the slaves.", true, "", ""}};
+    l = gatherObjectives(o, "Grimstone Mines");
+    CHECK(l.currentItem() && l.currentItem()->text == "Find Hider in the mines." && l.currentItem()->authored);
+    CHECK(l.items.size() == 4); // two authored open (the gated one hidden), the old journal entries done
+    o.quests.push_back(record(2, 2, "Find Hider"));
+    l = gatherObjectives(o, "Grimstone Mines");
+    CHECK(l.currentItem() && l.currentItem()->text == "Destroy the crystal power generator.");
+    CHECK(std::find(l.linkedQuests.begin(), l.linkedQuests.end(), 2) != l.linkedQuests.end());
+    bool hiderStruck = false, hiderListedTwice = false;
+    int hider = 0;
+    for (const ObjectiveItem& it : l.items) {
+        hiderStruck |= it.text == "Find Hider in the mines." && it.done && it.quest == 2;
+        hider += it.quest == 2;
+    }
+    hiderListedTwice = hider > 1;
+    CHECK(hiderStruck && !hiderListedTwice);
+    o.quests.push_back(record(3, 2, "Destroy Crystal Power Gen"));
+    l = gatherObjectives(o, "Grimstone Mines");
+    CHECK(l.currentItem() && l.currentItem()->text == "Free the slaves." && l.currentItem()->optional);
+}
+
+void testObjectivesScreens() {
+    ScreenWorld w;
+    Snapshot s = w.read();
+    const Viewport vp{0, 0, 1920, 1080};
+    // Map: the current objective card above the list, and the focus starts on its row.
+    MapScreen scr;
+    scr.open(s);
+    FrameOutput o = scr.frame(s, {}, {}, vp);
+    CHECK(hasText(o.draw, "CURRENT OBJECTIVE"));
+    CHECK(scr.focus() == (TargetId{TargetKind::Quest, 0}));
+    // Authored objectives without a record get their own rows (ids from kAuthoredObjectiveId).
+    Snapshot a = s;
+    a.authored = {{"Reach the old watchtower.", false, "", ""}};
+    scr.open(a);
+    o = scr.frame(a, {}, {}, vp);
+    CHECK(hasText(o.draw, "Reach the old watchtower.") &&
+          scr.focus() == (TargetId{TargetKind::Quest, kAuthoredObjectiveId}) && scr.selectedQuest() == -1);
+    CHECK(!hint(scr.hints(), Prompt::Confirm)->enabled);
+    // Everything done: the card says so.
+    Snapshot done = s;
+    for (QuestEntry& q : done.quests)
+        if (q.listed())
+            q.status = 2;
+    scr.open(done);
+    o = scr.frame(done, {}, {}, vp);
+    CHECK(hasText(o.draw, "All known objectives are complete."));
+    // Pause: the current objective leads, the others follow.
+    PauseScreen p;
+    p.open();
+    PauseFrameOutput po = p.frame(a, PauseState{}, {}, vp);
+    CHECK(hasText(po.draw, "CURRENT OBJECTIVE") && hasText(po.draw, "Reach the old watchtower.") &&
+          hasText(po.draw, "OTHER OBJECTIVES"));
+    po = p.frame(done, PauseState{}, {}, vp);
+    CHECK(hasText(po.draw, "All known objectives are complete."));
+}
+
 void testPauseQueue() {
     PauseActionQueue q;
     const uint32_t a = q.push({0, PauseActionKind::OpenSave});
@@ -725,6 +859,9 @@ int main() {
     testPauseMouseAndAspect();
     testPauseHostOptionsAndMissing();
     testPauseQueue();
+    testObjectivesIni();
+    testObjectivesCurrent();
+    testObjectivesScreens();
     std::printf("%d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }

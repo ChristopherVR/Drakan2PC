@@ -21,6 +21,7 @@ add_library(drakan_gameui STATIC
     src/Paint.cpp
     src/StripScreen.cpp
     src/MapScreen.cpp
+    src/Objectives.cpp
     src/PauseOptions.cpp
     src/PauseScreen.cpp
     src/SettingsSchema.cpp
@@ -34,6 +35,12 @@ add_library(drakan_gameui STATIC
     src/UiSkin.cpp)
 add_library(drakan::gameui ALIAS drakan_gameui)
 target_include_directories(drakan_gameui PUBLIC include)
+# The built-in Order of the Flame objectives (data/ootf-objectives.ini) as a string constant (src/Objectives.cpp).
+set(_gameui_objectives_ini "${CMAKE_CURRENT_LIST_DIR}/data/ootf-objectives.ini")
+file(READ "${_gameui_objectives_ini}" DRAKAN_OOTF_OBJECTIVES_INI)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_gameui_objectives_ini}")
+configure_file(src/builtin_objectives.inc.in "${CMAKE_CURRENT_BINARY_DIR}/generated/gameui_builtin_objectives.inc" @ONLY)
+target_include_directories(drakan_gameui PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(drakan_gameui PRIVATE drakan::common drakan::options)
 
 if(DRAKAN_BUILD_RUNTIME_TESTS)

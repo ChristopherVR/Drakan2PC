@@ -1765,6 +1765,7 @@ void ModManager::resetMerged() {
     soundSwapFiles_.clear();
     bowAimFiles_.clear();
     crystalFiles_.clear();
+    objectiveFiles_.clear();
     texts_ = std::make_shared<XdbTextOverride>();
     textCount_ = 0;
 }
@@ -1839,6 +1840,11 @@ bool ModManager::takeSideFile(PackCandidate& c, const ModArchive::Item& item, co
     if (lowPath == pre + "sounds/swaps.ini") {
         if (readText(c, item, kSmallTextMaxBytes, text))
             soundSwapFiles_.emplace_back(mid, std::move(text));
+        return true;
+    }
+    if (lowPath == pre + "story/objectives.ini") {
+        if (readText(c, item, kSmallTextMaxBytes, text))
+            objectiveFiles_.emplace_back(mid, std::move(text));
         return true;
     }
     const std::string prevRoot = pre + "previews/";

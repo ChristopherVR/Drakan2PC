@@ -50,6 +50,7 @@
 #include "spu2/AudioOutput.h"
 #include "drakan_pause.h"
 #include "drakan_game.h"
+#include "drakan_level_objectives.h"
 #include "drakan_guest_call.h"
 #include "drakan_config.h"
 #include "drakan_settings_host.h"
@@ -2464,6 +2465,7 @@ void installModPacks(HleHost& host) {
             n = g_mods->load(modsDir);
         }
         drakan_input::module().setBowAimFiles(g_mods->bowAimFiles());
+        drakan_level_objectives::setPackTables(g_mods->objectiveFiles());
 #ifdef PS2X_HAVE_GSR
         drakan_crystals::setTables(g_mods->crystalFiles());
 #endif

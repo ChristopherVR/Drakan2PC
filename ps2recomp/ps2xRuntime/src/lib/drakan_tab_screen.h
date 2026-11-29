@@ -16,6 +16,8 @@
 #include "gameui/SaveLoadScreen.h"
 #include "gameui/TitleScreen.h"
 
+#include "drakan_level_objectives.h"
+
 namespace drakan_tab {
 
 // [general] inventory_screen = modern (read at start, changed live by the F1 settings).

@@ -21,6 +21,8 @@ include/gameui/Input.h        UiInput: device-neutral keys, pointer, clicks, whe
 include/gameui/Screen.h       InventoryScreen: pages, focus, navigation, hints, drawing
 include/gameui/StripScreen.h  StripScreen: the compact "I" inventory (OotF placement, modern style)
 include/gameui/MapScreen.h    MapScreen: the "M" map view's objectives overlay and marker ring
+include/gameui/Objectives.h   objectives: authored tables (story/objectives.ini, data/ootf-objectives.ini), the merged list and
+                              the current objective (map and pause screens)
 include/gameui/PauseScreen.h  PauseScreen: the modern Esc menu (phases 1-3), PauseAction / PauseActionQueue
 include/gameui/PauseOptions.h PauseOptionsState: the seven Audio / Controller option values, readPauseOptions(mem)
 include/gameui/SettingsSchema.h SettingsSchema: pages / sections / rows and key binding layer views (data only;

@@ -682,6 +682,24 @@ static void filesTests(const fs::path& root, const DiscProfile& pal) {
         CHECK(mm.crystalFiles().empty());
     }
 
+    // Level objectives: enabled packs only, in load order, keyed by the pack id; nested copies ignored.
+    {
+        const fs::path mods = root / "mods_objectives";
+        for (const auto* id : {"first", "last", "off"}) {
+            writeText(mods / id / "mod.toml", toml(id));
+            writeText(mods / id / "story/objectives.ini", std::string("[Level]\nobjective = ") + id);
+        }
+        writeText(mods / "first/story/deeper/objectives.ini", "ignored");
+        ModManager mm(pal);
+        CHECK(mm.load(mods.string(), {{"first", true}, {"off", false}, {"last", true}}) == 2);
+        CHECK(mm.objectiveFiles().size() == 2);
+        CHECK(mm.objectiveFiles()[0].first == "first");
+        CHECK(mm.objectiveFiles()[0].second == "[Level]\nobjective = first");
+        CHECK(mm.objectiveFiles()[1].first == "last");
+        CHECK(mm.load(mods.string(), {{"first", false}, {"off", false}, {"last", false}}) == 0);
+        CHECK(mm.objectiveFiles().empty());
+    }
+
     // A pack whose zip or manifest cannot be read keeps the reason, enabled or not (the title screen names it).
     {
         const fs::path mods = root / "mods_unreadable";

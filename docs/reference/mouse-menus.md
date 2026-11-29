@@ -574,6 +574,18 @@ also the fallback (watchdog) of the host ones. `[menu] inventory_strip` / `map_v
   0xff)` (flag 1: asynchronous load) as guest invocations of the current thread at `430d68` msg 10 (map) and `2bd1b0`
   (pause); the next snapshots read them (verified: "Find Lady Myschala at the palace in Surdana.", "The Palace",
   "Brekk the Blacksmith").
+* **Objectives** (`gameui/Objectives.h`, journal `2026-11-29/modern-ui-objectives.md`). The panel opens with a
+  **Current Objective** card under the location (ember bar and glow, the sentence in the heading font, up to three
+  lines; "All known objectives are complete." when nothing is open) and the list below it; the focus starts on the
+  current objective's row, which also carries an ember bar. The list merges two sources (`gatherObjectives`): the
+  game's journal records and the level's **authored objectives** (a pack's `story/objectives.ini`, else the built-in
+  Order of the Flame table `runtime/gameui/data/ootf-objectives.ini`; `drakan_level_objectives`, looked up by the
+  level title, the stem of `ctx+0x98`, when the screen binds). An authored objective can follow a record by name:
+  `done` strikes it through when that record is completed (the record is then not listed again, its marker pin and
+  ring belong to the authored row), `after` hides it until a record is completed. The current objective is the first
+  open authored main objective; else the newest open journal entry whose text names the location (the Catacombs:
+  "Investigate the evil in the Brotherhood of the Eternal Word's catacombs."); else the newest open main entry (the
+  quest table grows as quests are given, so a higher record is newer), else the newest open optional one.
 * **Instant close (all I / M views).** The close animation of 0x15 (`screen+0x15c` = -2, about 0.5 s) kept the views
   up after the close key. `hookViewDraw` sets the progress `+0x158` to 0.001 while it runs backwards, so the same
   frame's native step ends it on its own path (`42f758`: camera restore, screen closed). Measured: the view is gone 2
@@ -964,8 +976,10 @@ the modern pause is open restores the native page at once). Design and addresses
 * **Header.** The page title ("Paused") is centred in the header band, as the Tab screen centres its page row; at the
   left edge it ran under the fps counter (`build/harness/aui-p1-strip/pause.png`).
 * **Status strip.** A gameui snapshot per PadMgr update (`readSnapshot` works outside 0x15): location (level name
-  from `ctx+0x98`), up to three open objectives (texts requested as for the map, section 12), level, health, mana,
-  gold.
+  from `ctx+0x98`), the **current objective** (larger, with the ember bar; "Optional" at the right when it is an
+  optional one) and the other open objectives below it under "Other Objectives" (texts requested as for the map,
+  section 12; objectives: see "Objectives" under the M map), level, health, mana, gold. Nothing open: "All known
+  objectives are complete." (or "No open objectives." when the level has none at all).
 * **F1.** `requestPauseThenOpen` is unchanged: START opens the pause, it binds as modern, the F1 overlay opens over the
   screen layer; closing F1 leaves the modern pause (with `resume_on_close = 1` its START tap ends the pause).
 * **Watchdog.** No host draw (`hostDrawn`) for 90 EE frames and 2.5 s while no child is up, not resuming and F1

@@ -125,6 +125,8 @@ int pausePageScreen(int32_t page) {
     }
 }
 
+std::vector<gameui::AuthoredObjective> g_pauseObjectives; // the level's authored objectives, looked up at bind
+
 void pauseBegin(uint8_t* ram, uint32_t screen) {
     g_pause = {};
     g_pause.screen = screen;
@@ -137,6 +139,7 @@ void pauseBegin(uint8_t* ram, uint32_t screen) {
         sh.state = {};
         sh.state.location = readLevelName(ram);
     }
+    g_pauseObjectives = levelObjectivesFor(ram, "pause");
     g_pause.drawnSeen = sh.hostDrawn.load();
     g_pause.undrawnSince = std::chrono::steady_clock::now();
     sh.session.fetch_add(1);
@@ -805,8 +808,11 @@ void pauseTick(uint8_t* ram, RecompGuest& g) {
     const gameui::ReadStatus rs = gameui::readSnapshot(mem, g_pause.reader, back);
     back.spellsEnabled = !campaignSpellsOff(); // no mana bar in a campaign without spells
     back.goldShown = !campaignGoldHidden();    // no gold amount in a campaign without a gold counter
-    if (arenaWorldMode())
+    back.authored = g_pauseObjectives;
+    if (arenaWorldMode()) {
         back.quests.clear();
+        back.authored.clear();
+    }
     if (g_pause.frames <= 1)
         pauseLog("snapshot %s: %zu quests, hp %d / %d", gameui::readStatusName(rs), back.quests.size(), back.stats.hp,
                  back.stats.hpMax);

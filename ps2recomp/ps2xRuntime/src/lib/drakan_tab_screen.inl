@@ -105,6 +105,40 @@ std::string readLevelName(const uint8_t* ram) {
     return drakan_tab::levelDisplayName(path);
 }
 
+// The level's title, the stem of that path ("Level 1A - Surdana", "OotF 04 - Grimstone Mines"): the key of the
+// level's authored objectives (drakan_level_objectives).
+std::string readLevelTitle(const uint8_t* ram) {
+    uint32_t ctx = 0;
+    std::memcpy(&ctx, ram + 0x5565d4u, 4);
+    ctx &= PS2_RAM_MASK;
+    if (ctx < 0x100000u || ctx >= PS2_RAM_SIZE - 0x200u)
+        return {};
+    std::string path;
+    for (uint32_t i = 0; i < 128 && ram[ctx + 0x98 + i]; ++i)
+        path.push_back(char(ram[ctx + 0x98 + i]));
+    const size_t slash = path.find_last_of("/\\");
+    std::string stem = slash == std::string::npos ? path : path.substr(slash + 1);
+    const size_t dot = stem.rfind('.');
+    if (dot != std::string::npos)
+        stem.resize(dot);
+    return stem;
+}
+
+// The level's authored objectives (gameui/Objectives.h), looked up when the map / Tab screen binds: the snapshots
+// carry them to the screens.
+std::vector<gameui::AuthoredObjective> g_tabObjectives;
+
+std::vector<gameui::AuthoredObjective> levelObjectivesFor(const uint8_t* ram, const char* who) {
+    const std::string title = readLevelTitle(ram);
+    std::vector<gameui::AuthoredObjective> o = drakan_level_objectives::forLevel(title);
+    static std::string logged;
+    if (title != logged) {
+        logged = title;
+        ilog("[objectives] %s: level '%s', %zu authored objective(s)\n", who, title.c_str(), o.size());
+    }
+    return o;
+}
+
 void tabBegin(const uint8_t* ram, uint32_t screen, drakan_tab::HostKind kind) {
     g_tab = {};
     g_tabGrid = {}; // a placement left from an earlier opening belongs to a freed section: never written back
@@ -117,6 +151,7 @@ void tabBegin(const uint8_t* ram, uint32_t screen, drakan_tab::HostKind kind) {
     sh.boxUp.store(false);
     {
         const std::string location = readLevelName(ram);
+        g_tabObjectives = levelObjectivesFor(ram, "map");
         std::lock_guard<std::mutex> l(sh.gridM);
         sh.location = location;
         sh.markers.clear();
@@ -734,8 +769,11 @@ void tabFrame(uint8_t* ram, R5900Context* c, PS2Runtime* rt, uint32_t screen) {
     back.multiplayer = multiplayerSessionActive(); // the Modern screen greys out and skips the Journal page
     back.spellsEnabled = !campaignSpellsOff();     // no Spells page and no mana bar in a campaign without spells
     back.goldShown = !campaignGoldHidden();        // no gold amount in a campaign without a gold counter
-    if (arenaWorldMode())
+    back.authored = g_tabObjectives;
+    if (arenaWorldMode()) {
         back.quests.clear(); // multiplayer arena: no story, the Journal and the map markers stay empty
+        back.authored.clear();
+    }
     if (++g_tab.frames <= 2 || st != gameui::ReadStatus::Ok)
         tabLog("snapshot %s: %zu items, section %d, selection %d", gameui::readStatusName(st), back.items.size(),
                back.native.section, back.native.selection);

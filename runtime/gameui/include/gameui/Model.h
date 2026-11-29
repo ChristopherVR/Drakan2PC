@@ -2,6 +2,7 @@
 // (Reader.h), publishes it through ModelExchange, and the UI thread reads an immutable copy.
 #pragma once
 #include "gameui/DualWield.h"
+#include "gameui/Objectives.h"
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -180,6 +181,9 @@ struct Snapshot {
     SkillSheet skills;
     std::vector<QuestEntry> quests; // read whenever the context exists (also on the dragon, outside screen 0x15)
     std::vector<MapRegion> regions;
+    // The current level's authored objectives (host-set, gameui/Objectives.h): a pack's `story/objectives.ini` or a
+    // campaign's built-in table. Empty for a level without any (Drakan 2 uses its journal).
+    std::vector<AuthoredObjective> authored;
     int mapRegion = -1; // region of the native map section (+0x70) while screen 0x15 is up, else -1
     ShopState shop;
     bool multiplayer = false; // in a multiplayer session (host-set, not read from guest memory): no Journal page
