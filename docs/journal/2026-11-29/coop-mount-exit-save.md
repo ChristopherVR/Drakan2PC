@@ -16,6 +16,7 @@ The deployed PAL build was tested with separate processes and private memory car
 | `coop-validation-transition` | The guest's exit probe was blocked in Surdana. The host used the same exit and both loaded the City of the Damned. The guest recorded arrival at the host's level hash and the partner bodies reappeared. |
 | `coop-validation-saves` | Both players wrote and returned from F5 quicksaves. The `.rsg` files were present in separate cards. Both F8 attempts were blocked in co-op and both peers continued to receive each other's poses. |
 | `coop-validation-offline-a` and `coop-validation-offline-b` | Each player restored a copy of their own quicksave from the title offline and returned to gameplay. |
+| `coop-validation-versus` | A two-player Inquisitor's Lair match used separate spawns, replicated and respawned a pickup, blocked arena save and load, and ended at the three-kill limit. The harness now reads spawn indices directly because the runtime prints decimal coordinates. |
 
 The converted intro uses the original disc path with a different display name. The co-op exit guard checks the
 original path so each player can finish the opening independently. The guest exit restriction applies once play starts.

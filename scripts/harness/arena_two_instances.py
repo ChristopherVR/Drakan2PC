@@ -196,9 +196,9 @@ def main() -> int:
         checks[f"{k}: saving vetoed or never attempted"] = (
             "[lifecycle] save write vetoed" in t or "afterSaveWrite" not in t
         )
-    spawn_a = re.findall(r"\[arena\] player placed at spawn (\d+): (\d+) \d+ (\d+)", text["a"])
-    spawn_b = re.findall(r"\[arena\] player placed at spawn (\d+): (\d+) \d+ (\d+)", text["b"])
-    checks["A and B were given different spawn points"] = bool(spawn_a and spawn_b) and spawn_a[0][0] != spawn_b[0][0]
+    spawn_a = re.search(r"\[arena\] player placed at spawn (\d+):", text["a"])
+    spawn_b = re.search(r"\[arena\] player placed at spawn (\d+):", text["b"])
+    checks["A and B were given different spawn points"] = bool(spawn_a and spawn_b and spawn_a[1] != spawn_b[1])
     checks["A: quick save / load are ignored in the arena (nothing saved)"] = (
         "quick save ignored: multiplayer arena" in text["a"] and "quick load ignored: multiplayer arena" in text["a"]
     )
