@@ -17,6 +17,7 @@
 // the real context, never nested; 0x31ca20's result is restored by a host trampoline afterwards.
 #include "drakan_dual_wield.h"
 #include "drakan_guest_layout.h"
+#include "drakan_ladder.h"
 #include "drakan_pose_mirror.h"
 #include "gameui/DualWield.h"
 #include "drakan_config.h"
@@ -305,6 +306,44 @@ bool splitLocomotion(const Ram& r, uint32_t sk) {
     return root && attack && r.u32(root + kChannelClip) != r.u32(attack + kChannelClip);
 }
 
+// Update the model-space matrices and the copies the pose update already made for attachments and channels.
+void publishPose(Ram& r, uint32_t sk, uint32_t records, const pose::Affine (&out)[pose::kNodes]) {
+    for (int i = 0; i < pose::kNodes; ++i)
+        r.putAffine(records + uint32_t(i) * kPoseStride, out[i]);
+    const uint32_t channels = r.u32(sk + kSkChannels), nch = r.u32(sk + kSkChannelCount);
+    const uint32_t atts = r.u32(sk + kSkAttach), natt = r.u32(sk + kSkAttachCount);
+    for (uint32_t c = 0; c < nch; ++c) {
+        const uint32_t ch = channels + c * kChannelStride;
+        const uint32_t node = r.u32(ch + kChannelNode);
+        if (node >= uint32_t(pose::kNodes))
+            continue;
+        const uint32_t a = r.u32(ch + kChannelAttach);
+        if (a < natt) {
+            const uint32_t att = atts + a * kAttachStride;
+            r.putAffine(att + kAttachMatrix, pose::mul(r.affine(att + kAttachLocal), out[node]));
+        }
+        if (const uint32_t exported = r.u32(ch + kChannelExport); Ram::ok(exported))
+            r.putAffine(exported, out[node]);
+    }
+}
+
+void alignLadderPose(uint8_t* ram, Ram& r, uint32_t sk) {
+    const uint32_t player = r.rynn();
+    const uint32_t model = Ram::ok(player) ? r.u32(player + 0x80) : 0;
+    if (!Ram::ok(model) || sk != r.u32(model + 0x50) || !(r.u32(sk + kSkFlags) & kSkPoseFinal) ||
+        drakan_ladder::grottoPlayer(ram, model) != player)
+        return;
+    const uint32_t records = r.u32(sk + kSkPose), root = nodeChannel(r, sk, 0);
+    if (!root || r.u32(sk + kSkPoseCount) != uint32_t(pose::kNodes) ||
+        !Ram::ok(records) || records > PS2_RAM_SIZE - pose::kNodes * kPoseStride || r.u32(sk + kSkChannelCount) > 64)
+        return;
+    pose::Affine joints[pose::kNodes];
+    for (int i = 0; i < pose::kNodes; ++i)
+        joints[i] = r.affine(records + uint32_t(i) * kPoseStride);
+    if (drakan_ladder::alignPose(ram, player, r.u32(root + kChannelClip), r.f32(root + kChannelTime), joints))
+        publishPose(r, sk, records, joints);
+}
+
 // Mirrors Rynn's final pose for a left-handed strike (the weight blends in / out). Runs before the skinning reads it.
 void mirrorPose(Ram& r, uint32_t sk) {
     const uint32_t player = r.rynn();
@@ -378,9 +417,6 @@ void mirrorPose(Ram& r, uint32_t sk) {
             }
         std::fprintf(stderr, "[dual-wield] locomotion split=%d lowerError=%.6f\n", int(locomotion), double(lowerError));
     }
-    for (int i = 0; i < pose::kNodes; ++i) {
-        r.putAffine(records + uint32_t(i) * kPoseStride, out[i]);
-    }
     if (g_trace) // the grips: the new left one sits where the right one was, reflected in x (and vice versa)
         std::fprintf(stderr,
                      "[dual-wield] grips w=%.2f native L(%.0f %.0f %.0f) R(%.0f %.0f %.0f) -> L(%.0f %.0f %.0f) "
@@ -389,22 +425,7 @@ void mirrorPose(Ram& r, uint32_t sk) {
                      double(in[37].p[0]), double(in[37].p[1]), double(in[37].p[2]), double(out[19].p[0]),
                      double(out[19].p[1]), double(out[19].p[2]), double(out[37].p[0]), double(out[37].p[1]),
                      double(out[37].p[2]));
-    // What the pose update already derived from the native pose (0x10b100): the attachment matrices (local * node)
-    // and the node copies some channels export (the right grip to player+0x54c, the head, the spine).
-    const uint32_t atts = r.u32(sk + kSkAttach), natt = r.u32(sk + kSkAttachCount);
-    for (uint32_t c = 0; c < nch; ++c) {
-        const uint32_t ch = channels + c * kChannelStride;
-        const uint32_t node = r.u32(ch + kChannelNode);
-        if (node >= uint32_t(pose::kNodes))
-            continue;
-        const uint32_t a = r.u32(ch + kChannelAttach);
-        if (a < natt) {
-            const uint32_t att = atts + a * kAttachStride;
-            r.putAffine(att + kAttachMatrix, pose::mul(r.affine(att + kAttachLocal), out[node]));
-        }
-        if (const uint32_t exported = r.u32(ch + kChannelExport); Ram::ok(exported))
-            r.putAffine(exported, out[node]);
-    }
+    publishPose(r, sk, records, out);
 }
 
 void stowOffhand(Ram& r, R5900Context* c, uint32_t player, uint32_t model, uint32_t bone) {
@@ -433,6 +454,7 @@ void hookSkin(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     // A real entry from the pose update (not 0x106aa8's re-skin, not a resume), before the palette is built.
     if (c->pc == kFnSkin && getRegU32(c, 31) == kSkinFromPoseUpdate) {
         Ram r(rdram);
+        alignLadderPose(rdram, r, sk);
         mirrorPose(r, getRegU32(c, 4));
     }
     if (!runOriginal(g_origSkin, rdram, c, rt) || g_return.busy)
@@ -640,12 +662,17 @@ void hookHolderSwing(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 // update's root-motion step calls it for Rynn; the weight is the previous update's (one update late, while it ramps).
 void hookMoveActor(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     const uint32_t ra = getRegU32(c, 31);
-    if (c->pc == kFnMoveActor && (ra == kMoveFromRootMotion || ra == kMoveFromRootMotion2) && g_pose.weight > 0 &&
+    if (c->pc == kFnMoveActor && (ra == kMoveFromRootMotion || ra == kMoveFromRootMotion2) &&
         getRegU32(c, 6) == 0) {
         Ram r(rdram);
         const uint32_t model = getRegU32(c, 4), delta = getRegU32(c, 5);
         const uint32_t player = r.rynn();
-        if (Ram::ok(player) && model == r.u32(player + 0x80) && Ram::ok(delta)) {
+        if (Ram::ok(delta) && drakan_ladder::grottoPlayer(rdram, model)) {
+            const uint32_t root = nodeChannel(r, r.u32(model + 0x50), 0);
+            if (root)
+                r.putF32(delta + 4, r.f32(delta + 4) * drakan_ladder::rootMotionScale(r.u32(root + kChannelClip)));
+        }
+        if (g_pose.weight > 0 && Ram::ok(player) && model == r.u32(player + 0x80) && Ram::ok(delta)) {
             float m[9], d[3];
             for (int i = 0; i < 9; ++i)
                 m[i] = r.f32(model + kModelMatrix + uint32_t(i) * 4);

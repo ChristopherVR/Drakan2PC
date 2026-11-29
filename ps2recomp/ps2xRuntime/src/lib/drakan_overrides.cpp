@@ -53,6 +53,7 @@
 #include "spu2/AudioOutput.h"
 #include "drakan_pause.h"
 #include "drakan_game.h"
+#include "drakan_ladder.h"
 #include "drakan_level_objectives.h"
 #include "drakan_guest_call.h"
 #include "drakan_config.h"
@@ -2346,6 +2347,7 @@ void installEngineModules(PS2Runtime& runtime) {
     if constexpr (supports(Feature::ControlsMenu))
         drakan_controls_menu::install(runtime);
     if constexpr (drakan_region::build().identityAddresses) {
+        drakan_ladder::install(runtime);
         const auto variants = ps2FunctionVariants("giant_pickup_rigid_body");
         if (variants.size() == 1 && variants.front().start == 0x2e7708u) {
             g_giantCanPickUpRigidBody = variants.front().fn;

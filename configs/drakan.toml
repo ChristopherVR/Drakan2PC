@@ -884,6 +884,24 @@ patches = [
   { address = "0x2e775c", imm_from = "0x8", imm_to = "0x0" }, # type 8 goes directly to 0x2e7820
 ]
 
+# Grotto's PC shaft ladder has 156-unit rungs. Select this variant only for that ladder.
+[[variants]]
+name = "ootf_grotto_ladder"
+patches = [
+  { address = "0x32f960", imm_from = "0x3b9a", imm_to = "0x3bd2" }, # 1 / rung pitch, high word
+  { address = "0x32f964", imm_from = "0xdd5c", imm_to = "0x0d21" },
+  { address = "0x32f9a0", imm_from = "0x4353", imm_to = "0x431c" }, # rung pitch, high word
+  { address = "0x32f9a4", imm_from = "0x9757", imm_to = "0x0000" },
+  { address = "0x32fb60", imm_from = "0x4353", imm_to = "0x431c" },
+  { address = "0x32fb64", imm_from = "0x9757", imm_to = "0x0000" },
+  { address = "0x32fd1c", imm_from = "0x4353", imm_to = "0x431c" },
+  { address = "0x32fd20", imm_from = "0x9757", imm_to = "0x0000" },
+  { address = "0x32ff5c", imm_from = "0x4353", imm_to = "0x431c" },
+  { address = "0x32ff60", imm_from = "0x9757", imm_to = "0x0000" },
+  { address = "0x330124", imm_from = "0x4353", imm_to = "0x431c" },
+  { address = "0x330128", imm_from = "0x9757", imm_to = "0x0000" },
+]
+
 # Terrain chunks with up to 32 texture references (docs/journal/2026-11-14/ootf-wide-chunks.md). A second copy of every
 # function that uses the 0x4c-byte chunk record: stride 0xa4, ref[32] at +0x14, the weight-array descriptor moved from
 # +0x3c to +0x94, and the terrain mesh drawer's per-group flag array (10 words on its stack) moved to 64 words. The

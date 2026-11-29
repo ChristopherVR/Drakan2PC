@@ -4,6 +4,7 @@
 #include "drakan_dlss.h"
 #include "drakan_arena.h"
 #include "drakan_coop_character.h"
+#include "drakan_ladder.h"
 #include "drakan_local_character_view.h"
 #include "drakan_lifecycle.h"
 #include "drakan_region.h"
@@ -17,6 +18,7 @@
 #include "world/Pose.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -173,6 +175,8 @@ uint32_t resourceOf(const uint8_t* ram, uint32_t object) { // actor+8, for the s
 void hookCharacterProjector(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     // This is the character projector, not the generic model-shadow renderer. a0 is its manager; a1 is the model.
     // Redirect before silhouette bounds / pose / projected geometry are prepared, retaining the manager and light.
+    uint32_t direction = 0;
+    std::array<float, 3> light{};
     if (c->pc == guestAddress(0x1ab890u)) {
         // Diagnostic isolation of native projection from the later modern ray composite. Keep the default native
         // path intact: replacement eligibility cannot be decided here, before the renderer finishes this frame.
@@ -231,8 +235,28 @@ void hookCharacterProjector(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
             }
         }
         drakan_dlss::noteNativeCharacterShadow(caster);
+        const uint32_t projector = getRegU32(c, 4);
+        if (guest::isHeapPtr(guest::phys(projector), 0x3c) && drakan_ladder::grottoPlayer(ram, caster)) {
+            const uint32_t vector = projector + 0x30;
+            light = guest::read<std::array<float, 3>>(ram, vector);
+            const float horizontal = std::hypot(light[0], light[2]);
+            const float vertical = std::abs(light[1]);
+            constexpr float maxGroundReachPerHeight = 0.65f;
+            if (std::isfinite(horizontal) && std::isfinite(vertical) &&
+                horizontal > maxGroundReachPerHeight * vertical) {
+                // Keep the azimuth and a unit projection axis. A grazing torch direction can send the
+                // silhouette far across the lower floor while Rynn hangs above it.
+                const float up = 1.0f / std::sqrt(1.0f + maxGroundReachPerHeight * maxGroundReachPerHeight);
+                const float scale = maxGroundReachPerHeight * up / horizontal;
+                guest::write(ram, vector,
+                             std::array{light[0] * scale, std::copysign(up, light[1]), light[2] * scale});
+                direction = vector;
+            }
+        }
     }
     g_characterProjector(ram, c, rt);
+    if (direction)
+        guest::write(ram, direction, light);
 }
 
 // In-flight spawn (one at a time; written on the EE thread before the post, read by the trampolines on the dispatcher)
