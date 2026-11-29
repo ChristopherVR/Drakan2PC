@@ -42,6 +42,29 @@ private:
     double pendX_ = 0.0, pendY_ = 0.0;
 };
 
+// The native target lock (Toggle Targeting, command 0x400b, R2 / F / middle mouse on scheme A) turns a locked Arokh
+// back toward his target in his own controller on every tick, so the mouse cannot turn him and the view stays on the
+// target. A deliberate mouse turn therefore releases the lock: once the mouse has asked for kBreakAngle radians
+// (yaw and pitch together) while he is locked, step() returns true and the caller taps the live scheme's Toggle
+// Targeting button. It then waits kRetryFrames input frames for the lock to clear before it may tap again, so a
+// slow native response cannot make two taps lock him again. A lock without mouse motion is left alone.
+class DragonLockBreak {
+public:
+    static constexpr float kBreakAngle = 0.05f; // about 25 counts at the default 0.002 rad per count
+    static constexpr int kRetryFrames = 45;
+    void reset() {
+        accum_ = 0.0f;
+        sentAt_ = -1;
+    }
+    // locked: his target-lock flag this tick; steer = |yaw| + |pitch| the mouse asked for this tick; frame = the input
+    // frame number. True: tap Toggle Targeting now.
+    bool step(bool locked, float steer, int frame);
+
+private:
+    float accum_ = 0.0f;
+    int sentAt_ = -1;
+};
+
 // Rotation part of a guest world transform: m[r * 3 + c], rows of the matrix at transform + 0x20 (column 0 = right,
 // 1 = up, 2 = back, each in world coordinates).
 float dragonYaw(

@@ -1266,6 +1266,9 @@ void InputModule::carryDragonCamera(IGuest& g, uint32_t ctx, uint32_t dragon, co
 // and set again when the scene gives it back (Arokh and Rynn on foot read 0x...1069 in play, Arokh 0x...1049 through
 // Wartok's quickening scene; RAM watch, docs/reference/input.md). Same offset on every disc profile.
 constexpr uint32_t kHandleFlags = 0x4, kHandleControlled = 0x20;
+// Player flags (+0x90) bit 0x4000: an explicit target lock (Toggle Targeting, native command 0x400b), on foot and on
+// Arokh alike.
+constexpr uint32_t kPlayerTargetLock = 0x4000, kCmdToggleTargeting = 0x400b;
 
 bool InputModule::controlledActorHeld(IGuest& g) const {
     const auto& l = camera_.layout;
@@ -1296,6 +1299,7 @@ void InputModule::steerDragon(IGuest& g, bool dragon) {
                  !hostOwned() && !nativeLookControlActive() && !g.read32(camera_.scripted) && !sceneHeld_;
     if (!owned) {
         dragonSteer_.reset();
+        dragonLockBreak_.reset();
         if (mouseMode)
             pendingDx_ = pendingDy_ = 0;
     } else {
@@ -1340,6 +1344,17 @@ void InputModule::steerDragon(IGuest& g, bool dragon) {
         c.pitchMin = cfg_.dragonPitchMin;
         c.pitchMax = cfg_.dragonPitchMax;
         s = dragonSteer_.step(c, frame_.frameSeconds);
+        // Toggle Targeting locks him onto a target (+0x90 bit 0x4000, camera flag 0x10000): his controller then turns
+        // him back toward it on every tick, undoing the mouse, and the view stays on the target (OotF Grimstone Mines,
+        // 2026-11-29). A deliberate mouse turn releases the lock through the live scheme's own button.
+        const bool locked = actorOk && (g.read32(actor + l.playerFlags) & kPlayerTargetLock);
+        if (dragonLockBreak_.step(locked, std::fabs(s.yaw) + std::fabs(s.pitch), frameNo_)) {
+            const uint16_t button =
+                cfg_.addrPadMgr ? nativePadButton(g, cfg_.addrPadMgr, kCmdToggleTargeting) : uint16_t(0);
+            if (button)
+                injectPadTap(button, 2);
+            std::fprintf(stderr, "[dragon] f=%d mouse turn releases the target lock (button %x)\n", frameNo_, button);
+        }
         if (s.yaw != 0.0f)
             rotateWorldYaw(m, s.yaw);
         // On the ground (instance +0x9c = 1 while he stands, walks or strafes; 0 in the air, RAM dumps of Rift World

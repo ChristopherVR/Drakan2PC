@@ -328,8 +328,9 @@ private:
     std::atomic<bool> menuCtx_{false};
     bool modeFlagSaved_ = false;
     uint32_t modeFlagValue_ = 0;
-    bool dragon_ = false;     // controlled-actor role reported through beforePadMgrUpdate
-    DragonSteer dragonSteer_; // dragon_mode = mouse: counts not yet turned into Arokh's heading / pitch
+    bool dragon_ = false;             // controlled-actor role reported through beforePadMgrUpdate
+    DragonSteer dragonSteer_;         // dragon_mode = mouse: counts not yet turned into Arokh's heading / pitch
+    DragonLockBreak dragonLockBreak_; // dragon_mode = mouse: a mouse turn releases the native target lock
     // A scene holds the controlled actor (its handle flag 0x20 is clear): no mouse steering, and the live
     // scheme's Attack button is taken out of the pad sample (sceneHeldButtons_), from the controller and the mouse
     // alike.

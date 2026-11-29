@@ -77,6 +77,17 @@ flight. `DRAKAN_DRAGON_MODE` / `_SENS` / `_SMOOTHING` / `_STRAFE` override the f
 place: `dragon_mode = stick` (the default every earlier file was written with) becomes `mouse`, and
 `controls_version` becomes 3. F1 > Controls > Arokh has the rows.
 
+Target lock on Arokh (2026-11-29, [journal](../journal/2026-11-29/arokh-target-lock-mouse.md)): Toggle Targeting
+(`0x400b`: R2 on scheme A, so `F` and the middle mouse button) locks him onto a target in range. His player flags
+`+0x90` get bit `0x4000` and the camera flags bit `0x10000`. His controller then turns him back toward the target on
+every tick, after `steerDragon` has turned him, and the view stays on the target. Measured in Grimstone Mines, 3000 units
+from a creature: 600 counts right moved him 0.03 rad instead of 1.2. In `dragon_mode = mouse` a deliberate mouse
+turn now releases the lock (`DragonLockBreak` in `input/DragonSteer.h`). Once the mouse has asked for 0.05 rad
+(yaw plus pitch) while bit `0x4000` is set, the module taps the live scheme's Toggle Targeting button
+(`nativePadButton(0x400b)`, 2 samples) and waits 45 input frames for the flag to clear before it may tap again. A lock
+without mouse motion stays: he keeps facing the target while the mouse rests. The log line is
+`[dragon] f=<n> mouse turn releases the target lock (button <mask>)`.
+
 Flight model facts used here ([M], `FUN_003a5210`, called by controllers A, B and C with the player object):
 `+0xc` pitch rate and `+0x10` yaw rate are first-order lags `rate += min(1, dt x k) x (gain x input - rate)` with
 `k` = `+0x38` / `+0x3c`. Controller A pitches the transform by `2 x (+0xc) x dt` about its axis 0 and rolls

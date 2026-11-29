@@ -200,6 +200,20 @@ int main() {
         setEnv("DRAKAN_DRAGON_SMOOTHING", nullptr);
         setEnv("DRAKAN_DRAGON_STRAFE", nullptr);
     }
+    { // DragonLockBreak: a mouse turn releases the native target lock, once per lock
+        DragonLockBreak b;
+        check(!b.step(false, 1.0f, 0), "no lock: never taps");
+        check(!b.step(true, 0.0f, 1) && !b.step(true, 0.0f, 2), "a lock without mouse motion is left alone");
+        check(!b.step(true, 0.02f, 3) && !b.step(true, 0.02f, 4), "a small nudge does not release it");
+        check(b.step(true, 0.02f, 5), "the accumulated turn passes kBreakAngle: tap");
+        check(!b.step(true, 1.0f, 6) && !b.step(true, 1.0f, 5 + DragonLockBreak::kRetryFrames - 1),
+              "no second tap while the first is on its way (it would lock him again)");
+        check(b.step(true, 1.0f, 5 + DragonLockBreak::kRetryFrames), "still locked after the wait: tap again");
+        check(!b.step(false, 1.0f, 100), "the lock cleared");
+        check(!b.step(true, 0.03f, 101) && b.step(true, -0.03f, 102), "a new lock: yaw either way counts");
+        b.reset();
+        check(!b.step(true, std::nanf(""), 103) && !b.step(true, 0.04f, 104), "a non-finite angle is ignored");
+    }
     std::printf("dragon_steer_test: %u checks passed\n", checks);
     return 0;
 }
