@@ -433,6 +433,7 @@ bool parseManifest(const std::string& textIn, bool json, Manifest& m, std::strin
     m.saveResetTogglers = many("save_reset_togglers");
     m.saveReclassedObjects = many("save_reclassed_objects");
     m.saveRestoredNpcWeapons = many("save_restored_npc_weapons");
+    m.saveRestoredWeaponCharges = many("save_restored_weapon_charges");
     m.author = one("author");
     m.description = one("description");
     m.profiles = many("target.profile");

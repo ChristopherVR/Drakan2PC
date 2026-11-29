@@ -55,6 +55,8 @@ import {
     formatSaveResetTogglers,
     formatSaveReclassedObjects,
     formatSaveRestoredNpcWeapon,
+    formatSaveRestoredWeaponCharges,
+    saveWeaponChargeDefaults,
     packSaveLayout,
     planSaveRevisions,
     readSaveRevisions,
@@ -608,6 +610,7 @@ for (const w of [...res.warnings, ...pack.warnings]) console.warn('warning:', w)
         new Map(Object.entries(res.saveAddRequires ?? {})),
         reclasses,
         npcWeapons,
+        saveWeaponChargeDefaults(res.classPlan?.synthesized ?? []),
     );
     pack.files['mod.toml'] = strToU8(
         buildManifestToml({
@@ -623,6 +626,7 @@ for (const w of [...res.warnings, ...pack.warnings]) console.warn('warning:', w)
                       saveResetTogglers: revisions.resetTogglers.map(formatSaveResetTogglers),
                       saveReclassedObjects: revisions.reclassed.map(formatSaveReclassedObjects),
                       saveRestoredNpcWeapons: revisions.restoredNpcWeapons.map(formatSaveRestoredNpcWeapon),
+                      saveRestoredWeaponCharges: revisions.restoredWeaponCharges.map(formatSaveRestoredWeaponCharges),
                   }
                 : {}),
         }),
@@ -638,6 +642,7 @@ for (const w of [...res.warnings, ...pack.warnings]) console.warn('warning:', w)
         ...revisions.resetTogglers.map(formatSaveResetTogglers),
         ...revisions.reclassed.map(formatSaveReclassedObjects),
         ...revisions.restoredNpcWeapons.map(formatSaveRestoredNpcWeapon),
+        ...revisions.restoredWeaponCharges.map(formatSaveRestoredWeaponCharges),
     ])
         console.log(`  ${line}`);
     const d = choice.diff;

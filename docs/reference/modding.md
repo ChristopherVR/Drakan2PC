@@ -500,12 +500,13 @@ was made with, and the game refuses a save it cannot vouch for.
   and lists per revision what changed:
 
   ```toml
-  save_revision = 1
+  save_revision = 7
   save_added_objects = ["1 | OotF 01 - Ruined Village | 3353@2855"]                 # rev | level | uid[@needed uid] ...
   save_replaced_effects = ["1 | OotF 01 - Ruined Village | 3a2b 48d5 | 321687 197611"] # rev | level | class inert | x z
   save_reset_togglers = ["1 | OotF 01 - Ruined Village | 2337 2684"]                 # rev | level | toggler ...
   save_reclassed_objects = ["5 | OotF 04 - Grimstone Mines | 2676 | 3f8 8ac"]       # rev | level | uid | class new
   save_restored_npc_weapons = ["7 | OotF 01 - Ruined Village | 1399 | c19 48f9"]    # rev | level | uid | NPC class weapon class
+  save_restored_weapon_charges = ["7 | * | 448a 33 5"]                            # rev | any pack level | class field count
   # save_relinked_powerups = ["<rev> | <level> | <dragon> <power-up> ..."]           # read by the game, not written yet
   ```
 
@@ -523,7 +524,10 @@ was made with, and the game refuses a save it cannot vouch for.
   saved state word `(state << 16) | 121` gets state 0; the record a pair names for a reclassed uid, when its class id
   is the old one, gets the new class of the same database. An NPC weapon rule supplies a Resources weapon to the named
   NPC record when its class matches and its saved weapon is empty. The converter reads these IDs from the converted
-  Ruined Village placement and its `Weapon Object` override. A save it cannot parse is read as it is (logged). Log: `[saves]
+  Ruined Village placement and its `Weapon Object` override. Weapon charge rules apply to melee records in the pack's
+  own levels when both saved charge counters are zero. They use the saved object's `# of Secondary Charges` override
+  when present and the converted class default otherwise. A nonzero maximum preserves spent charges. A save the
+  loader cannot parse is read as it is (logged). Log: `[saves]
   <file> (pack '<id>' revision 0 < 1): upgraded on load: ...`.
 
   The converter computes the lists: added objects are the `obj|` layout keys missing from the previous pack (or, when
@@ -938,6 +942,14 @@ Rynn's Ice Ring for the Ice Shield (it freezes and hurts; the PS2 Frost Shield d
 and the Lightning Blade's secondary-attack generator for the charged bolt (two seeking bolts, no hold-to-charge). Log:
 `[crystals] <name> (resource ...) used`, `effect ... spawned at Rynn`. `DRAKAN_CRYSTALS=0` turns it off. PAL only.
 Journal `docs/journal/2026-11-16/ootf-fire-crystal.md`.
+
+### Melee weapon secondary attacks
+
+Drakan 2's melee weapons use a generator in `Secondary Attack Object`. The Order of the Flame converter selects the
+native generator by the PC effect's engine and, for rings, by its element. It applies this rule before ordinary class
+reference relocation. Fire and ice rings use the corresponding native ring. Ice shields and lightning
+charges use the Ice Blade and Lightning Blade generators. The Lightning Blade generator fires seeking bolts with the
+native timing. The converter carries over the weapon's charge count and logs each generator substitution.
 
 ### Intro movie (pre-rendered opening)
 

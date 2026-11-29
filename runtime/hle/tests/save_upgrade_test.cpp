@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <deque>
+#include <optional>
 
 using namespace hle;
 using namespace hle::mods;
@@ -481,6 +482,64 @@ int main() {
             weapon.ids[0] = 20; // untouched level object, without a saved record
             CHECK(upgradeSave(file, rules({}, {&weapon}), again, report, err) && !report.changed() && again == file);
         }
+    }
+
+    {
+        auto src = levelSave();
+        std::vector<u8> databases;
+        p32(databases, 2);
+        for (const std::string name :
+             {"cdrom0:/English/Common/Resources/Resources", "cdrom0:/English/Common/NPC/NPCs"}) {
+            p16(databases, static_cast<u32>(name.size() + 1));
+            databases.insert(databases.end(), name.begin(), name.end());
+            databases.push_back(0);
+        }
+        src.push_back({0x22, 0, 0, std::move(databases)});
+        constexpr u32 encodedZero = 0x739acd45u;
+        const auto weapon = [](u32 resource, u32 count, u32 max, std::optional<u32> override = {}) {
+            std::vector<u8> data;
+            p32(data, resource);
+            data.resize(0x56);
+            p32(data, 10);
+            p16(data, 1);
+            p32(data, override.has_value());
+            if (override) {
+                p32(data, 2); // a second data word follows the one override
+                p32(data, *override);
+                p32(data, 123);
+                p16(data, 33);
+            }
+            data.resize(data.size() + 0x176);
+            p32(data, (count << 8) ^ encodedZero);
+            p32(data, (max << 8) ^ encodedZero);
+            data.resize(data.size() + 0x74);
+            return data;
+        };
+        src[0].data = weapon(0x448a, 0, 0);
+        src[1].data = weapon(0x42aa, 0, 0, 25);
+        src[2].data = weapon(0x448a, 0, 5); // spent, with its legitimate maximum
+        SaveRevisionRule sword, axe, bad;
+        using Kind = SaveRevisionRule::Kind;
+        CHECK(parseSaveRevisionRule("8 | * | 448a 33 5", Kind::RestoreWeaponCharges, sword));
+        CHECK(formatSaveRevisionRule(sword) == "8 | * | 448a 33 5");
+        CHECK(parseSaveRevisionRule("8 | * | 42aa 33 5", Kind::RestoreWeaponCharges, axe));
+        CHECK(!parseSaveRevisionRule("8 | * | 448a 33 -1", Kind::RestoreWeaponCharges, bad));
+        CHECK(!parseSaveRevisionRule("8 | * | 0 33 5", Kind::RestoreWeaponCharges, bad));
+        CHECK(rulesFor({sword}, Kind::RestoreWeaponCharges, "Grotto", 8).empty());
+        const std::vector<const SaveRevisionRule*> repair{&sword, &axe};
+        std::vector<u8> out, again;
+        SaveUpgradeReport report;
+        std::string err;
+        std::vector<Entry> upgraded;
+        CHECK(upgradeSave(container(src), repair, out, report, err) && report.weaponChargesRestored == 2);
+        CHECK(entries(out, upgraded));
+        CHECK(upgraded.size() == src.size() && upgraded[0].data == weapon(0x448a, 5, 5) &&
+              upgraded[1].data == weapon(0x42aa, 25, 25, 25) && upgraded[2].data == src[2].data);
+        CHECK(upgradeSave(out, repair, again, report, err) && !report.changed() && again == out);
+        src[0].data = weapon(0x1448a, 0, 0);   // same local class id in NPCs
+        src[1].data = weapon(0x42aa, 0, 0, 0); // explicitly has no charges
+        const auto untouched = container(src);
+        CHECK(upgradeSave(untouched, repair, out, report, err) && !report.changed() && out == untouched);
     }
 
     printf("save_upgrade_test: %d passed, %d failed\n", g_pass, g_fail);

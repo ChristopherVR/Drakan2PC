@@ -49,7 +49,7 @@ struct Manifest {
     // revision of the same `build` changed, so a save of an older revision is upgraded when it loads. 0 = none.
     int saveRevision = 0;
     std::vector<std::string> saveAddedObjects, saveReplacedEffects, saveRelinkedPowerUps, saveResetTogglers,
-        saveReclassedObjects, saveRestoredNpcWeapons;
+        saveReclassedObjects, saveRestoredNpcWeapons, saveRestoredWeaponCharges;
     std::vector<std::string> profiles;                            // target.profile ("pal", "usa", "*")
     std::vector<std::string> profileHashes;                       // target.hash (hex), optional
     std::vector<std::string> loadAfter, loadBefore, dependencies; // dependencies: "id" or "id>=1.2.0"

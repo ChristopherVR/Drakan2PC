@@ -69,6 +69,7 @@ struct PackRevisions {
     std::string id;
     int revision = 0;
     std::vector<hle::mods::SaveRevisionRule> rules;
+    std::vector<std::string> levels;
     bool migrateOotfCreatures = false;
 };
 std::vector<PackRevisions> g_revisions;
@@ -332,7 +333,7 @@ void trampoline(uint8_t* rdram, R5900Context* c, PS2Runtime*) {
 // --- save revisions (SaveUpgrade.h) -----------------------------------------------------------------------------
 
 PackRevisions revisionsOf(const hle::mods::Manifest& m) {
-    PackRevisions pr{m.id, m.saveRevision, {}};
+    PackRevisions pr{m.id, m.saveRevision, {}, m.levels};
     using Kind = hle::mods::SaveRevisionRule::Kind;
     const auto take = [&](const std::vector<std::string>& lines, Kind kind) {
         for (const std::string& line : lines) {
@@ -350,6 +351,7 @@ PackRevisions revisionsOf(const hle::mods::Manifest& m) {
     take(m.saveResetTogglers, Kind::ResetTogglers);
     take(m.saveReclassedObjects, Kind::ReclassObjects);
     take(m.saveRestoredNpcWeapons, Kind::RestoreNpcWeapons);
+    take(m.saveRestoredWeaponCharges, Kind::RestoreWeaponCharges);
     std::fprintf(stderr, "[saves] content pack '%s' save revision %d: %zu upgrade rule(s) for older saves\n",
                  m.id.c_str(), pr.revision, pr.rules.size());
     return pr;
@@ -399,7 +401,7 @@ void preserveOotfLevelStamps(const fs::path& writtenPath) {
             fs::exists(recordPath(path), ec) || ec)
             continue;
         const SavedBuild old = savedBuild(path, "ootf-levels");
-        if (old.build != kOotfPreviousBuild && !drakan_save_catalog::isHistoricalBuild(old.build))
+        if (old.build.empty())
             continue;
         const hle::mods::PackStamp stamp{"ootf-levels", "Order of the Flame", "", old.build, old.revision};
         const bool written = writePackRecord(recordPath(path), {stamp});
@@ -455,6 +457,11 @@ UpgradeState upgradeFile(const fs::path& host, std::vector<uint8_t>* data, std::
                                 Kind::ReclassObjects, Kind::RestoreNpcWeapons})
             for (const auto* r : hle::mods::rulesFor(pr.rules, kind, level, rev))
                 rules.push_back(r);
+        if (std::any_of(pr.levels.begin(), pr.levels.end(),
+                        [&](const auto& title) { return hle::mods::ruleLevelMatches(title, level); })) {
+            const auto charges = hle::mods::rulesFor(pr.rules, Kind::RestoreWeaponCharges, level, rev);
+            rules.insert(rules.end(), charges.begin(), charges.end());
+        }
         about += (about.empty() ? "" : ", ") + ("pack '" + pr.id + "' revision ") + std::to_string(rev) + " < " +
                  std::to_string(pr.revision);
     }
@@ -494,9 +501,9 @@ UpgradeState upgradeFile(const fs::path& host, std::vector<uint8_t>* data, std::
             stderr,
             "[saves] %s (%s): upgraded on load: level objects added [%s], %zu spawned record(s) made inert, "
             "%zu dragon(s) given their power-ups again, %zu toggler(s) reset, %zu object(s) reclassed, %zu creature "
-            "class(es) mapped, %zu NPC weapon(s) restored%s\n",
+            "class(es) mapped, %zu NPC weapon(s) restored, charges restored to %zu weapon(s)%s\n",
             name.c_str(), about.c_str(), list.c_str(), report.replaced, report.relinked, report.togglers,
-            report.reclassed, report.reclassified, report.weaponsRestored,
+            report.reclassed, report.reclassified, report.weaponsRestored, report.weaponChargesRestored,
             report.visibilityRestored ? ", scenery visibility restored" : "");
         u.state = UpgradeState::Replaced;
     }

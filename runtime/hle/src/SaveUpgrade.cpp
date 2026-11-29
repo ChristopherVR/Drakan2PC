@@ -1,6 +1,7 @@
 #include "hle/SaveUpgrade.h"
 #include "hle/ModPack.h"
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -15,6 +16,11 @@ using drakan::common::trim;
 namespace {
 constexpr size_t kNpcWeaponRef = 0x6c;
 constexpr u32 kEmptyWeapon = 0xffffffffu;
+constexpr size_t kSavedItemType = 0x56;
+constexpr size_t kSavedItemOverrides = 0x5c;
+constexpr size_t kMeleeSaveMinSize = 594;
+constexpr size_t kMeleeChargesFromEnd = 0x7c;
+constexpr u32 kSaveStatsKey = 0x739acd45u;
 
 std::vector<std::string> split(const std::string& s, char sep) {
     std::vector<std::string> out;
@@ -68,6 +74,22 @@ void wr32(std::vector<u8>& v, size_t at, u32 x) {
     for (size_t i = 0; i < 4; ++i)
         v[at + i] = static_cast<u8>(x >> (8 * i));
 }
+
+// Saved object overrides precede the fixed melee tail. The index list follows the parameter data words.
+u32 savedWeaponCharges(const std::vector<u8>& data, const SaveRevisionRule& rule, size_t tail) {
+    const u32 count = rd32(&data[kSavedItemOverrides]);
+    if (!count)
+        return rule.defaultCharges;
+    const u32 words = rd32(&data[kSavedItemOverrides + 4]);
+    constexpr size_t values = kSavedItemOverrides + 8;
+    if (words < count || static_cast<u64>(values) + 4ull * words + 2ull * count > tail)
+        return 0;
+    const size_t fields = values + 4 * static_cast<size_t>(words);
+    for (size_t i = 0; i < count; ++i)
+        if (rd16(&data[fields + 2 * i]) == rule.chargeField)
+            return rd32(&data[values + 4 * i]);
+    return rule.defaultCharges;
+}
 bool readDatabases(const std::vector<u8>& data, std::vector<std::string>& databases) {
     if (data.size() < 4)
         return false;
@@ -99,7 +121,17 @@ bool parseSaveRevisionRule(const std::string& line, SaveRevisionRule::Kind kind,
         return false;
     r.revision = static_cast<int>(rev);
     r.level = f[1];
-    if (kind == SaveRevisionRule::Kind::ReclassObjects || kind == SaveRevisionRule::Kind::RestoreNpcWeapons) {
+    if (kind == SaveRevisionRule::Kind::RestoreWeaponCharges) {
+        const auto values = words(f[2]);
+        u32 classId = 0, field = 0, charges = 0;
+        if (f.size() != 3 || f[1] != "*" || values.size() != 3 || !toU32(values[0], 16, classId) || classId == 0 ||
+            classId > 0xffff || !toU32(values[1], 10, field) || field > 0xffff || !toU32(values[2], 10, charges) ||
+            charges > 0x7fffffffu)
+            return false;
+        r.fromClass = static_cast<u16>(classId);
+        r.chargeField = static_cast<u16>(field);
+        r.defaultCharges = charges;
+    } else if (kind == SaveRevisionRule::Kind::ReclassObjects || kind == SaveRevisionRule::Kind::RestoreNpcWeapons) {
         const std::vector<std::string> cls = f.size() == 4 ? words(f[3]) : std::vector<std::string>();
         u32 id = 0, from = 0, to = 0;
         if (f.size() != 4 || !toU32(f[2], 10, id) || id == 0 || cls.size() != 2 || !toU32(cls[0], 16, from) ||
@@ -142,6 +174,11 @@ bool parseSaveRevisionRule(const std::string& line, SaveRevisionRule::Kind kind,
 
 std::string formatSaveRevisionRule(const SaveRevisionRule& r) {
     std::string s = std::to_string(r.revision) + " | " + r.level + " | ";
+    if (r.kind == SaveRevisionRule::Kind::RestoreWeaponCharges) {
+        char classId[8];
+        std::snprintf(classId, sizeof classId, "%x", static_cast<unsigned>(r.fromClass));
+        return s + classId + " " + std::to_string(r.chargeField) + " " + std::to_string(r.defaultCharges);
+    }
     if (r.kind == SaveRevisionRule::Kind::ReclassObjects || r.kind == SaveRevisionRule::Kind::RestoreNpcWeapons) {
         char b[64];
         std::snprintf(b, sizeof b, "%u | %x %x", r.ids.empty() ? 0u : r.ids[0], r.fromClass, r.toClass);
@@ -174,7 +211,8 @@ std::vector<const SaveRevisionRule*> rulesFor(const std::vector<SaveRevisionRule
                                               const std::string& saveStem, int saveRevision) {
     std::vector<const SaveRevisionRule*> out;
     for (const SaveRevisionRule& r : rules)
-        if (r.kind == kind && r.revision > saveRevision && ruleLevelMatches(r.level, saveStem))
+        if (r.kind == kind && r.revision > saveRevision &&
+            (kind == SaveRevisionRule::Kind::RestoreWeaponCharges || ruleLevelMatches(r.level, saveStem)))
             out.push_back(&r);
     return out;
 }
@@ -186,12 +224,15 @@ bool upgradeSave(const std::vector<u8>& in, const std::vector<const SaveRevision
     report = {};
     std::vector<std::pair<u32, u32>> ids; // (id, required id or 0)
     std::vector<const SaveRevisionRule*> replace, relink, reclass, restoreWeapons;
+    std::map<u16, const SaveRevisionRule*> chargeRules;
     std::vector<u32> togglers;
     for (const SaveRevisionRule* r : rules) {
         if (r->kind == SaveRevisionRule::Kind::ReclassObjects)
             reclass.push_back(r);
         else if (r->kind == SaveRevisionRule::Kind::RestoreNpcWeapons)
             restoreWeapons.push_back(r);
+        else if (r->kind == SaveRevisionRule::Kind::RestoreWeaponCharges)
+            chargeRules.try_emplace(r->fromClass, r);
         else if (r->kind == SaveRevisionRule::Kind::AddObjects)
             for (size_t i = 0; i < r->ids.size(); ++i)
                 ids.emplace_back(r->ids[i], i < r->needs.size() ? r->needs[i] : 0u);
@@ -451,6 +492,43 @@ bool upgradeSave(const std::vector<u8>& in, const std::vector<const SaveRevision
         wr32(d, at, kTogglerEngine);
         patches.push_back({e->type, e->id, e->sub, zlibStored(d), false});
         ++report.togglers;
+    }
+    if (!chargeRules.empty() && dbs >= 0) {
+        const Ent& db = ents[static_cast<size_t>(dbs)];
+        std::vector<std::string> databases;
+        std::vector<u8> data;
+        if (unzlib(&in[db.off], db.size, data) && readDatabases(data, databases)) {
+            for (const Ent& e : ents) {
+                if (e.type != 0x102 || !unzlib(&in[e.off], e.size, data) || data.size() < kMeleeSaveMinSize ||
+                    rd32(&data[kSavedItemType]) != 10)
+                    continue;
+                const u32 resource = rd32(data.data()), database = resource >> 16;
+                const auto rule = chargeRules.find(static_cast<u16>(resource));
+                if (rule == chargeRules.end() || database >= databases.size() ||
+                    !databases[database].ends_with("/resources/resources"))
+                    continue;
+                auto pending = std::find_if(patches.rbegin(), patches.rend(), [&](const SrscPatch& patch) {
+                    return patch.type == e.type && patch.id == e.id && patch.sub == e.sub;
+                });
+                if (pending != patches.rend() &&
+                    (!unzlib(pending->data.data(), pending->data.size(), data) || data.size() < kMeleeSaveMinSize))
+                    continue;
+                const size_t charge = data.size() - kMeleeChargesFromEnd;
+                if (rd32(&data[charge]) != kSaveStatsKey || rd32(&data[charge + 4]) != kSaveStatsKey)
+                    continue;
+                const u32 count = savedWeaponCharges(data, *rule->second, charge);
+                if (count == 0 || count > 0x7fffffffu)
+                    continue;
+                const u32 encoded = std::rotl(count, 8) ^ kSaveStatsKey;
+                wr32(data, charge, encoded);
+                wr32(data, charge + 4, encoded);
+                if (pending == patches.rend())
+                    patches.push_back({e.type, e.id, e.sub, zlibStored(data), false});
+                else
+                    pending->data = zlibStored(data);
+                ++report.weaponChargesRestored;
+            }
+        }
     }
     if (!report.changed()) {
         out = in;
