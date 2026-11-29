@@ -220,23 +220,25 @@ public:
     }
 
     struct QuestSpec {
-        int status = 1;
+        uint32_t type = 1;
         bool optional = false;
         uint32_t textId = 0, captionId = 0;
         int x = 0, y = 0, region = 0;
         bool enabled = true;
+        bool completed = false;
     };
     void setQuests(const std::vector<QuestSpec>& qs) {
         const uint32_t t = alloc(static_cast<uint32_t>(qs.size()) * addr::quest::kStride);
         for (size_t i = 0; i < qs.size(); ++i) {
             const uint32_t r = t + static_cast<uint32_t>(i) * addr::quest::kStride;
             const uint32_t pb = props(0x10);
-            setProp(pb, addr::props::kQuestStatus, static_cast<uint32_t>(qs[i].status));
+            setProp(pb, addr::props::kQuestType, qs[i].type);
             setProp(pb, addr::props::kQuestOptional, qs[i].optional ? 1 : 0);
             setProp(pb, addr::props::kQuestText, qs[i].textId);
             setProp(pb, addr::props::kQuestCaption, qs[i].captionId);
             w32(r + addr::quest::kMapX, static_cast<uint32_t>(qs[i].x));
             w32(r + addr::quest::kMapY, static_cast<uint32_t>(qs[i].y));
+            w32(r + addr::quest::kCompleted, qs[i].completed ? 1 : 0);
             w32(r + addr::quest::kEnabled, qs[i].enabled ? 1 : 0);
             w32(r + addr::quest::kRegion, static_cast<uint32_t>(qs[i].region));
             w32(r + addr::quest::kResIndex, resource(0x100f0, pb));

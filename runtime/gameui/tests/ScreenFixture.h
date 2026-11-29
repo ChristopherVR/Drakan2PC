@@ -84,8 +84,8 @@ struct ScreenWorld {
             1, {"Short Wood Bow", "Skill Needed: 1", "Damage: 5", "Wooden Arrows", "Range: Short", "Arrows: 181/200"});
         g.setSpells({"Fireball", "Ice Blast"}, {1, 0}, 0);
         g.setQuests({
-            {1, false, 0x20016, 0x2006d, 110, 100, 0, true}, // 0 main, marker
-            {2, false, 0x20017, 0, 0, 0, 0, true},           // 1 main, done
+            {2, false, 0x20016, 0x2006d, 110, 100, 0, true}, // 0 main, open, marker
+            {1, false, 0x20017, 0, 0, 0, 0, true, true},     // 1 main, done
             {1, true, 0x20018, 0x2006e, 300, 220, 0, true},  // 2 optional: text not resident -> caption
             {1, true, 0x20019, 0, 0, 0, 0, true},            // 3 optional: nothing resident -> region name
             {0, false, 0, 0x2006f, 40, 380, 0, true},        // 4 place

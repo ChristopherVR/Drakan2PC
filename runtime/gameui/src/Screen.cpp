@@ -1670,7 +1670,7 @@ void InventoryScreen::drawJournal(const Snapshot& s, DrawList& d) const {
                 q = &e;
         if (!q)
             continue;
-        const bool done = q->status == 2;
+        const bool done = q->done();
         d.panel(lf_.map(row), PanelStyle::Card, withAlpha(th.panel, 190));
         std::string title = q->text.empty() ? (q->caption.empty() ? std::string("...") : q->caption) : q->text;
         textD(d, {row.x + 20, row.y, row.w - 40, row.h}, title, FontRole::Body, done ? th.textDisabled : th.text);
@@ -1693,7 +1693,7 @@ void InventoryScreen::drawJournal(const Snapshot& s, DrawList& d) const {
             textD(d, {x, y, w, 44}, r.name, FontRole::Heading, th.ink);
     y += 64;
     textD(d, {x, y, w, 30}, focused->optional ? "Optional" : "Primary", FontRole::Small, withAlpha(th.ink, 170));
-    if (focused->status == 2)
+    if (focused->done())
         textD(d, {x, y, w, 30}, "Completed", FontRole::Small, withAlpha(th.ink, 170), TextAlign::Right);
     y += 48;
     const float px = fontPx(FontRole::Body);

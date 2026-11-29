@@ -738,17 +738,21 @@ classes) or to write clearer sentences than the level's own records.
 ```ini
 ; comment
 [OotF 04 - Grimstone Mines]
-objective = Find Hider in the Grimstone Mines. | done = Find Hider
-objective = Destroy the crystal power generator. | after = Find Hider | done = Destroy Crystal Power Gen
+objective = Find Hider in the Grimstone Mines. | reached = Find Hider
+objective = Destroy the crystal power generator. | after_seen = Find Hider | reached = Destroy Crystal Power Gen
 optional = Free the slaves held in the prisons.
 ```
 
 * `objective` (main) and `optional` lines, in the order the player meets them: the first open main one is shown as the
   current objective. The sentence ends at the first `|`.
-* `done = <name>`: the objective is struck through once the level's journal / map record of that name (its journal text
-  or map caption; case and a final full stop do not matter) is completed. That record is not listed again; its map
-  marker belongs to the objective. Without `done` the objective stays open while the level lasts.
-* `after = <name>`: the objective appears only once that record is completed.
+* `done = <name>` completes the objective when the named journal or map record has its completion flag set. Match the
+  record's journal text or map caption. Case and a final full stop are ignored. The objective takes over the record's
+  map marker and list entry.
+* `reached = <name>` completes a discovery objective when the named marker is enabled and links that marker to the entry.
+* `after = <name>` reveals the objective when the named record is complete. `after_seen = <name>` reveals it when the
+  named record is enabled.
+* `key = <code>` completes an acquisition objective while Rynn carries a key with that decimal lock code. It can be
+  combined with `done` to recognize a completed record after the key has left her inventory.
 * The level title is the level's name in the pack's `levels` (the folder and file stem). Lookup order: the current
   campaign's pack, the other enabled packs in load order, then the built-in table of Order of the Flame
   (`runtime/gameui/data/ootf-objectives.ini`, compiled into the game). Mistakes are logged (`[objectives] mod <id>:

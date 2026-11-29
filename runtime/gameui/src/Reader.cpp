@@ -401,11 +401,11 @@ void readQuests(const IGuestMemory& m, const GuestRoots& r, std::vector<QuestEnt
         q.index = static_cast<int>(i);
         q.mapX = m.readS32(rec + a::quest::kMapX);
         q.mapY = m.readS32(rec + a::quest::kMapY);
-        q.icon = m.read32(rec + a::quest::kIcon);
+        q.completed = m.read32(rec + a::quest::kCompleted) != 0;
         q.enabled = m.read32(rec + a::quest::kEnabled) != 0;
         q.region = m.readS32(rec + a::quest::kRegion);
         const uint32_t pb = resourceProps(m, r.res, m.read32(rec + a::quest::kResIndex));
-        q.status = static_cast<int>(prop(m, pb, a::props::kQuestStatus));
+        q.type = prop(m, pb, a::props::kQuestType);
         q.optional = prop(m, pb, a::props::kQuestOptional) != 0;
         q.textId = prop(m, pb, a::props::kQuestText);
         q.captionId = prop(m, pb, a::props::kQuestCaption);
@@ -442,6 +442,44 @@ std::vector<std::string> readDetails(const IGuestMemory& m, uint32_t ctl) {
     return lines;
 }
 
+namespace {
+
+uint32_t mountedRider(const IGuestMemory& m, const GuestRoots& r) {
+    const uint32_t dragon = m.read32(r.ctx + a::ctx::kPlayerActor);
+    const uint32_t instance = m.read32(dragon + a::actor::kInstance);
+    if (!isRamPointer(instance))
+        return 0;
+    const uint32_t data = m.read32(instance + a::actor::kInstanceData);
+    if (!isRamPointer(data))
+        return 0;
+    constexpr uint32_t kDragonRiderRef = 0x4d8;
+    const uint16_t ref = m.read16(data + kDragonRiderRef);
+    const uint32_t registry = m.read32(r.ctx + a::ctx::kActorRegistry);
+    if (!ref || ref - 1u > m.read32(r.ctx + a::ctx::kActorRegistryLast) || !isRamPointer(registry))
+        return 0;
+    const uint32_t rider = m.read32(registry + (ref - 1u) * 8u);
+    if (!isRamPointer(rider))
+        return 0;
+    const uint32_t holder = m.read32(rider + a::actor::kInstance);
+    return isRamPointer(holder) ? m.read32(holder + a::actor::kInstanceData) : 0;
+}
+
+void readHeldKeys(const IGuestMemory& m, const GuestRoots& r, Snapshot& out) {
+    const uint32_t player = r.player ? r.player : r.onDragon ? mountedRider(m, r) : 0;
+    if (!isRamPointer(player))
+        return;
+    for (int i = 0; i < a::ctl::kSlotCount; ++i) {
+        const uint32_t h = m.read32(slotRecord(player + a::player::kController, i) + a::slot::kItem);
+        if (!isItemHandle(m, h))
+            continue;
+        const uint16_t index = m.read16(h + a::actor::kResIndex);
+        if (resourceClass(m, r.res, index) == a::cls::kKey)
+            out.heldKeyCodes.push_back(prop(m, m.read32(h + a::actor::kProps), a::props::kKeyLockCode));
+    }
+}
+
+} // namespace
+
 ReadStatus readSnapshot(const IGuestMemory& m, ReaderState& state, Snapshot& out) {
     out.sequence = ++state.sequence;
     out.native = {};
@@ -451,6 +489,7 @@ ReadStatus readSnapshot(const IGuestMemory& m, ReaderState& state, Snapshot& out
     out.spells = {};
     out.skills = {};
     out.quests.clear();
+    out.heldKeyCodes.clear();
     out.regions.clear();
     out.mapRegion = -1;
     out.shop = {};
@@ -479,6 +518,8 @@ ReadStatus readSnapshot(const IGuestMemory& m, ReaderState& state, Snapshot& out
         r.ctl = r.player + a::player::kController;
         st = ReadStatus::Ok;
     }
+    if (std::any_of(out.authored.begin(), out.authored.end(), [](const AuthoredObjective& o) { return o.keyCode > 0; }))
+        readHeldKeys(m, r, out);
     if (st != ReadStatus::Ok)
         return st;
 

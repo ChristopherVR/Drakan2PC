@@ -820,10 +820,12 @@ void pauseTick(uint8_t* ram, RecompGuest& g) {
     }
     RdramMemory mem(ram);
     gameui::Snapshot& back = sh.model.back();
+    back.authored = g_pauseObjectives;
     const gameui::ReadStatus rs = gameui::readSnapshot(mem, g_pause.reader, back);
+    if (drakan_game::current() == drakan_game::Game::Ootf)
+        gameui::applyOotfDiscoveries(back);
     back.spellsEnabled = !campaignSpellsOff(); // no mana bar in a campaign without spells
     back.goldShown = !campaignGoldHidden();    // no gold amount in a campaign without a gold counter
-    back.authored = g_pauseObjectives;
     if (arenaWorldMode()) {
         back.quests.clear();
         back.authored.clear();

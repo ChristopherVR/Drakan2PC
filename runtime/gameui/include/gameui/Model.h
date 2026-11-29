@@ -137,7 +137,7 @@ struct CharacterStats {
 // ---- journal and map ----
 struct QuestEntry {
     int index = 0;
-    int status = 0;        // quest prop 0; 1 / 2 = listed (2 = done [inf])
+    uint32_t type = 0;     // quest prop 0; 0 = map, 1 = journal, 2 = both
     bool optional = false; // quest prop 1
     uint32_t textId = 0;
     std::string text; // UTF-8; empty when not resident
@@ -147,10 +147,11 @@ struct QuestEntry {
     bool captionResident = false;
     int region = 0;             // record +0x14: the region (map) the record belongs to
     int32_t mapX = 0, mapY = 0; // marker position in map image pixels
-    uint32_t icon = 0;
+    bool completed = false;
     bool enabled = false;
-    bool listed() const { return status == 1 || status == 2; }
-    bool done() const { return status == 2; } // [inf] 2 = completed
+    bool discovered = false; // an authored discovery marker has been reached
+    bool listed() const { return enabled && (type == 1 || type == 2); }
+    bool done() const { return completed || discovered; }
     bool marker() const { return captionId != 0; }
 };
 struct MapRegion {
@@ -197,6 +198,7 @@ struct Snapshot {
     // The current level's authored objectives (host-set, gameui/Objectives.h): a pack's `story/objectives.ini` or a
     // campaign's built-in table. Empty for a level without any (Drakan 2 uses its journal).
     std::vector<AuthoredObjective> authored;
+    std::vector<uint32_t> heldKeyCodes;
     int mapRegion = -1; // region of the native map section (+0x70) while screen 0x15 is up, else -1
     ShopState shop;
     bool multiplayer = false; // in a multiplayer session (host-set, not read from guest memory): no Journal page

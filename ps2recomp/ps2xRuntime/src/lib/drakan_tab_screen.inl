@@ -765,11 +765,13 @@ void tabFrame(uint8_t* ram, R5900Context* c, PS2Runtime* rt, uint32_t screen) {
     auto& sh = drakan_tab::shared();
     RdramMemory mem(ram);
     gameui::Snapshot& back = sh.model.back();
+    back.authored = g_tabObjectives;
     const gameui::ReadStatus st = gameui::readSnapshot(mem, g_tab.reader, back);
+    if (drakan_game::current() == drakan_game::Game::Ootf)
+        gameui::applyOotfDiscoveries(back);
     back.multiplayer = multiplayerSessionActive(); // the Modern screen greys out and skips the Journal page
     back.spellsEnabled = !campaignSpellsOff();     // no Spells page and no mana bar in a campaign without spells
     back.goldShown = !campaignGoldHidden();        // no gold amount in a campaign without a gold counter
-    back.authored = g_tabObjectives;
     if (arenaWorldMode()) {
         back.quests.clear(); // multiplayer arena: no story, the Journal and the map markers stay empty
         back.authored.clear();

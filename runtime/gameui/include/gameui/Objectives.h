@@ -10,6 +10,7 @@
 // gatherObjectives() merges both into one list and picks the current objective: the first open authored main
 // objective, else the newest open journal objective. Engine neutral: plain text in, plain text out.
 #pragma once
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -23,6 +24,9 @@ struct AuthoredObjective {
     bool optional = false; // listed under Optional Objectives
     std::string done;      // journal / map record name that completes it ("Find Troll Gate"), empty = stays open
     std::string after;     // record name that must be completed before it is shown, empty = shown from the start
+    std::string reached;   // enabled marker that completes a discovery objective
+    std::string afterSeen; // enabled marker that reveals an objective
+    uint32_t keyCode = 0;  // lock code of the key that completes an acquisition objective while carried
 };
 
 struct LevelObjectives {
@@ -37,13 +41,17 @@ struct LevelObjectives {
 //   objective = Destroy the crystal power generator. | after = Find Hider | done = Destroy Crystal Power Gen
 //   optional = Free the slaves held in the prisons.
 // Keys: `objective` (main) and `optional`, in display order; the text ends at the first '|'; `done` / `after` name
-// a record by its journal text or map caption (case and a final '.' do not matter). Unknown keys and lines outside a
+// a record by its journal text or map caption (case and a final '.' do not matter). `reached` and `after_seen` use
+// an enabled marker in place of a completed quest. `key` is the decimal lock code of an item Rynn must carry.
+// Unknown keys and lines outside a
 // section are reported in `problems` and skipped. A later section with the same title replaces an earlier one.
 std::vector<LevelObjectives> parseObjectivesIni(std::string_view text, std::vector<std::string>* problems = nullptr);
 // The table entry of `level` (case-insensitive title), null when there is none.
 const LevelObjectives* findLevelObjectives(const std::vector<LevelObjectives>& tables, std::string_view level);
 // The built-in table of a campaign ("ootf"), empty for any other id (gameui/data/<id>-objectives.ini).
 std::string_view builtinObjectivesIni(std::string_view campaign);
+// Preserve completed discovery markers from previous levels in the converted campaign's journal.
+void applyOotfDiscoveries(Snapshot& snapshot);
 
 // One line of the merged list.
 struct ObjectiveItem {

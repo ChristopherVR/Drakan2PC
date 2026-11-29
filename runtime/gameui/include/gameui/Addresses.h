@@ -28,7 +28,8 @@ namespace ctx {
 inline constexpr uint32_t kResourceDb = 0x320;   // res = *(ctx+0x320) (the note writes "ctx+0x320")
 inline constexpr uint32_t kStringMgr = 0x344;    // *(ctx+0x344) = string manager (0x4dbca8)
 inline constexpr uint32_t kActorRegistry = 0x7c; // handle = *(*(ctx+0x7c) + (ref-1)*8)
-inline constexpr uint32_t kPlayerActor = 0x4b0;  // player actor handle; player = *(*(h+0xfc)+0x10)
+inline constexpr uint32_t kActorRegistryLast = 0x84;
+inline constexpr uint32_t kPlayerActor = 0x4b0; // player actor handle; player = *(*(h+0xfc)+0x10)
 } // namespace ctx
 
 // ---- res = *(ctx + 0x320) ----
@@ -47,7 +48,8 @@ namespace props {
 inline constexpr uint32_t kData = 0x4;
 inline constexpr uint32_t kName = 0x0;        // string id                                  [RAM]
 inline constexpr uint32_t kDropAllowed = 0xd; //                                            [dec] 33f2a0
-inline constexpr uint32_t kPrice = 0x11;      // base price                                 [inf]
+inline constexpr uint32_t kKeyLockCode = 0x16;
+inline constexpr uint32_t kPrice = 0x11; // base price                                 [inf]
 inline constexpr uint32_t kSkillNeeded = 0x13;
 inline constexpr uint32_t kMaxA = 0x16;        // max quantity / durability; scroll: spell index + 1
 inline constexpr uint32_t kMaxB = 0x17;        // scroll: spell level
@@ -61,7 +63,7 @@ inline constexpr uint32_t kBowEnergyCharges = 0x21;
 inline constexpr uint32_t kBowAmmoObject = 0x22;
 inline constexpr uint32_t kSpellTypes = 0x1b6; // indexed, on the spell owner actor          [dec] 38f478
 // quest resource properties
-inline constexpr uint32_t kQuestStatus = 0x0; // 1 / 2 = listed in the journal
+inline constexpr uint32_t kQuestType = 0x0; // 0 = map, 1 = journal, 2 = both
 inline constexpr uint32_t kQuestOptional = 0x1;
 inline constexpr uint32_t kQuestText = 0x2;
 inline constexpr uint32_t kQuestCaption = 0x3;
@@ -197,7 +199,7 @@ namespace quest {
 inline constexpr uint32_t kStride = 0x20;
 inline constexpr uint32_t kMapX = 0x0;
 inline constexpr uint32_t kMapY = 0x4;
-inline constexpr uint32_t kIcon = 0xc;
+inline constexpr uint32_t kCompleted = 0xc; // set by the Quest Complete message
 inline constexpr uint32_t kEnabled = 0x10;
 inline constexpr uint32_t kRegion = 0x14;
 inline constexpr uint32_t kResIndex = 0x18;
@@ -232,6 +234,7 @@ inline constexpr uint32_t kSpellScroll = 0x100b2;
 inline constexpr uint32_t kAmmoA = 0x10027; // own branches in 342f90 [unknown]
 inline constexpr uint32_t kAmmoB = 0x1005f;
 inline constexpr uint32_t kDragon = 0x1001c; // ctx+0x4b0 class while riding Arokh
+inline constexpr uint32_t kKey = 0x10021;
 } // namespace cls
 
 // ---- native options object (0x4fb6d0): the modern pause menu's Audio / Controller values ----

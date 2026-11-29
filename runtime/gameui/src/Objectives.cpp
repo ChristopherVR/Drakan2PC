@@ -1,6 +1,7 @@
 #include "gameui/Objectives.h"
 
 #include <algorithm>
+#include <charconv>
 
 #include "common/Text.h"
 #include "gameui/Model.h"
@@ -33,7 +34,7 @@ const QuestEntry* findRecord(const Snapshot& s, const std::string& name) {
     if (key.empty())
         return nullptr;
     for (const QuestEntry& q : s.quests)
-        if (recordNamed(q, key))
+        if (q.enabled && recordNamed(q, key))
             return &q;
     return nullptr;
 }
@@ -108,7 +109,18 @@ std::vector<LevelObjectives> parseObjectivesIni(std::string_view text, std::vect
                 o.done = v;
             else if (k == "after")
                 o.after = v;
-            else
+            else if (k == "reached")
+                o.reached = v;
+            else if (k == "after_seen")
+                o.afterSeen = v;
+            else if (k == "key") {
+                uint32_t code = 0;
+                const auto [ptr, ec] = std::from_chars(v.data(), v.data() + v.size(), code);
+                if (ec == std::errc{} && ptr == v.data() + v.size() && code != 0)
+                    o.keyCode = code;
+                else
+                    problem("invalid key lock code '" + v + "'");
+            } else
                 problem("unknown link '" + k + "'");
         }
         if (o.text.empty()) {
@@ -134,6 +146,24 @@ std::string_view builtinObjectivesIni(std::string_view campaign) {
     return {};
 }
 
+void applyOotfDiscoveries(Snapshot& s) {
+    static const auto markers = [] {
+        std::vector<std::string> keys;
+        for (const auto& level : parseObjectivesIni(builtinObjectivesIni("ootf")))
+            for (const auto& objective : level.objectives)
+                if (!objective.reached.empty())
+                    keys.push_back(nameKey(objective.reached));
+        return keys;
+    }();
+    for (QuestEntry& q : s.quests) {
+        if (!q.enabled)
+            continue;
+        const std::string text = nameKey(q.text), caption = nameKey(q.caption);
+        q.discovered = std::find(markers.begin(), markers.end(), text) != markers.end() ||
+                       std::find(markers.begin(), markers.end(), caption) != markers.end();
+    }
+}
+
 int ObjectiveList::openCount() const {
     return static_cast<int>(std::count_if(items.begin(), items.end(), [](const ObjectiveItem& i) { return !i.done; }));
 }
@@ -145,19 +175,23 @@ ObjectiveList gatherObjectives(const Snapshot& s, const std::string& fallback) {
         const AuthoredObjective& a = s.authored[i];
         if (!a.after.empty()) {
             const QuestEntry* gate = findRecord(s, a.after);
-            if (!gate || !gate->done())
+            if (!gate || !gate->completed)
                 continue; // not reached yet
         }
+        if (!a.afterSeen.empty() && !findRecord(s, a.afterSeen))
+            continue;
         ObjectiveItem it;
         it.text = a.text;
         it.optional = a.optional;
         it.authored = true;
         it.id = kAuthoredObjectiveId + static_cast<int>(i);
-        if (const QuestEntry* q = findRecord(s, a.done)) {
-            it.done = q->done();
+        if (const QuestEntry* q = findRecord(s, a.reached.empty() ? a.done : a.reached)) {
+            it.done = !a.reached.empty() || q->completed;
             it.quest = q->index;
             out.linkedQuests.push_back(q->index);
         }
+        if (a.keyCode && std::find(s.heldKeyCodes.begin(), s.heldKeyCodes.end(), a.keyCode) != s.heldKeyCodes.end())
+            it.done = true;
         authored.push_back(std::move(it));
     }
     for (const QuestEntry& q : s.quests) {

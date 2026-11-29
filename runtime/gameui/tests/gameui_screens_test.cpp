@@ -103,7 +103,8 @@ void testReaderQuests() {
     ScreenWorld w;
     Snapshot s = w.read();
     CHECK(s.quests.size() == 7);
-    CHECK(s.quests[0].textResident && s.quests[0].captionResident && s.quests[0].caption == "The Palace");
+    CHECK(s.quests[0].listed() && !s.quests[0].done() && s.quests[0].textResident && s.quests[0].captionResident &&
+          s.quests[0].caption == "The Palace");
     CHECK(s.quests[1].done() && s.quests[1].listed() && !s.quests[1].captionResident);
     CHECK(!s.quests[2].textResident && s.quests[2].text.empty() && s.quests[2].optional);
     CHECK(s.mapRegion == -1); // no map section in the fixture
@@ -514,7 +515,8 @@ void testMapAspectAndScroll() {
     for (int i = 0; i < 30; ++i) {
         QuestEntry q;
         q.index = 100 + i;
-        q.status = 1;
+        q.type = 1;
+        q.enabled = true;
         q.optional = i % 2;
         q.text = "Objective number " + std::to_string(i) + " with a long description that wraps onto two lines";
         big.quests.push_back(q);
@@ -733,10 +735,11 @@ void testObjectivesIni() {
     CHECK(builtinObjectivesIni("d2").empty());
 }
 
-QuestEntry record(int index, int status, const char* text, bool optional = false) {
+QuestEntry record(int index, bool completed, const char* text, bool optional = false) {
     QuestEntry q;
     q.index = index;
-    q.status = status;
+    q.type = 2;
+    q.completed = completed;
     q.optional = optional;
     q.text = text;
     q.textResident = true;
@@ -749,9 +752,9 @@ QuestEntry record(int index, int status, const char* text, bool optional = false
 void testObjectivesCurrent() {
     // Journal only (Drakan 2): the newest open entry naming the location leads, else the newest open main entry.
     Snapshot s;
-    s.quests = {record(0, 1, "Find Lady Myschala at the palace in Surdana."), record(1, 2, "Escape."),
-                record(2, 1, "Retrieve the Cypher Rune."), record(3, 1, "Locate Semira.", true),
-                record(4, 1, "Investigate the evil in the Brotherhood's catacombs.", true)};
+    s.quests = {record(0, false, "Find Lady Myschala at the palace in Surdana."), record(1, true, "Escape."),
+                record(2, false, "Retrieve the Cypher Rune."), record(3, false, "Locate Semira.", true),
+                record(4, false, "Investigate the evil in the Brotherhood's catacombs.", true)};
     ObjectiveList l = gatherObjectives(s, "Catacombs");
     CHECK(l.currentItem() && l.currentItem()->id == 4 && l.openCount() == 4);
     l = gatherObjectives(s, "Shadowmire");
@@ -759,25 +762,25 @@ void testObjectivesCurrent() {
     // Order: main open, main done, optional open.
     CHECK(l.items.size() == 5 && l.items[0].id == 0 && l.items[1].id == 2 && l.items[2].id == 1 && l.items[2].done &&
           l.items[3].optional);
-    s.quests[2].status = 2;
-    s.quests[0].status = 2;
+    s.quests[2].completed = true;
+    s.quests[0].completed = true;
     l = gatherObjectives(s, "Shadowmire");
     CHECK(l.currentItem() && l.currentItem()->id == 4); // no main left: the newest optional one
     for (QuestEntry& q : s.quests)
-        q.status = 2;
+        q.completed = true;
     l = gatherObjectives(s, "Shadowmire");
     CHECK(!l.currentItem() && l.items.size() == 5 && l.openCount() == 0);
 
     // Authored (Order of the Flame): the first open authored main objective, linked to the records by name.
     Snapshot o;
-    o.quests = {record(0, 2, "Find Grimstone Mine"), record(1, 2, "Find Troll Gate")};
+    o.quests = {record(0, true, "Find Grimstone Mine"), record(1, true, "Find Troll Gate")};
     o.authored = {{"Find Hider in the mines.", false, "Find Hider", ""},
                   {"Destroy the crystal power generator.", false, "destroy crystal power gen.", "find hider"},
                   {"Free the slaves.", true, "", ""}};
     l = gatherObjectives(o, "Grimstone Mines");
     CHECK(l.currentItem() && l.currentItem()->text == "Find Hider in the mines." && l.currentItem()->authored);
     CHECK(l.items.size() == 4); // two authored open (the gated one hidden), the old journal entries done
-    o.quests.push_back(record(2, 2, "Find Hider"));
+    o.quests.push_back(record(2, true, "Find Hider"));
     l = gatherObjectives(o, "Grimstone Mines");
     CHECK(l.currentItem() && l.currentItem()->text == "Destroy the crystal power generator.");
     CHECK(std::find(l.linkedQuests.begin(), l.linkedQuests.end(), 2) != l.linkedQuests.end());
@@ -789,7 +792,7 @@ void testObjectivesCurrent() {
     }
     hiderListedTwice = hider > 1;
     CHECK(hiderStruck && !hiderListedTwice);
-    o.quests.push_back(record(3, 2, "Destroy Crystal Power Gen"));
+    o.quests.push_back(record(3, true, "Destroy Crystal Power Gen"));
     l = gatherObjectives(o, "Grimstone Mines");
     CHECK(l.currentItem() && l.currentItem()->text == "Free the slaves." && l.currentItem()->optional);
 }
@@ -816,7 +819,7 @@ void testObjectivesScreens() {
     Snapshot done = s;
     for (QuestEntry& q : done.quests)
         if (q.listed())
-            q.status = 2;
+            q.completed = true;
     scr.open(done);
     o = scr.frame(done, {}, {}, vp);
     CHECK(hasText(o.draw, "All known objectives are complete."));
@@ -828,6 +831,67 @@ void testObjectivesScreens() {
           hasText(po.draw, "OTHER OBJECTIVES"));
     po = p.frame(done, PauseState{}, {}, vp);
     CHECK(hasText(po.draw, "All known objectives are complete."));
+}
+
+void testIslandsAcquisitionObjectives() {
+    const auto tables = parseObjectivesIni(builtinObjectivesIni("ootf"));
+    const auto* islands = findLevelObjectives(tables, "OotF 06 - Islands");
+    if (!islands) {
+        CHECK(islands);
+        return;
+    }
+
+    ScreenWorld w;
+    Snapshot s;
+    s.authored = islands->objectives;
+    w.g.addString(0x21000, "Find Rimril");
+    w.g.addString(0x21001, "Elemental Amulet");
+    w.g.addString(0x21002, "Bell Hammer of Alwarren");
+    w.g.addString(0x21003, "Recover Rift Crystal");
+    w.g.addString(0x21004, "Find Hider");
+    w.g.setQuests(
+        {{2, false, 0x21000}, {2, false, 0x21001}, {2, false, 0x21002}, {2, false, 0x21003}, {2, false, 0x21004}});
+    ReaderState state;
+    CHECK(readSnapshot(w.g.mem(), state, s) == ReadStatus::Ok);
+    applyOotfDiscoveries(s);
+    CHECK(s.quests.back().done());
+    CHECK(gatherObjectives(s, "Islands").openCount() == 4); // Flame Test and three revealed acquisitions
+
+    gameui::test::FakeGame::ItemSpec spec;
+    spec.cls = addr::cls::kKey;
+    const uint32_t amulet = w.g.addItem(4, spec);
+    w.g.setProp(w.g.rd(amulet + addr::actor::kProps), addr::props::kKeyLockCode, 150);
+    CHECK(readSnapshot(w.g.mem(), state, s) == ReadStatus::Ok);
+    applyOotfDiscoveries(s);
+    const auto checkAmulet = [](const Snapshot& snapshot) {
+        const ObjectiveList list = gatherObjectives(snapshot, "Islands");
+        CHECK(list.openCount() == 3);
+        CHECK(std::any_of(list.items.begin(), list.items.end(), [](const ObjectiveItem& item) {
+            return item.text == "Find the Elemental Amulet." && item.done;
+        }));
+    };
+    checkAmulet(s);
+
+    // The pause menu has no inventory screen pointer on Arokh. Read the local rider's keys from the mount link.
+    const uint32_t dragon = w.g.alloc(0x100);
+    const uint32_t holder = w.g.alloc(0x20);
+    const uint32_t data = w.g.alloc(0x500);
+    const uint32_t registry = w.g.alloc(8);
+    w.g.w16(dragon + addr::actor::kResIndex, static_cast<uint16_t>(w.g.resource(addr::cls::kDragon, w.g.props())));
+    w.g.w32(dragon + addr::actor::kInstance, holder);
+    w.g.w32(holder + addr::actor::kInstanceData, data);
+    w.g.w16(data + 0x4d8, 1);
+    w.g.w32(registry, w.g.rd(gameui::test::FakeGame::kCtx + addr::ctx::kPlayerActor));
+    w.g.w32(gameui::test::FakeGame::kCtx + addr::ctx::kActorRegistry, registry);
+    w.g.w32(gameui::test::FakeGame::kCtx + addr::ctx::kPlayerActor, dragon);
+    w.g.w32(addr::kTopScreenPtr, 0);
+    CHECK(readSnapshot(w.g.mem(), state, s) == ReadStatus::Dragon);
+    applyOotfDiscoveries(s);
+    checkAmulet(s);
+    w.g.clearCell(4);
+    CHECK(readSnapshot(w.g.mem(), state, s) == ReadStatus::Dragon);
+    applyOotfDiscoveries(s);
+    CHECK(gatherObjectives(s, "Islands").openCount() == 4);
 }
 
 void testPauseQueue() {
@@ -862,6 +926,7 @@ int main() {
     testObjectivesIni();
     testObjectivesCurrent();
     testObjectivesScreens();
+    testIslandsAcquisitionObjectives();
     std::printf("%d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }
