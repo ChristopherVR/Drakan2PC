@@ -8,6 +8,7 @@
 #include "drakan_game.h"
 #include "drakan_lifecycle.h"
 #include "drakan_mount_arrival.h"
+#include "drakan_netplay.h"
 #include "drakan_pause.h"
 #include "drakan_region.h"
 #include "drakan_widescreen.h"
@@ -98,8 +99,9 @@ std::atomic<bool> g_following{false}, g_firedByHost{false};
 bool g_haveFollow = false; // guarded by g_wm
 float g_followPos[3] = {};
 uint32_t g_followTicks = 0;
-std::string g_wantLevel;    // level name to reach through a matching exit (guarded by g_wm)
-std::string g_currentLevel; // stem of the level the engine reported last
+std::string g_wantLevel;     // level name to reach through a matching exit (guarded by g_wm)
+std::string g_currentLevel;  // stem of the level the engine reported last
+bool g_discCutscene = false; // the original disc path can be mapped to a campaign pack name
 
 // ---- test aid: DRAKAN_LEVELCHANGE=<index|level name>[@ticks][,repeat] ----
 struct Probe {
@@ -592,7 +594,14 @@ void touchEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     }
     g_origTouch(rdram, c, rt);
 }
-bool fire(uint8_t* rdram, PS2Runtime* rt, uint32_t handle);
+bool fire(uint8_t* rdram, PS2Runtime* rt, uint32_t handle, bool following = false);
+
+bool localExitBlocked() {
+    if (g_discCutscene)
+        return false; // Each instance finishes its own opening movie before play.
+    const auto link = drakan_netplay::coopLink();
+    return link.active && !link.host;
+}
 std::atomic<bool> g_traceHandlers{false};
 // The exit class handler (0x365138). Message 0x20 is the exit's "touched" message. In the Order of the Flame campaign
 // the converter puts a Trigger Detector box on every exit, so a player who walks in is within a few cells of it; the
@@ -627,6 +636,8 @@ void exitHandlerEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     // 0x365138 passes the engine's current message (ctx+0x4e0) to the touch handler; its event id is the u16 behind +4.
     const uint32_t ctxp = r.u32(addr(kContextPtr));
     const uint32_t event = msg == 0x20 && Ram::ok(ctxp, 0x4e4) ? r.u16(r.u32(r.u32(ctxp + 0x4e0) + 4)) : 0;
+    if (msg == 0x20 && localExitBlocked())
+        return;
     // A one-way exit is a point: only its scene and its re-offer box touch it, never the arrival spot.
     if (event == kTouchEvent && !oneWayExit(g_currentLevel, r, h)) {
         bool blocked;
@@ -663,7 +674,11 @@ void exitHandlerEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     g_origExitHandler(rdram, c, rt);
 }
 
-bool fire(uint8_t* rdram, PS2Runtime* rt, uint32_t handle) {
+bool fire(uint8_t* rdram, PS2Runtime* rt, uint32_t handle, bool following) {
+    if (!following && localExitBlocked()) {
+        std::fprintf(stderr, "[levelchange] local exit ignored: waiting for the co-op leader\n");
+        return false;
+    }
     const Ram r{rdram};
     const uint32_t eng = r.u32(addr(kContextPtr));
     if (!Ram::ok(eng, 0x4b8) || drakan_lifecycle::transitionActive())
@@ -715,6 +730,7 @@ bool fire(uint8_t* rdram, PS2Runtime* rt, uint32_t handle) {
     // on the main thread. The save-slot name stays empty, so the level-change save lands in the card's root.
     r.w32(addr(kBusy), 0);
     r.w32(addr(kPendingExit), handle);
+    g_following = following;
     return true;
 }
 
@@ -775,6 +791,9 @@ void onLevelEvent(const drakan_lifecycle::Event& e) {
         }
         g_fireKey = {};
         g_currentLevel = e.level;
+        const size_t filename = e.path.find_last_of("/\\");
+        g_discCutscene =
+            drakan_game::isDiscCutsceneLevel(e.path.substr(filename == std::string::npos ? 0 : filename + 1));
         drakan_ws::setCurrentLevel(e.level); // a pack's level_aspect for this level, if any
         g_following = false;
         {
@@ -894,8 +913,9 @@ void hookTick(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
                     g_haveFollow = false;
                 }
             }
-            if (follow && !h) {
+            if (follow) {
                 scan(rdram, c, rt);
+                h = 0;
                 for (const ExitInfo& e : exits())
                     if (std::fabs(e.pos[0] - fp[0]) < 2.f && std::fabs(e.pos[1] - fp[1]) < 2.f &&
                         std::fabs(e.pos[2] - fp[2]) < 2.f) {
@@ -904,9 +924,8 @@ void hookTick(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
                     }
                 std::fprintf(stderr, "[levelchange] follow exit at %.0f %.0f %.0f: %s\n", static_cast<double>(fp[0]),
                              static_cast<double>(fp[1]), static_cast<double>(fp[2]), h ? "found" : "no such exit here");
-                g_following = h != 0;
             }
-            if (!h && !want.empty()) {
+            if (!h && !follow && !want.empty()) {
                 scan(rdram, c, rt);
                 const auto low = drakan_text::lower;
                 const std::string w = low(want);
@@ -920,7 +939,7 @@ void hookTick(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
                 if (!h)
                     std::fprintf(stderr, "[levelchange] no exit in this level leads to '%s'\n", want.c_str());
             }
-            if (h && !fire(rdram, rt, h) && g_probe.next > 0) {
+            if (h && !fire(rdram, rt, h, follow) && g_probe.next > 0) {
                 g_probe.armed =
                     false; // a refused exit ends the scripted chain (the steps after it assume it was taken)
                 g_probe.next = g_probe.steps.size();

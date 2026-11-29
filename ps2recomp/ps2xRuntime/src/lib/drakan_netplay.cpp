@@ -2035,7 +2035,7 @@ void serviceFollow(double t, uint32_t myLevel) {
                        static_cast<double>(e.pos[2]));
                 f.loadsAtStart = g_levelLoads.load();
                 f.startedAt = t;
-                drakan_levelchange::requestExit(e.handle);
+                drakan_levelchange::followExit(e.pos[0], e.pos[1], e.pos[2]);
                 return;
             }
         const std::string want = levelNameForHash(f.destHash);
@@ -2525,7 +2525,7 @@ void beforePadMgr(const uint8_t* rdram) {
                 drakan_ghost::setPose(v.dragonId, p);
                 v.lastDragonPose = p;
             }
-        } else if (v.dragonId && !v.dragonParked) {
+        } else if (!p.mounted && v.dragonId && !v.dragonParked) {
             // Dismounted: the partner's Arokh stays where it landed (it is parked in the partner's own world too);
             // the rider body is already on foot (the pose we receive is Rynn's again). Re-mounting reuses the body.
             v.dragonParked = true;

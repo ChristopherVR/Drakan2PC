@@ -5,6 +5,8 @@
     python scripts/harness/netplay_two_instances.py --mode server        # both connect to drakan_server
     python scripts/harness/netplay_two_instances.py --no-level-change    # stop after the ghost screenshots
     python scripts/harness/netplay_two_instances.py --reject             # profile mismatch must be rejected (about 40 s)
+    python scripts/harness/netplay_two_instances.py --coop-check transition
+    python scripts/harness/netplay_two_instances.py --coop-check saves
     python scripts/harness/netplay_two_instances.py --pvp --card <mc0 of a save with Rynn's dagger> --port 47910
                                                                           # PvP: A hits B's ghost until B dies and respawns
     python scripts/harness/netplay_two_instances.py --exe build/final-game/bin/drakan.exe --port 47800
@@ -18,8 +20,8 @@ What it does:
      both New Game into Surdana (the same level), A walks (recipe), B takes screenshots of A's ghost;
   4. A quick-saves (F5, ghosts are destroyed around the save write) and quick-loads (F8, a Level_Load): B's ghost of A
      must disappear while A loads and come back afterwards, without a crash (B screenshots during and after).
-     A real move to another level cannot be staged by script (DRAKAN_START_LEVEL redirects the file layer, the engine
-     and the lifecycle hooks still see "Level 1A - Surdana"), so the level gate is only covered by the reload;
+     By default the host fires the Surdana exit to the City of the Damned. The co-op transition check fires the same
+     exit on the guest first and requires it to stay in Surdana until the host goes.
   5. --reject starts a drakan_server with another disc profile hash and one game: it must log REJECTED;
   5. reads the `[netplay ...]` / `[lifecycle ...]` lines of both logs: connection, ghost spawn / removal, RTT, snapshot
      rate; exit status 0 when every check passed.
@@ -71,6 +73,49 @@ RECIPE_B = """clock milliseconds
 {contact_shots}23500 shot b_a_stopped
 {after_shots}{quit_at} quit
 """
+
+
+def coop_save_recipe(save_at: int, quit_at: int) -> str:
+    return (
+        f"clock milliseconds\n0 sync play 60\n{save_at} key down F5\n{save_at + 800} key up F5\n"
+        f"{save_at + 12000} key down F8\n{save_at + 12800} key up F8\n{quit_at} quit\n"
+    )
+
+
+def coop_checks(scenario: str, out: Path, logs: dict[str, str], checks: dict[str, bool]) -> None:
+    if scenario == "transition":
+        guest = logs["b"]
+        target = f"afterLevelLoad level='{TARGET}'"
+        denied = guest.find("local exit ignored: waiting for the co-op leader")
+        following = guest.find("following", denied + 1)
+        arrived = guest.find("level follow: arrived in the leader's level")
+        checks["b: guest exit denied, then followed host to the target once"] = (
+            0 <= denied < following < guest.find(target) < arrived
+            and guest.count(target) == 1
+            and "level follow: MISMATCH" not in guest
+            and "level follow: giving up" not in guest
+        )
+    elif scenario == "saves":
+        for role, log in logs.items():
+            card = out / role / "card" / "mc0"
+            files = list(card.glob("*Slot33/*.rsg"))
+            saved = re.search(r"afterSaveWrite .*Slot33/[^']+\.rsg'[^\n]+\bok=1\b", log)
+            blocked = log.find("quick load ignored: leave co-op before loading a save")
+            checks[f"{role}: wrote a local quicksave and blocked in-session reload"] = (
+                bool(saved)
+                and len(files) == 1
+                and files[0].stat().st_size > 0
+                and saved.start() < blocked
+                and "beforeSaveRestore" not in log
+            )
+            checks[f"{role}: stayed in the match after saving"] = (
+                bool(
+                    re.search(r"ghost of player \d+ '[^']*' spawned", log[blocked:])
+                    or re.search(r"stats: .*ghosts shown 1", log[blocked:])
+                )
+                if blocked >= 0
+                else False
+            )
 
 
 def pvp_recipes(weapon: str = "dagger") -> tuple[str, str]:
@@ -354,6 +399,7 @@ def main() -> int:
     ap.add_argument("--port", type=int, default=47800)
     ap.add_argument("--no-level-change", action="store_true")
     ap.add_argument("--reload", action="store_true", help="level change = A quick-saves and quick-loads (F5 / F8)")
+    ap.add_argument("--coop-check", choices=("transition", "saves"), help="verify co-op on a listen server")
     ap.add_argument("--reject", action="store_true", help="only B, against a drakan_server of another disc profile")
     ap.add_argument("--timeout", type=int, default=150, help="seconds per instance")
     ap.add_argument("--card", type=Path, help="mc0 folder copied into both private memory cards (e.g. a save)")
@@ -374,6 +420,15 @@ def main() -> int:
     ap.add_argument("--env-a", action="append", default=[], metavar="K=V", help="extra environment for A only")
     ap.add_argument("--env-b", action="append", default=[], metavar="K=V", help="extra environment for B only")
     a = ap.parse_args()
+    if a.coop_check:
+        if a.mode != "host" or a.reload or a.reject or a.pvp or a.card:
+            ap.error("--coop-check uses a listen server and empty private cards")
+        a.no_level_change = a.coop_check == "saves"
+        a.env_a += ["DRAKAN_NET_MODE=coop"]
+        a.env += ["DRAKAN_COOP_CHARACTER=0"]
+        if a.coop_check == "transition":
+            a.env_a += [f"DRAKAN_LEVELCHANGE={TARGET_EXIT}@2200"]
+            a.env_b += [f"DRAKAN_LEVELCHANGE={TARGET_EXIT}@400"]
     if a.pvp:
         if not a.card or not a.card.is_dir():
             raise SystemExit("--pvp needs --card <mc0 folder of a save with Rynn's dagger in the usual inventory cell>")
@@ -413,6 +468,8 @@ def main() -> int:
     }
     if a.pvp:
         recipes["a"], recipes["b"] = pvp_recipes(a.weapon)
+    if a.coop_check == "saves":
+        recipes = {"a": coop_save_recipe(18000, 54000), "b": coop_save_recipe(29000, 50000)}
     for k, custom in (("a", a.recipe_a), ("b", a.recipe_b)):
         if custom:
             recipes[k] = custom.read_text(encoding="utf-8")
@@ -470,6 +527,8 @@ def main() -> int:
         checks[f"{k}: connected"] = re.search(r"\[netplay [\d.]+\] connected", text[k]) is not None
         spawned = len(re.findall(r"ghost of player \d+ '.*' spawned", text[k]))
         checks[f"{k}: ghost of the other spawned"] = spawned >= 1
+    if a.coop_check:
+        coop_checks(a.coop_check, out, text, checks)
     if not a.no_level_change:
         spawns = len(re.findall(r"ghost of player \d+ '.*' spawned", text["b"]))
         removed = re.search(r"ghost of player \d+ removed", text["b"]) is not None
@@ -489,7 +548,7 @@ def main() -> int:
         ranged_checks(text, checks)
     elif a.pvp:
         pvp_checks(text, checks, a.frag_limit, a.melee_base_damage)
-    else:
+    elif a.coop_check != "saves":
         trace_report(out, text["a"], text["b"], checks)
     stats = {
         k: re.findall(r"stats: rtt ([\-\d.]+) ms, snapshots ([\d.]+)/s, states sent ([\d.]+)/s", text[k]) for k in "ab"

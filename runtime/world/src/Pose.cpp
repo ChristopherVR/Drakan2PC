@@ -359,11 +359,12 @@ bool PoseBuffer::sampleAt(double t, PlayerPose& out, double clipRate) const {
     const PlayerPose& b = *it;
     const PlayerPose& a = *(it - 1);
     const double dx = b.position.x - a.position.x, dy = b.position.y - a.position.y, dz = b.position.z - a.position.z;
-    if (std::sqrt(dx * dx + dy * dy + dz * dz) > cfg_.jumpDistance) { // teleport (respawn, level change): no blend
+    const bool mountChanged = a.mounted != b.mounted; // different controlled actors and animation sets
+    if (mountChanged || std::sqrt(dx * dx + dy * dy + dz * dz) > cfg_.jumpDistance) {
         // A runner can travel farther than the teleport threshold between sparse snapshots. Compare the
         // displacement with the earlier velocity; never extrapolate beyond either measured position.
         const double elapsed = b.snapshotSec - a.snapshotSec;
-        const bool continuedTravel = a.snapshotSec >= 0 && elapsed > 0 && elapsed <= 2.0 &&
+        const bool continuedTravel = !mountChanged && a.snapshotSec >= 0 && elapsed > 0 && elapsed <= 2.0 &&
                                      std::hypot(dx - a.velocity.x * elapsed, dy - a.velocity.y * elapsed,
                                                 dz - a.velocity.z * elapsed) <= cfg_.jumpDistance;
         if (!continuedTravel) {

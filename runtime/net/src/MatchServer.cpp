@@ -193,19 +193,20 @@ void MatchServer::handleEvent(const TransportEvent& ev) {
         case TransportEventType::Message: {
             auto it = peers_.find(ev.peer);
             if (it != peers_.end() && it->second.closeAtMs == 0)
-                handleMessage(ev.peer, it->second, ev.data);
+                handleMessage(ev, it->second);
             break;
         }
     }
 }
 
-void MatchServer::handleMessage(PeerId peer, Peer& state, const std::vector<uint8_t>& data) {
+void MatchServer::handleMessage(const TransportEvent& ev, Peer& state) {
+    const auto& data = ev.data;
     MsgType type;
     if (!peekType(data.data(), data.size(), type))
         return;
     if (type == MsgType::Hello) {
         if (state.player == kNoPlayer)
-            onHello(peer, state, data);
+            onHello(ev.peer, state, data);
         return;
     }
     if (state.player == kNoPlayer)
@@ -214,6 +215,11 @@ void MatchServer::handleMessage(PeerId peer, Peer& state, const std::vector<uint
     if (it == players_.end())
         return;
     ServerPlayer& p = it->second;
+    if ((type == MsgType::CoopCreatures && ev.channel != Channel::Unreliable) ||
+        ((type == MsgType::CoopEvent || type == MsgType::LevelChange) && ev.channel != Channel::Reliable)) {
+        ++stats_.coopRejected;
+        return;
+    }
     switch (type) {
         case MsgType::LoadDone:
             if (phase_ == MatchPhase::Loading)

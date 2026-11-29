@@ -213,8 +213,9 @@ PlayerJoin for each existing player and the newcomer (the newcomer learns its ow
   or the host is not the owner. Moving the server itself needs the clients to reconnect to a new address and the whole match state
   (phase, roster, scores, pickups, the co-op owner's world) to be rebuilt, and in a co-op match the dying host owned the creature
   world; it is out of scope. Use `drakan_server` for sessions that must survive a leaving player.
-* **Relay rules** (phase Playing only, otherwise dropped and counted in `ServerStats::coopRejected`; the server stamps
-  `CoopEvent.player` / `LevelChange.player` with the sender):
+* **Relay rules.** The server accepts these messages in the Playing phase and requires the unreliable channel for
+  `CoopCreatures` and the reliable channel for `CoopEvent` and `LevelChange`. Other deliveries count toward
+  `ServerStats::coopRejected`. The server stamps `CoopEvent.player` and `LevelChange.player` with the sender.
 
 | Message | Allowed sender | Goes to |
 | --- | --- | --- |
@@ -223,7 +224,7 @@ PlayerJoin for each existing player and the newcomer (the newcomer learns its ow
 | `CoopEvent` Hurt, Respawn | authority only | the player named in `player`, or every other player when 0; an unknown target or the sender itself drops it |
 | `CoopEvent` Claim, PlayerDied, SyncReq | guests | the authority only. Claim `value` must be 0..10000. Each guest can request catch-up once a second, with the cooldown reset on match start and accepted level changes. |
 | `CoopEvent` ObjGone, ObjMsg, ObjState | anyone for ordinary objects. Chest loot generation (`ObjMsg`, `kCoopChestSpew`) is authority-only. | every other player |
-| `LevelChange` | the authority (Coop) / the lowest player id (other modes: the host of a listen server) | every other player; exit coordinates beyond 1e6 are refused |
+| `LevelChange` | the authority (Coop) / the lowest player id (other modes: the host of a listen server) | every other player; exit coordinates beyond 4e6 are refused |
 
 * **Event kinds** are the ones the first prototype used on its private socket (the numbers match, see
   `docs/journal/2026-10-31/coop-design.md` sections 7 and 8): Claim = a hit of a guest on a creature proxy (the authority
@@ -267,8 +268,9 @@ The host's level change used to travel as a hidden chat line `@@LC x y z`. It is
 exit's world position), looks up the destination name in `drakan_levelchange::exits()` for `destHash` (0 when the exit list does
 not know it) and queues it; the network thread sends it when this player leads (co-op authority, otherwise the lowest id). The
 server relays it to everyone else; a receiver calls `drakan_levelchange::followExit(exit)` exactly as for the old chat line (the
-same exit is fired in its own copy of the level after 120 frames in a level). A guest's level change is not sent (the server would
-refuse it). **Follow check** (`drakan_netplay::serviceFollow`, EE thread): on receipt the follower records `destHash`, its own level
+same exit is fired in its own copy of the level after 120 frames in a level). On PAL, native campaign triggers and local
+exit requests wait for the co-op authority on guests. Each player completes the opening cutscene locally. **Follow check**
+(`drakan_netplay::serviceFollow`, EE thread): on receipt the follower records `destHash`, its own level
 hash and the number of level loads so far. After the next playable level load it compares the loaded level's hash with `destHash`:
 equal (or `destHash` 0) ends the check ("level follow: arrived"); different is reported (net log `level follow: MISMATCH`, a local
 chat line "Level mismatch: ...") and the follower searches `drakan_levelchange::exits()` of the level it landed in for an exit whose
@@ -278,6 +280,18 @@ arbitrary level** as a last resort: the engine's level-change entry hangs when c
 destination that is not reachable through the exit lists is reported, not forced. The ghosts stay hidden until the levels match by
 themselves (a remote player is shown only while its published level hash equals ours). Test aid `DRAKAN_NET_TEST_LC_DEST=<level
 name>` makes a follower expect that level instead (exercises the mismatch path).
+
+### Mounts and local saves
+
+A mounted player's network pose describes Arokh. Peers draw the dragon and place the rider at the saddle. The receive
+buffer switches between mounted and foot poses at the first sample from the new actor. A dismount parks the dragon at
+its last mounted pose and a remount reuses it. When a remote character's record is unavailable in the current level,
+the receiver uses Rynn's body. A missing rider body leaves the mounted dragon in its current state.
+
+The host and guests can write local saves and quicksaves. The pause menu and F8 block user-initiated loads while playing
+co-op, leaving the native level-transition and death mechanisms available to the campaign. The saved file restores a
+local game. Session roster and authority are held by the network match. A player who joins after a campaign exit still
+starts at the match's original level and needs a new match to start together at the later level.
 
 ## Authority model
 

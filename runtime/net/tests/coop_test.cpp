@@ -213,6 +213,39 @@ void notCoopDropsEverything() {
     CHECK(rig.server->stats().coopRejected == 2 && rig.server->stats().coopRelayed == 0);
 }
 
+void coopChannels() {
+    Rig rig(coopOptions());
+    auto host = rig.net.createTransport();
+    const auto peer = host->connect("127.0.0.1", kPort);
+    CHECK(peer != kInvalidPeer);
+    Hello hello;
+    hello.name = "Host";
+    hello.profileHash = 0xC00;
+    CHECK(host->send(peer, Channel::Reliable, encode(hello)));
+    rig.run(100);
+    MatchClient& guest = rig.addClient("Guest", 0xC00);
+    rig.run(100);
+    CHECK(host->send(peer, Channel::Reliable, encode(LoadDone{})));
+    startPlaying(rig);
+    collect(guest);
+
+    const auto creatureStream = encode(CoopCreatures{});
+    const auto reliableEvent = encode(event(CoopKind::CreatureDied));
+    const auto transition = encode(LevelChange{});
+    CHECK(host->send(peer, Channel::Reliable, creatureStream));
+    CHECK(host->send(peer, Channel::Unreliable, reliableEvent));
+    CHECK(host->send(peer, Channel::Unreliable, transition));
+    rig.run(100);
+    CHECK(rig.server->stats().coopRejected == 3 && rig.server->stats().coopRelayed == 0);
+
+    CHECK(host->send(peer, Channel::Unreliable, creatureStream));
+    CHECK(host->send(peer, Channel::Reliable, reliableEvent));
+    CHECK(host->send(peer, Channel::Reliable, transition));
+    rig.run(100);
+    const auto received = collect(guest);
+    CHECK(count<CoopCreatures>(received) == 1 && count<CoopEvent>(received) == 1 && count<LevelChange>(received) == 1);
+}
+
 void authorityLifecycle() {
     Rig rig(coopOptions());
     MatchClient& a = rig.addClient("Host", 0xC00);
@@ -504,6 +537,7 @@ void migrationWithLoss() {
 int main() {
     relayRules();
     notCoopDropsEverything();
+    coopChannels();
     authorityLifecycle();
     configSwitch();
     levelChange();

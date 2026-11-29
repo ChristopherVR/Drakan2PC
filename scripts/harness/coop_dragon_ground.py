@@ -47,6 +47,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--scenario", choices=["mount", "three-ground", "three-ravens", "real"], default="mount")
     ap.add_argument("--name", default=None)
+    ap.add_argument("--folder", default="coopdg", help="private play folders are build/<folder>-a, -b, and -c")
     ap.add_argument("--port", type=int, default=28000)
     ap.add_argument(
         "--pos", default="737300 200000 198858 0", help="real: DRAKAN_PLAYTEST_POS for A (near Surdana's Arokh)"
@@ -70,7 +71,7 @@ def main() -> int:
         shutil.rmtree(out)
     for k in keys:
         (out / k).mkdir(parents=True)
-    exes = {k: prepare_folder(a.src, a.exe, ROOT / "build" / f"coopdg-{k}") for k in keys}
+    exes = {k: prepare_folder(a.src, a.exe, ROOT / "build" / f"{a.folder}-{k}") for k in keys}
     shots = a.shots if not three else 18
     for k in keys:
         text_ = recipe(f"{k}_s", shots, a.turn)
@@ -85,7 +86,13 @@ def main() -> int:
             text_ = NL.join(head + rest + [quit_line]) + NL
         (out / k / "recipe.txt").write_text(text_, encoding="utf-8", newline="\n")
 
-    common = {"DRAKAN_PVP": "0", "DRAKAN_GHOST_LOG": "1", "DRAKAN_NET_TRACE": "1", "DRAKAN_DRAGON_PROBE": "1"}
+    common = {
+        "DRAKAN_PVP": "0",
+        "DRAKAN_GHOST_LOG": "1",
+        "DRAKAN_NET_TRACE": "1",
+        "DRAKAN_DRAGON_PROBE": "1",
+        "DRAKAN_COOP_CHARACTER": "0",
+    }
     per: dict[str, dict[str, str]] = {k: {} for k in keys}
     if a.scenario == "mount":
         common["DRAKAN_START_LEVEL"] = SURDANA
@@ -146,14 +153,19 @@ def main() -> int:
     checks: dict[str, bool] = {
         "all exited cleanly": all(procs[k].returncode == 0 and "[in] script quit" in text[k] for k in keys)
     }
-    observers = "b" if a.scenario == "mount" else keys  # in `mount` only A publishes a dragon
+    observers = "b" if a.scenario in ("mount", "real") else keys
+    expected = len(keys) - 1
     for k in observers:
         spawned = set(re.findall(r"dragon of player (\d+) spawned", text[k]))
-        checks[f"{k}: dragons of {(len(keys) - 1 if a.scenario != 'mount' else 1)} partner(s) spawned"] = len(
-            spawned
-        ) == (len(keys) - 1 if a.scenario != "mount" else 1)
-        riders = set(re.findall(r"ghost of player (\d+) '[^']*' spawned", text[k]))
-        checks[f"{k}: partner bodies (riders) spawned"] = len(riders) == (len(keys) - 1 if a.scenario != "mount" else 1)
+        checks[f"{k}: dragons of {expected} partner(s) spawned"] = len(spawned) == expected
+        live_ids = set(re.findall(r"\[ghost\] spawned id (\d+) handle", text[k]))
+        riders = {
+            player
+            for player, body in re.findall(r"ghost of player (\d+) '[^']*' spawned \(id (\d+)\)", text[k])
+            if body in live_ids
+        }
+        checks[f"{k}: partner rider bodies created"] = len(riders) == expected
+        checks[f"{k}: no rider spawn failures"] = not re.search(r"ghost of player \d+ vanished", text[k])
         checks[f"{k}: no dragon vanished, local link unchanged"] = "CHANGED" not in text[k] and not re.search(
             r"dragon of player \d+ vanished", text[k]
         )
@@ -162,6 +174,15 @@ def main() -> int:
         n_park = len(re.findall(r"dragon of player \d+ parked", text["b"]))
         n_re = len(re.findall(r"dragon of player \d+ re-mounted", text["b"]))
         checks["b: dragon spawned once, parked twice, re-mounted once"] = (n_spawn, n_park, n_re) == (1, 2, 1)
+    elif a.scenario == "real":
+        checks["a: native mount then dismount"] = bool(
+            re.search(r"mountChanged[^\n]+mount=1->2[\s\S]*mountChanged[^\n]+mount=2->1", text["a"])
+        )
+        checks["b: observed the dismount"] = bool(re.search(r"dragon of player \d+ parked", text["b"]))
+    elif a.scenario == "three-ravens":
+        for k in keys:
+            checks[f"{k}: native mounted start"] = bool(re.search(r"mountChanged[^\n]+mount=1->2", text[k]))
+            checks[f"{k}: dragons remained mounted"] = not re.search(r"dragon of player \d+ parked", text[k])
     for name_, ok in checks.items():
         print(("PASS " if ok else "FAIL ") + name_)
     print(f"screenshots: {out}")

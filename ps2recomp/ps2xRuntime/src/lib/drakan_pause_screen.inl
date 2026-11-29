@@ -173,8 +173,17 @@ void pauseFallBack(const char* why) {
 
 // 431f00(screen, widget, msg): the pause handler. Message 3 opens (binds the host screen), 6 closes.
 void hookPauseHandler(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
+    uint32_t refresh = 0;
     if (c->pc == 0x431f00u) {
         const uint32_t screen = getRegU32(c, 4), msg = getRegU32(c, 6);
+        if (drakan_netplay::coopLink().active) {
+            RecompGuest g(ram, c, rt);
+            const uint32_t widget = getRegU32(c, 5);
+            if (msg == 1 && pauseValidPtr(widget) && g.read16(widget + 0x14) == 0x2312)
+                return;
+            if (msg == 3 || msg == 4 || msg == 10)
+                refresh = screen;
+        }
         if (msg == 3) {
             if (g_pause.screen)
                 pauseEnd("reopened");
@@ -184,7 +193,13 @@ void hookPauseHandler(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
             pauseEnd("closed");
         }
     }
+    const uint32_t ra = getRegU32(c, 31);
     g_origPauseHandler(ram, c, rt);
+    if (refresh && c->pc == ra) {
+        RecompGuest g(ram, c, rt);
+        if (pauseRowEnabled(g, refresh, 0x2312))
+            g.call(GuestCall(0x2be9a8u).arg(refresh).arg(0x2312u).arg(0));
+    }
 }
 
 // A screen draw with the page hidden (+0x08 = 0, every child +0x3c = 0, cursor +0x40 = 0), restored right after.
@@ -791,7 +806,7 @@ void pauseTick(uint8_t* ram, RecompGuest& g) {
     {                                                    // enable states (432518) and the status strip's snapshot
         gameui::PauseState st;
         st.canSave = pauseRowEnabled(g, g_pause.screen, 0x2311) && !arenaWorldMode(); // multiplayer arena: no saving
-        st.canLoad = pauseRowEnabled(g, g_pause.screen, 0x2312) && !arenaWorldMode();
+        st.canLoad = pauseRowEnabled(g, g_pause.screen, 0x2312) && !multiplayerSessionActive();
         st.canOptions = pauseRowEnabled(g, g_pause.screen, 0x2313);
         st.canQuit = pauseRowEnabled(g, g_pause.screen, 0x2315);
         st.canQuitToTitle = st.canQuit;

@@ -2,7 +2,7 @@
 
 The PC version adds multiplayer that the PS2 game never had: **deathmatch** and **team deathmatch** on arena maps, and **co-op**, where friends play the campaign together. It runs over your local network or the internet with no account or online service. Every player needs their own copy of the PC version, the same release, built from the same disc region.
 
-Multiplayer is new and still growing. Some menu rows are placeholders that are greyed out, and dragons (Arokh) do not take part yet.
+Multiplayer is new and still growing. Some menu rows are placeholders that are greyed out.
 
 ## Play against each other (deathmatch)
 
@@ -33,7 +33,11 @@ When the match ends, the results screen shows the standings. The host chooses **
 
 1. On the title screen choose **New Game > Co-op**.
 2. The host chooses **Host Game**, picks a campaign level and chooses **Begin Game**. Friends choose **Join Game** and connect as above.
-3. Everyone plays the same level together. Players cannot hurt each other; creatures are shared, and when the host takes an exit everyone follows into the next level.
+3. Players share creatures and cannot hurt each other. The host takes campaign exits for the party. If a guest reaches the exit first, they stay in the current level until the host takes it.
+
+Each player mounts and controls their own Arokh wherever the campaign lets them. Other players see the dragon and rider. When a player dismounts, their dragon stays at its last position. If a selected character is unavailable in a level, other players see Rynn in their place.
+
+Save Game and F5 save to your own local slots. To load a save, leave the match and use Load Game or F8 from the title. A save restores your local campaign. To play together again, set up a new co-op match and select a starting level.
 
 If the host quits, the game ends for everyone.
 

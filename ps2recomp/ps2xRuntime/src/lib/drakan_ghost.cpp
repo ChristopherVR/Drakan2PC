@@ -1831,16 +1831,21 @@ void spawnNextGhost(drakan_input::IGuest& guest, uint32_t ctx) {
                              : (chosen & 0xffff0000u) == 0x20000u ? sysHiNow | (chosen & 0xffffu)
                                                                   : chosen;
         const uint32_t idx = recordIndex(guest, ctx, rec);
-        if (idx == 0xffffu) {
+        if (idx != 0xffffu) {
+            g_flight.resIndex = idx;
+            g_flight.npc = true;
+            g_flight.dragon = want->dragon || chosen == kDragonRecord;
+        } else if (want->info.remotePlayer && !want->dragon) {
+            std::fprintf(stderr, "[ghost] spawn of id %d: character %x unavailable here, using Rynn\n", want->info.id,
+                         want->character);
+            want->character = 0;
+        } else {
             std::fprintf(stderr, "[ghost] spawn of id %d: record %x of character %x is not in this level's database\n",
                          want->info.id, rec, want->character);
             g_spawnFailures.fetch_add(1);
             g_ghosts.erase(g_ghosts.begin() + (want - g_ghosts.data()));
             return;
         }
-        g_flight.resIndex = idx;
-        g_flight.npc = true;
-        g_flight.dragon = want->dragon || chosen == kDragonRecord;
     }
     // Camera mode word: *(*(ctx+0x4b4)+0xfc)+0x10 = camera instance data, +0x14c
     const uint32_t cam = guest.read32(ctx + drakan_layout::engine::kCameraActor);

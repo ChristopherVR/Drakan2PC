@@ -194,7 +194,7 @@ private:
 
     void log(const std::string& s);
     void handleEvent(const TransportEvent& ev);
-    void handleMessage(PeerId peer, Peer& state, const std::vector<uint8_t>& data);
+    void handleMessage(const TransportEvent& ev, Peer& state);
     void onHello(PeerId peer, Peer& state, const std::vector<uint8_t>& data);
     void onPlayerState(ServerPlayer& p, const std::vector<uint8_t>& data);
     void onHit(ServerPlayer& attacker, const std::vector<uint8_t>& data);

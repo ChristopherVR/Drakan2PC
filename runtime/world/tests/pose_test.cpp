@@ -238,6 +238,17 @@ void testBuffer() {
     CHECK(buf.sampleAt(0.55, out));
     NEAR(out.position.x, 100000, 1e-3);
 
+    PoseBuffer mount;
+    PlayerPose riding = pose(2, 40, 1, 0x40663, 0);
+    riding.mounted = true;
+    mount.push(pose(1, 10, 0, 0x2047b, 0));
+    mount.push(riding);
+    mount.push(pose(3, 70, 0, 0x2047b, 0));
+    CHECK(mount.sampleAt(1.9, out) && !out.mounted && out.position.x == 10 && out.lower.clip == 0x2047b);
+    CHECK(mount.sampleAt(2, out) && out.mounted && out.position.x == 40 && out.lower.clip == 0x40663);
+    CHECK(mount.sampleAt(2.9, out) && out.mounted && out.position.x == 40 && out.lower.clip == 0x40663);
+    CHECK(mount.sampleAt(3, out) && !out.mounted && out.position.x == 70 && out.lower.clip == 0x2047b);
+
     PoseBufferConfig c;
     c.maxSamples = 4;
     PoseBuffer small(c);
