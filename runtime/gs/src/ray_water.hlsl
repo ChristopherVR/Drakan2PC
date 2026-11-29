@@ -801,7 +801,10 @@ void main(uint3 id : SV_DispatchThreadID,uint3 local : SV_GroupThreadID,uint lan
             }
             sum+=value+sky*transmission;
         }
-        base=lerp(base,sum*.25,fresnel);
+        // The native colour already contains the blue ripple layer. Give the reflected scene more weight at
+        // shallow view angles so that layer does not hide it. Retain water's 2% normal-incidence reflectance.
+        float sceneReflectance=.0204+.9796*pow(1-ndv,3);
+        base=lerp(base,sum*.25,sceneReflectance);
     }
     // GGX sun glints use the authored native directional light and the same
     // ray-traced visibility as land. No synthetic screen-space light source.

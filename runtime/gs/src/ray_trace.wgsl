@@ -1315,7 +1315,10 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     let transmittance = exp(-kWaterExtinction * (1.15 - hue) * min(thickness, 20.0 * kMetre));
     base = base * transmittance + body * 0.9 * (1.0 - transmittance);
     if (C.sizeTime.w > 0.0) {
-        base = mix(base, low.reflection, fresnel);
+        // The native colour already contains the blue ripple layer. Give the reflected scene more weight at
+        // shallow view angles so that layer does not hide it. Retain water's 2% normal-incidence reflectance.
+        let sceneReflectance = 0.0204 + 0.9796 * pow(1.0 - ndv, 3.0);
+        base = mix(base, low.reflection, sceneReflectance);
     }
     for (var light = 0u; light < L.effects.z; light++) {
         if (L.lightVector[light].w != 0.0) {

@@ -125,9 +125,10 @@ has not yet been reproduced. See [the investigation](../journal/2026-11-05/rynn-
 ## Diffuse bounce and opaque reflections, 4 November 2026
 
 F1 â†’ Video â†’ Ray tracing now offers **Ray-traced global illumination** (`ray_gi`, environment `GSR_RAY_GI`)
-and **Ray-traced reflections** (`ray_reflections`, `GSR_RAY_REFLECTIONS`). Both work independently of modern water
-and direct shadows. The reflection setting covers water and glossy opaque materials (rough native textures are excluded since 7 November, see below). Fresh settings default
-both off; explicit saved choices are respected.
+and **Ray-traced reflections** (`ray_reflections`, `GSR_RAY_REFLECTIONS`). Both work independently of direct shadows.
+The reflection setting covers glossy opaque materials and adds scene reflections to Modern Water. Water reflections
+use a stronger blend at shallow viewing angles so surrounding geometry shows through the original ripple colour.
+Fresh settings default both ray effects off and retain explicit saved choices.
 
 DXR and WebGPU trace one diffuse bounce from textured resident geometry, including offscreen surfaces, and sample
 GGX reflections using per-material roughness and reflectance. Opaque materials default to a rough dielectric;
