@@ -44,11 +44,12 @@ struct Manifest {
     // (SaveRecord.h). Empty = every save made while the pack is active depends on it.
     std::string saveScope;
     // top-level `save_revision = N` with `save_added_objects` / `save_replaced_effects` /
-    // `save_relinked_powerups` / `save_reset_togglers` / `save_reclassed_objects` lines (SaveUpgrade.h): what each
+    // `save_relinked_powerups`, `save_reset_togglers`, `save_reclassed_objects` and `save_restored_npc_weapons` lines
+    // (SaveUpgrade.h): what each
     // revision of the same `build` changed, so a save of an older revision is upgraded when it loads. 0 = none.
     int saveRevision = 0;
     std::vector<std::string> saveAddedObjects, saveReplacedEffects, saveRelinkedPowerUps, saveResetTogglers,
-        saveReclassedObjects;
+        saveReclassedObjects, saveRestoredNpcWeapons;
     std::vector<std::string> profiles;                            // target.profile ("pal", "usa", "*")
     std::vector<std::string> profileHashes;                       // target.hash (hex), optional
     std::vector<std::string> loadAfter, loadBefore, dependencies; // dependencies: "id" or "id>=1.2.0"

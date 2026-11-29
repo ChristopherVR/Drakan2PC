@@ -13,6 +13,9 @@ namespace hle::mods {
 using drakan::common::asciiLower;
 using drakan::common::trim;
 namespace {
+constexpr size_t kNpcWeaponRef = 0x6c;
+constexpr u32 kEmptyWeapon = 0xffffffffu;
+
 std::vector<std::string> split(const std::string& s, char sep) {
     std::vector<std::string> out;
     size_t pos = 0;
@@ -96,11 +99,12 @@ bool parseSaveRevisionRule(const std::string& line, SaveRevisionRule::Kind kind,
         return false;
     r.revision = static_cast<int>(rev);
     r.level = f[1];
-    if (kind == SaveRevisionRule::Kind::ReclassObjects) {
+    if (kind == SaveRevisionRule::Kind::ReclassObjects || kind == SaveRevisionRule::Kind::RestoreNpcWeapons) {
         const std::vector<std::string> cls = f.size() == 4 ? words(f[3]) : std::vector<std::string>();
         u32 id = 0, from = 0, to = 0;
         if (f.size() != 4 || !toU32(f[2], 10, id) || id == 0 || cls.size() != 2 || !toU32(cls[0], 16, from) ||
-            !toU32(cls[1], 16, to) || !from || !to || from > 0xFFFF || to > 0xFFFF || from == to)
+            !toU32(cls[1], 16, to) || !from || !to || from > 0xFFFF || to > 0xFFFF ||
+            (kind == SaveRevisionRule::Kind::ReclassObjects && from == to))
             return false;
         r.ids.push_back(id);
         r.needs.push_back(0);
@@ -138,7 +142,7 @@ bool parseSaveRevisionRule(const std::string& line, SaveRevisionRule::Kind kind,
 
 std::string formatSaveRevisionRule(const SaveRevisionRule& r) {
     std::string s = std::to_string(r.revision) + " | " + r.level + " | ";
-    if (r.kind == SaveRevisionRule::Kind::ReclassObjects) {
+    if (r.kind == SaveRevisionRule::Kind::ReclassObjects || r.kind == SaveRevisionRule::Kind::RestoreNpcWeapons) {
         char b[64];
         std::snprintf(b, sizeof b, "%u | %x %x", r.ids.empty() ? 0u : r.ids[0], r.fromClass, r.toClass);
         return s + b;
@@ -181,11 +185,13 @@ bool upgradeSave(const std::vector<u8>& in, const std::vector<const SaveRevision
     out.clear();
     report = {};
     std::vector<std::pair<u32, u32>> ids; // (id, required id or 0)
-    std::vector<const SaveRevisionRule*> replace, relink, reclass;
+    std::vector<const SaveRevisionRule*> replace, relink, reclass, restoreWeapons;
     std::vector<u32> togglers;
     for (const SaveRevisionRule* r : rules) {
         if (r->kind == SaveRevisionRule::Kind::ReclassObjects)
             reclass.push_back(r);
+        else if (r->kind == SaveRevisionRule::Kind::RestoreNpcWeapons)
+            restoreWeapons.push_back(r);
         else if (r->kind == SaveRevisionRule::Kind::AddObjects)
             for (size_t i = 0; i < r->ids.size(); ++i)
                 ids.emplace_back(r->ids[i], i < r->needs.size() ? r->needs[i] : 0u);
@@ -328,6 +334,13 @@ bool upgradeSave(const std::vector<u8>& in, const std::vector<const SaveRevision
         slotOf.emplace(id, slot);
     for (size_t i = 0; i < report.added.size(); ++i)
         slotOf.emplace(report.added[i], total + static_cast<u32>(i));
+    const auto recordFor = [&](u32 id) {
+        const auto slot = slotOf.find(id);
+        if (slot == slotOf.end() || slot->second >= records)
+            return ents.end();
+        return std::find_if(ents.begin(), ents.end(),
+                            [&](const Ent& e) { return e.type == 0x102 && e.id == slot->second + 1; });
+    };
     // Dynamic scenery can retain a hidden bit after its startup visibility was corrected in the level.
     if (visibility && dbs >= 0) {
         const auto slot = slotOf.find(visibility->object);
@@ -352,11 +365,7 @@ bool upgradeSave(const std::vector<u8>& in, const std::vector<const SaveRevision
     }
     // Level objects: the record their pair names, when still of the old class, gets the rule's class.
     for (const SaveRevisionRule* r : reclass) {
-        const auto s = r->ids.empty() ? slotOf.end() : slotOf.find(r->ids[0]);
-        if (s == slotOf.end() || s->second >= records)
-            continue; // not a saved record: the level file's object is the new one
-        const auto e = std::find_if(ents.begin(), ents.end(),
-                                    [&](const Ent& x) { return x.type == 0x102 && x.id == s->second + 1; });
+        const auto e = r->ids.empty() ? ents.end() : recordFor(r->ids[0]);
         std::vector<u8> d;
         if (e == ents.end() || !unzlib(&in[e->off], e->size, d) || d.size() < 4 ||
             (rd32(d.data()) & 0xFFFF) != r->fromClass)
@@ -364,6 +373,34 @@ bool upgradeSave(const std::vector<u8>& in, const std::vector<const SaveRevision
         wr32(d, 0, (rd32(d.data()) & 0xFFFF0000u) | r->toClass);
         patches.push_back({e->type, e->id, e->sub, zlibStored(d), false});
         ++report.reclassed;
+    }
+    if (!restoreWeapons.empty() && dbs >= 0) {
+        const Ent& db = ents[static_cast<size_t>(dbs)];
+        std::vector<std::string> databases;
+        std::vector<u8> data;
+        if (unzlib(&in[db.off], db.size, data) && readDatabases(data, databases)) {
+            const auto resources = std::find_if(databases.begin(), databases.end(), [](const std::string& name) {
+                return name.ends_with("/resources/resources");
+            });
+            // NPC weapon refs use the engine's database number. The save table omits its first two slots.
+            const auto weaponDb = static_cast<u32>(resources - databases.begin()) + 2;
+            if (resources != databases.end() && weaponDb <= 0xffffu) {
+                for (const SaveRevisionRule* r : restoreWeapons) {
+                    const auto e = r->ids.empty() ? ents.end() : recordFor(r->ids[0]);
+                    if (e == ents.end() || !unzlib(&in[e->off], e->size, data) || data.size() < kNpcWeaponRef + 4 ||
+                        rd32(&data[kNpcWeaponRef]) != kEmptyWeapon)
+                        continue;
+                    const u32 owner = rd32(data.data());
+                    const u32 ownerDb = owner >> 16;
+                    if ((owner & 0xffffu) != r->fromClass || ownerDb >= databases.size() ||
+                        !databases[ownerDb].ends_with("/npc/npcs"))
+                        continue;
+                    wr32(data, kNpcWeaponRef, (weaponDb << 16) | r->toClass);
+                    patches.push_back({e->type, e->id, e->sub, zlibStored(data), false});
+                    ++report.weaponsRestored;
+                }
+            }
+        }
     }
     for (const SaveRevisionRule* r : relink) {
         const auto dragon = slotOf.find(r->ids[0]);

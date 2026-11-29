@@ -505,6 +505,7 @@ was made with, and the game refuses a save it cannot vouch for.
   save_replaced_effects = ["1 | OotF 01 - Ruined Village | 3a2b 48d5 | 321687 197611"] # rev | level | class inert | x z
   save_reset_togglers = ["1 | OotF 01 - Ruined Village | 2337 2684"]                 # rev | level | toggler ...
   save_reclassed_objects = ["5 | OotF 04 - Grimstone Mines | 2676 | 3f8 8ac"]       # rev | level | uid | class new
+  save_restored_npc_weapons = ["7 | OotF 01 - Ruined Village | 1399 | c19 48f9"]    # rev | level | uid | NPC class weapon class
   # save_relinked_powerups = ["<rev> | <level> | <dragon> <power-up> ..."]           # read by the game, not written yet
   ```
 
@@ -520,7 +521,9 @@ was made with, and the game refuses a save it cannot vouch for.
   the inert twin class (same database, same engine class, no particles or sound: the converter adds `<name> (off)`);
   a dragon record whose power-up list is empty with the "taken" mark gets its power-up slots back; a toggler record's
   saved state word `(state << 16) | 121` gets state 0; the record a pair names for a reclassed uid, when its class id
-  is the old one, gets the new class of the same database. A save it cannot parse is read as it is (logged). Log: `[saves]
+  is the old one, gets the new class of the same database. An NPC weapon rule supplies a Resources weapon to the named
+  NPC record when its class matches and its saved weapon is empty. The converter reads these IDs from the converted
+  Ruined Village placement and its `Weapon Object` override. A save it cannot parse is read as it is (logged). Log: `[saves]
   <file> (pack '<id>' revision 0 < 1): upgraded on load: ...`.
 
   The converter computes the lists: added objects are the `obj|` layout keys missing from the previous pack (or, when

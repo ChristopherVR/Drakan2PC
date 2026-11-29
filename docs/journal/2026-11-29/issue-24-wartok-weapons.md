@@ -29,3 +29,28 @@ A quicksave made after approaching the unarmed Wartok loaded with the rebuilt pa
 The converter fix takes effect when the level instantiates the creature. A separate diagnostic copy of the quicksave
 restored the enemy's saved weapon reference and Rynn lost 20 HP after loading. That experiment changed only the copied
 save and does not run during an ordinary load.
+
+## Review against the installed pack
+
+On `main` at `52993123`, a 23-level conversion against the installed pack kept build `493b53de681b8791` at save
+revision 6. The installed pack had an empty `Weapon Object` reference for object 1399. The rebuilt pack resolves that
+reference to `battle jug`. The converter regression test for override-only classes passed.
+
+On Windows with D3D11, the installed pack reproduced the unarmed Wartok. A fresh Ruined Village run with the
+rebuilt pack showed the jug. After reloading a quicksave from that run and walking closer, Rynn took a 10 HP hit.
+A quicksave from the installed pack also loaded with the rebuilt pack, but its Wartok remained unarmed. The runs used
+copied or empty memory cards. The captures and logs are in `build/review/issue24/audit-*`.
+
+The converter change entered `main` in `7f888617`, after the [v0.1.49 release](https://github.com/ChristopherVR/Drakan2PC/releases/tag/v0.1.49).
+
+## Existing quicksave repair
+
+The converter now adds a `save_restored_npc_weapons` rule for object 1399 using the weapon class from its converted
+placement. The 23-level rebuild kept build `493b53de681b8791` and opened save revision 7. The game's memory-card read
+filter resolves the weapon database and fills the saved weapon field when the NPC class matches and the field is empty.
+
+The control quicksave came from normal campaign play on revision 6. On Windows with D3D11, F8 loaded it with the old
+pack and Rynn stayed at 100 HP. The rebuilt game and pack loaded a second copy, displayed the battle jug, and took
+Rynn to 70 HP. The WebGPU run also ended at 70 HP. F5 wrote revision 7 with weapon reference `0x348f9`. The source
+quicksave retained its original SHA-256. The runs are under `build/review/issue24/baseline-campaign-reload`,
+`repaired-campaign-d3d11`, and `repaired-campaign-reload`.

@@ -124,6 +124,7 @@ export interface ModMeta {
     saveRelinkedPowerUps?: string[];
     saveResetTogglers?: string[];
     saveReclassedObjects?: string[];
+    saveRestoredNpcWeapons?: string[];
 }
 
 /** A `one_way_exits` entry: `Level title @ x, y, z` (numbers, the exit object's position). */
@@ -271,6 +272,7 @@ export function buildManifestToml(m: ModMeta): string {
             ['save_relinked_powerups', m.saveRelinkedPowerUps],
             ['save_reset_togglers', m.saveResetTogglers],
             ['save_reclassed_objects', m.saveReclassedObjects],
+            ['save_restored_npc_weapons', m.saveRestoredNpcWeapons],
         ];
         for (const [key, v] of lines) if (v?.length) l.push(`${key} = [${v.map(tomlStr).join(', ')}]`);
     }

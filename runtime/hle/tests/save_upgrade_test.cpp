@@ -443,6 +443,46 @@ int main() {
         CHECK(upgradeSave(out, rules({}, {&re}), again, rep, err) && rep.reclassed == 0 && again == out);
     }
 
+    {
+        auto src = levelSave();
+        std::vector<u8> databases;
+        p32(databases, 3);
+        for (const std::string name : {"cdrom0:/English/Common/System/System", "cdrom0:/English/Common/NPC/NPCs",
+                                       "cdrom0:/English/Common/Resources/Resources"}) {
+            p16(databases, static_cast<u32>(name.size() + 1));
+            databases.insert(databases.end(), name.begin(), name.end());
+            databases.push_back(0);
+        }
+        src.push_back({0x22, 0, 0, std::move(databases)});
+        std::memset(&src[0].data[0x6c], 0xff, 4);
+        std::memset(&src[2].data[0x6c], 0xff, 4);
+        const auto file = container(src);
+        SaveRevisionRule weapon;
+        const std::string line = "7 | L | 10 | 3a2b 48f9";
+        const bool parsed = parseSaveRevisionRule(line, SaveRevisionRule::Kind::RestoreNpcWeapons, weapon);
+        CHECK(parsed);
+        if (parsed) {
+            CHECK(formatSaveRevisionRule(weapon) == line);
+            std::vector<u8> out;
+            SaveUpgradeReport report;
+            std::string err;
+            CHECK(upgradeSave(file, rules({}, {&weapon}), out, report, err) && report.changed());
+            src[0].data[0x6c] = 0xf9;
+            src[0].data[0x6d] = 0x48;
+            src[0].data[0x6e] = 4; // Resources is at index 2 in this save.
+            src[0].data[0x6f] = 0;
+            std::vector<Entry> upgraded;
+            CHECK(entries(out, upgraded) && upgraded.size() == src.size());
+            if (upgraded.size() == src.size())
+                for (size_t i = 0; i < src.size(); ++i)
+                    CHECK(upgraded[i].data == src[i].data);
+            std::vector<u8> again;
+            CHECK(upgradeSave(out, rules({}, {&weapon}), again, report, err) && !report.changed() && again == out);
+            weapon.ids[0] = 20; // untouched level object, without a saved record
+            CHECK(upgradeSave(file, rules({}, {&weapon}), again, report, err) && !report.changed() && again == file);
+        }
+    }
+
     printf("save_upgrade_test: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

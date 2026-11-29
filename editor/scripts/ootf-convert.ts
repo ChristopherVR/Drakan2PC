@@ -54,6 +54,7 @@ import {
     formatSaveReplacedEffects,
     formatSaveResetTogglers,
     formatSaveReclassedObjects,
+    formatSaveRestoredNpcWeapon,
     packSaveLayout,
     planSaveRevisions,
     readSaveRevisions,
@@ -68,6 +69,11 @@ import {
     loadPcLevel,
     ps2BlobFor,
     pcLevelName,
+    FIELD_CLASS,
+    fieldBase,
+    objectParamSpecs,
+    odbStemForDependency,
+    type SaveNpcWeapon,
     ps2ModelSwapFromEdits,
     ps2TextureSwapFromEdits,
     type PcFileSource,
@@ -565,6 +571,30 @@ for (const w of [...res.warnings, ...pack.warnings]) console.warn('warning:', w)
             if (level) reclasses.push({ level, ...object });
         }
     }
+    // Issue 24: the earlier cellar Wartok's saved record has no jug even after the level override is fixed.
+    const npcWeapons: SaveNpcWeapon[] = [];
+    const village = res.levels.find((l) => l.title === 'OotF 01 - Ruined Village');
+    const wartok = village?.parts.objects.objects.find((o) => o.id === 1399);
+    if (village && wartok) {
+        const owner = village.parts.header.dependencies.find((d) => d.dbIndex === wartok.dbIndex)?.path.text;
+        const weapon = objectParamSpecs(wartok).find(
+            (p) => fieldBase(p.type) === FIELD_CLASS && p.name.trim().toLowerCase() === 'weapon object',
+        )?.value;
+        if (owner && odbStemForDependency(owner) === 'NPCS' && typeof weapon === 'number' && weapon & 0xffff) {
+            const dependencies = dbFiles.get('NPCS')?.text ?? '';
+            for (const entry of dependencies.matchAll(/^(\d+)\s+(.+?)\s*$/gm)) {
+                if (Number(entry[1]) === weapon >>> 16 && odbStemForDependency(entry[2]!) === 'RESOURES') {
+                    npcWeapons.push({
+                        level: village.title,
+                        id: wartok.id,
+                        npcClass: wartok.classId,
+                        weaponClass: weapon & 0xffff,
+                    });
+                    break;
+                }
+            }
+        }
+    }
     const { revisions, bumped } = planSaveRevisions(
         previousRevisions,
         choice.kept,
@@ -577,6 +607,7 @@ for (const w of [...res.warnings, ...pack.warnings]) console.warn('warning:', w)
         new Map(Object.entries(res.saveTogglers ?? {})),
         new Map(Object.entries(res.saveAddRequires ?? {})),
         reclasses,
+        npcWeapons,
     );
     pack.files['mod.toml'] = strToU8(
         buildManifestToml({
@@ -591,13 +622,14 @@ for (const w of [...res.warnings, ...pack.warnings]) console.warn('warning:', w)
                       saveRelinkedPowerUps: revisions.relinked.map(formatSaveRelinkedPowerUps),
                       saveResetTogglers: revisions.resetTogglers.map(formatSaveResetTogglers),
                       saveReclassedObjects: revisions.reclassed.map(formatSaveReclassedObjects),
+                      saveRestoredNpcWeapons: revisions.restoredNpcWeapons.map(formatSaveRestoredNpcWeapon),
                   }
                 : {}),
         }),
     );
     if (revisions.revision)
         console.log(
-            `save revision ${revisions.revision}${bumped ? ' (new)' : ''}: older saves get ${revisions.added.reduce((n, a) => n + a.ids.length, 0)} added object(s), ${revisions.replaced.length} retired effect(s), ${revisions.relinked.length} relinked dragon(s), ${revisions.resetTogglers.reduce((n, t) => n + t.ids.length, 0)} reset toggler(s) and ${revisions.reclassed.length} reclassed object(s) when they load`,
+            `save revision ${revisions.revision}${bumped ? ' (new)' : ''}: older saves get ${revisions.added.reduce((n, a) => n + a.ids.length, 0)} added object(s), ${revisions.replaced.length} retired effect(s), ${revisions.relinked.length} relinked dragon(s), ${revisions.resetTogglers.reduce((n, t) => n + t.ids.length, 0)} reset toggler(s), ${revisions.reclassed.length} reclassed object(s) and ${revisions.restoredNpcWeapons.length} restored NPC weapon(s) when they load`,
         );
     for (const line of [
         ...revisions.added.map(formatSaveAddedObjects),
@@ -605,6 +637,7 @@ for (const w of [...res.warnings, ...pack.warnings]) console.warn('warning:', w)
         ...revisions.relinked.map(formatSaveRelinkedPowerUps),
         ...revisions.resetTogglers.map(formatSaveResetTogglers),
         ...revisions.reclassed.map(formatSaveReclassedObjects),
+        ...revisions.restoredNpcWeapons.map(formatSaveRestoredNpcWeapon),
     ])
         console.log(`  ${line}`);
     const d = choice.diff;

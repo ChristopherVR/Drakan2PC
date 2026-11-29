@@ -35,6 +35,7 @@ struct SaveRevisionRule {
         ResetTogglers,  // manifest `save_reset_togglers = ["<rev> | <level title> | <toggler id> ..."]`
         ReclassObjects, // manifest `save_reclassed_objects = ["<rev> | <level title> | <object id> | <class hex> <class
                         // hex>"]`
+        RestoreNpcWeapons, // manifest `save_restored_npc_weapons = ["<rev> | <level> | <id> | <NPC hex> <weapon hex>"]`
     };
     Kind kind = Kind::AddObjects;
     int revision = 0;     // the pack revision that made the change: applies to saves of an older revision
@@ -47,6 +48,7 @@ struct SaveRevisionRule {
     // `fromClass` and whose position is within kEffectRadius (x / z) of (x, z) get class `toClass` (same database).
     // ReclassObjects: the saved record of level object `ids[0]`, when its class id is `fromClass`, gets `toClass` (same
     // database): a sound object whose old record lacks the PC defaults the pack now writes onto the object.
+    // RestoreNpcWeapons: the saved NPC class in NPCs and the missing weapon class in Resources, respectively.
     u16 fromClass = 0, toClass = 0;
     float x = 0, z = 0;
 };
@@ -90,10 +92,12 @@ struct SaveUpgradeReport {
     size_t relinked = 0;    // dragons whose power-up links were restored
     size_t togglers = 0;    // togglers whose saved state was cleared
     size_t reclassed = 0;   // level object records given their rule's class
+    size_t weaponsRestored = 0;
     size_t reclassified = 0;
     bool visibilityRestored = false;
     bool changed() const {
-        return !added.empty() || replaced || relinked || togglers || reclassed || reclassified || visibilityRestored;
+        return !added.empty() || replaced || relinked || togglers || reclassed || weaponsRestored || reclassified ||
+               visibilityRestored;
     }
 };
 
@@ -108,6 +112,7 @@ struct SaveUpgradeReport {
 //  for
 //    the power-ups the save names (in a pair, or added above); any other layout is left alone;
 //  * ReclassObjects: the record a pair names for the object id, when of the rule's class, gets the new class;
+//  * RestoreNpcWeapons: a saved NPC of the rule's class gets the Resources weapon if it has an empty weapon field;
 //  * ResetTogglers: a saved toggler record with exactly one (state << 16) | kTogglerEngine word of a state 1..255 after
 //    the common header gets state 0.
 // The container keeps every other entry; bytes after the index (an old, longer save the game overwrote in place) are
