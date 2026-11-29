@@ -395,8 +395,9 @@ All records of a model share its SRSC id.
   is not stopped by a prop's sphere, and she pushes 100 to 150 units past thin listed polygons (a cage's bars); a box
   without polygons stops her outside it. The converter maps the PC lists through its polygon splits and reorders and gives
   cage models one solid box ([cage collision](../journal/2026-11-08/ootf-cage-collision.md)).
-* **0x0211 (strip display list) [disc]**: the engine uses it for skinned models, the Birch tree class and drawn
-  projectiles. All 32 class-95 projectiles referencing a local RESOURES model on the PAL disc have this record.
+* **0x0211 (strip display list) [disc]**: the engine uses it for skinned models, the Birch tree class, rigid turrets,
+  and drawn projectiles. The Order of the Flame converter builds this list for the rigid Islands tower crystals
+  (class 37). All 32 class-95 projectiles referencing a local RESOURES model on the PAL disc have this record.
   Layout, little endian, unaligned:
   `u32 1, u32 V, u32 0`, V vertex groups as `count[0], cum[0], count[1], cum[1] .. count[V-1]` (`cum` = start of the next group,
   padded to a multiple of 4; the 0x0203 vertex count is the padded total, pad vertices are zero), `u32 batchCount, u32 texture of
