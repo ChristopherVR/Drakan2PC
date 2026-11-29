@@ -110,7 +110,8 @@ std::thread g_thread;
 std::string g_name = "Rynn";
 uint64_t g_profileHash = 0;
 std::mutex g_levelM;
-std::string g_levelName; // last loaded level stem, for the host's MatchConfig
+std::string g_levelName;      // last loaded level stem, for the host's MatchConfig
+bool g_levelPlayable = false; // guarded by g_levelM
 
 void netLog(const char* fmt, ...) {
     char buf[256];
@@ -192,7 +193,7 @@ std::deque<LevelChangeOut> g_lcOut; // EE thread (exit listener) -> network thre
 // fires the same exit; when the next level has finished loading its hash must equal the message's destHash.
 struct FollowCheck {
     bool active = false;
-    uint32_t destHash = 0, srcHash = 0;
+    uint32_t destHash = 0;
     float exit[3] = {0, 0, 0};
     uint64_t loadsAtStart = 0; // g_levelLoads when the wait for a load began
     double startedAt = 0;
@@ -200,13 +201,20 @@ struct FollowCheck {
     int attempt = 0;
 };
 std::mutex g_followM;
-FollowCheck g_followIn;                // network thread -> EE thread
-bool g_followNew = false;              // guarded by g_followM
-std::atomic<uint64_t> g_levelLoads{0}; // playable level loads finished (written by the lifecycle listener)
-FollowCheck g_follow;                  // EE thread
+std::deque<drakan::net::LevelChange> g_followIn; // network thread -> EE thread, oldest exit first
+bool g_followReset = false;                      // guarded by g_followM
+std::atomic<uint64_t> g_levelLoads{0};           // playable level loads finished (written by the lifecycle listener)
+FollowCheck g_follow;                            // EE thread
 uint32_t g_testDestHash = 0; // test aid DRAKAN_NET_TEST_LC_DEST=<level name>: the destination the follower expects
 constexpr double kFollowTimeoutSec = 45.0; // no level load after the message: the exit did not fire, fire it again
 constexpr int kFollowMaxAttempts = 3;
+
+void resetFollow() {
+    std::lock_guard<std::mutex> l(g_followM);
+    g_followIn.clear();
+    g_followReset = true;
+    drakan_levelchange::cancelFollow();
+}
 
 // ---- combat (PvP) state shared between the network thread, the EE thread and the UI ----
 struct ClaimOut {
@@ -711,15 +719,9 @@ private:
         netLog("player %u changed level through the exit at %.0f %.0f %.0f (destination hash %08x): following",
                lc.player, static_cast<double>(lc.exit[0]), static_cast<double>(lc.exit[1]),
                static_cast<double>(lc.exit[2]), lc.destHash);
-        drakan_levelchange::followExit(lc.exit[0], lc.exit[1], lc.exit[2]);
         std::lock_guard<std::mutex> fl(g_followM);
-        g_followIn = FollowCheck();
-        g_followIn.active = true;
-        g_followIn.destHash = g_testDestHash ? g_testDestHash : lc.destHash;
-        g_followIn.srcHash = g_levelHash.load();
-        g_followIn.loadsAtStart = g_levelLoads.load();
-        std::memcpy(g_followIn.exit, lc.exit, sizeof g_followIn.exit);
-        g_followNew = true;
+        if (g_followIn.size() < 2 * drakan::net::kMaxCoopRoute)
+            g_followIn.push_back(lc);
     }
     void onEvent(const drakan::net::Hit& hit, uint64_t) {
         netLog("hit: player %u hit player %u for %u (weapon %u), health now %u", hit.attacker, hit.victim, hit.damage,
@@ -831,6 +833,7 @@ private:
                 g_levelHash.store(0);
             if (client_.phase() ==
                 MatchPhase::Lobby) { // the match is over: a New Game from the title is an ordinary one
+                resetFollow();
                 std::lock_guard<std::mutex> l(g_launchM);
                 setRedirect("");
             }
@@ -1310,6 +1313,7 @@ void endSession(drakan::net::MatchClient& client, drakan::net::MatchServer* serv
     }
     g_coopMode.store(false);
     resetCoopTransport();
+    resetFollow();
     // Everything the match latched goes back to singleplayer: the arena world mode (it only follows the session
     // inside the loop above, so a Quit to Title left it on and the next Continue / New Game loaded the arena version
     // of the level, issue #1), the player ids, the New Game level redirect and the launch.
@@ -1908,7 +1912,7 @@ void install(PS2Runtime& rt) {
     drakan_lifecycle::subscribe(Kind::AfterSaveRestore, [](const drakan_lifecycle::Event&) {
         // A restore that failed before its Level_Load leaves the old level loaded: take it back.
         std::lock_guard<std::mutex> lk(g_levelM);
-        if (g_levelHash.load() == 0 && !g_levelName.empty() && g_levelName.rfind("Level 0", 0) != 0)
+        if (g_levelHash.load() == 0 && g_levelPlayable)
             g_levelHash.store(fnv32(g_levelName));
     });
     drakan_lifecycle::subscribe(Kind::BeforeSaveWrite, [](const drakan_lifecycle::Event&) { forgetGhosts(); });
@@ -1916,21 +1920,26 @@ void install(PS2Runtime& rt) {
         if (!e.ok || e.level.empty())
             return;
         std::string name = e.level;
+        bool directLaunch = false;
         {
             // A menu launch loads its level under the first level's name (file redirect, the engine and the lifecycle
             // hooks still report "Level 1A - Surdana"): the match level is the real name.
             std::lock_guard<std::mutex> lk(g_launchM);
             if (g_redirectActive.load() && name == g_redirectFrom && !g_matchLevel.empty())
                 name = g_matchLevel;
-        }
-        {
-            std::lock_guard<std::mutex> lk(g_levelM);
-            g_levelName = name;
+            directLaunch =
+                g_redirectActive.load() && name == g_matchLevel && drakan_game::isDiscCutsceneLevel(g_redirectFrom);
         }
         // "Level 0 - Intro" is the opening cut scene: Rynn is there but a second actor breaks it (a ghost spawned in it
         // made the guest jump to a null target, docs/journal/2026-10-31/netplay-spike.md), so it is not a level for
         // ghosts. Spawns also wait kSettleSec after a load (the engine is still creating its own actors).
-        const bool playable = name.rfind("Level 0", 0) != 0;
+        const bool playable =
+            !drakan_game::isDiscCutsceneLevel(name) && (directLaunch || !drakan_game::isDiscCutscenePath(e.path));
+        {
+            std::lock_guard<std::mutex> lk(g_levelM);
+            g_levelName = name;
+            g_levelPlayable = playable;
+        }
         g_levelHash.store(playable ? fnv32(name) : 0);
         if (playable)
             ++g_levelLoads;
@@ -2014,10 +2023,20 @@ void install(PS2Runtime& rt) {
 void serviceFollow(double t, uint32_t myLevel) {
     {
         std::lock_guard<std::mutex> l(g_followM);
-        if (g_followNew) {
-            g_follow = g_followIn;
+        if (g_followReset) {
+            g_follow = {};
+            g_followReset = false;
+        }
+        if (!g_follow.active && myLevel && !g_followIn.empty()) {
+            const auto lc = g_followIn.front();
+            g_followIn.pop_front();
+            g_follow = {};
+            g_follow.active = true;
+            g_follow.destHash = g_testDestHash ? g_testDestHash : lc.destHash;
+            g_follow.loadsAtStart = g_levelLoads.load();
             g_follow.startedAt = t;
-            g_followNew = false;
+            std::memcpy(g_follow.exit, lc.exit, sizeof g_follow.exit);
+            drakan_levelchange::followExit(lc.exit[0], lc.exit[1], lc.exit[2]);
         }
     }
     FollowCheck& f = g_follow;
@@ -2042,7 +2061,7 @@ void serviceFollow(double t, uint32_t myLevel) {
         netLog("level follow: giving up, no exit of this level leads to '%s' (hash %08x)",
                want.empty() ? "an unknown level" : want.c_str(), f.destHash);
         addChat(0, "", "Could not follow the leader to " + (want.empty() ? std::string("the next level") : want));
-        f.active = false;
+        resetFollow();
         return;
     }
     if (g_levelLoads.load() > f.loadsAtStart) {
@@ -2065,7 +2084,7 @@ void serviceFollow(double t, uint32_t myLevel) {
         addChat(0, "", "Level mismatch: you are in " + have + ", the leader is in " + (want.empty() ? "?" : want));
         if (++f.attempt > kFollowMaxAttempts) {
             netLog("level follow: giving up after %d attempts", kFollowMaxAttempts);
-            f.active = false;
+            resetFollow();
             return;
         }
         f.retryAt = t + 4.0; // the exit list is scanned about once a second after a load
@@ -2075,7 +2094,7 @@ void serviceFollow(double t, uint32_t myLevel) {
         if (++f.attempt > kFollowMaxAttempts) {
             netLog("level follow: giving up, the exit never fired (%d attempts)", kFollowMaxAttempts);
             addChat(0, "", "Could not follow the leader through the level exit");
-            f.active = false;
+            resetFollow();
             return;
         }
         netLog("level follow: no level load %.0f s after the message, firing the exit again (attempt %d)",

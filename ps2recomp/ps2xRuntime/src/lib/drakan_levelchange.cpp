@@ -791,9 +791,7 @@ void onLevelEvent(const drakan_lifecycle::Event& e) {
         }
         g_fireKey = {};
         g_currentLevel = e.level;
-        const size_t filename = e.path.find_last_of("/\\");
-        g_discCutscene =
-            drakan_game::isDiscCutsceneLevel(e.path.substr(filename == std::string::npos ? 0 : filename + 1));
+        g_discCutscene = drakan_game::isDiscCutscenePath(e.path);
         drakan_ws::setCurrentLevel(e.level); // a pack's level_aspect for this level, if any
         g_following = false;
         {
@@ -1076,6 +1074,11 @@ bool followExit(float x, float y, float z) {
     g_followPos[2] = z;
     g_haveFollow = true;
     return true;
+}
+
+void cancelFollow() {
+    std::lock_guard<std::mutex> l(g_wm);
+    g_haveFollow = false;
 }
 
 uint64_t framesInLevel() {

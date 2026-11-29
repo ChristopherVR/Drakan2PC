@@ -348,7 +348,7 @@ int main() {
 
     // v6: co-op messages round trip, strict lengths and ranges.
     {
-        static_assert(kProtocolVersion == 13);
+        static_assert(kProtocolVersion == 14);
         CoopAuthority a;
         a.player = 2;
         CoopAuthority ao;

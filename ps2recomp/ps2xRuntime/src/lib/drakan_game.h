@@ -94,6 +94,7 @@ bool isCampaignPackLevel(const std::string& level);
 std::string mapLevelName(const std::string& requested);
 // "Level 0 - ..." is the opening cut scene level of the disc; a campaign pack's start level is not one.
 bool isDiscCutsceneLevel(const std::string& level);
+bool isDiscCutscenePath(const std::string& path);
 // The rules of a campaign id (`campaign = "..."`): 1-32 of a-z 0-9 _ -, a letter or digit first, not d1 / d2 /
 // drakan / ask. A save folder suffix: 1-32 of letters, digits, _ -.
 bool validCampaignId(const std::string& id);

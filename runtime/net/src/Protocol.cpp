@@ -152,7 +152,7 @@ void Reject::write(ByteWriter& w) const {
     w.str(message);
 }
 bool Reject::read(ByteReader& r) {
-    readEnum(r, reason, 5);
+    readEnum(r, reason, static_cast<uint8_t>(RejectReason::CoopRouteUnavailable));
     serverVersion = r.u16();
     message = r.str(kMaxRejectMessageLength);
     return r.ok();

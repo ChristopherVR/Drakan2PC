@@ -35,6 +35,8 @@ When the match ends, the results screen shows the standings. The host chooses **
 2. The host chooses **Host Game**, picks a campaign level and chooses **Begin Game**. Friends choose **Join Game** and connect as above.
 3. Players share creatures and cannot hurt each other. The host takes campaign exits for the party. If a guest reaches the exit first, they stay in the current level until the host takes it.
 
+A player who joins after the host has moved on starts at the match's starting level and follows the host's recorded exits in order. They see the party when they reach its current level. If the game reports that the route is too long, start a new co-op match at the level you want to play.
+
 Each player mounts and controls their own Arokh wherever the campaign lets them. Other players see the dragon and rider. When a player dismounts, their dragon stays at its last position. If a selected character is unavailable in a level, other players see Rynn in their place.
 
 Save Game and F5 save to your own local slots. To load a save, leave the match and use Load Game or F8 from the title. A save restores your local campaign. To play together again, set up a new co-op match and select a starting level.

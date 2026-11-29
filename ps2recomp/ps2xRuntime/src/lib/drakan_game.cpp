@@ -345,4 +345,10 @@ bool isDiscCutsceneLevel(const std::string& level) {
     return level.rfind("Level 0", 0) == 0;
 }
 
+bool isDiscCutscenePath(const std::string& path) {
+    const size_t separator = path.find_last_of("/\\");
+    const size_t filename = separator == std::string::npos ? 0 : separator + 1;
+    return path.compare(filename, 7, "Level 0") == 0;
+}
+
 } // namespace drakan_game

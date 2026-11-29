@@ -1,4 +1,4 @@
-# Netcode: protocol v10, authority model, `runtime/net`
+# Netcode: protocol v14, authority model, `runtime/net`
 
 Status 2026-10-31 (later): protocol v6 adds the **co-op game mode** and a real `LevelChange` message (see "Co-op mode
 (protocol v6)"); co-op rides the same session as deathmatch and the hidden `@@LC` chat line is gone. Earlier the same day: the protocol, match state machine, transports and the headless `drakan_server` exist and are tested;
@@ -290,8 +290,16 @@ the receiver uses Rynn's body. A missing rider body leaves the mounted dragon in
 
 The host and guests can write local saves and quicksaves. The pause menu and F8 block user-initiated loads while playing
 co-op, leaving the native level-transition and death mechanisms available to the campaign. The saved file restores a
-local game. Session roster and authority are held by the network match. A player who joins after a campaign exit still
-starts at the match's original level and needs a new match to start together at the later level.
+local game. Session roster and authority are held by the network match.
+
+### Late co-op joins
+
+Protocol v14 records up to 64 accepted authority exits for each co-op match. The server sends them in order to a
+late joiner, followed by any new exits on the same reliable channel. The guest loads the match's starting level,
+waits for its own playable world, and runs each exit through the normal follow path. A successful destination check
+releases the next exit. A terminal follow failure clears the pending route. Converted intro scenes are identified by
+their original disc path so they cannot consume the first exit. A route longer than 64 exits rejects new joiners with
+a message to start a new match. A fresh match clears the route.
 
 ## Authority model
 
@@ -1181,7 +1189,7 @@ breath damage, reload and energy values, including the arena recharge multiplier
 and spawn its converted poison projectile. The server implements pursuit and targeting for the port.
 
 The bound dragon and rider take damage separately. Killing either transfers the dragon at its last position and restores
-its health. The bound dragon's health cannot be restored by pickups. Use the same converted pack and protocol version 13
+its health. The bound dragon's health cannot be restored by pickups. Use the same converted pack and protocol version 14
 on both peers.
 
 The [parity verification](../journal/2026-11-22/ootf-parity-verification.md) records the map audit and the two-client

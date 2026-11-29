@@ -68,6 +68,7 @@ void setDestinationTextHook(std::function<std::string(const std::string& group, 
 void setExitListener(std::function<void(const float* pos3)> listener);
 // Fires the exit of this level at that world position (same level data on both machines). Waits for a level to be up.
 bool followExit(float x, float y, float z);
+void cancelFollow();
 
 // Frames since the last level finished loading (0 while loading). For harnesses / panel.
 uint64_t framesInLevel();

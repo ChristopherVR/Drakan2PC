@@ -56,12 +56,15 @@ def main() -> int:
     ap.add_argument("--shots", type=int, default=28)
     ap.add_argument("--raw", action="append", default=[], help='real: extra recipe line for A, e.g. "12000 key down W"')
     ap.add_argument("--level", default=SURDANA, help='real: START_LEVEL, e.g. "Level 4B - Northern Tundra"')
+    ap.add_argument("--require-remount", action="store_true", help="real: require a native remount visible to B")
     ap.add_argument("--exe", type=Path, default=ROOT / "build" / "final-game" / "bin" / "drakan.exe")
     ap.add_argument("--src", type=Path, default=ROOT / "dist" / "DrakanPC")
     ap.add_argument("--timeout", type=int, default=120)
     ap.add_argument("--turn", action="store_true", help="every instance looks around slowly")
     ap.add_argument("--env", action="append", default=[], metavar="K=V", help="extra environment, all instances")
     a = ap.parse_args()
+    if a.require_remount and a.scenario != "real":
+        ap.error("--require-remount requires the real scenario")
     name = a.name or "dg_" + a.scenario.replace("-", "_")
 
     three = a.scenario.startswith("three")
@@ -175,10 +178,15 @@ def main() -> int:
         n_re = len(re.findall(r"dragon of player \d+ re-mounted", text["b"]))
         checks["b: dragon spawned once, parked twice, re-mounted once"] = (n_spawn, n_park, n_re) == (1, 2, 1)
     elif a.scenario == "real":
-        checks["a: native mount then dismount"] = bool(
-            re.search(r"mountChanged[^\n]+mount=1->2[\s\S]*mountChanged[^\n]+mount=2->1", text["a"])
-        )
-        checks["b: observed the dismount"] = bool(re.search(r"dragon of player \d+ parked", text["b"]))
+        local = re.findall(r"mountChanged[^\n]+mount=(\d->\d)", text["a"])
+        remote = re.findall(r"dragon of player \d+ (spawned|parked|re-mounted)", text["b"])
+        checks["a: native mount then dismount"] = local[:2] == ["1->2", "2->1"]
+        checks["b: observed the dismount"] = remote[:2] == ["spawned", "parked"]
+        if a.require_remount:
+            checks["a: native remount"] = local[:3] == ["1->2", "2->1", "1->2"]
+            checks["b: observed the remount on the same dragon"] = (
+                remote[:3] == ["spawned", "parked", "re-mounted"] and remote.count("spawned") == 1
+            )
     elif a.scenario == "three-ravens":
         for k in keys:
             checks[f"{k}: native mounted start"] = bool(re.search(r"mountChanged[^\n]+mount=1->2", text[k]))

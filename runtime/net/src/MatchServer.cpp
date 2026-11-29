@@ -387,6 +387,10 @@ void MatchServer::onHello(PeerId peer, Peer& state, const std::vector<uint8_t>& 
         reject(peer, state, RejectReason::ServerFull, "server full");
         return;
     }
+    if (phase_ == MatchPhase::Playing && options_.config.mode == MatchMode::Coop && !coopRouteComplete_) {
+        reject(peer, state, RejectReason::CoopRouteUnavailable, "Co-op route is too long. Start a new match to join.");
+        return;
+    }
 
     PlayerId id = kNoPlayer;
     for (PlayerId c = 1; c <= kMaxPlayers; ++c)
@@ -452,6 +456,9 @@ void MatchServer::onHello(PeerId peer, Peer& state, const std::vector<uint8_t>& 
     }
 
     if (phase_ == MatchPhase::Playing) {
+        if (options_.config.mode == MatchMode::Coop)
+            for (const auto& exit : coopRoute_)
+                sendTo(peer, encode(exit), Channel::Reliable);
         for (size_t i = 0; i < pickupBackAtMs_.size(); ++i) { // the newcomer learns which arena pickups are gone
             if (pickupBackAtMs_[i] != 0 || !options_.arena.pickups[i].rewards.empty())
                 sendTo(peer, encode(pickupState(i)), Channel::Reliable);
@@ -540,6 +547,8 @@ void MatchServer::setPhase(MatchPhase p, bool byHost, EndReason reason) {
 }
 
 void MatchServer::resetMatch() {
+    coopRoute_.clear();
+    coopRouteComplete_ = true;
     teamKills_[0] = teamKills_[1] = 0;
     for (int32_t& t : teamScore_)
         t = 0;
@@ -1490,6 +1499,12 @@ void MatchServer::onLevelChange(ServerPlayer& p, const std::vector<uint8_t>& dat
         return;
     }
     lc.player = p.id;
+    if (options_.config.mode == MatchMode::Coop && coopRouteComplete_) {
+        if (coopRoute_.size() < kMaxCoopRoute)
+            coopRoute_.push_back(lc);
+        else
+            coopRouteComplete_ = false;
+    }
     for (auto& [id, player] : players_)
         player.nextCoopSyncMs = 0;
     ++stats_.coopRelayed;

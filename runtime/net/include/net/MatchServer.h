@@ -305,6 +305,8 @@ private:
     std::vector<FireRing> fireRings_;
     int32_t dragonHealth_ = 100;
     PlayerId coopAuthority_ = kNoPlayer;
+    std::vector<LevelChange> coopRoute_;
+    bool coopRouteComplete_ = true;
     uint32_t joinCounter_ = 0;
     std::unordered_map<PeerId, Peer> peers_;
     std::vector<ArenaDef> voteCands_;   // the results screen's candidates

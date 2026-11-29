@@ -11,7 +11,8 @@
 
 namespace drakan::net {
 
-constexpr uint16_t kProtocolVersion = 13; // v13: rider and dragon hit targets;
+constexpr uint16_t kProtocolVersion = 14; // v14: replay campaign exits for late co-op joiners;
+                                          // v13: rider and dragon hit targets;
                                           // v12: timed arena effects and neutral dragon snapshots;
                                           // v11: PickupState item choice and handoff/cast position;
                                           // v10: PlayerState.placing (flags bit 1);
@@ -23,7 +24,8 @@ constexpr uint16_t kProtocolVersion = 13; // v13: rider and dragon hit targets;
                                           // v4: weaponRight/weaponLeft record ids replace the weapon byte; v3: v3:
                                           // levelHash in PlayerState (v2: upper-body clip + channel mask)
 constexpr size_t kMaxPlayers = 16;
-constexpr size_t kMaxTeams = 4; // custom game modes: 2..4 teams (standard team deathmatch has two)
+constexpr size_t kMaxCoopRoute = 64; // recorded exits from the starting level
+constexpr size_t kMaxTeams = 4;      // custom game modes: 2..4 teams (standard team deathmatch has two)
 constexpr size_t kMaxModeIdLength = 32;
 // The first UDP port a server listens on and a LAN browser probes (kDiscoveryPortCount ports from it): kDefaultPort, or
 // the number in the DRAKAN_MP_PORT environment variable (test rigs that must not meet other instances on the PC).
@@ -51,7 +53,8 @@ enum class RejectReason : uint8_t {
     ServerFull = 2,
     BadName = 3,
     BadPassword = 4,
-    Kicked = 5 // sent to a joined player the host removed (the client reads it as a rejection with this reason)
+    Kicked = 5, // sent to a joined player the host removed
+    CoopRouteUnavailable = 6
 };
 
 enum class MsgType : uint8_t {

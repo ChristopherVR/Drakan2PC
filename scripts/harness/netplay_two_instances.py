@@ -6,6 +6,8 @@
     python scripts/harness/netplay_two_instances.py --no-level-change    # stop after the ghost screenshots
     python scripts/harness/netplay_two_instances.py --reject             # profile mismatch must be rejected (about 40 s)
     python scripts/harness/netplay_two_instances.py --coop-check transition
+    python scripts/harness/netplay_two_instances.py --coop-check late-join
+    python scripts/harness/netplay_two_instances.py --coop-check late-return
     python scripts/harness/netplay_two_instances.py --coop-check saves
     python scripts/harness/netplay_two_instances.py --pvp --card <mc0 of a save with Rynn's dagger> --port 47910
                                                                           # PvP: A hits B's ghost until B dies and respawns
@@ -55,6 +57,8 @@ SURDANA = "Level 1A - Surdana"
 # docs/journal/2026-10-31/level-change.md), B must follow it.
 TARGET = "Level 1D - City of the Damned"
 TARGET_EXIT = "city"
+LATE_ROUTES = {"late-join": [SURDANA, TARGET], "late-return": [SURDANA, TARGET, SURDANA]}
+LEVEL_LOADED = re.compile(r"afterLevelLoad level='([^']+)'[^\n]+\bok=1\b")
 
 # Times are milliseconds after each instance's own "sync play" (Rynn under control).
 RECIPE_A = """clock milliseconds
@@ -94,6 +98,20 @@ def coop_checks(scenario: str, out: Path, logs: dict[str, str], checks: dict[str
             and guest.count(target) == 1
             and "level follow: MISMATCH" not in guest
             and "level follow: giving up" not in guest
+        )
+    elif scenario in LATE_ROUTES:
+        route = LATE_ROUTES[scenario]
+        checks["a: host finished the route before B was launched"] = (
+            LEVEL_LOADED.findall(logs["a"])[-len(route) :] == route
+        )
+        guest = logs["b"]
+        arrival = "level follow: arrived in the leader's level"
+        arrived = guest.rfind(arrival)
+        checks["b: caught up from the starting level to the host's level"] = (
+            LEVEL_LOADED.findall(guest[:arrived])[-len(route) :] == route
+            and guest.count(arrival) == len(route) - 1
+            and re.search(r"ghost of player \d+ '.*' spawned", guest[arrived:]) is not None
+            and "connection lost" not in guest
         )
     elif scenario == "saves":
         for role, log in logs.items():
@@ -399,7 +417,9 @@ def main() -> int:
     ap.add_argument("--port", type=int, default=47800)
     ap.add_argument("--no-level-change", action="store_true")
     ap.add_argument("--reload", action="store_true", help="level change = A quick-saves and quick-loads (F5 / F8)")
-    ap.add_argument("--coop-check", choices=("transition", "saves"), help="verify co-op on a listen server")
+    ap.add_argument(
+        "--coop-check", choices=("transition", "saves", *LATE_ROUTES), help="verify co-op on a listen server"
+    )
     ap.add_argument("--reject", action="store_true", help="only B, against a drakan_server of another disc profile")
     ap.add_argument("--timeout", type=int, default=150, help="seconds per instance")
     ap.add_argument("--card", type=Path, help="mc0 folder copied into both private memory cards (e.g. a save)")
@@ -423,12 +443,16 @@ def main() -> int:
     if a.coop_check:
         if a.mode != "host" or a.reload or a.reject or a.pvp or a.card:
             ap.error("--coop-check uses a listen server and empty private cards")
-        a.no_level_change = a.coop_check == "saves"
+        a.no_level_change = a.coop_check != "transition"
         a.env_a += ["DRAKAN_NET_MODE=coop"]
         a.env += ["DRAKAN_COOP_CHARACTER=0"]
         if a.coop_check == "transition":
             a.env_a += [f"DRAKAN_LEVELCHANGE={TARGET_EXIT}@2200"]
             a.env_b += [f"DRAKAN_LEVELCHANGE={TARGET_EXIT}@400"]
+        elif a.coop_check in LATE_ROUTES:
+            exits = f"{TARGET_EXIT},surdana" if a.coop_check == "late-return" else TARGET_EXIT
+            a.env_a += [f"DRAKAN_LEVELCHANGE={exits}@800"]
+            a.env_b += ["DRAKAN_AUTOPRESS_UNTIL=50000"]
     if a.pvp:
         if not a.card or not a.card.is_dir():
             raise SystemExit("--pvp needs --card <mc0 folder of a save with Rynn's dagger in the usual inventory cell>")
@@ -470,6 +494,11 @@ def main() -> int:
         recipes["a"], recipes["b"] = pvp_recipes(a.weapon)
     if a.coop_check == "saves":
         recipes = {"a": coop_save_recipe(18000, 54000), "b": coop_save_recipe(29000, 50000)}
+    elif a.coop_check in LATE_ROUTES:
+        recipes = {
+            "a": "clock milliseconds\n0 sync play 60\n95000 quit\n",
+            "b": "clock milliseconds\n60000 shot late_join\n65000 quit\n",
+        }
     for k, custom in (("a", a.recipe_a), ("b", a.recipe_b)):
         if custom:
             recipes[k] = custom.read_text(encoding="utf-8")
@@ -500,6 +529,13 @@ def main() -> int:
     t0 = time.monotonic()
     try:
         for key, exe, extra, folder in (("a", exe_a, env_a, exe_a.parent), ("b", exe_b, env_b, exe_b.parent)):
+            if key == "b" and a.coop_check in LATE_ROUTES:
+                route = LATE_ROUTES[a.coop_check]
+                deadline = t0 + a.timeout
+                while LEVEL_LOADED.findall(logs["a"].read_text(encoding="latin-1"))[-len(route) :] != route:
+                    if procs["a"].poll() is not None or time.monotonic() >= deadline:
+                        raise SystemExit("Host did not load the target level before the late join")
+                    time.sleep(0.5)
             env = game_env(out / key, folder, out / key / "recipe.txt", a.timeout, extra, a.card)
             f = logs[key].open("wb")
             procs[key] = subprocess.Popen([str(exe)], cwd=folder, env=env, stdout=f, stderr=subprocess.STDOUT)
@@ -548,7 +584,7 @@ def main() -> int:
         ranged_checks(text, checks)
     elif a.pvp:
         pvp_checks(text, checks, a.frag_limit, a.melee_base_damage)
-    elif a.coop_check != "saves":
+    elif a.coop_check != "saves" and a.coop_check not in LATE_ROUTES:
         trace_report(out, text["a"], text["b"], checks)
     stats = {
         k: re.findall(r"stats: rtt ([\-\d.]+) ms, snapshots ([\d.]+)/s, states sent ([\d.]+)/s", text[k]) for k in "ab"

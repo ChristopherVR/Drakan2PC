@@ -351,7 +351,55 @@ void levelChange() {
         a.sendLevelChange(3, far);
         rig.run(100);
         CHECK(count<LevelChange>(collect(b)) == 0);
+        MatchClient& late = rig.addClient("Late", 0xC00);
+        rig.run(200);
+        CHECK(late.connected());
+        const auto events = collect(late);
+        CHECK(count<LevelChange>(events) == (mode == MatchMode::Coop ? 1u : 0u));
+        if (mode == MatchMode::Coop)
+            CHECK(first<LevelChange>(events)->destHash == 0xCAFEF00Du);
     }
+}
+
+void coopRouteReplay() {
+    Rig rig(coopOptions());
+    MatchClient& host = rig.addClient("Host", 0xC00);
+    rig.run(100);
+    startPlaying(rig);
+    const float exit[3] = {1, 2, 3};
+    CHECK(host.sendLevelChange(10, exit));
+    CHECK(host.sendLevelChange(20, exit));
+    rig.run(100);
+
+    MatchClient& late = rig.addClient("Late", 0xC00);
+    rig.run(100);
+    CHECK(host.sendLevelChange(30, exit));
+    rig.run(100);
+    std::vector<uint32_t> route;
+    for (const auto& item : collect(late))
+        if (const auto* change = std::get_if<LevelChange>(&item))
+            route.push_back(change->destHash);
+    CHECK((route == std::vector<uint32_t>{10, 20, 30}));
+    CHECK(count<LevelChange>(collect(host)) == 0);
+
+    for (size_t i = 3; i <= kMaxCoopRoute; ++i)
+        CHECK(host.sendLevelChange(40, exit));
+    rig.run(100);
+    CHECK(count<LevelChange>(collect(late)) == kMaxCoopRoute - 2);
+    MatchClient& refused = rig.addClient("After route limit", 0xC00);
+    rig.run(200);
+    CHECK(refused.rejected() && refused.rejectInfo().reason == RejectReason::CoopRouteUnavailable);
+
+    host.disconnect();
+    late.disconnect();
+    rig.run(300);
+    CHECK(rig.server->phase() == MatchPhase::Lobby);
+    MatchClient& fresh = rig.addClient("Fresh", 0xC00);
+    rig.run(100);
+    startPlaying(rig);
+    MatchClient& freshGuest = rig.addClient("Fresh guest", 0xC00);
+    rig.run(100);
+    CHECK(fresh.connected() && freshGuest.connected() && count<LevelChange>(collect(freshGuest)) == 0);
 }
 
 void versionMismatch() {
@@ -541,6 +589,7 @@ int main() {
     authorityLifecycle();
     configSwitch();
     levelChange();
+    coopRouteReplay();
     versionMismatch();
     sessionWithLoss();
     migrationWithLoss();
