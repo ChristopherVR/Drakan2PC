@@ -414,31 +414,11 @@ inline void ropeUpdateHook(uint8_t* ram, R5900Context* ctx, PS2Runtime* rt) {
     std::memcpy(ram + engine + 0x24, &tick, 4);
 }
 inline PS2Runtime::RecompiledFunction ropeLengthOriginal = nullptr;
-// Runtime class (0x100xx) of the object a carried-group entry (handle u16 at +0) names, 0 when it cannot be read:
-// handle table *(G+7c), (h-1)*8, count *(G+84); the object's class index u16 at +10 into the class table *(G+320)
-// (entries of 0x24 at +8, the class word at +8), as 3ab1f8 reads it. G = *(0x5565d4).
-inline uint32_t ropeCarriedClass(const uint8_t* ram, uint32_t entry) {
-    const uint32_t g = readWord(ram, 0x5565d4u);
-    if (g < 0x100000u || g > PS2_RAM_SIZE - 0x330)
-        return 0;
-    uint16_t h = 0, index = 0;
-    std::memcpy(&h, ram + entry, 2);
-    const uint32_t handles = readWord(ram, g + 0x7c);
-    if (h == 0 || h > readWord(ram, g + 0x84) + 1 || handles < 0x100000u || handles > PS2_RAM_SIZE - h * 8u)
-        return 0;
-    const uint32_t object = readWord(ram, handles + (h - 1u) * 8u), table = readWord(ram, g + 0x320);
-    if (object < 0x100000u || object > PS2_RAM_SIZE - 0x50 || table < 0x100000u || table > PS2_RAM_SIZE - 0x14)
-        return 0;
-    std::memcpy(&index, ram + object + 0x10, 2);
-    const uint32_t classes = readWord(ram, table + 8);
-    if (index == 0xffffu || index > readWord(ram, table + 0x10) || classes < 0x100000u ||
-        classes > PS2_RAM_SIZE - (index + 1u) * 0x24u)
-        return 0;
-    return readWord(ram, classes + index * 0x24u + 8);
-}
 // 3e4310(f12 = change, a0 = rope, a1 = move the carried objects): with a1 set it moves each carried object by
 // rope +24/+30/+3c (the rope's axis) * +48 (its scale) * change, then the group update 3ab1f8 put them back at their
-// bound offsets as soon as the rope swung. Shift the offsets by the same move (ropeCarriedOffsetShift).
+// bound offsets as soon as the rope swung. Shift the offsets by the same move (ropeCarriedOffsetShift), for every
+// entry: whatever a rope links to hangs on it. Grimstone's crank cables carry their Pulley Crank and Release Lever with
+// the counterweight Rynn rides; a crank left behind is out of reach after a few turns.
 inline void ropeLengthHook(uint8_t* ram, R5900Context* ctx, PS2Runtime* rt) {
     const uint32_t rope = GPR_U32(ctx, 4), carry = GPR_U32(ctx, 5), ra = GPR_U32(ctx, 31);
     const float change = ctx->f[12];
@@ -461,15 +441,13 @@ inline void ropeLengthHook(uint8_t* ram, R5900Context* ctx, PS2Runtime* rt) {
         return;
     static std::atomic<int> logged{0};
     for (uint32_t i = 0; i < count; ++i) {
-        const uint32_t entry = entries + i * 0x40, cls = ropeCarriedClass(ram, entry);
-        if (!drakan_frame_rate::ropeWindsCarried(cls))
-            continue;
+        const uint32_t entry = entries + i * 0x40;
         for (uint32_t k = 0; k < 3; ++k) {
             const float v = readFloat(ram, entry + 0x10 + 4 * k) + shift[k];
             std::memcpy(ram + entry + 0x10 + 4 * k, &v, 4);
         }
         if (logged.fetch_add(1) < 8)
-            std::fprintf(stderr, "[rope] %08x winds its load (class %x) by %.1f\n", rope, cls,
+            std::fprintf(stderr, "[rope] %08x winds its load (entry %u of %u) by %.1f\n", rope, i, count,
                          static_cast<double>(change));
     }
 }

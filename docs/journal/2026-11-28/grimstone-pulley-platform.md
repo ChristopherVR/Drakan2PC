@@ -120,3 +120,6 @@ and pull the lever again on the new build: the platform rises (`runs/slot33-leve
   which is the length it had when saved; disc ropes whose model length equals their Starting Length see no change.
 * The PC game was not run: that the PC platform rides up with its swinging rope is inferred from the level design.
 * Frame rates during the runs were 26 to 120 fps with other harness instances running.
+
+Update (2026-11-29): leaving switches out was wrong; the crank and lever ride with their cable and the exclusion stranded
+them below Rynn. See [generator cranks](../2026-11-29/grimstone-generator-cranks.md).

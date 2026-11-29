@@ -113,10 +113,6 @@ int main() {
         const float flat[9] = {1, 0, 0, 0, 0, 0, 0, 0, 1};
         assert(!ropeCarriedOffsetShift(flat, move, shift)); // singular: leave the offsets alone
     }
-    // A winding rope takes its load along but not the crank and lever it is linked to (switches).
-    assert(drakan_frame_rate::ropeWindsCarried(0x10011u));  // platform, counterweight, pulley wheel
-    assert(!drakan_frame_rate::ropeWindsCarried(0x1000du)); // Pulley Crank, Release Lever
-    assert(drakan_frame_rate::ropeWindsCarried(0u));        // class unknown: as the engine moved it
     // A loaded rope goes back to its saved length (Grimstone's pulley: 6.3 lu saved, 8.1 lu mesh).
     using drakan_frame_rate::restoreRopeLength;
     assert(restoreRopeLength(12902.4f, 16588.8f));

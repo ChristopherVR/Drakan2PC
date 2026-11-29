@@ -616,10 +616,18 @@ executable and an HD step for the rope texture. See [trap ropes and mace heads](
 **November 28 Grimstone pulley platform.** The lever shortened the pulley rope but the platform stayed on the pit floor:
 the engine moves a rope's load on a length change, then its carried-object group puts the load back whenever the rope
 has swung (the level gives this rope a 0.01 swing). A loaded rope also came back at its model's length (8.1 lu for every
-OotF rope). Runtime only (PAL, `DRAKAN_ROPE_CARRY=0` = native): the group offsets follow the length change (switches
-linked to a cable excepted) and a loaded rope gets its saved length back. Seen in game: the platform rises to the ledge,
+OotF rope). Runtime only (PAL, `DRAKAN_ROPE_CARRY=0` = native): the group offsets follow the length change (for every
+carried object; see November 29) and a loaded rope gets its saved length back. Seen in game: the platform rises to the ledge,
 Rynn stands on it, it stays up after a quick load. A save made after the failed lift keeps the platform down. See
 [pulley platform](../journal/2026-11-28/grimstone-pulley-platform.md).
+
+**November 29 Grimstone generator cranks.** Cranking one of the four generator cables lifted its counterweight (and
+Rynn on it) but left the Pulley Crank and Release Lever behind: the November 28 rope fix kept the switches a cable
+carries at their old offsets. The PC level links each cable to its crank and lever, which sit on the counterweight
+assembly, so they ride with it. Runtime only: the offset shift now covers every carried object. Seen in game from the
+owner's save: crank and lever rise with the counterweight, all four release levers count `Grim Power Count` to 0 and
+both force fields switch off; the pulley platform still rises. See
+[generator cranks](../journal/2026-11-29/grimstone-generator-cranks.md).
 
 **November 29 Intro skip (issue 25).** Skipping the Intro's owl shot ("Intro 3") left the perched owl standing frozen
 for about 35 s: the PC ends the Intro with a message to its GUI Builder, which the converter drops, so the hand-over

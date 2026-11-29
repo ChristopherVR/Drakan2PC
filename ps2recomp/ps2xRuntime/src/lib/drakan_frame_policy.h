@@ -116,13 +116,6 @@ inline RopeTicks ropeTicks(float tick, bool swinging, bool carries, bool carried
 inline bool restoreRopeLength(float saved, float model) {
     return saved > 0.0f && saved <= 64.0f * 2048.0f && model > 0.0f && std::fabs(saved - model) > 1.0f;
 }
-// Which carried objects a winding rope keeps where the length change put them: everything but switches (runtime
-// class 0x1000d). Grimstone's crank cables link to their own Pulley Crank and Release Lever (to message them), and
-// 3e4310 moves those too; the native group update keeps putting them back on the rope's swing, so they stay put.
-inline constexpr uint32_t kSwitchRuntimeClass = 0x1000du;
-inline bool ropeWindsCarried(uint32_t runtimeClass) {
-    return runtimeClass != kSwitchRuntimeClass;
-}
 inline bool ropeCarriedOffsetShift(const float r[9], const float move[3], float out[3]) {
     const double a = r[0], b = r[1], c = r[2], d = r[3], e = r[4], f = r[5], g = r[6], h = r[7], i = r[8];
     const double det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
