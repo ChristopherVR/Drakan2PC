@@ -16,6 +16,7 @@
 #include "input/PadSynth.h"
 #include "ps2_runtime.h"
 #include "ps2_runtime_macros.h"
+#include "runtime/guest_access.h"
 #include "settings/Bindings.h"
 #include "settings/Hud.h"
 
@@ -47,6 +48,9 @@ constexpr uint32_t kFormatValuePal = 0x1d49f0u;
 // The menu's key callback (command, action id, pressed, time ms) -> the handler 0x1d4e88. Never installed by retail.
 constexpr uint32_t kKeyCallbackPal = 0x131ff0u;
 constexpr uint32_t kRunOptionPal = 0x1d4580u;
+constexpr uint32_t kSetHealthPal = 0x3d5710u;
+constexpr uint32_t kLandingPal = 0x2fc330u, kLandingHealthReturnOffset = 0x2f0u;
+constexpr uint32_t kPlayerFlagsOffset = 0x90u, kInvincibleFlag = 0x01000000u;
 constexpr uint32_t kQuit = 107, kCrosshair = 108;
 // The port's Input Display takes the row of page 11's "Print Lines" (dead in retail: no case, no reader), found by its
 // name so both discs use it without an address.
@@ -383,6 +387,20 @@ void hookRunOption(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     c->pc = getRegU32(c, 31);
 }
 
+PS2Runtime::RecompiledFunction g_origSetHealth = nullptr;
+
+void hookSetHealth(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
+    const uint32_t returnAddress = getRegU32(c, 31);
+    // The landing routine holds Rynn's player data in s4. Both cheat inputs toggle the same native flag there.
+    if (returnAddress == guestAddress(kLandingPal) + kLandingHealthReturnOffset &&
+        getRegU32(c, 4) == guestAddress(drakan_layout::kPlayerStats) &&
+        (guest::read32(rdram, getRegU32(c, 20) + kPlayerFlagsOffset) & kInvincibleFlag)) {
+        c->pc = returnAddress;
+        return;
+    }
+    g_origSetHealth(rdram, c, rt);
+}
+
 // This frame's physical input (the controller as the player holds it, the keys and mouse buttons down) for the
 // input display layer, copied on the EE thread.
 void captureInputDisplay(const drakan_input::InputModule& input) {
@@ -458,6 +476,9 @@ bool crosshairVisible() {
 
 void install(PS2Runtime& runtime) {
     configure();
+    const uint32_t setHealth = guestAddress(kSetHealthPal);
+    if ((g_origSetHealth = runtime.lookupFunction(setHealth)))
+        runtime.replaceFunction(setHealth, &hookSetHealth);
     const uint32_t key = guestAddress(kKeyCallbackPal);
     const uint32_t run = guestAddress(kRunOptionPal);
     g_origKey = runtime.lookupFunction(key);
