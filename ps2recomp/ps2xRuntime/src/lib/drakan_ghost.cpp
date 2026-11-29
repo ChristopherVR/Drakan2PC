@@ -248,8 +248,7 @@ void hookCharacterProjector(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
                 // silhouette far across the lower floor while Rynn hangs above it.
                 const float up = 1.0f / std::sqrt(1.0f + maxGroundReachPerHeight * maxGroundReachPerHeight);
                 const float scale = maxGroundReachPerHeight * up / horizontal;
-                guest::write(ram, vector,
-                             std::array{light[0] * scale, std::copysign(up, light[1]), light[2] * scale});
+                guest::write(ram, vector, std::array{light[0] * scale, std::copysign(up, light[1]), light[2] * scale});
                 direction = vector;
             }
         }

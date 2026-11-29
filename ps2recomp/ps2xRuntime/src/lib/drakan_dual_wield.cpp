@@ -334,8 +334,8 @@ void alignLadderPose(uint8_t* ram, Ram& r, uint32_t sk) {
         drakan_ladder::grottoPlayer(ram, model) != player)
         return;
     const uint32_t records = r.u32(sk + kSkPose), root = nodeChannel(r, sk, 0);
-    if (!root || r.u32(sk + kSkPoseCount) != uint32_t(pose::kNodes) ||
-        !Ram::ok(records) || records > PS2_RAM_SIZE - pose::kNodes * kPoseStride || r.u32(sk + kSkChannelCount) > 64)
+    if (!root || r.u32(sk + kSkPoseCount) != uint32_t(pose::kNodes) || !Ram::ok(records) ||
+        records > PS2_RAM_SIZE - pose::kNodes * kPoseStride || r.u32(sk + kSkChannelCount) > 64)
         return;
     pose::Affine joints[pose::kNodes];
     for (int i = 0; i < pose::kNodes; ++i)
@@ -662,8 +662,7 @@ void hookHolderSwing(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 // update's root-motion step calls it for Rynn; the weight is the previous update's (one update late, while it ramps).
 void hookMoveActor(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     const uint32_t ra = getRegU32(c, 31);
-    if (c->pc == kFnMoveActor && (ra == kMoveFromRootMotion || ra == kMoveFromRootMotion2) &&
-        getRegU32(c, 6) == 0) {
+    if (c->pc == kFnMoveActor && (ra == kMoveFromRootMotion || ra == kMoveFromRootMotion2) && getRegU32(c, 6) == 0) {
         Ram r(rdram);
         const uint32_t model = getRegU32(c, 4), delta = getRegU32(c, 5);
         const uint32_t player = r.rynn();
