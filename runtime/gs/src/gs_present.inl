@@ -242,8 +242,8 @@ void GSR_IMPL::presentLatched() {
         CpuProfile::Scope screenshotProfile(cpuProfile, CpuProfile::WindowScreenshot);
         Image im;
         const bool written = backend_hook::readWindowImage(*this, window, im) && writePng(shotPath.c_str(), im);
-        std::fprintf(stderr, "[gsr] requested window screenshot %ux%u -> %s%s\n", swapW, swapH, shotPath.c_str(),
-                     written ? "" : " FAILED");
+        std::fprintf(stderr, "[gsr] requested window screenshot %ux%u (renderer frame %llu) -> %s%s\n", swapW, swapH,
+                     (unsigned long long)frame, shotPath.c_str(), written ? "" : " FAILED");
     }
     CpuProfile::Scope presentProfile(cpuProfile, CpuProfile::PresentCall);
     const int shown = backend_hook::presentWindowImage(*this, window);

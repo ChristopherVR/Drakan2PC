@@ -625,6 +625,8 @@ void PS2Memory::processVIF1Data(const uint8_t* data, uint32_t sizeBytes, uint32_
                 vuAddr = (vuAddr + (vif1_regs.tops & 0x3FFu)) & 0x3FFu;
 
             const bool zeroExtend = (imm & 0x4000u) != 0u;
+            if (num == 0u) // PS2X_VIF_REGLOG: an UNPACK of 256 vectors (NUM 0), the sign of an empty draw group
+                vifRegLog("UNPACK NUM=0", cmd, data, pos - 4u, sizeBytes, offsetBase, m_rdram);
 
             { // Drakan debug: PS2X_VIF_LOG=<max lines>: log UNPACKs that write into the VU1 constant block (qw 0..21)
                 static const int maxLog = []() {

@@ -1,5 +1,6 @@
 // vu1ref_ringscan: replays a DRAKAN_VU_RING dump (DRAKAN_VU_RECORD format) through the reference simulator and lists
-// the XGKICK vertices that have a negative Q (behind the camera). usage: vu1ref_ringscan <micromem.bin> <ring.rec> [-v]
+// the XGKICK vertices that have a negative Q (behind the camera), or with -raw the packets with vertices the
+// microprogram sent untransformed (S, T and Q all 0). usage: vu1ref_ringscan <micromem.bin> <ring.rec> [-v | -raw]
 #include "vu1ref.h"
 #include <algorithm>
 #include <cstdio>
@@ -32,6 +33,7 @@ int main(int argc, char** argv) {
     if (argc < 3)
         return 1;
     bool verbose = argc > 3 && std::string(argv[3]) == "-v";
+    const bool rawMode = argc > 3 && std::string(argv[3]) == "-raw";
     std::vector<uint8_t> code(0x4000, 0);
     FILE* f = fopen(argv[1], "rb");
     if (!f)
@@ -118,7 +120,7 @@ int main(int argc, char** argv) {
             hist[tag[1] & 0xffffffffffffull]++;
             if (stIdx < 0 || xyIdx < 0 || ((tag[0] >> 58) & 3) != 0)
                 continue;
-            int neg = 0, corner = 0, bigz = 0;
+            int neg = 0, corner = 0, bigz = 0, raw = 0;
             for (uint32_t v = 0; v < nloop; ++v) {
                 uint32_t st[4];
                 uint64_t q[2];
@@ -126,6 +128,9 @@ int main(int argc, char** argv) {
                 memcpy(q, pk.data() + 16 + (v * nreg + xyIdx) * 16, 16);
                 float qf;
                 memcpy(&qf, &st[2], 4);
+                // -raw: a vertex the microprogram copied without its transform (Q 0: no perspective divide)
+                if (rawMode && st[2] == 0u && st[0] == 0u && st[1] == 0u)
+                    ++raw;
 
                 if ((q[0] & 0xffff) == 0xffff && ((q[0] >> 32) & 0xffff) == 0xffff)
                     ++corner;
@@ -160,6 +165,17 @@ int main(int argc, char** argv) {
                             ++neg; // mixed-sign Q: a triangle straddling the camera plane
                     }
                 }
+            }
+            if (rawMode) {
+                if (raw) {
+                    ++badRuns;
+                    printf("run %u (%s start=%04x kick pc=%04x flags[7].x=%08x q9=%08x %08x %08x) pk%zu prim=%llx "
+                           "nv=%u raw=%d\n",
+                           n, e.resume ? "mscnt" : "mscal", pc, r.kickPcs[k], *(uint32_t*)(in.data() + 112),
+                           *(uint32_t*)(in.data() + 144), *(uint32_t*)(in.data() + 148), *(uint32_t*)(in.data() + 152),
+                           k, (unsigned long long)((tag[0] >> 47) & 0x7ff), nloop, raw);
+                }
+                continue;
             }
             if (neg || corner || bigz) {
                 ++badRuns;

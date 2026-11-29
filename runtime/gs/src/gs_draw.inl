@@ -349,12 +349,21 @@ bool GSR_IMPL::drawDebugHooks(Draw& d) {
     const DrawVertex* v = d.v;
     const uint32_t count = d.count;
     const int64_t di = d.index;
+    // GSR_INVENTORY_DRAWLOG=<delay>: two frames, <delay> frames into every inventory session.
     if (inventoryLogDelay >= 0 && sceneCamera.guiScreen == hud::kInventoryScreen && inventoryLogStart == ~uint64_t{0})
         inventoryLogStart = frame + (uint64_t)inventoryLogDelay;
+    else if (inventoryLogDelay >= 0 && sceneCamera.guiScreen != hud::kInventoryScreen &&
+             inventoryLogStart != ~uint64_t{0} && frame >= inventoryLogStart + 2)
+        inventoryLogStart = ~uint64_t{0};
+    static const uint64_t invEvery = [] {
+        const char* e = std::getenv("GSR_INVENTORY_DRAWLOG_EVERY");
+        return e ? std::strtoull(e, nullptr, 10) : 0ull;
+    }();
     d.logThis = (drawLogFirst >= 0 && (int64_t)frame >= drawLogFirst && (int64_t)frame <= drawLogLast) ||
                 (drawLogTbp >= 0 && (s.flags & DF_TME) && (int64_t)bitsOf(s.tex0, 0, 14) == drawLogTbp) ||
                 (inventoryLogDelay >= 0 && inventoryLogStart != ~uint64_t{0} && frame >= inventoryLogStart &&
-                 frame - inventoryLogStart < 2);
+                 (frame - inventoryLogStart < 2 || (invEvery && sceneCamera.guiScreen == hud::kInventoryScreen &&
+                                                    (frame - inventoryLogStart) % invEvery == 0)));
     if (d.logThis) {
         std::fprintf(stderr, "#%lld ", (long long)di);
         logDraw(s, v, count);
@@ -366,7 +375,9 @@ bool GSR_IMPL::drawDebugHooks(Draw& d) {
         static bool fired = false;
         if (trigger && *trigger && !fired && (s.flags & DF_TME) && !(s.flags & DF_FST) && !(s.flags & DF_SPRITE)) {
             for (uint32_t i = 0; i < count; ++i)
-                if (v[i].q < -0.01f) {
+                // Also a vertex of raw (untransformed) data: Q 0, no fog, far outside the frame.
+                if (v[i].q < -0.01f ||
+                    (v[i].q == 0.0f && v[i].fog == 0.0f && (std::fabs(v[i].x) > 1200 || std::fabs(v[i].y) > 1200))) {
                     fired = true;
                     if (FILE* t = std::fopen(trigger, "wb")) {
                         std::fclose(t);
