@@ -1072,6 +1072,7 @@ skeleton, clips and HD textures) instead of the converted PC one (formats `ootfp
   A row's `pcFields` names plain value fields (hit points, sight) each placed creature takes from its OotF object or class
   as object parameters; the rest stays the disc class's. A class that shares the disc model of such an enemy (a way point)
   maps its clips by name instead of retargeting PC clips over the disc ones.
+  In Grotto, the default Ice Dragon swap leaves Werokh's dialogue scene without its 18 authored animation actions because their clips have no name matches. Turning off the Ice Dragon row preserves those actions on the original rig. The same review records which projectile and visual effects each of Arokh's Ice attacks uses. See [Werokh’s Grotto cutscene and Arokh’s ice breath](../journal/2026-11-29/ootf-werokh-and-ice-breath.md).
 * Weapons keep their PC class data (damage, reach, effects, the cloned template); only the model becomes the disc weapon's, a
   model of the host's own `RESOURES.MOD`, named in place (`OotfAssetBuilder.useNativeModel`). One PC model shared by several
   classes takes the first row's model. Magic, elemental and quest weapons (Runeblade, Atimar Blade, Flame Sword ...) are not in

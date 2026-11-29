@@ -92,7 +92,7 @@ measurable in this scene; **dead** = no case and no reader in retail, only the s
 | 10 | Show AI State Changes | runs (the `switch` command); no flag of its own found |
 | 10 | Single Step (L2) | dead: its case only acts while `ctx+0x4c4` bit 0 (a development mode) is set |
 | 11 | **Invincible** | Shows "The Gods Favor You" / "The Gods Decide You Are No Longer Worthy". The PC port also blocks fall damage while Invincible is on, whether enabled here or with the original controller code. |
-| 11 | **Fly** | Flies Rynn with the usual third-person camera. Close the debug menu, move with the bound movement keys or left stick, and look with the mouse or right stick. Space (Triangle) climbs and Q (R1) descends by default. Toggle Fly again to return to normal movement |
+| 11 | **Fly** | Flies Rynn with the usual third-person camera. Close the debug menu, move with the bound movement keys or left stick, and look with the mouse or right stick. Space (Triangle) climbs and Q (R1) descends by default. Descend to the ground before toggling Fly off. |
 | 11 | **All Experience** | Shows "You feel enlightened". A new character reaches level 12 with 219,623 XP and 11 skill points. Order of the Flame shows the full purple XP fill inside its gauge |
 | 11 | **Level Up** | "You're a bit older and a bit wiser" and the level-up effect (level 1 to 2 from a new game). In Order of the Flame, the HUD pulse runs inside the XP gauge and the progress fill still shows the XP earned toward the next level |
 | 11 | **Unlock Spells** | **works**: "Spells Unlocked At Level 1", again "... Level 2" |
