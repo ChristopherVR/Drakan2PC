@@ -71,3 +71,30 @@ with the blue-arched corridor behind her.
   nothing. Next: rebuild the scene from each tile's matrix in the RAM dump with the converted meshes
   (`dump-pack-model.ts`, a folder-reading copy of `dump-ps2-model.ts`) and render it from the dumped camera; then the
   same transforms with the PC meshes.
+
+## 6. Cause: the Drakan 2 dungeon kit drawn in place of the OotF tiles (same day)
+
+* The placement of each tile was read from the RAM dump of the save's first view (`t-look/ram_a0.ram`, registry
+  entry +0x14 position, +0x20 3x3 matrix; camera = ctx+0x4b4 -> +0xfc -> +0x10 -> +0x148). A level yaw `r` is the
+  engine matrix of `90 - r` degrees, applied as `M * v`; the tile spans `x` from `pos - 2048` to `pos` at yaw 0. Rendered
+  from the dumped camera at a 104 degree horizontal field of view the scene lines up with the game frame.
+* With the OotF meshes (`Mountain World Common` 3684 Right Turn, 3689 Archway01, 3690 ceiling(temp), 3691 corner(temp),
+  3685 RightOpen) the hall is closed: every pixel where the game shows the clear colour is covered, mostly by the
+  archway's outer side faces and its top strip.
+* The models the game draws are not those meshes. `WORLD_PROP_SUBSTITUTIONS` (`ootfps2worldprops.ts`) replaces the whole
+  OotF dungeon kit with the Drakan 2 WORLDCON "(H) PS2" remakes (`useDiscModel`): the OotF polygons stay for collision,
+  the drawing is the remake's strip display list (Archway01 1463 triangles from 904 vertices, ceiling 252, corner 480,
+  Right Turn 743). The polygon comparison of section 5 looked at the collision mesh only.
+* Rendered with the remakes' display-list triangles, the same view shows both slits beside the arch where the game shows
+  them (`build/review/tunnels/remake/zoomd.png`: game above, remake render below). The remake edges are rough and do not
+  close against each other or against void in the OotF layouts (here the archway's sides open onto empty space; Drakan 2
+  always flanked its arches with wall pieces). The original PC game has no gaps here.
+* Holes in this view at 1920 x 1080 (pixels the OotF tiles cover and the drawn set leaves open): all remakes 2,223; the
+  archway drawn as OotF and the rest as remakes 572; everything OotF 0. Mixing pieces opens new gaps.
+* A backing shell of the OotF faces behind the remake does not work: the remake surfaces lie up to more than 256 units
+  behind the OotF planes and outside the OotF tile boxes, so the shell shows through the stones (5,000 to 100,000 pixels
+  in this view) and still leaves holes at corners. Faces on the tile box planes only: the same.
+* Scripts and renders: `build/review/tunnels/remake/` (`reg.py`, `cam.py`, `soup2.py`, `rend3.py`, `shell*.py`).
+
+Open decision: draw the OotF dungeon kit again (closed, plainer), keep the remakes only where they close, or keep them
+and darken what shows through.
