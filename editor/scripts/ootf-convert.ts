@@ -523,9 +523,15 @@ for (const w of [...res.warnings, ...pack.warnings]) console.warn('warning:', w)
     // save can name still means the same, else the hash of the new layout. save_scope: the pack changes no disc class or level.
     const layout = await packSaveLayout(pack.files);
     const previousLayout = previous && (await packSaveLayout(previous.files));
+    const levelPathOf = new Map(
+        pack.levels.map((l) => [l.title, `files/english/levels/${l.mangled.toLowerCase()}/${l.mangled.toLowerCase()}.lvl`]),
+    );
+    const reclasses = [...(res.saveReclasses ?? [])];
+    const reclassifications = new Map(reclasses.map((rule) => [`obj|${levelPathOf.get(rule.level)}|${rule.id}`, rule]));
     const choice = chooseSaveBuild(
         layout,
         previous && previousLayout && { build: previous.build, layout: previousLayout },
+        reclassifications,
     );
     if (previous && choice.diff && !choice.kept) {
         const { changed, removed } = choice.diff;
@@ -554,19 +560,13 @@ for (const w of [...res.warnings, ...pack.warnings]) console.warn('warning:', w)
         base = await packSaveLayout(bz);
         console.log(`save revisions: added objects counted against --save-baseline ${opt['save-baseline']}`);
     }
-    const titleOf = new Map(
-        pack.levels.map((l) => [
-            `files/english/levels/${l.mangled.toLowerCase()}/${l.mangled.toLowerCase()}.lvl`,
-            l.title,
-        ]),
-    );
+    const titleOf = new Map([...levelPathOf].map(([title, path]) => [path, title]));
     const addedObjects = new Map<string, number[]>();
     for (const [path, ids] of base ? addedLevelObjects(base, layout) : new Map<string, number[]>()) {
         const title = titleOf.get(path);
         if (title) addedObjects.set(title, ids);
         else console.warn(`warning: save revisions: objects added to ${path}, which is not a level of this pack`);
     }
-    const reclasses = [...(res.saveReclasses ?? [])];
     if (previousLayout) {
         for (const { path, ...object } of reclassifiedLevelObjects(previousLayout, layout)) {
             const level = titleOf.get(path);

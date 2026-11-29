@@ -341,7 +341,21 @@ bool upgradeSave(const std::vector<u8>& in, const std::vector<const SaveRevision
             for (const SaveClassRemap& remap : remaps) {
                 if ((word & 0xFFFF) != remap.from || !databases[db].ends_with(remap.database))
                     continue;
-                wr32(d, 0, (word & 0xFFFF0000u) | remap.to);
+                u16 to = remap.to;
+                // A later revision may reclass this placed object again. Apply both transitions to one record.
+                for (const auto* rule : reclass) {
+                    if (rule->fromClass != to || rule->ids.empty())
+                        continue;
+                    const bool sameObject = std::any_of(list.begin(), list.end(), [&](const auto& pair) {
+                        return pair.first == rule->ids.front() && pair.second < records && pair.second + 1 == e.id;
+                    });
+                    if (sameObject) {
+                        to = rule->toClass;
+                        ++report.reclassed;
+                        break;
+                    }
+                }
+                wr32(d, 0, (word & 0xFFFF0000u) | to);
                 patches.push_back({e.type, e.id, e.sub, zlibStored(d), false});
                 ++report.reclassified;
                 break;

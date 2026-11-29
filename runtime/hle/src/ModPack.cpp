@@ -1767,6 +1767,7 @@ void ModManager::resetMerged() {
     soundSwapFiles_.clear();
     bowAimFiles_.clear();
     crystalFiles_.clear();
+    iceBreath_.clear();
     objectiveFiles_.clear();
     texts_ = std::make_shared<XdbTextOverride>();
     textCount_ = 0;
@@ -1819,6 +1820,11 @@ bool ModManager::takeSideFile(PackCandidate& c, const ModArchive::Item& item, co
     if (lowPath == pre + "gameplay/crystals.ini") {
         if (readText(c, item, kSmallTextMaxBytes, text))
             crystalFiles_.emplace_back(label, std::move(text));
+        return true;
+    }
+    if (lowPath == pre + "gameplay/ice-breath.ini") {
+        if (c.st.manifest.campaign == "ootf" && readText(c, item, kSmallTextMaxBytes, text))
+            iceBreath_ = std::move(text);
         return true;
     }
     if (isDirectChild(lowPath, pre + "maps/", ".ini")) {

@@ -183,6 +183,12 @@ int main() {
         CHECK(after.size() == fixture.size() && r32(after[0].data, 0) == 0x148d5);
         CHECK(after.size() == fixture.size() && after[2].data == fixture[2].data);
         CHECK(after.size() == fixture.size() && after[4].data == fixture[4].data);
+        SaveRevisionRule reclass;
+        CHECK(parseSaveRevisionRule("2 | L | 10 | 48d5 8ac", SaveRevisionRule::Kind::ReclassObjects, reclass));
+        CHECK(upgradeSave(container(fixture), {&reclass}, output, report, error, {&swap, 1}));
+        CHECK(report.reclassified == 1 && report.reclassed == 1 && entries(output, after));
+        CHECK(after.size() == fixture.size() && r32(after[0].data, 0) == 0x108ac);
+        CHECK(after.size() == fixture.size() && after[2].data == fixture[2].data);
         fixture.pop_back();
         CHECK(!upgradeSave(container(fixture), {}, output, report, error, {&swap, 1}) && output.empty());
     }

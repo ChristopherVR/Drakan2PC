@@ -18,6 +18,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string_view>
 
 class PS2Runtime;
 namespace drakan_input {
@@ -27,6 +28,7 @@ class IGuest;
 namespace drakan_dragon_breath {
 
 void install(PS2Runtime& rt);
+void setIceBreath(std::string_view classes);
 // Every PadMgr update on the EE thread; `gameplay` = the world is running (no menu or inventory screen).
 void beforePadMgr(drakan_input::IGuest& guest, uint8_t* rdram, bool gameplay);
 

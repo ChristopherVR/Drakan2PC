@@ -43,6 +43,7 @@
 #ifdef PS2X_HAVE_GSR
 #include "drakan_arena.h"
 #include "drakan_crystals.h"
+#include "drakan_dragon_breath.h"
 #include "hle/ArenaLevel.h"
 #include "drakan_modes.h"
 #endif
@@ -2529,6 +2530,7 @@ void installModPacks(HleHost& host) {
         drakan_level_objectives::setPackTables(g_mods->objectiveFiles());
 #ifdef PS2X_HAVE_GSR
         drakan_crystals::setTables(g_mods->crystalFiles());
+        drakan_dragon_breath::setIceBreath(g_mods->iceBreath());
 #endif
         g_mods->install(host.iop.res);
         g_mods->installFiles(host.fs); // files/, LVL entry overrides, new/ entries, LEVELLST.TXT

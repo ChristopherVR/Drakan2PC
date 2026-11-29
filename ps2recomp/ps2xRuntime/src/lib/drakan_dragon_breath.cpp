@@ -12,6 +12,7 @@
 
 #include <atomic>
 #include <bit>
+#include <charconv>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -436,12 +437,14 @@ constexpr BreathIcon kDiscBreathIcons[] = {
 };
 constexpr uint32_t kConvertedBreathIcon = 4;
 constexpr uint32_t kBreathEntry = 16u, kEntryIcon = 8u;
+constexpr uint32_t kIceBurst = 0x33524u, kResourcesDb = 0x30000u;
+uint32_t g_iceWeapon = 0, g_iceAlternate = 0;
 
-uint32_t breathIcon(const uint8_t* ram, uint32_t ctx, uint32_t weapon, uint32_t alt) {
-    const uint32_t w = resourceRecord(ram, ctx, weapon), a = resourceRecord(ram, ctx, alt);
-    const uint32_t wid = w ? guest::readHeap32(ram, w) : 0, aid = a ? guest::readHeap32(ram, a) : 0;
+uint32_t breathIcon(uint32_t wid, uint32_t aid) {
     if (!wid && !aid)
         return 0xffffffffu; // no breath to judge by
+    if (g_iceWeapon && wid == g_iceWeapon && aid == g_iceAlternate)
+        return 2;
     for (const auto& b : kDiscBreathIcons)
         if ((wid && wid == b.weapon) || (!wid && aid == b.alt))
             return b.icon;
@@ -455,7 +458,21 @@ void fixBreathIcons(uint8_t* ram, uint32_t ctx, uint32_t h, uint32_t dragon) {
                    count = guest::readHeap32(ram, dragon + kBreathCount);
     for (uint32_t i = 0; i < count && i < 16 && ramPtr(list + i * kBreathEntry, kBreathEntry); ++i) {
         const uint32_t e = list + i * kBreathEntry;
-        const uint32_t icon = breathIcon(ram, ctx, guest::readHeap32(ram, e), guest::readHeap32(ram, e + 4u));
+        const uint32_t w = resourceRecord(ram, ctx, guest::readHeap32(ram, e));
+        const uint32_t a = resourceRecord(ram, ctx, guest::readHeap32(ram, e + 4u));
+        uint32_t wid = w ? guest::readHeap32(ram, w) : 0;
+        const uint32_t aid = a ? guest::readHeap32(ram, a) : 0;
+        // An Ice Crystal taken in an older pack saved the disc primary alongside the converted alternate.
+        // Update just that pair so the next save retains the restored Order of the Flame projectile.
+        if (g_iceWeapon && wid == kIceBurst && aid == g_iceAlternate) {
+            const uint32_t restored = findResource(ram, g_iceWeapon, kProjectileClass);
+            if (restored != 0xffffffffu) {
+                guest::writeHeap32(ram, e, restored);
+                wid = g_iceWeapon;
+                logf("dragon %x breath %u: restored Ice primary (record %x)", h, i, wid);
+            }
+        }
+        const uint32_t icon = breathIcon(wid, aid);
         const uint32_t was = guest::readHeap32(ram, e + kEntryIcon);
         if (icon == 0xffffffffu || icon == was)
             continue;
@@ -509,6 +526,24 @@ void fixBreathAlts(uint8_t* ram, uint32_t ctx, uint32_t h, uint32_t dragon) {
 }
 
 } // namespace
+
+void setIceBreath(std::string_view classes) {
+    g_iceWeapon = g_iceAlternate = 0;
+    const auto space = classes.find(' ');
+    if (space == std::string_view::npos)
+        return;
+    const char* begin = classes.data();
+    const char* middle = begin + space;
+    const char* end = begin + classes.size();
+    uint16_t weapon = 0, alternate = 0;
+    const auto primary = std::from_chars(begin, middle, weapon);
+    const auto secondary = std::from_chars(middle + 1, end, alternate);
+    if (primary.ec == std::errc{} && primary.ptr == middle && secondary.ec == std::errc{} && secondary.ptr == end &&
+        weapon && alternate) {
+        g_iceWeapon = kResourcesDb | weapon;
+        g_iceAlternate = kResourcesDb | alternate;
+    }
+}
 
 void install(PS2Runtime& rt) {
     if (const char* v = std::getenv("DRAKAN_DRAGON_BREATH"); v && v[0] == '0') {
