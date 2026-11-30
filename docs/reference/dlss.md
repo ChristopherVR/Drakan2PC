@@ -222,6 +222,9 @@ list. Guest screen reads after EndWorld now finish pending modern lighting befor
 matching the display/HUD resolve boundary. Reads during active world or late-water drawing remain unfinalized.
 See [the closed-world readback regression](../journal/2026-11-05/closed-world-readback.md).
 
+The Quick Inventory's 3D icons clear their rectangle in the shared depth buffer before drawing the model.
+The renderer resolves the world before that clear, so the lighting pass uses the cave or level depth under the icon.
+
 ## Water and shadow shading upgrade, 23 October 2026
 
 The DXR pass now shades water with an eight-wave world-space spectrum (sub-pixel waves become GGX

@@ -482,25 +482,29 @@ void GSR_IMPL::resolveTarget(Draw& d) {
         gridCaptureStart(*rt); // the first display draw of a captured grid: save what it will cover
 }
 
-// The world-to-HUD boundary: resolve the finished world before the first HUD colour reaches the frame, and let a world
-// draw claim a display-sized target for this world phase.
+// Resolve the finished world before the HUD changes its colour or depth, and let a world draw claim the target.
 void GSR_IMPL::noteWorldBoundary(Draw& d) {
     const GsDrawState& s = d.s;
     const DrawVertex* v = d.v;
     const uint32_t count = d.count;
     RT* rt = d.rt;
     // Native EndWorld precedes the final CPU-clipped water packet drain.
-    // Resolve at the first actual HUD submission, after those perspective
-    // world triangles and before any HUD color reaches the framebuffer.
-    if (pendingTemporalEnd && !engineWorldOpen && rt->w >= 480 && (d.fbmsk & 0xffffffu) != 0xffffffu) {
+    // Wait for the HUD, including the depth-only clear the 3D item icon issues before drawing its model.
+    if (pendingTemporalEnd && !engineWorldOpen && rt->w >= 480) {
+        const bool writesColour = (d.fbmsk & 0xffffffu) != 0xffffffu;
+        const bool clearsHudDepth =
+            !nativeWaterPass && d.fbmsk == 0xffffffffu && (s.flags & (DF_SPRITE | DF_TME)) == DF_SPRITE &&
+            bitsOf(s.test, 16, 1) && bitsOf(s.test, 17, 2) == 1 && !bitsOf(s.zbuf, 32, 1) &&
+            std::all_of(v, v + count, [](const DrawVertex& vertex) { return vertex.z == 0.0f; });
         bool perspectiveTail = false;
-        if (!(s.flags & (DF_SPRITE | DF_FST)) && (s.flags & DF_TME))
+        if (writesColour && !(s.flags & (DF_SPRITE | DF_FST)) && (s.flags & DF_TME))
             for (uint32_t i = 0; i < count; ++i)
                 perspectiveTail |= !hud::nativeUiQ(v[i].q);
         // Native HUD sprites/RT-backed quads can retain FGE. Their native
         // UI Q/FST still separates them from the late perspective water.
-        const bool ui = (s.flags & DF_SPRITE) || (!perspectiveTail && ((s.flags & DF_TME) || !(s.flags & DF_FGE)));
-        if (ui) {
+        const bool hudColour = writesColour && ((s.flags & DF_SPRITE) ||
+                                                (!perspectiveTail && ((s.flags & DF_TME) || !(s.flags & DF_FGE))));
+        if (clearsHudDepth || hudColour) {
             if (runtimeFlags().waterLog && motionEpoch == 200)
                 std::fprintf(stderr, "[world-tail] resolve before HUD flags=%x bounds=%g,%g..%g,%g\n", s.flags, d.minx,
                              d.miny, d.maxx, d.maxy);

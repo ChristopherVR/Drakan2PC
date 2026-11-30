@@ -42,7 +42,8 @@ int main() {
     camera.cameraRight[0] = camera.cameraUp[1] = 1;
     camera.cameraForward[2] = -1;
     const uint64_t xy = uint64_t(2016 * 16) | (uint64_t(2016 * 16) << 32);
-    auto* target = renderer.getRT(0, 1, PSM_CT32, 64);
+    constexpr uint32_t fbw = 8; // Display-sized target with a 64x64 test viewport.
+    auto* target = renderer.getRT(0, fbw, PSM_CT32, 64);
     auto* depth = renderer.getDepth(140, target->w, target->h);
     assert(target && depth && depth->dsv);
     auto prepare = [&](bool closed, bool enabled) {
@@ -81,13 +82,13 @@ int main() {
     auto read = [&] {
         renderer.flushToMemory(0, 1023); // readVram/guest screenshot funnel
         std::vector<uint32_t> pixels(64 * 64);
-        memory.readRectCT32(0, 1, 0, 0, 64, 64, pixels.data());
+        memory.readRectCT32(0, fbw, 0, 0, 64, 64, pixels.data());
         return pixels;
     };
     prepare(true, true);
     DisplayState display{};
     display.c[0].enable = true;
-    display.c[0].fbw = 1;
+    display.c[0].fbw = fbw;
     display.c[0].dw = display.c[0].dh = 63;
     renderer.latchDisplay(display, 0);
     const auto resolved = read();
@@ -106,5 +107,23 @@ int main() {
     const auto closed = read();
     assert(closed == resolved);
     assert(target->rayOutputEpoch == renderer.motionEpoch);
+
+    // The item icon clears a rectangle of the same depth buffer before writing any colour.
+    const DrawVertex a{8, 8}, b{56, 8}, c{8, 56}, d{56, 56};
+    const DrawVertex quad[]{a, b, c, b, d, c};
+    const ClutBuf clut{};
+    GsDrawState clear{};
+    clear.frame = (0xffffffffull << 32) | (uint64_t(fbw) << 16);
+    clear.zbuf = 140 | (1ull << 32); // No depth writes in the control draw.
+    clear.scissor = (63ull << 48) | (63ull << 16);
+    clear.test = 3ull << 16; // ZTE = 1, ZTST = ALWAYS.
+    clear.flags = DF_SPRITE;
+    prepare(true, true);
+    renderer.draw(clear, clut, quad, std::size(quad));
+    assert(target->neuralState == 1);
+    clear.zbuf = 140;
+    renderer.draw(clear, clut, quad, std::size(quad));
+    assert(target->rayOutputEpoch == renderer.motionEpoch);
+    assert(read() == resolved);
     std::puts("Closed-world guest readback matches latch-first resolve; active-world and disabled controls passed");
 }
