@@ -1149,6 +1149,33 @@ int main(int argc, char** argv) {
             p.z = 500;
     assert(water.render(color.Get(), depth.Get(), output.Get(), c, triangles, 1, false, {}, &models, shadows));
     assert(read() == noShadow);
+    {
+        // Keep the blocker plane at the same distance but move its model origin away from the light.
+        // At the emitter it is the light's fixture. With an independent origin it still casts a shadow.
+        auto torch = models;
+        std::fill(std::begin(torch.lighting.ambient), std::end(torch.lighting.ambient), 0.f);
+        torch.lighting.lights[0].vector[2] = 300;
+        torch.lighting.lights[0].radiusSquared = 1000 * 1000;
+        auto fixture = std::make_shared<gsr::SceneModelMesh>();
+        fixture->identity = 0xfac71e;
+        gsr::SceneModelTriangle panel;
+        const float points[3][3]{{-250, -400, -250}, {250, -400, 150}, {0, 400, -50}};
+        std::memcpy(panel.position, points, sizeof(points));
+        fixture->triangles.push_back(panel);
+        gsr::SceneModelInstance fixtureInstance;
+        fixtureInstance.mesh = uint32_t(torch.meshes.size());
+        fixtureInstance.object = 1;
+        fixtureInstance.transform[0] = fixtureInstance.transform[5] = fixtureInstance.transform[10] = 1;
+        fixtureInstance.transform[11] = 300;
+        torch.meshes.push_back(fixture);
+        torch.instances.push_back(fixtureInstance);
+        const unsigned pixel = (32 * w + 32) * 4;
+        assert(water.render(color.Get(), depth.Get(), output.Get(), c, triangles, 1, false, {}, &torch, shadows));
+        assert(read()[pixel] == noShadow[pixel]);
+        torch.instances.back().transform[7] = 170;
+        assert(water.render(color.Get(), depth.Get(), output.Get(), c, triangles, 1, false, {}, &torch, shadows));
+        assert(read()[pixel] < noShadow[pixel]);
+    }
     clear(depth.Get(), {0, 0, 0, 0});
     assert(water.render(color.Get(), depth.Get(), output.Get(), c, triangles, 1, false, {}, &models, shadows));
     assert(read() == noShadow);

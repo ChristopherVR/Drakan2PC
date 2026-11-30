@@ -105,7 +105,7 @@ struct RayWater::Impl {
     struct Frame {
         ComPtr<ID3D12CommandAllocator> allocator;
         ComPtr<ID3D12DescriptorHeap> heap;
-        ComPtr<ID3D12Resource> transport, transportGuide;
+        ComPtr<ID3D12Resource> transport, transportGuide, shadowMap;
         UploadBuffer vertices, instances, constants, staging, models;
         std::vector<ComPtr<ID3D12Resource>> retired; // released once this slot's fence has passed
         uint64_t fence = 0;
@@ -815,7 +815,7 @@ RayWater::RayWater(ID3D11Device* d11, ID3D11DeviceContext*) : impl(std::make_uni
         q.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
         check(s.device->CreateCommandQueue(&q, IID_PPV_ARGS(&s.queue)), "DXR queue");
         D3D12_DESCRIPTOR_HEAP_DESC hd{};
-        hd.NumDescriptors = 5;
+        hd.NumDescriptors = 6;
         hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
         hd.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
         for (auto& f : s.frames) {
@@ -832,7 +832,7 @@ RayWater::RayWater(ID3D11Device* d11, ID3D11DeviceContext*) : impl(std::make_uni
         D3D12_DESCRIPTOR_RANGE ranges[3]{};
         ranges[0] = {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 2, 2, 0, 0};
         ranges[1] = {D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 1, 0, 0, 2};
-        ranges[2] = {D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 2, 2, 0, 3};
+        ranges[2] = {D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 3, 2, 0, 3};
         D3D12_ROOT_PARAMETER p[5]{};
         p[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
         p[0].Descriptor.ShaderRegister = 0;
@@ -1897,6 +1897,11 @@ void RayWater::Impl::buildParameters(Job& job, PassWork& w) {
     w.nativeOpaque = w.classifyNativeOpaque && s.staticPacked && s.staticCounts[0] &&
                      s.staticCounts[0] == s.staticSlotCount[0] && !s.staticNativeTestedCount;
     params.effects[3] |= rayDiagnosticEffects(runtimeFlags().rayDiagnostic.value_or(""));
+    // Keep full-resolution receivers for diagnostics and smaller guides.
+    params.jitter[2] = options.shadows && runtimeFlags().rayHalfShadows && !job.coverageDebug &&
+                               !(params.effects[3] & 224u) && std::min(job.width, job.height) >= 2048
+                           ? 1.f
+                           : 0.f;
     const uint64_t skyLevel = models ? models->level : 0;
     if (s.skyLevel != skyLevel) {
         params.effects[3] |= 8;
@@ -2327,9 +2332,9 @@ void RayWater::Impl::recordDispatches(Job& job, PassWork& w, Frame& frame) {
     // is on.
     w.transportEnabled = (effects & 1536u) && !(effects & 224u);
     const bool transportEnabled = w.transportEnabled;
-    if (transportEnabled) {
+    const bool halfShadows = w.params.jitter[2] != 0.f;
+    if (transportEnabled || halfShadows) {
         // Frame-owned images cannot be overwritten while an earlier queued pass still samples them.
-        // Allocate lazily: a water/shadow-only pass retains its existing memory and dispatch cost.
         auto image = [&](ComPtr<ID3D12Resource>& resource) {
             const UINT halfWidth = (passW + 1) / 2, halfHeight = (passH + 1) / 2;
             if (resource && resource->GetDesc().Width == halfWidth && resource->GetDesc().Height == halfHeight)
@@ -2350,10 +2355,14 @@ void RayWater::Impl::recordDispatches(Job& job, PassWork& w, Frame& frame) {
             check(s.device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc,
                                                     D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr,
                                                     IID_PPV_ARGS(&resource)),
-                  "DXR half-resolution transport image");
+                  "DXR half-resolution lighting image");
         };
-        image(frame.transport);
-        image(frame.transportGuide);
+        if (transportEnabled) {
+            image(frame.transport);
+            image(frame.transportGuide);
+        }
+        if (halfShadows)
+            image(frame.shadowMap);
     }
     // Interop textures 0 (RGBA16F) and 3 (R32F) are read, 1 (RGBA16F) is the pass output.
     D3D12_RESOURCE_BARRIER before[] = {
@@ -2381,6 +2390,8 @@ void RayWater::Impl::recordDispatches(Job& job, PassWork& w, Frame& frame) {
     s.device->CreateUnorderedAccessView(transportEnabled ? frame.transport.Get() : nullptr, nullptr, &uav, cpu);
     cpu.ptr += stride;
     s.device->CreateUnorderedAccessView(transportEnabled ? frame.transportGuide.Get() : nullptr, nullptr, &uav, cpu);
+    cpu.ptr += stride;
+    s.device->CreateUnorderedAccessView(halfShadows ? frame.shadowMap.Get() : nullptr, nullptr, &uav, cpu);
     ID3D12DescriptorHeap* heaps[] = {frame.heap.Get()};
     s.list->SetDescriptorHeaps(1, heaps);
     s.list->SetComputeRootSignature(s.root.Get());
@@ -2394,17 +2405,21 @@ void RayWater::Impl::recordDispatches(Job& job, PassWork& w, Frame& frame) {
     s.list->Dispatch(1, 1, 1);
     s.barrier(s.sky.Get());
     timestamp(w, frame, 2);
-    if (transportEnabled) {
+    if (transportEnabled || halfShadows) {
         s.list->SetPipelineState(s.transportPipeline.Get());
-        s.list->Dispatch((passW + 15) / 16, (passH + 15) / 16, 1); // 16x16 thread groups
-        s.barrier(frame.transport.Get());
-        s.barrier(frame.transportGuide.Get());
+        s.list->Dispatch((passW + 15) / 16, (passH + 15) / 16, 1); // Each group covers 16x16 guide pixels.
+        if (transportEnabled) {
+            s.barrier(frame.transport.Get());
+            s.barrier(frame.transportGuide.Get());
+        }
+        if (halfShadows)
+            s.barrier(frame.shadowMap.Get());
     }
     timestamp(w, frame, 3);
     // Match waterSurface's coverage guard so the smaller shader only runs where a water hit is impossible.
     const uint32_t waterFlags = w.params.effects[3];
     const bool noWaterSurface = !(waterFlags & 3u) || ((waterFlags & 4u) && !(waterFlags & 2u));
-    w.useDryCompose = s.dryComposePipeline && transportEnabled && !job.coverageDebug && noWaterSurface;
+    w.useDryCompose = s.dryComposePipeline && (transportEnabled || halfShadows) && !job.coverageDebug && noWaterSurface;
     s.list->SetPipelineState(w.useDryCompose ? s.dryComposePipeline.Get() : s.pipeline.Get());
     s.list->Dispatch((passW + 7) / 8, (passH + 7) / 8, 1); // 8x8 thread groups
     timestamp(w, frame, 4);

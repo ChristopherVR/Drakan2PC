@@ -3,7 +3,7 @@ cbuffer Frame : register(b0) {
     row_major float4x4 InverseProjection;
     float4 CameraRight, CameraUp, CameraForward;
     float4 SizeTime; // guide size, elapsed scene seconds, reflections
-    float4 Jitter;
+    float4 Jitter; // guide jitter xy, half-resolution land shadows enabled in z
     float4 Limits; // near plane, opaque triangles, camera world x/z (world-anchored water detail)
     uint4 SceneInfo; // material texel offset, texture count, texture size
     float4 Ambient,LightVector[4],LightColor[4];
@@ -17,6 +17,7 @@ RWTexture2D<float4> Output : register(u0);
 RWStructuredBuffer<float4> Sky : register(u1);
 RWTexture2D<float4> Transport : register(u2); // nonnegative incoming linear radiance, directional specular energy
 RWTexture2D<float4> TransportGuide : register(u3); // matched geometric receiver normal
+RWTexture2D<float4> ShadowMap : register(u4);
 groupshared float4 SkySamples[7][256];
 float3 skyAxis(uint sector) {
     uint axis=(sector-1)/2;float sign=(sector&1)?1:-1;
@@ -28,6 +29,7 @@ float3 toDisplay(float3 c) {return pow(saturate(c),1.0/2.2);}
 static const float kMetre=500;
 static const float kSunRadius=.006;              // angular radius (rad) of the soft directional-light disk
 static const float kPointLightRadius=.06*kMetre; // native point lights are points; give them a small emitter
+static const float kLightFixtureOrigin=.25*kMetre,kLightFixtureHit=.4*kMetre;
 static const float kTerminatorOffset=.1*kMetre;  // extra normal offset at grazing light (low-poly self-shadow)
 // Directional (sun) occluders fade out between these distances along the shadow ray. The native lighting of terrain
 // and models ignores occlusion, and the authored look of a level assumes it: Surdana's valley floor is lit although
@@ -195,7 +197,7 @@ float3 shadingNormal(uint primitive,float2 bary,float3x3 worldToObject,float3 ge
     if(dot(mul(face,worldToObject),geometric)<0)n=-n;
     return all(isfinite(n)) && dot(n,geometric)>.1?n:geometric;
 }
-float visibility(float3 p,float3 normal,float3 direction,float maximum,uint self,bool sun) {
+float visibility(float3 p,float3 normal,float3 direction,float maximum,uint self,bool sun,float3 emitter) {
     // The normal offset grows towards the terminator: faceted native terrain otherwise shadows its own
     // neighbours in triangle-shaped stripes where the smooth GS lighting is still lit.
     float offset=4+kTerminatorOffset*(1-saturate(dot(normal,direction)));
@@ -206,7 +208,19 @@ float visibility(float3 p,float3 normal,float3 direction,float maximum,uint self
         RayQuery<RAY_FLAG_NONE> query;query.TraceRayInline(Scene,RAY_FLAG_NONE,8,ray); // direct-shadow caster mask
         while(query.Proceed())if(query.CandidateType()==CANDIDATE_NON_OPAQUE_TRIANGLE && query.CandidateInstanceIndex()!=self){
             uint primitive=(query.CandidateInstanceID()&0x7ffff)+query.CandidatePrimitiveIndex();
-            if(!(uint(Materials[primitive*kAttributes+5].z)&256) && materialAlpha(primitive,query.CandidateTriangleBarycentrics())>0)query.CommitNonOpaqueTriangleHit();
+            uint flags=uint(Materials[primitive*kAttributes+5].z);
+            if(flags&256)continue;
+            // Native point lights can sit inside their sconce. Ignore only hits close to the emitter
+            // on a fixture whose model origin is also at the light; walls can still cast shadows.
+            if(!sun && (flags&128)){
+                float3 hitOffset=ray.Origin+direction*query.CandidateTriangleRayT()-emitter;
+                if(dot(hitOffset,hitOffset)<kLightFixtureHit*kLightFixtureHit){
+                    float3x4 m=query.CandidateObjectToWorld3x4();
+                    float3 offset=float3(m[0].w,m[1].w,m[2].w)-emitter;
+                    if(dot(offset,offset)<kLightFixtureOrigin*kLightFixtureOrigin)continue;
+                }
+            }
+            if(materialAlpha(primitive,query.CandidateTriangleBarycentrics())>0)query.CommitNonOpaqueTriangleHit();
         }
         if(query.CommittedStatus()!=COMMITTED_TRIANGLE_HIT)break;
         uint primitive=(query.CommittedInstanceID()&0x7ffff)+query.CommittedPrimitiveIndex();
@@ -269,20 +283,20 @@ Lighting nativeLightingVisible(float3 p,float3 normal,float3 shading,float rotat
             // Soft shadows from per-pixel rotated samples over the emitter: the penumbra widens with blocker
             // distance (contact hardening), and its noise resolves temporally instead of in fixed steps.
             float3 tangent,bitangent;basis(centre,tangent,bitangent);
-            if(secondary)visible=visibility(p,normal,centre,maximum,self,!local);
+            if(secondary)visible=visibility(p,normal,centre,maximum,self,!local,LightVector[light].xyz);
             else if(local){
                 float sum=0;
                 [unroll]for(uint sample=0;sample<2;++sample){
                     float2 d=diskSample(sample,2,rotation)*kPointLightRadius;
                     float3 toLight=l+tangent*d.x+bitangent*d.y;
-                    sum+=visibility(p,normal,normalize(toLight),length(toLight)-8,self,false);
+                    sum+=visibility(p,normal,normalize(toLight),length(toLight)-8,self,false,LightVector[light].xyz);
                 }
                 visible=sum*.5;
             } else {
                 float sum=0;
                 [unroll]for(uint sample=0;sample<4;++sample){
                     float2 d=diskSample(sample,4,rotation)*kSunRadius;
-                    sum+=visibility(p,normal,normalize(centre+tangent*d.x+bitangent*d.y),maximum,self,true);
+                    sum+=visibility(p,normal,normalize(centre+tangent*d.x+bitangent*d.y),maximum,self,true,0);
                 }
                 visible=sum*.25;
             }
@@ -579,22 +593,57 @@ float caustic(float2 p) {
     a=saturate(1-abs(a)*.5);b=saturate(1-abs(b)*.5);a*=a*a;b*=b*b;
     return a*a+b*b-.2; // about zero mean: caustics redistribute light rather than add it
 }
-// Trace transport once per 2x2 block. Filter incoming light and the scalar reflected energy separately from native
-// colour. Filtering a signed RGB delta transfers a neighbour's coloured diffuse subtraction onto another texture,
-// producing complementary red/blue patches even when all incoming radiance is neutral.
+float3 landShadow(float3 p,float3 normal,float3 shading,float confidence,uint self,uint2 pixel) {
+    float occlusion=ambientOcclusion(p,normal,pixelNoise(pixel,1),self);
+    return lerp(float3(1,1,1),shadowRatio(nativeLighting(p,normal,shading,pixelNoise(pixel,0),
+                                                        occlusion,self)),confidence);
+}
+
+uint2 halfGuidePixel(uint2 q) {
+    return min(q*2+1,uint2(SizeTime.xy)-1);
+}
+
+// Trace incoming transport and land shadows once per 2x2 block. Both keep native colour out of the filtered result.
 [numthreads(8,8,1)]
 void transportMain(uint3 id : SV_DispatchThreadID) {
     uint2 size=(uint2(SizeTime.xy)+1)/2;if(any(id.xy>=size))return;
-    Transport[id.xy]=0;TransportGuide[id.xy]=0;
-    uint2 pixel=min(id.xy*2+1,uint2(SizeTime.xy)-1);float depth=Depth.Load(int3(pixel,0));
-    if(depth<=0 || !isfinite(depth) || !(Effects.w&1536) || (Effects.w&224))return;
+    const bool transportActive=(Effects.w&1536) && !(Effects.w&224);
+    const bool halfShadows=Jitter.z!=0;
+    if(transportActive){Transport[id.xy]=0;TransportGuide[id.xy]=0;}
+    if(halfShadows)ShadowMap[id.xy]=1;
+    uint2 pixel=halfGuidePixel(id.xy);float depth=Depth.Load(int3(pixel,0));
+    if(depth<=0 || !isfinite(depth))return;
     float3 surface=worldPosition(pixel,depth),normal,shading;float confidence;uint self;SurfaceHit primary;
-    if(!all(isfinite(surface)) || !primarySurface(surface,normal,shading,confidence,self,primary,false))return;
+    if(!all(isfinite(surface)) || !primarySurface(surface,normal,shading,confidence,self,primary,halfShadows))return;
+    if(halfShadows)ShadowMap[id.xy]=float4(landShadow(surface,normal,shading,confidence,self,pixel),1);
+    if(!transportActive)return;
+    if(!primary.direct){
+        surface=worldPosition(pixel,depth);
+        if(!primarySurface(surface,normal,shading,confidence,self,primary,false))return;
+    }
     float4 incoming=opaqueTransport(surface,normal,shading,primary,-normalize(surface),pixel);
     if(all(isfinite(incoming))){
         Transport[id.xy]=max(0,incoming)*confidence;
         TransportGuide[id.xy]=float4(normal,transportMaterialKey(primary.primitive));
     }
+}
+
+bool sampleShadowMap(uint2 pixel,float depth,out float3 ratio) {
+    int2 size=(int2(SizeTime.xy)+1)/2;
+    // A half-resolution texel traces guide pixel 2q+1.
+    float2 xy=(float2(pixel)-1)*.5;
+    int2 first=int2(floor(xy));float2 f=frac(xy);
+    float3 sum=0;float weight=0;
+    [unroll]for(int y=0;y<2;++y)[unroll]for(int x=0;x<2;++x) {
+        int2 q=clamp(first+int2(x,y),0,size-1);
+        float sampleDepth=Depth.Load(int3(halfGuidePixel(uint2(q)),0));
+        float error=abs(sampleDepth-depth)/max(max(sampleDepth,depth),1e-6);
+        float w=(x?f.x:1-f.x)*(y?f.y:1-f.y);
+        w*=1-smoothstep(.005,.03,error);
+        if(w>0){sum+=ShadowMap[q].rgb*w;weight+=w;}
+    }
+    ratio=weight>1e-5?sum/weight:1;
+    return weight>1e-5;
 }
 #ifdef RAY_CACHE_TRANSPORT
 // A group of 8x8 output pixels covers a 4x4 transport tile and two samples of halo on each side.
@@ -693,12 +742,17 @@ void main(uint3 id : SV_DispatchThreadID,uint3 local : SV_GroupThreadID,uint lan
     Lighting waterLight;waterLight.lit=waterLight.unshadowed=1;waterLight.sun=0;
     if(haveWater)waterLight=nativeLighting(p,geometric,geometric,rotation,1,kNoInstance);
 #endif
+    const bool landNeedsShadow=!haveWater && sceneDepth>0 && Effects.y;
+    bool sampledShadow=false;
+    if(landNeedsShadow && Jitter.z!=0)
+        sampledShadow=sampleShadowMap(id.xy,sceneDepth,receiverShadow);
+    const bool traceShadow=landNeedsShadow && !sampledShadow;
     float3 rasterReceiver=0,receiver=0,receiverNormal=0,receiverShading=0;float receiverConfidence=0;uint receiverSelf=kNoInstance;
     SurfaceHit receiverHit=(SurfaceHit)0;bool haveReceiver=false;
-    if(!haveWater && sceneDepth>0 && (Effects.y || transportActive)){
+    if(!haveWater && sceneDepth>0 && (traceShadow || transportActive)){
         rasterReceiver=receiver=worldPosition(id.xy,sceneDepth);
         haveReceiver=all(isfinite(receiver)) && primarySurface(receiver,receiverNormal,receiverShading,
-            receiverConfidence,receiverSelf,receiverHit,Effects.y!=0);
+            receiverConfidence,receiverSelf,receiverHit,traceShadow);
     }
     // GSR_WATER_COVERAGE_DEBUG=4: the ray scene's own receiver colour (texel times vertex colour), black without one.
     // Compare it with the raster to check resident terrain materials; needs ray shadows or a transport effect.
@@ -713,11 +767,9 @@ void main(uint3 id : SV_DispatchThreadID,uint3 local : SV_GroupThreadID,uint lan
         if(haveWater)receiverShadow=shadowRatio(waterLight);
         else
 #endif
-        if(haveReceiver){
+        if(traceShadow && haveReceiver){
             if(Effects.w&128){Output[id.xy]=float4(receiverConfidence.xxx,original.a);return;}
-            float occlusion=ambientOcclusion(receiver,receiverNormal,pixelNoise(id.xy,1),receiverSelf);
-            receiverShadow=lerp(float3(1,1,1),shadowRatio(nativeLighting(receiver,receiverNormal,receiverShading,
-                rotation,occlusion,receiverSelf)),receiverConfidence);
+            receiverShadow=landShadow(receiver,receiverNormal,receiverShading,receiverConfidence,receiverSelf,id.xy);
         }
         composed=(Effects.w&128)?float4(receiverShadow,original.a):float4(toDisplay(albedo*receiverShadow),original.a);
     }

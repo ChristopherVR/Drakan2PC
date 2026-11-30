@@ -51,6 +51,14 @@ int main(int argc, char** argv) {
         };
         LightSelection s;
         std::vector<C> four{tagged(1, 10), tagged(2, 9), tagged(3, 8), tagged(4, 7)};
+        {
+            LightSelection repeated;
+            const C copy{5, four[0].score, four[0].light};
+            auto lights = run(repeated, &env, {four[0], copy, four[1], four[2]});
+            assert(lights.lights.size() == 4 && red(lights, 3) == 1);
+            lights = run(repeated, &env, {copy, four[1], four[2]});
+            assert(lights.lights.size() == 4 && red(lights, 1) == 1);
+        }
         auto first = run(s, &env, four); // the first capture of a level is exact: no fade-in
         assert(first.lights.size() == 4 && first.lights[0].type == gsr::SceneLight::Directional);
         assert(red(first, 1) == 1 && red(first, 2) == 1 && red(first, 3) == 1 && red(first, 4) == 0);

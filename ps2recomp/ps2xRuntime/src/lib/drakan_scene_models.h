@@ -359,26 +359,38 @@ public:
             ranked.emplace_back(score, i);
         }
         std::stable_sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-        std::vector<uint32_t> wanted;
+        std::vector<size_t> wanted;
         for (const auto& item : ranked) {
             if (wanted.size() >= kSlots)
                 break;
-            if (std::find(wanted.begin(), wanted.end(), candidates[item.second].key) == wanted.end())
-                wanted.push_back(candidates[item.second].key);
+            const Candidate& candidate = candidates[item.second];
+            // A torch can register several identical lights at different addresses. Give the emitter one slot.
+            if (std::none_of(wanted.begin(), wanted.end(), [&](size_t index) {
+                    const auto& other = candidates[index];
+                    return other.key == candidate.key || sameEmitter(other.light, candidate.light);
+                }))
+                wanted.push_back(item.second);
         }
-        for (auto& slot : slots)
-            slot.wanted = slot.present && std::find(wanted.begin(), wanted.end(), slot.key) != wanted.end();
+        for (auto& slot : slots) {
+            if (!slot.present) {
+                const auto copy = std::find_if(wanted.begin(), wanted.end(), [&](size_t index) {
+                    return sameEmitter(candidates[index].light, slot.light);
+                });
+                if (copy != wanted.end()) {
+                    slot.key = candidates[*copy].key;
+                    slot.present = true;
+                }
+            }
+            slot.wanted = slot.present && std::any_of(wanted.begin(), wanted.end(),
+                                                      [&](size_t index) { return candidates[index].key == slot.key; });
+        }
         // A newcomer takes a slot only once a fading light has left it, so no more than kSlots ever reach the shader.
-        for (uint32_t key : wanted) {
-            if (std::any_of(slots.begin(), slots.end(), [&](const Slot& s) { return s.key == key; }))
-                continue;
+        for (size_t index : wanted) {
             if (slots.size() >= kSlots)
                 break;
-            for (const auto& c : candidates)
-                if (c.key == key) {
-                    slots.push_back({key, first ? 1.f : 0.f, true, true, c.light});
-                    break;
-                }
+            const auto& c = candidates[index];
+            if (std::none_of(slots.begin(), slots.end(), [&](const Slot& s) { return s.key == c.key; }))
+                slots.push_back({c.key, first ? 1.f : 0.f, true, true, c.light});
         }
         for (auto& slot : slots)
             slot.weight = std::clamp(slot.weight + (slot.wanted ? 1.f : -1.f) / kFadeCaptures, 0.f, 1.f);
@@ -387,6 +399,10 @@ public:
     }
 
 private:
+    static bool sameEmitter(const gsr::SceneLight& a, const gsr::SceneLight& b) {
+        return a.type == b.type && a.radiusSquared == b.radiusSquared && std::equal(a.vector, a.vector + 3, b.vector) &&
+               std::equal(a.color, a.color + 3, b.color);
+    }
     struct Slot {
         uint32_t key = 0;
         float weight = 0;

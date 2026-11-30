@@ -268,6 +268,7 @@ var<private> traceBlocked: bool;
 var<private> shadowSun: bool; // kShadow: a directional light's ray (distance fade applies)
 var<private> shadowTravelled: f32; // kShadow: the distance travelled before this segment, and the receiver normal
 var<private> shadowReceiver: vec3f;
+var<private> shadowEmitter: vec3f;
 var<private> reflectOrigin: vec3f;  // kReflect: the water point and its plane normal
 var<private> reflectNormal: vec3f;
 var<private> reflectStart: vec3f;   // the ray origin of the current reflection segment
@@ -456,6 +457,25 @@ fn trace(o: vec3f, d: vec3f, tmin: f32, tmaxIn: f32, mask: u32, kind: u32, self_
                         continue;
                     }
                     let primitive = base + bitcast<u32>(a.w);
+                    // A model fixture around the point light can contain the authored emitter.
+                    if (kind == kShadow && !shadowSun && (materialFlags(primitive) & 128u) != 0u) {
+                        let delta = o + t * d - shadowEmitter;
+                        let hitRadius = 0.4 * kMetre;
+                        if (dot(delta, delta) < hitRadius * hitRadius) {
+                            let cof0 = cross(m.r1.xyz, m.r2.xyz);
+                            let cof1 = cross(m.r2.xyz, m.r0.xyz);
+                            let cof2 = cross(m.r0.xyz, m.r1.xyz);
+                            let det = dot(m.r0.xyz, cof0);
+                            let local = vec3f(dot(m.r0.xyz, shadowEmitter) + m.r0.w,
+                                              dot(m.r1.xyz, shadowEmitter) + m.r1.w,
+                                              dot(m.r2.xyz, shadowEmitter) + m.r2.w);
+                            let offset = local.x * cof0 + local.y * cof1 + local.z * cof2;
+                            let originRadius = 0.25 * kMetre;
+                            if (dot(offset, offset) < originRadius * originRadius * det * det) {
+                                continue;
+                            }
+                        }
+                    }
                     if (accept(kind, primitive, instance, vec2f(u, v), t, d, self_)) {
                         best = Hit(t, primitive, instance, vec2f(u, v), true);
                         if (traceBlocked) {
@@ -488,11 +508,12 @@ fn shadingNormal(h: Hit, geometric: vec3f) -> vec3f {
     }
     return select(geometric, n, finite3(n) && dot(n, geometric) > 0.1);
 }
-fn visibility(p: vec3f, normal: vec3f, direction: vec3f, maximum: f32, self_: u32, sun: bool) -> f32 {
+fn visibility(p: vec3f, normal: vec3f, direction: vec3f, maximum: f32, self_: u32, sun: bool, emitter: vec3f) -> f32 {
     let offset = 4.0 + kTerminatorOffset * (1.0 - saturate(dot(normal, direction)));
     var o = p + normal * offset + direction * 2.0;
     var tmax = select(maximum, min(maximum, kSunShadowReach), sun);
     shadowSun = sun;
+    shadowEmitter = emitter;
     var transmission = 1.0;
     var travelled = 0.0;
     shadowReceiver = normal;
@@ -571,7 +592,7 @@ fn nativeLightingVisible(p: vec3f, normal: vec3f, shading: vec3f, rotation: f32,
         var visible = 1.0;
         if ((secondary || L.effects.y != 0u) && samples > 0u && (L.effects.w & 64u) == 0u) {
             if (secondary) {
-                visible = visibility(p, normal, centre, maximum, self_, !local);
+                visible = visibility(p, normal, centre, maximum, self_, !local, L.lightVector[light].xyz);
             } else {
                 let tangent = basisT(centre);
                 let bitangent = cross(centre, tangent);
@@ -581,7 +602,8 @@ fn nativeLightingVisible(p: vec3f, normal: vec3f, shading: vec3f, rotation: f32,
                     for (var sample = 0u; sample < n; sample++) {
                         let d = diskSample(sample, n, rotation) * kPointLightRadius;
                         let toLight = l + tangent * d.x + bitangent * d.y;
-                        sum += visibility(p, normal, normalize(toLight), length(toLight) - 8.0, self_, false);
+                        sum += visibility(p, normal, normalize(toLight), length(toLight) - 8.0, self_, false,
+                                          L.lightVector[light].xyz);
                     }
                     visible = sum / f32(n);
                 } else {
@@ -589,7 +611,7 @@ fn nativeLightingVisible(p: vec3f, normal: vec3f, shading: vec3f, rotation: f32,
                     for (var sample = 0u; sample < n; sample++) {
                         let d = diskSample(sample, n, rotation) * kSunRadius;
                         sum += visibility(p, normal, normalize(centre + tangent * d.x + bitangent * d.y), maximum, self_,
-                                          true);
+                                          true, vec3f(0.0));
                     }
                     visible = sum / f32(n);
                 }

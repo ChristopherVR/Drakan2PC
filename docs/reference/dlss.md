@@ -225,6 +225,13 @@ See [the closed-world readback regression](../journal/2026-11-05/closed-world-re
 The Quick Inventory's 3D icons clear their rectangle in the shared depth buffer before drawing the model.
 The renderer resolves the world before that clear, so the lighting pass uses the cave or level depth under the icon.
 
+DXR traces land shadows at half the guide resolution when both guide dimensions are at least 2048 pixels.
+The full-resolution composite weights nearby samples by the receiver depth and traces the pixel directly wherever
+the samples disagree with its depth. Water shading keeps its full-resolution path.
+
+The three point-light slots hold distinct emitters. Point-light shadow rays on both backends exclude close hits
+from fixtures that contain the light, such as wall sconces. Those fixtures can still shadow other lights.
+
 ## Water and shadow shading upgrade, 23 October 2026
 
 The DXR pass now shades water with an eight-wave world-space spectrum (sub-pixel waves become GGX

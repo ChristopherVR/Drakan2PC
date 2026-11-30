@@ -30,6 +30,7 @@ Target-specific debugging such as texture dumps and arbitrary guest function tra
 | `GSR_RAY_REFLECTIONS` | not-0 | off | Ray-traced water and glossy opaque-material reflections (rough native textures keep their colour); independent of modern water. |
 | `GSR_RAY_GI` | not-0 | off | Experimental ray-traced diffuse indirect illumination from nearby surfaces. |
 | `GSR_RAY_SHADOWS` | not-0 | off | Ray-traced shadows. Their frame light set (layer sun/ambient plus three point lights ranked for the camera) is held with hysteresis and fades, so it no longer pops as the camera turns or crosses a layer or terrain hole (`docs/journal/2026-11-08/cave-lighting-texture-review.md`). |
+| `GSR_RAY_HALF_SHADOWS` | first char != '0' | on | DXR traces land shadows at half the guide resolution for guides at least 2048 pixels on both axes. `0` traces each guide pixel for comparison. |
 | `GSR_RAY_CPU_CACHE` | first-char != `0` | on | CPU cache of packed ray textures. |
 | `GSR_RAY_UPLOAD_CACHE` | first-char != `0` | on | Skip byte-identical dynamic/native material attribute blocks in the ordered DXR material buffer. `0` restores full uploads for comparison. |
 | `GSR_RAY_CACHED_COMPOSE` | first-char != `0` | on | DXR composition shares the opaque lighting samples among pixels in a thread group. `0` fetches samples directly. `cached_compose=1` in the GPU timing log confirms use of the shared tile. |
