@@ -18,6 +18,7 @@
 
 struct PauseGlue {
     uint32_t screen = 0;
+    std::string levelTitle;
     bool child = false;    // a native child screen / box is the active screen (not one the host owns)
     bool fallBack = false; // the native page is back for this opening (watchdog / switched off)
     gameui::ReaderState reader;
@@ -130,6 +131,8 @@ std::vector<gameui::AuthoredObjective> g_pauseObjectives; // the level's authore
 void pauseBegin(uint8_t* ram, uint32_t screen) {
     g_pause = {};
     g_pause.screen = screen;
+    const std::string path = readLevelPath(ram);
+    g_pause.levelTitle = levelTitleFromPath(path);
     auto& sh = drakan_pause_screen::shared();
     sh.actions.clear();
     sh.childUp.store(false);
@@ -137,9 +140,9 @@ void pauseBegin(uint8_t* ram, uint32_t screen) {
     {
         std::lock_guard<std::mutex> l(sh.m);
         sh.state = {};
-        sh.state.location = readLevelName(ram);
+        sh.state.location = drakan_tab::levelDisplayName(path);
     }
-    g_pauseObjectives = levelObjectivesFor(ram, "pause");
+    g_pauseObjectives = levelObjectivesFor(g_pause.levelTitle, "pause");
     g_pause.drawnSeen = sh.hostDrawn.load();
     g_pause.undrawnSince = std::chrono::steady_clock::now();
     sh.session.fetch_add(1);
@@ -341,7 +344,7 @@ void hookScreenDraw(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     // The status strip's objective texts (see tabRequestStrings); returns only when nothing was queued.
     if (screen == g_pause.screen && g_pause.frames > 2 && !g_pause.child)
         if (const auto s = drakan_pause_screen::shared().model.acquire())
-            tabRequestStrings(ram, c, rt, *s);
+            tabRequestStrings(ram, c, rt, *s, g_pause.levelTitle);
     static const bool trace = std::getenv("DRAKAN_DEBUG_PAUSE_DRAWLOG") != nullptr;
     static unsigned traced = 0;
     const bool tr = trace && traced < 400 && (screen != g_pause.screen || g.read32(screen + 0x48) != 0);
@@ -823,7 +826,7 @@ void pauseTick(uint8_t* ram, RecompGuest& g) {
     back.authored = g_pauseObjectives;
     const gameui::ReadStatus rs = gameui::readSnapshot(mem, g_pause.reader, back);
     if (drakan_game::current() == drakan_game::Game::Ootf)
-        gameui::applyOotfDiscoveries(back);
+        gameui::applyOotfObjectiveRules(back, g_pause.levelTitle);
     back.spellsEnabled = !campaignSpellsOff(); // no mana bar in a campaign without spells
     back.goldShown = !campaignGoldHidden();    // no gold amount in a campaign without a gold counter
     if (arenaWorldMode()) {

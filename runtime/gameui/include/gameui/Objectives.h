@@ -50,8 +50,8 @@ std::vector<LevelObjectives> parseObjectivesIni(std::string_view text, std::vect
 const LevelObjectives* findLevelObjectives(const std::vector<LevelObjectives>& tables, std::string_view level);
 // The built-in table of a campaign ("ootf"), empty for any other id (gameui/data/<id>-objectives.ini).
 std::string_view builtinObjectivesIni(std::string_view campaign);
-// Preserve completed discovery markers from previous levels in the converted campaign's journal.
-void applyOotfDiscoveries(Snapshot& snapshot);
+// Scope the map and pause lists to the converted level and recognize reached markers in the campaign journal.
+void applyOotfObjectiveRules(Snapshot& snapshot, std::string_view level);
 
 // One line of the merged list.
 struct ObjectiveItem {

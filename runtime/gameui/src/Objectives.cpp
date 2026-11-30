@@ -12,6 +12,7 @@
 namespace gameui {
 
 using drakan::common::asciiLower;
+using drakan::common::iequals;
 using drakan::common::trim;
 
 namespace {
@@ -146,7 +147,11 @@ std::string_view builtinObjectivesIni(std::string_view campaign) {
     return {};
 }
 
-void applyOotfDiscoveries(Snapshot& s) {
+void applyOotfObjectiveRules(Snapshot& s, std::string_view level) {
+    const auto region =
+        std::find_if(s.regions.begin(), s.regions.end(), [&](const MapRegion& r) { return iequals(r.name, level); });
+    s.objectiveRegion = region == s.regions.end() ? -1 : region->index;
+
     static const auto markers = [] {
         std::vector<std::string> keys;
         for (const auto& level : parseObjectivesIni(builtinObjectivesIni("ootf")))
@@ -195,7 +200,7 @@ ObjectiveList gatherObjectives(const Snapshot& s, const std::string& fallback) {
         authored.push_back(std::move(it));
     }
     for (const QuestEntry& q : s.quests) {
-        if (!q.listed() ||
+        if (!q.listed() || !s.showsObjectiveRegion(q.region) ||
             std::find(out.linkedQuests.begin(), out.linkedQuests.end(), q.index) != out.linkedQuests.end())
             continue;
         ObjectiveItem it;

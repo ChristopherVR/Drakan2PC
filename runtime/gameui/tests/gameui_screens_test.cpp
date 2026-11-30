@@ -833,6 +833,58 @@ void testObjectivesScreens() {
     CHECK(hasText(po.draw, "All known objectives are complete."));
 }
 
+void testOotfLocalObjectives() {
+    const auto tables = parseObjectivesIni(builtinObjectivesIni("ootf"));
+    const auto* alwarren = findLevelObjectives(tables, "OotF 07 - Alwarren");
+    if (!alwarren) {
+        CHECK(alwarren);
+        return;
+    }
+    Snapshot s;
+    s.authored = alwarren->objectives;
+    s.regions = {{1, "OotF 03 - Wartok Canyons"}, {2, "OotF 04 - Grimstone Mines"}, {4, "OotF 06 - Islands"}};
+    s.quests = {record(0, false, ""), record(1, true, ""), record(2, false, "Elemental Amulet"),
+                record(3, false, "Bell Hammer of Alwarren"), record(4, false, "")};
+    s.quests[0].region = 1;
+    s.quests[1].region = 2;
+    s.quests[2].region = s.quests[3].region = s.quests[4].region = 4;
+    s.quests[4].type = 0;
+    s.quests[4].captionId = 1;
+    s.quests[4].caption = "Flame Fort";
+    s.mapRegion = 4;
+
+    // Slot 1 can reach Alwarren with only earlier regions in the saved quest table.
+    applyOotfObjectiveRules(s, alwarren->level);
+    const auto list = gatherObjectives(s, "Alwarren");
+    CHECK(list.items.size() == 1 && list.openCount() == 1);
+    CHECK(list.currentItem() && list.currentItem()->text == "Recover the Bell Hammer of Alwarren." &&
+          list.currentItem()->quest == 3);
+
+    const Viewport vp{0, 0, 1920, 1080};
+    PauseScreen pause;
+    pause.open();
+    PauseState state;
+    state.location = "Alwarren";
+    const auto paused = pause.frame(s, state, {}, vp);
+    CHECK(hasText(paused.draw, "CURRENT OBJECTIVE") && !hasText(paused.draw, "OTHER OBJECTIVES"));
+    MapScreen map;
+    map.open(s);
+    const auto mapped = map.frame(s, {}, {}, vp);
+    CHECK(hasText(mapped.draw, "MAIN OBJECTIVES") && !hasText(mapped.draw, "OotF 03 - Wartok Canyons") &&
+          !hasText(mapped.draw, "OotF 04 - Grimstone Mines") && !hasText(mapped.draw, "Flame Fort"));
+
+    // A record from the Islands can still complete Alwarren's authored objective.
+    s.quests[3].completed = true;
+    CHECK(gatherObjectives(s, "Alwarren").openCount() == 0);
+
+    // Returning to the Islands shows its native records again.
+    s.authored.clear();
+    applyOotfObjectiveRules(s, "ootf 06 - islands");
+    const auto islands = gatherObjectives(s, "Islands");
+    CHECK(islands.items.size() == 2 && islands.openCount() == 1);
+    CHECK(islands.currentItem() && islands.currentItem()->text == "Elemental Amulet");
+}
+
 void testIslandsAcquisitionObjectives() {
     const auto tables = parseObjectivesIni(builtinObjectivesIni("ootf"));
     const auto* islands = findLevelObjectives(tables, "OotF 06 - Islands");
@@ -844,6 +896,7 @@ void testIslandsAcquisitionObjectives() {
     ScreenWorld w;
     Snapshot s;
     s.authored = islands->objectives;
+    w.g.setRegion(0, islands->level);
     w.g.addString(0x21000, "Find Rimril");
     w.g.addString(0x21001, "Elemental Amulet");
     w.g.addString(0x21002, "Bell Hammer of Alwarren");
@@ -853,7 +906,7 @@ void testIslandsAcquisitionObjectives() {
         {{2, false, 0x21000}, {2, false, 0x21001}, {2, false, 0x21002}, {2, false, 0x21003}, {2, false, 0x21004}});
     ReaderState state;
     CHECK(readSnapshot(w.g.mem(), state, s) == ReadStatus::Ok);
-    applyOotfDiscoveries(s);
+    applyOotfObjectiveRules(s, islands->level);
     CHECK(s.quests.back().done());
     CHECK(gatherObjectives(s, "Islands").openCount() == 4); // Flame Test and three revealed acquisitions
 
@@ -862,7 +915,7 @@ void testIslandsAcquisitionObjectives() {
     const uint32_t amulet = w.g.addItem(4, spec);
     w.g.setProp(w.g.rd(amulet + addr::actor::kProps), addr::props::kKeyLockCode, 150);
     CHECK(readSnapshot(w.g.mem(), state, s) == ReadStatus::Ok);
-    applyOotfDiscoveries(s);
+    applyOotfObjectiveRules(s, islands->level);
     const auto checkAmulet = [](const Snapshot& snapshot) {
         const ObjectiveList list = gatherObjectives(snapshot, "Islands");
         CHECK(list.openCount() == 3);
@@ -886,11 +939,11 @@ void testIslandsAcquisitionObjectives() {
     w.g.w32(gameui::test::FakeGame::kCtx + addr::ctx::kPlayerActor, dragon);
     w.g.w32(addr::kTopScreenPtr, 0);
     CHECK(readSnapshot(w.g.mem(), state, s) == ReadStatus::Dragon);
-    applyOotfDiscoveries(s);
+    applyOotfObjectiveRules(s, islands->level);
     checkAmulet(s);
     w.g.clearCell(4);
     CHECK(readSnapshot(w.g.mem(), state, s) == ReadStatus::Dragon);
-    applyOotfDiscoveries(s);
+    applyOotfObjectiveRules(s, islands->level);
     CHECK(gatherObjectives(s, "Islands").openCount() == 4);
 }
 
@@ -926,6 +979,7 @@ int main() {
     testObjectivesIni();
     testObjectivesCurrent();
     testObjectivesScreens();
+    testOotfLocalObjectives();
     testIslandsAcquisitionObjectives();
     std::printf("%d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;

@@ -735,6 +735,9 @@ and pause screens show (`hle::mods::ModManager::objectiveFiles`, `drakan_level_o
 Use it for levels whose journal says nothing (converted Order of the Flame levels, custom levels without quest
 classes) or to write clearer sentences than the level's own records.
 
+In Order of the Flame, the pause and map lists show quest records from the current level's region. Authored objectives
+can still use named records from other regions for their reveal and completion rules.
+
 ```ini
 ; comment
 [OotF 04 - Grimstone Mines]

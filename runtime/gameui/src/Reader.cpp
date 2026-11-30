@@ -491,6 +491,7 @@ ReadStatus readSnapshot(const IGuestMemory& m, ReaderState& state, Snapshot& out
     out.quests.clear();
     out.heldKeyCodes.clear();
     out.regions.clear();
+    out.objectiveRegion.reset();
     out.mapRegion = -1;
     out.shop = {};
     out.details.clear();

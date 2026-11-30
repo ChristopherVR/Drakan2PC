@@ -34,6 +34,7 @@ private:
 
 struct TabState {
     uint32_t screen = 0;
+    std::string levelTitle;
     gameui::ReaderState reader;
     gameui::ActionTracker tracker;
     std::optional<gameui::UiAction> action; // being executed (steering or waiting for its effect)
@@ -91,9 +92,8 @@ void tabLog(const char* fmt, ...) {
     ilog("[tab-screen] frame=%d t=%.3f %s\n", module().frameNo(), nowS(), buf);
 }
 
-// The level's display name from the context's level path (ctx+0x98, "cdrom0:/English/Levels/Level 1A - Surdana/
-// Level 1A - Surdana.lvl"; RAM dump build/harness/tabreal-series9/ram_h1): the location of the map / pause screens.
-std::string readLevelName(const uint8_t* ram) {
+// The level path at ctx+0x98 gives its title for the map and pause screens.
+std::string readLevelPath(const uint8_t* ram) {
     uint32_t ctx = 0;
     std::memcpy(&ctx, ram + 0x5565d4u, 4);
     ctx &= PS2_RAM_MASK;
@@ -102,20 +102,10 @@ std::string readLevelName(const uint8_t* ram) {
     std::string path;
     for (uint32_t i = 0; i < 128 && ram[ctx + 0x98 + i]; ++i)
         path.push_back(char(ram[ctx + 0x98 + i]));
-    return drakan_tab::levelDisplayName(path);
+    return path;
 }
 
-// The level's title, the stem of that path ("Level 1A - Surdana", "OotF 04 - Grimstone Mines"): the key of the
-// level's authored objectives (drakan_level_objectives).
-std::string readLevelTitle(const uint8_t* ram) {
-    uint32_t ctx = 0;
-    std::memcpy(&ctx, ram + 0x5565d4u, 4);
-    ctx &= PS2_RAM_MASK;
-    if (ctx < 0x100000u || ctx >= PS2_RAM_SIZE - 0x200u)
-        return {};
-    std::string path;
-    for (uint32_t i = 0; i < 128 && ram[ctx + 0x98 + i]; ++i)
-        path.push_back(char(ram[ctx + 0x98 + i]));
+std::string levelTitleFromPath(const std::string& path) {
     const size_t slash = path.find_last_of("/\\");
     std::string stem = slash == std::string::npos ? path : path.substr(slash + 1);
     const size_t dot = stem.rfind('.');
@@ -128,8 +118,7 @@ std::string readLevelTitle(const uint8_t* ram) {
 // carry them to the screens.
 std::vector<gameui::AuthoredObjective> g_tabObjectives;
 
-std::vector<gameui::AuthoredObjective> levelObjectivesFor(const uint8_t* ram, const char* who) {
-    const std::string title = readLevelTitle(ram);
+std::vector<gameui::AuthoredObjective> levelObjectivesFor(const std::string& title, const char* who) {
     std::vector<gameui::AuthoredObjective> o = drakan_level_objectives::forLevel(title);
     static std::string logged;
     if (title != logged) {
@@ -143,6 +132,9 @@ void tabBegin(const uint8_t* ram, uint32_t screen, drakan_tab::HostKind kind) {
     g_tab = {};
     g_tabGrid = {}; // a placement left from an earlier opening belongs to a freed section: never written back
     g_tab.screen = screen;
+    const std::string path = readLevelPath(ram);
+    g_tab.levelTitle = levelTitleFromPath(path);
+    g_tabObjectives = levelObjectivesFor(g_tab.levelTitle, "map");
     auto& sh = drakan_tab::shared();
     sh.actions.clear();
     while (sh.results.pop())
@@ -150,10 +142,8 @@ void tabBegin(const uint8_t* ram, uint32_t screen, drakan_tab::HostKind kind) {
     sh.closing.store(false);
     sh.boxUp.store(false);
     {
-        const std::string location = readLevelName(ram);
-        g_tabObjectives = levelObjectivesFor(ram, "map");
         std::lock_guard<std::mutex> l(sh.gridM);
-        sh.location = location;
+        sh.location = drakan_tab::levelDisplayName(path);
         sh.markers.clear();
         sh.mapTarget = {};
         sh.gridTarget = {};
@@ -596,12 +586,13 @@ void tabInvokeSelector(uint8_t* ram, R5900Context* c, PS2Runtime* rt, uint32_t c
 // is entered again afterwards and finds nothing left to ask.
 std::vector<uint32_t> g_stringsAsked;
 std::string g_stringsLevel;
-void tabRequestStrings(uint8_t* ram, R5900Context* c, PS2Runtime* rt, const gameui::Snapshot& s) {
+void tabRequestStrings(uint8_t* ram, R5900Context* c, PS2Runtime* rt, const gameui::Snapshot& s,
+                       const std::string& levelTitle) {
     constexpr uint32_t kLookup = 0x1b9fb0u;
     if (!rt->hasFunction(kLookup))
         return;
-    if (const std::string level = readLevelName(ram); level != g_stringsLevel) {
-        g_stringsLevel = level;
+    if (levelTitle != g_stringsLevel) {
+        g_stringsLevel = levelTitle;
         g_stringsAsked.clear();
     }
     std::vector<uint32_t> ids;
@@ -742,7 +733,7 @@ void tabFrame(uint8_t* ram, R5900Context* c, PS2Runtime* rt, uint32_t screen) {
                              int32_t(RecompGuest(ram, c, rt).read32(screen + 0x154)) == drakan_views::kMapSection);
     if (mapStrings && g_tab.frames > 2 && !g_tab.boxUp)
         if (const auto s = drakan_tab::shared().model.acquire())
-            tabRequestStrings(ram, c, rt, *s); // returns only when nothing was queued
+            tabRequestStrings(ram, c, rt, *s, g_tab.levelTitle); // returns only when nothing was queued
     if (g_tab.rebuildCell >= 0) {
         RecompGuest g(ram, c, rt);
         const uint32_t player = g.read32(screen + 0x14c);
@@ -768,7 +759,7 @@ void tabFrame(uint8_t* ram, R5900Context* c, PS2Runtime* rt, uint32_t screen) {
     back.authored = g_tabObjectives;
     const gameui::ReadStatus st = gameui::readSnapshot(mem, g_tab.reader, back);
     if (drakan_game::current() == drakan_game::Game::Ootf)
-        gameui::applyOotfDiscoveries(back);
+        gameui::applyOotfObjectiveRules(back, g_tab.levelTitle);
     back.multiplayer = multiplayerSessionActive(); // the Modern screen greys out and skips the Journal page
     back.spellsEnabled = !campaignSpellsOff();     // no Spells page and no mana bar in a campaign without spells
     back.goldShown = !campaignGoldHidden();        // no gold amount in a campaign without a gold counter
