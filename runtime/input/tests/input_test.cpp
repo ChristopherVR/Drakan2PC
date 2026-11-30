@@ -834,6 +834,46 @@ static void testDragonMouseSteer() {
         CHECK((unpackPadSample(buf).buttons & Pad::SQUARE) != 0);
     }
     {
+        // Meeting Tuiri re-enables Arokh's updates before the cinematic camera gives control back.
+        FakeGuest g;
+        setup(g);
+        g.write32(CameraProfile{}.sequenceManager + 0x23c, 1);
+        g.write32(CAM + 0x48, 0x2000);
+        InputModule m;
+        m.initHeadless(c);
+        FrameInput f;
+        f.captured = true;
+        m.beginFrame(f);
+        m.beforePadMgrUpdate(g, true);
+        f.dx = 100;
+        f.dy = -50;
+        f.mouseDown = MBTN_LEFT;
+        f.gamepad.connected = true;
+        f.gamepad.ly = -1.0f;
+        f.gamepad.buttons = Pad::CROSS | Pad::TRIANGLE | Pad::START;
+        m.beginFrame(f);
+        m.beforePadMgrUpdate(g, true);
+        NEAR(yawOf(g), 0.0, 1e-6);
+        NEAR(pitchOf(g), 0.0, 1e-6);
+        uint8_t buf[32];
+        CHECK(m.fillPadSample(0, 0, buf));
+        const auto held = unpackPadSample(buf);
+        CHECK(held.lx == 128 && held.ly == 128 && held.rx == 128 && held.ry == 128);
+        CHECK(held.buttons == Pad::START);
+
+        // The camera hands back control even if another sequence is still active.
+        g.write32(CAM + 0x48, 0);
+        f.gamepad.buttons &= ~Pad::START;
+        m.beginFrame(f);
+        m.beforePadMgrUpdate(g, true);
+        NEAR(yawOf(g), -0.2, 1e-4);
+        NEAR(pitchOf(g), 0.1, 1e-4);
+        CHECK(m.fillPadSample(0, 0, buf));
+        const auto live = unpackPadSample(buf);
+        CHECK(live.ly != 128);
+        CHECK(live.buttons == (Pad::CROSS | Pad::TRIANGLE | Pad::SQUARE));
+    }
+    {
         // dragon_camera_carry: the flight camera turns round him with the mouse turn (position and axes)
         for (int carry = 0; carry < 2; ++carry) {
             FakeGuest g;

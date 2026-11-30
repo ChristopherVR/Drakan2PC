@@ -508,7 +508,7 @@ void InputModule::beginFrame(const FrameInput& injected) {
         tracker_.reset(&pending_);
         layerIsMenu_ = menu;
     }
-    if (suspended || !frame_.focused)
+    if (suspended || !frame_.focused || (dragon_ && sceneHeld_ && !menu))
         tracker_.reset(&pending_);
     else
         tracker_.update(layer, frame_, pending_);
@@ -570,6 +570,10 @@ bool InputModule::fillPadSample(int port, int /*slot*/, uint8_t out[32]) {
         if (sceneHeld_ && !menu)
             s.buttons = static_cast<uint16_t>(s.buttons & ~sceneHeldButtons_);
         s.buttons = static_cast<uint16_t>(s.buttons | tapNow_);
+        if (dragon_ && sceneHeld_ && !menu) {
+            s.lx = s.ly = s.rx = s.ry = 0x80;
+            s.buttons &= Pad::START | Pad::SELECT;
+        }
         packPadSample(s, padSample_);
         padReady_ = true;
     }
@@ -1089,16 +1093,12 @@ void InputModule::beforePadMgrUpdate(IGuest& g, bool dragon, bool orderOfTheFlam
     dragon_ = dragon;
     if (dragon)
         freeCombatFrame_.store(false);
-    // A scene that holds the controlled actor stops its controller (keys and sticks do nothing), but the mouse steering
-    // below writes Arokh's transform itself and the Attack button still reaches the actor: Arokh turned with the mouse
-    // and breathed through Wartok's quickening scene. Both follow the hold. Cross, Start and Select stay (scene skip,
-    // pause).
-    const bool held = controlledActorHeld(g);
+    const bool held = sceneBlocksControl(g, dragon);
     if (held != sceneHeld_)
         padReady_ = false;
     sceneHeld_ = held;
     sceneHeldButtons_ = 0;
-    if (held && cfg_.addrPadMgr) {
+    if (held && !dragon && cfg_.addrPadMgr) {
         const uint16_t attack = nativePadButton(g, cfg_.addrPadMgr, quickslot::kCmdAttack);
         sceneHeldButtons_ =
             static_cast<uint16_t>((attack ? attack : uint16_t(Pad::SQUARE)) & ~(Pad::CROSS | Pad::START | Pad::SELECT));
@@ -1262,9 +1262,10 @@ void InputModule::carryDragonCamera(IGuest& g, uint32_t ctx, uint32_t dragon, co
     }
 }
 
-bool InputModule::controlledActorHeld(IGuest& g) const {
+bool InputModule::sceneBlocksControl(IGuest& g, bool dragon) const {
     constexpr uint32_t kActiveSequenceCount = 0x23c;
     constexpr uint32_t kHandleFlags = 0x4, kHandleRunning = 0x20;
+    constexpr uint32_t kCameraSceneControl = 0x2000;
     // Arokh can move under player control with bit 0x20 clear after a save restore. A sequence must be running
     // for the clear bit to signal a scene's run/stop action.
     if (camera_.sequenceManager && !g.read32(camera_.sequenceManager + kActiveSequenceCount))
@@ -1275,6 +1276,15 @@ bool InputModule::controlledActorHeld(IGuest& g) const {
         return p >= 0x100000u && p < kGuestRamEnd && bytes <= kGuestRamEnd - p;
     };
     const uint32_t ctx = g.read32(camera_.context);
+    // In Meeting Tuiri the actor resumes updates during the staged landing. The native scene control bit on the
+    // camera stays set until the handoff, and flight mode alone cannot distinguish those two states.
+    if (dragon && camera_.sequenceManager && valid(ctx, uint64_t(l.contextCamera) + 4)) {
+        const uint32_t handle = g.read32(ctx + l.contextCamera);
+        const uint32_t inner = valid(handle, uint64_t(l.handleInner) + 4) ? g.read32(handle + l.handleInner) : 0;
+        const uint32_t cam = valid(inner, uint64_t(l.innerData) + 4) ? g.read32(inner + l.innerData) : 0;
+        if (valid(cam, uint64_t(l.cameraFlags) + 4) && (g.read32(cam + l.cameraFlags) & kCameraSceneControl))
+            return true;
+    }
     const uint32_t h = valid(ctx, uint64_t(l.contextActor) + 4) ? g.read32(ctx + l.contextActor) : 0;
     return valid(h, uint64_t(kHandleFlags) + 4) && !(g.read32(h + kHandleFlags) & kHandleRunning);
 }
@@ -1423,7 +1433,7 @@ std::vector<GuestCall> InputModule::afterPadMgrUpdate(IGuest& g) {
     // the settings overlay owns input.
     const bool blocked = hostOwned() || !frame_.focused;
     updateWalkCommand(g);
-    if (blocked) {
+    if (blocked || (dragon_ && sceneHeld_ && !layerIsMenu_)) {
         pending_.erase(
             std::remove_if(pending_.begin(), pending_.end(), [](const CommandEvent& e) { return e.pressed; }),
             pending_.end());
