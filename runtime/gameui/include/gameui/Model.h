@@ -201,7 +201,9 @@ struct Snapshot {
     std::vector<AuthoredObjective> authored;
     std::vector<uint32_t> heldKeyCodes;
     std::optional<int> objectiveRegion; // local map and pause lists: unset = campaign-wide, -1 = no local quest region
-    bool showsObjectiveRegion(int region) const { return !objectiveRegion || (region >= 0 && region == *objectiveRegion); }
+    bool showsObjectiveRegion(int region) const {
+        return !objectiveRegion || (region >= 0 && region == *objectiveRegion);
+    }
     int mapRegion = -1; // region of the native map section (+0x70) while screen 0x15 is up, else -1
     ShopState shop;
     bool multiplayer = false; // in a multiplayer session (host-set, not read from guest memory): no Journal page

@@ -542,7 +542,7 @@ constexpr uint32_t kDragonWord = 0xc1cu; // sp+3100
 constexpr uint32_t kRiderInput = 0x44d6c8u;
 constexpr uint32_t kRiderInputRet = 0x3640b8u;
 constexpr uint32_t kControlWord = 0x94u;
-bool g_footArrival = false; // EE thread (the transition)
+bool g_footArrival = false;   // EE thread (the transition)
 bool g_restoreDragon = false; // EE thread, checked once at the first pad update after a checkpoint restore
 PS2Runtime::RecompiledFunction g_origRespawn = nullptr, g_origRiderInput = nullptr;
 void riderInputEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
@@ -632,7 +632,7 @@ void restoreDragonFromCheckpoint(uint8_t* rdram, R5900Context* c, PS2Runtime* rt
     r.w32(payload, kActorOnMessage);
     std::fprintf(stderr, "[levelchange] restored updates for the controlled Arokh from an older checkpoint\n");
     drakan_guest::runCurrentSequence(rdram, *c, *rt,
-                                    {drakan_input::GuestCall(addr(kDragonMessage)).arg(data).arg(message)});
+                                     {drakan_input::GuestCall(addr(kDragonMessage)).arg(data).arg(message)});
 }
 
 // Trace of what the engine delivers to the exit triggers (DRAKAN_LEVELCHANGE_TRACE=1): the touch handler 0x361440
