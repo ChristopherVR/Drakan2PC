@@ -157,8 +157,9 @@ Alternative without touching the screen: also keep the **F1** hotkey (works in e
 
 ## 4. What the settings overlay saves, and when it takes effect
 
-See `runtime/settings/README.md` section "Settings reference". The ini files are read once at process start (`drakan_cfg` caches the parsed file, environment
-variables override it), so the overlay both **writes** the files and calls the host to apply what can be applied live.
+See `runtime/settings/README.md` section "Settings reference". `drakan_cfg` loads and caches `drakan.ini` on first
+access, including reads before `main()`. Environment variables override the cached values. The overlay writes the
+settings files and calls the host to apply changes that take effect during play.
 
 ## 5. How this was found (reproducible)
 

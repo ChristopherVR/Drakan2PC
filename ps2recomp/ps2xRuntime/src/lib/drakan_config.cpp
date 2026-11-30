@@ -7,7 +7,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
-#include <mutex>
 #include <string>
 #include <vector>
 
@@ -27,7 +26,7 @@ struct Entry {
 };
 
 // Defaults written to a fresh drakan.ini (and appended to an existing one when missing). Order = file order.
-const Entry kEntries[] = {
+constexpr Entry kEntries[] = {
     {"video", "fov", "80", "field of view: horizontal degrees at 4:3, 60 .. 120; 80 original; live (env DRAKAN_FOV)"},
     {"general", "skip_memcard_warning", "1",
      "auto-dismiss the memory card warning (Press X to continue) at boot; card emulation is untouched"},
@@ -313,10 +312,6 @@ const Entry kEntries[] = {
      "Speakers (env DRAKAN_AUDIO_DEVICE)"},
 };
 
-std::mutex g_mutex;
-bool g_loaded = false;
-std::map<std::string, std::string> g_values; // "section.key" (lower case) -> value
-
 using drakan_text::lower;
 using drakan_text::trim;
 
@@ -427,6 +422,25 @@ const Entry* findEntry(const char* section, const char* key) {
             return &e;
     return nullptr;
 }
+
+const std::map<std::string, std::string>& loadedValues() {
+    // Other translation units can read settings during static initialization.
+    static const auto values = [] {
+        bool ok = false;
+        std::string text = readFile(iniPath(), ok);
+        const std::string nl = (!ok || text.find("\r\n") != std::string::npos) ? "\r\n" : "\n";
+        if (complete(text, nl)) {
+            if (std::FILE* f = std::fopen(iniPath().c_str(), "wb")) {
+                std::fwrite(text.data(), 1, text.size(), f);
+                std::fclose(f);
+            }
+        }
+        std::map<std::string, std::string> parsed;
+        parseInto(text, parsed);
+        return parsed;
+    }();
+    return values;
+}
 } // namespace
 
 const std::string& iniPath() {
@@ -440,30 +454,17 @@ const std::string& iniPath() {
 }
 
 void load() {
-    std::lock_guard<std::mutex> lock(g_mutex);
-    if (g_loaded)
-        return;
-    g_loaded = true;
-    bool ok = false;
-    std::string text = readFile(iniPath(), ok);
-    const std::string nl = (!ok || text.find("\r\n") != std::string::npos) ? "\r\n" : "\n";
-    if (complete(text, nl)) {
-        if (std::FILE* f = std::fopen(iniPath().c_str(), "wb")) {
-            std::fwrite(text.data(), 1, text.size(), f);
-            std::fclose(f);
-        }
-    }
-    parseInto(text, g_values);
+    loadedValues();
 }
 
 std::string getString(const char* section, const char* key, const char* env, const char* def) {
-    load();
+    const auto& values = loadedValues();
     if (env && *env)
         if (const char* e = std::getenv(env))
             if (*e)
                 return e;
-    auto it = g_values.find(lower(section) + "." + lower(key));
-    if (it != g_values.end())
+    auto it = values.find(lower(section) + "." + lower(key));
+    if (it != values.end())
         return it->second;
     if (!def)
         if (const Entry* en = findEntry(section, key))

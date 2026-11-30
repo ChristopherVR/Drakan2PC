@@ -169,6 +169,16 @@ add_test(NAME host_services COMMAND host_services_test "$<TARGET_FILE_DIR:host_s
 add_test(NAME host_services_deep_logging COMMAND host_services_test "$<TARGET_FILE_DIR:host_services_test>"
   "${CMAKE_CURRENT_BINARY_DIR}/host services deep logging.ini" deep)
 
+add_executable(config_startup_test config_startup_test.cpp
+  "${PS2X_RUNTIME_SOURCE}/ps2xRuntime/src/lib/drakan_config.cpp" "${DRAKAN_CONFIG_HOST}")
+target_include_directories(config_startup_test PRIVATE
+  "${PS2X_RUNTIME_SOURCE}/ps2xRuntime/src/lib" "${DRAKAN_ROOT}/runtime/input/include")
+drakan_enable_asserts(config_startup_test)
+set(config_startup_ini "${CMAKE_CURRENT_BINARY_DIR}/config startup.ini")
+file(GENERATE OUTPUT "${config_startup_ini}" CONTENT "[general]\ndeep_logging = 1\n")
+add_test(NAME config_startup COMMAND config_startup_test)
+set_tests_properties(config_startup PROPERTIES ENVIRONMENT "DRAKAN_INI=${config_startup_ini}")
+
 # Exercise the production VU SIMD headers on both native compilers without game
 # data or the full runtime. Covers PS2 conversion/normalization across rounding modes.
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64|i.86)$")
