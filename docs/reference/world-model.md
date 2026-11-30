@@ -360,6 +360,12 @@ an exit touch is ignored under the loading screen and until the player has walke
 (`drakan_exit_guard.h`): PC levels put arrival markers inside the way-back detector box, and an opening scene that puts
 the player back there counts as entering it.
 
+On a mounted Order of the Flame crossing, the destination exit can retain a link to Arokh in its saved level state.
+The exit's arrival broadcast sends Off to its linked actors before the checkpoint is written. The runtime ignores
+that Off message for the controlled Arokh so his movement and inventory callbacks keep running. Loading an affected
+checkpoint outside a scene sends Arokh the native On message to restore both update lists. See the
+[Alwarren investigation](../journal/2026-11-30/ootf-alwarren-mounted-arrival.md).
+
 ## 11. Dragon (Arokh): spawn, mount, dismount, dragon sections (2026-10-31)
 
 Notes: [coop-characters journal](../journal/2026-10-31/coop-characters.md). Read from the Ghidra decompile, placements from

@@ -6,6 +6,7 @@
 #include "drakan_dragon_arrival.h"
 #include "drakan_exit_guard.h"
 #include "drakan_game.h"
+#include "drakan_guest_call.h"
 #include "drakan_lifecycle.h"
 #include "drakan_mount_arrival.h"
 #include "drakan_netplay.h"
@@ -375,6 +376,7 @@ void setPos(const Ram& r, uint32_t o, const float* p) {
 // Camera offset from the player at the time an exit was fired (the transition keeps it, see transitionEntry()).
 float g_camOff[3] = {};
 PS2Runtime::RecompiledFunction g_origTransition = nullptr;
+uint32_t g_mountedArrivalExit = 0; // EE thread, the destination's arrival marker during the mounted handoff
 
 // Arrival out of a level copy. The lookup 0x362a60 picks the new level's arrival marker whose destination text equals
 // the old level's name. A copy is known to the engine by its own title ("Surdana Copy"), but the levels it leads to
@@ -487,6 +489,8 @@ void bringDragon(const Ram& r, uint32_t eng) {
 // gone when the main loop gets here, and the player ends up wherever the engine threw it), so it is written here, at
 // the entry, where the function reads it a few calls later.
 void transitionEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
+    if (c->pc == addr(kTransition))
+        g_mountedArrivalExit = 0;
     const Ram r{rdram};
     const uint32_t eng = r.u32(addr(kContextPtr));
     const uint32_t h = r.u32(addr(kPendingExit));
@@ -527,6 +531,7 @@ void transitionEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 // they are rewritten together with the argument. Decided at the entry only (the function is resumable).
 constexpr uint32_t kRespawn = 0x362310u;
 constexpr uint32_t kRiderRespawnRet = 0x363decu;
+constexpr uint32_t kDragonRespawnRet = 0x363e6cu;
 constexpr uint32_t kRiderWord = 0xbfcu;  // sp+3068 in 0x362d38
 constexpr uint32_t kDragonWord = 0xc1cu; // sp+3100
 // Rynn's input setup 0x44d6c8, called by the transition for her when she is controlled (return address
@@ -538,6 +543,7 @@ constexpr uint32_t kRiderInput = 0x44d6c8u;
 constexpr uint32_t kRiderInputRet = 0x3640b8u;
 constexpr uint32_t kControlWord = 0x94u;
 bool g_footArrival = false; // EE thread (the transition)
+bool g_restoreDragon = false; // EE thread, checked once at the first pad update after a checkpoint restore
 PS2Runtime::RecompiledFunction g_origRespawn = nullptr, g_origRiderInput = nullptr;
 void riderInputEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     if (c->pc == addr(kRiderInput) && g_footArrival && getRegU32(c, 31) == addr(kRiderInputRet)) {
@@ -553,6 +559,10 @@ void riderInputEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     g_origRiderInput(rdram, c, rt);
 }
 void respawnEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
+    if (c->pc == addr(kRespawn) && getRegU32(c, 31) == addr(kDragonRespawnRet) && getRegU32(c, 10) != 0 &&
+        drakan_game::current() == drakan_game::Game::Ootf) {
+        g_mountedArrivalExit = getRegU32(c, 8); // fifth respawn argument: the destination's arrival marker
+    }
     if (c->pc == addr(kRespawn) && getRegU32(c, 31) == addr(kRiderRespawnRet)) {
         const Ram r{rdram};
         const uint32_t sp = getRegU32(c, 29);
@@ -570,6 +580,59 @@ void respawnEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
                          dragonFollows ? 1 : 0);
     }
     g_origRespawn(rdram, c, rt);
+}
+
+constexpr uint32_t kDragonMessage = 0x27d0e0u;
+constexpr uint32_t kDragonHandle = 0x80u; // instance data -> registered handle
+constexpr uint32_t kDragonFlags = 0x590u;
+constexpr uint32_t kDragonOff = 0x80000u; // set by the native Off handler
+constexpr uint16_t kActorOnMessage = 0x1001u;
+constexpr uint16_t kActorOffMessage = 0x1002u;
+PS2Runtime::RecompiledFunction g_origDragonMessage = nullptr;
+
+void dragonMessageEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
+    if (c->pc == addr(kDragonMessage) && g_mountedArrivalExit) {
+        const Ram r{rdram};
+        const uint32_t message = getRegU32(c, 5);
+        const uint32_t eng = r.u32(addr(kContextPtr));
+        const uint32_t dragon = r.u32(getRegU32(c, 4) + kDragonHandle);
+        // A restored exit can still link to the carried mount. Its arrival broadcast turns linked actors Off,
+        // which would remove the controlled dragon from both update lists before the checkpoint is written.
+        if (r.u32(message) == g_mountedArrivalExit && r.u16(r.u32(message + 4)) == kActorOffMessage && dragon &&
+            dragon == r.u32(eng + drakan_layout::engine::kControlledActor)) {
+            c->pc = getRegU32(c, 31);
+            return;
+        }
+    }
+    g_origDragonMessage(rdram, c, rt);
+}
+
+void restoreDragonFromCheckpoint(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
+    const Ram r{rdram};
+    constexpr uint32_t kActiveSequenceCount = 0x4dbca4u;
+    constexpr uint32_t kScriptedInput = 0x4fbafcu;
+    if (r.u32(addr(kActiveSequenceCount)) || r.u32(addr(kScriptedInput)) || !g_origDragonMessage)
+        return;
+    const uint32_t eng = r.u32(addr(kContextPtr));
+    const uint32_t dragon = r.u32(eng + drakan_layout::engine::kControlledActor);
+    // The two list indices are packed at +0x9c. Both are zero when the Off message unplugged the mount.
+    if (!Ram::ok(dragon, 0x100) || r.u32(dragon) != addr(drakan_layout::kHandleVtable) ||
+        (r.u32(dragon + 4) & 0x8000003cu) || r.u32(dragon + 0x9c) || classOf(r, eng, dragon) != 0x1001cu)
+        return;
+    const uint32_t data = r.u32(r.u32(dragon + 0xfc) + 0x10);
+    if (r.u32(data + kDragonHandle) != dragon || !(r.u32(data + kDragonFlags) & kDragonOff))
+        return;
+
+    // Use the game's On message so it restores the actor's list membership and clears its Off flag together.
+    // The arrival name scratch is idle after a checkpoint restore. Registration may allocate and yield.
+    const uint32_t message = addr(kArrivalName);
+    const uint32_t payload = message + 8;
+    r.w32(message, 0);
+    r.w32(message + 4, payload);
+    r.w32(payload, kActorOnMessage);
+    std::fprintf(stderr, "[levelchange] restored updates for the controlled Arokh from an older checkpoint\n");
+    drakan_guest::runCurrentSequence(rdram, *c, *rt,
+                                    {drakan_input::GuestCall(addr(kDragonMessage)).arg(data).arg(message)});
 }
 
 // Trace of what the engine delivers to the exit triggers (DRAKAN_LEVELCHANGE_TRACE=1): the touch handler 0x361440
@@ -777,6 +840,8 @@ void onLevelEvent(const drakan_lifecycle::Event& e) {
                     cb(pos);
             }
         }
+    } else if (e.kind == drakan_lifecycle::Kind::AfterSaveRestore) {
+        g_restoreDragon = e.ok && e.path.ends_with(".rsg") && drakan_game::current() == drakan_game::Game::Ootf;
     } else if (e.kind == drakan_lifecycle::Kind::BeforeLevelLoad) {
         drakan_ws::setCurrentLevel({}); // the loading screen is laid out like any other
         g_loading = true;
@@ -805,6 +870,11 @@ void onLevelEvent(const drakan_lifecycle::Event& e) {
 
 void hookTick(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     if (c->pc == addr(kPadMgrUpdate) && !g_loading.load() && !drakan_lifecycle::transitionActive()) {
+        g_mountedArrivalExit = 0;
+        if (g_restoreDragon) {
+            g_restoreDragon = false;
+            restoreDragonFromCheckpoint(rdram, c, rt);
+        }
         const Ram r{rdram};
         const uint32_t eng = r.u32(addr(kContextPtr));
         const bool live = Ram::ok(eng, 0x4b8) && r.u32(eng + drakan_layout::engine::kControlledActor) != 0;
@@ -969,6 +1039,10 @@ void install(PS2Runtime& rt) {
         g_origRiderInput = rt.lookupFunction(addr(kRiderInput));
         rt.replaceFunction(addr(kRiderInput), &riderInputEntry);
     }
+    if (rt.hasFunction(addr(kDragonMessage))) {
+        g_origDragonMessage = rt.lookupFunction(addr(kDragonMessage));
+        rt.replaceFunction(addr(kDragonMessage), &dragonMessageEntry);
+    }
     if (rt.hasFunction(addr(kArrivalLookup))) {
         g_origArrival = rt.lookupFunction(addr(kArrivalLookup));
         rt.replaceFunction(addr(kArrivalLookup), &arrivalEntry);
@@ -987,6 +1061,7 @@ void install(PS2Runtime& rt) {
     drakan_lifecycle::subscribe(drakan_lifecycle::Kind::BeforeSaveWrite, onLevelEvent);
     drakan_lifecycle::subscribe(drakan_lifecycle::Kind::BeforeLevelLoad, onLevelEvent);
     drakan_lifecycle::subscribe(drakan_lifecycle::Kind::AfterLevelLoad, onLevelEvent);
+    drakan_lifecycle::subscribe(drakan_lifecycle::Kind::AfterSaveRestore, onLevelEvent);
     if (const char* x = std::getenv("DRAKAN_LEVELCHANGE"); x && *x) {
         std::string s = x;
         if (const size_t at = s.find('@'); at != std::string::npos) {
