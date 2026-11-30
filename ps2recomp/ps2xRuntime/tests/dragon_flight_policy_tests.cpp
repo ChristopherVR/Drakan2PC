@@ -5,6 +5,7 @@
 using drakan_dragon_flight::callTimeExtension;
 using drakan_dragon_flight::dropLookAheadHit;
 using drakan_dragon_flight::insideBox;
+using drakan_dragon_flight::onAlwarrenWaterfallLedge;
 
 int main() {
     // The PC "Bounding Box" slab of the Islands arrival tunnel as the engine holds it (object + 0xb8): turned a quarter
@@ -32,6 +33,11 @@ int main() {
     assert(callTimeExtension(8.0f, 0.0f, 20480.0f) == 0.0f);
     assert(callTimeExtension(10.0f, 0.0f, 70000.0f) == 0.0f);
     assert(callTimeExtension(0.0f, 0.0f, 70000.0f) == 0.0f);
+    assert(onAlwarrenWaterfallLedge(541179.0f, 99191.0f, 477461.0f));   // earlier quicksave
+    assert(onAlwarrenWaterfallLedge(542876.0f, 99741.0f, 478934.0f));   // current quicksave
+    assert(!onAlwarrenWaterfallLedge(537600.0f, 100024.0f, 449536.0f)); // tunnel detector
+    assert(!onAlwarrenWaterfallLedge(541000.0f, 99741.0f, 471500.0f));  // low tunnel before the bend
+    assert(!onAlwarrenWaterfallLedge(531000.0f, 85000.0f, 477000.0f));  // below the ledge
     std::cout << "dragon flight policy: ok\n";
     return 0;
 }

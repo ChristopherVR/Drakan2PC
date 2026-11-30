@@ -17,6 +17,11 @@
 
 namespace drakan_dragon_flight {
 
+// The waterfall ledge beyond Alwarren's upper tunnel, above the waterfall pool.
+inline bool onAlwarrenWaterfallLedge(float x, float y, float z) {
+    return x >= 528384.0f && x <= 549888.0f && y >= 90000.0f && y <= 107000.0f && z >= 475136.0f && z <= 483328.0f;
+}
+
 // The retail approach expires after 20 seconds even on a valid long route. Allow one bounded
 // extension for an explicit distant call. Native landing, obstacle checks and short calls still run.
 inline float callTimeExtension(float remaining, float dx, float dz) {

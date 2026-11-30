@@ -2,6 +2,7 @@
 #include "drakan_guest_layout.h"
 #include "drakan_dragon_flight_policy.h"
 #include "drakan_game.h"
+#include "drakan_lifecycle.h"
 #include "drakan_region.h"
 #include "ps2_runtime.h"
 #include "ps2_runtime_macros.h"
@@ -19,9 +20,12 @@ constexpr uint32_t kWorldRay = 0x372d38u;
 constexpr uint32_t kLookAheadBegin = 0x274250u, kLookAheadEnd = 0x274710u; // the dragon's look-ahead (the caller)
 constexpr uint32_t kWorldBox = 0xb8u; // object + 0xb8: its world box (minimum corner, three scaled edges)
 constexpr uint32_t kDragonAi = 0x267cf0u;
-constexpr uint32_t kCallFlags = 0x590u, kExplicitCall = 0x4u, kApproachTimeout = 0x8e0u;
-Fn g_origRay = nullptr, g_origAi = nullptr;
+constexpr uint32_t kTakeoff = 0x26f408u;
+constexpr uint32_t kDragonFlags = 0x590u, kNoFly = 0x1u, kExplicitCall = 0x4u, kApproachTimeout = 0x8e0u;
+constexpr uint32_t kVerticalInput = 0x50cu, kClimb = 0x1u;
+Fn g_origRay = nullptr, g_origAi = nullptr, g_origTakeoff = nullptr;
 uint32_t g_extendedCall = 0;
+bool g_alwarren = false;
 bool g_trace = false;
 std::atomic<int> g_lines{0}, g_dropped{0};
 int g_limit = 400;
@@ -53,7 +57,7 @@ uint32_t actorData(const Ram& ram, uint32_t actor) {
 void dragonAiEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     const Ram ram{rdram};
     const uint32_t dragon = getRegU32(c, 4);
-    const bool calling = (ram.u32(dragon + kCallFlags) & kExplicitCall) != 0;
+    const bool calling = (ram.u32(dragon + kDragonFlags) & kExplicitCall) != 0;
     if (!calling && g_extendedCall == dragon)
         g_extendedCall = 0;
     if (calling && g_extendedCall != dragon && ram.u32(dragon + 0x98u) == 13u &&
@@ -79,6 +83,26 @@ void dragonAiEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         }
     }
     g_origAi(rdram, c, rt);
+}
+
+void takeoffEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
+    if (g_alwarren) {
+        const Ram ram{rdram};
+        const uint32_t dragon = getRegU32(c, 4);
+        const uint32_t flags = ram.u32(dragon + kDragonFlags);
+        const uint32_t handle = ram.u32(dragon + 0x80u);
+        const uint32_t engine = ram.u32(drakan_layout::kEngineContextPtr);
+        if ((flags & kNoFly) && (ram.u32(dragon + kVerticalInput) & kClimb) && Ram::ok(handle, 0x20u) &&
+            handle == ram.u32(engine + drakan_layout::engine::kControlledActor) &&
+            onAlwarrenWaterfallLedge(ram.f32(handle + 0x14u), ram.f32(handle + 0x18u), ram.f32(handle + 0x1cu))) {
+            // The tunnel detector can leave this bit set after the player reaches the ledge.
+            // Leave the native takeoff clearance check and the other dragon flags intact.
+            const uint32_t restored = flags & ~kNoFly;
+            std::memcpy(rdram + ((dragon + kDragonFlags) & PS2_RAM_MASK), &restored, sizeof(restored));
+            std::fprintf(stderr, "[dragon-flight] cleared the Alwarren waterfall takeoff restriction\n");
+        }
+    }
+    g_origTakeoff(rdram, c, rt);
 }
 
 void rayEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
@@ -130,6 +154,17 @@ void install(PS2Runtime& rt) {
         g_extendedCall = 0;
         g_origAi = rt.lookupFunction(kDragonAi);
         rt.replaceFunction(kDragonAi, &dragonAiEntry);
+    }
+    if (rt.hasFunction(kTakeoff)) {
+        g_alwarren = false;
+        using drakan_lifecycle::Kind;
+        drakan_lifecycle::subscribe(Kind::BeforeLevelLoad, [](const auto&) { g_alwarren = false; });
+        drakan_lifecycle::subscribe(Kind::AfterLevelLoad, [](const auto& event) {
+            g_alwarren =
+                event.ok && event.level == "OotF 07 - Alwarren" && drakan_game::current() == drakan_game::Game::Ootf;
+        });
+        g_origTakeoff = rt.lookupFunction(kTakeoff);
+        rt.replaceFunction(kTakeoff, &takeoffEntry);
     }
     if (!rt.hasFunction(drakan_region::guestAddress(kWorldRay)))
         return;
