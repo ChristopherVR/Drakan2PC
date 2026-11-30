@@ -55,11 +55,11 @@ namespace
             const uint64_t base=Vu1Step::blockBase(v);
             if constexpr(kBatchFlags[B]) {
                 Vu1FlagBatch batch;
-                nativeLanePairs<B>(v,c,base,std::make_index_sequence<bi.count>{},&batch);
+                nativeLanePairs<B>(v,c,base,std::make_index_sequence<kTable.b[B].count>{},&batch);
                 Vu1Step::blockExit(v,c,base,bi.cycles,bi.count,(bi.first+bi.count)*8u,bi.branchEnd,bi.ev,bi.evCount);
                 Vu1Step::finishFlagBatch(v,batch);
             } else {
-                nativeLanePairs<B>(v,c,base,std::make_index_sequence<bi.count>{});
+                nativeLanePairs<B>(v,c,base,std::make_index_sequence<kTable.b[B].count>{});
                 Vu1Step::blockExit(v,c,base,bi.cycles,bi.count,(bi.first+bi.count)*8u,bi.branchEnd,bi.ev,bi.evCount);
             }
             if(--remaining && v.state().pc==bi.first*8u && Vu1Step::nativeContinue(v,c))continue;

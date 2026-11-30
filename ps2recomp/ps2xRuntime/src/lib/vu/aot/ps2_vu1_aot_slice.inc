@@ -163,13 +163,13 @@ namespace
         if constexpr (kBatchFlags[B])
         {
             Vu1FlagBatch batch;
-            chooseBlockPairs<B>(v, c, base, std::make_index_sequence<bi.count>{}, &batch);
+            chooseBlockPairs<B>(v, c, base, std::make_index_sequence<kTable.b[B].count>{}, &batch);
             Vu1Step::blockExit(v, c, base, bi.cycles, bi.count, static_cast<uint32_t>((bi.first + bi.count) * 8u), bi.branchEnd, bi.ev, bi.evCount);
             Vu1Step::finishFlagBatch(v, batch);
         }
         else
         {
-            chooseBlockPairs<B>(v, c, base, std::make_index_sequence<bi.count>{});
+            chooseBlockPairs<B>(v, c, base, std::make_index_sequence<kTable.b[B].count>{});
             Vu1Step::blockExit(v, c, base, bi.cycles, bi.count, static_cast<uint32_t>((bi.first + bi.count) * 8u), bi.branchEnd, bi.ev, bi.evCount);
         }
         if constexpr (NativeLoop)
