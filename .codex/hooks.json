@@ -1,0 +1,30 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^(Bash|apply_patch|Edit|Write)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/agent_format_hook.py\"",
+            "commandWindows": "python \"$(git rev-parse --show-toplevel)/scripts/agent_format_hook.py\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^(Bash|apply_patch|Edit|Write)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/agent_format_hook.py\"",
+            "commandWindows": "python \"$(git rev-parse --show-toplevel)/scripts/agent_format_hook.py\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

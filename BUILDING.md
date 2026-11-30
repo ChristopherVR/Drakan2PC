@@ -530,6 +530,17 @@ The level/save editor (`editor/`) also builds as a desktop app: `cd editor && np
 install) plus the MSVC build tools; WebView2 ships with Windows 11. The browser editor is unaffected. Details:
 `editor/README.md`, "Desktop app (Tauri)".
 
+## C/C++ formatting
+
+Install the pinned clang-format with `python -m pip install -r requirements-dev.txt`. Run `python scripts/format_cpp.py --check`
+to check the tracked sources or use `--fix` to format them. Enable the repository's Git hooks with
+`git config core.hooksPath .githooks`. The pre-push hook checks the committed revisions with the same formatter as CI.
+Commit any formatting fixes before retrying a rejected push.
+
+The checked-in Claude Code and Codex hooks format C/C++ files changed during editing and shell tool calls. In
+Claude Code, open the repository as a trusted project. In Codex, review and trust the hook definitions through `/hooks`
+in the CLI or **Settings → Hooks** in the desktop app.
+
 ## Releases
 
 There is one release stream: "Drakan PC vX.Y.Z" (tag `v*`). Each release holds `DrakanPC-Setup.exe`,

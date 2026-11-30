@@ -34,6 +34,8 @@ class SourceGuardTests(unittest.TestCase):
             "ps2recomp/ps2xRecomp/src/lib/ps2_recompiler.cpp",
             "analysis/functions.csv",
             ".claude/skills/ootf-model-dump/SKILL.md",
+            ".claude/settings.json",
+            ".codex/hooks.json",
         ]:
             with self.subTest(path=path):
                 self.assertIsNone(guard.reason(path, b"authored source\n"))
@@ -59,6 +61,7 @@ class SourceGuardTests(unittest.TestCase):
             ".claude/settings.local.json",
             ".claude/worktrees/agent-a/README.md",
             ".claude/skills/x/tool.py",
+            ".codex/config.toml",
         ]:
             with self.subTest(path=path):
                 self.assertIsNotNone(guard.reason(path, b"synthetic\n"))

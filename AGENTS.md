@@ -63,10 +63,9 @@ Generated output goes under `build/` (gitignored).
 ## Commands
 
 ```sh
-python -m pip install -r requirements-dev.txt         # ruff
+python -m pip install -r requirements-dev.txt         # ruff and clang-format 19
 python -m ruff check && git ls-files -z '*.py' | xargs -0 python -m ruff format --check
-git ls-files -z -- '*.c' '*.cpp' '*.h' ':!:third_party/**' ':!:analysis/experiments/**' ':!:docs/proposals/**' \
-  | xargs -0 clang-format --dry-run --Werror
+python scripts/format_cpp.py --check                   # same C/C++ check as CI
 python scripts/run_tests.py                           # all Python tests
 python scripts/repository_guard.py                    # tracked-file audit
 python scripts/buildtool/build_tool.py --work-dir build/tool   # recompiler only (root CMake, `recompiler` preset)
