@@ -2119,9 +2119,10 @@ static void fixOotfInventoryModels(std::vector<u8>& data) {
         name.remove_suffix(1);
     u8* body = data.data() + bodyStart;
     const auto model = rd16(body + 2), type = rd16(body + kRflClass);
-    // The imported FreezeQuiver mesh draws blank in the native item passes. Use the stock quiver from the same
-    // model database. The ammo class, projectile link and saves keep the original IDs.
-    if (name == "Freeze Arrows" && type == 39 && model == 7020 && rd16(body + 4) == 0) {
+    // These imported quivers draw blank in the native item passes. Use the stock quiver from the same model
+    // database and retain the original ammo classes and projectile links.
+    const bool blankQuiver = (name == "Freeze Arrows" && model == 7020) || (name == "Magic Arrows" && model == 7017);
+    if (blankQuiver && type == 39 && rd16(body + 4) == 0) {
         body[2] = 0x9c;
         body[3] = 0x14; // StandardQuiver, model 5276
         return;

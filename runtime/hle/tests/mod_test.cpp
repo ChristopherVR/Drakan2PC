@@ -1007,10 +1007,17 @@ static void filesTests(const fs::path& root, const DiscProfile& pal) {
         arrows[arrowBody + 86] = 23;
         arrows[arrowBody + 94 + 22 * 4] = 0x0f;
         arrows[arrowBody + 94 + 22 * 4 + 1] = 0x47;
+        auto magicArrows = arrows;
+        const std::string magicArrowName = "Magic Arrows";
+        std::fill_n(magicArrows.begin() + 2, arrowBody - 2, u8{0});
+        std::copy(magicArrowName.begin(), magicArrowName.end(), magicArrows.begin() + 2);
+        magicArrows[arrowBody + 2] = 0x69;
+        magicArrows[arrowBody + 94 + 22 * 4] = 0x0e;
         writeFile(mods / "ootf-levels/new/RESOURES.ODB/0102_17394_6473.bin", bow);
         writeFile(mods / "ootf-levels/new/RESOURES.ODB/0102_17395_6473.bin", customBow);
         writeFile(mods / "ootf-levels/new/RESOURES.ODB/0102_17835_5921.bin", rune);
         writeFile(mods / "ootf-levels/new/RESOURES.ODB/0102_17268_11569.bin", arrows);
+        writeFile(mods / "ootf-levels/new/RESOURES.ODB/0102_17264_11569.bin", magicArrows);
         IsoFs bowDisc;
         CHECK(bowDisc.openFolder(d2.string(), &err));
         bowDisc.setLanguageRoot("\\English");
@@ -1028,6 +1035,9 @@ static void filesTests(const fs::path& root, const DiscProfile& pal) {
         arrows[arrowBody + 2] = 0x9c;
         arrows[arrowBody + 3] = 0x14;
         CHECK(entryBytes(bowDisc, odbPath, 0x102, 17268, 11569, b) && b == arrows);
+        magicArrows[arrowBody + 2] = 0x9c;
+        magicArrows[arrowBody + 3] = 0x14;
+        CHECK(entryBytes(bowDisc, odbPath, 0x102, 17264, 11569, b) && b == magicArrows);
     }
 
     // A pack level converted on the intro template names the intro's own database without a folder ("Level 0 - Intro"),
