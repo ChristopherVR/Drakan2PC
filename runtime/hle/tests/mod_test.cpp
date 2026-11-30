@@ -1013,6 +1013,7 @@ static void filesTests(const fs::path& root, const DiscProfile& pal) {
         std::copy(magicArrowName.begin(), magicArrowName.end(), magicArrows.begin() + 2);
         magicArrows[arrowBody + 2] = 0x69;
         magicArrows[arrowBody + 94 + 22 * 4] = 0x0e;
+        const auto originalMagicArrows = magicArrows;
         writeFile(mods / "ootf-levels/new/RESOURES.ODB/0102_17394_6473.bin", bow);
         writeFile(mods / "ootf-levels/new/RESOURES.ODB/0102_17395_6473.bin", customBow);
         writeFile(mods / "ootf-levels/new/RESOURES.ODB/0102_17835_5921.bin", rune);
@@ -1038,6 +1039,17 @@ static void filesTests(const fs::path& root, const DiscProfile& pal) {
         magicArrows[arrowBody + 2] = 0x9c;
         magicArrows[arrowBody + 3] = 0x14;
         CHECK(entryBytes(bowDisc, odbPath, 0x102, 17264, 11569, b) && b == magicArrows);
+
+        // An upgraded pack can supply the original art for one quiver while another still needs the fallback.
+        writeFile(mods / "ootf-levels/files/ENGLISH/COMMON/RESOURES/RESOURES.MOD",
+                  makeSrsc({{{0x0211, 7017, 1083, 0, 0}, fill(32, 0x55)}}));
+        IsoFs upgradedDisc;
+        CHECK(upgradedDisc.openFolder(d2.string(), &err));
+        upgradedDisc.setLanguageRoot("\\English");
+        CHECK(mm.load(mods.string(), {{"ootf-levels", true}}) == 1);
+        CHECK(mm.installFiles(upgradedDisc) == 2);
+        CHECK(entryBytes(upgradedDisc, odbPath, 0x102, 17264, 11569, b) && b == originalMagicArrows);
+        CHECK(entryBytes(upgradedDisc, odbPath, 0x102, 17268, 11569, b) && b == arrows);
     }
 
     // A pack level converted on the intro template names the intro's own database without a folder ("Level 0 - Intro"),

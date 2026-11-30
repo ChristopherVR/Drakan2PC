@@ -691,8 +691,9 @@ default) leaves everything as before; I (strip) and M (map) keep their views in 
 `docs/journal/2026-10-25/tab-rework-phase2.md`, `tab-rework-phase3.md`.
 
 The Original and Modern Equipment pages and the quick inventory strip describe recognized weapon effects. The item
-properties distinguish a charged special attack from an effect applied on hit. The loader uses the stock quiver
-model for OotF Ice Arrows and Magic Arrows when their classes reference the imported models that draw blank.
+properties distinguish a charged special attack from an effect applied on hit. The OotF converter preserves the PC
+quiver models and prepares them for the native item renderer that both inventory screens use. Older packs still use
+the stock quiver for the two known blank Ice and Magic models when their strip display lists are missing.
 
 **Native side** (`ps2xRuntime/src/lib/drakan_tab_screen.{h,inl}`, bound in `drakan_inventory_views.inl`):
 

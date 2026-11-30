@@ -25,6 +25,12 @@ Imported Long Bow nocking and shooting now work in an isolated native fixture af
 
 A separate third-person test now verifies a commanded native running jump (type 2), upward motion, a fresh fire press and a real shot consuming one arrow. Holding fire does not create extra shots in the bounded test. See [running-jump input acceptance](../journal/2026-11-05/bow-imported-running-jump-acceptance.md); this remains distinct from original combat timing parity.
 
+The November 30 bow checks verified nine carried projectile classes on each of the Long, Heavy and Speed Bows. The Energy Bow and both Ground Pounders fired fixed projectiles with all nine carried quivers present. The baseline captures showed blank or stock quiver art and rejected most special-arrow light spawns. See [the arrow and bow matrix](../journal/2026-11-30/ootf-arrow-bow-matrix.md).
+
+The quiver art follow-up restores all six PC quiver models and verifies all nine entries in both inventory modes. Plain Arrows and the three energy variants share one source model. See [original quiver art](../journal/2026-11-30/ootf-quiver-icons.md).
+
+The arrow effects follow-up restores the original trail, particle, light and Ground Pounder flash records. In-game replays cover all nine arrows on the three carried-ammunition bows and the built-in projectiles of all three charged bows. See [original arrow effects](../journal/2026-11-30/ootf-arrow-effects.md).
+
 The full-hole terrain conversion now preserves the native triangle collision flags. An identical-input comparison removes the false upper floor blocking the tavern descent; a continuation traverses the low stairs using ordinary crouched movement and reaches the cellar with health unchanged. Native saving and reloading pass. See [terrain collision and cellar traversal](../journal/2026-11-05/ootf-terrain-hole-collision.md).
 
 The earned route now continues through the cave and collects the Priest's Key by ordinary E interaction. The native pickup message and live Key inventory resource confirm acquisition, and that resource persists through native F5/F8. The route includes real damage from pursuers. Opening the priest's house, acquiring the book and the remaining campaign are still unverified. See [key collection and persistence](../journal/2026-11-05/ootf-normal-route.md#earned-priests-key-and-persistence).
@@ -437,7 +443,7 @@ silent chunks for every track but the newest in a campaign, as the PC replaces t
 See [intro music](../journal/2026-11-09/ootf-intro-music-and-title-redirect.md).
 
 **November 8 Drakan 2 characters and weapons:** Wartoks, orcs and the spider (already played by the disc classes) now keep
-the disc's own animations by default, and plain weapons (swords, maces, axes, hammers, clubs, the long bow, the arrow quiver)
+the disc's own animations by default, and plain weapons (swords, maces, axes, hammers, clubs, the long bow)
 use the disc weapon model with their OotF damage (`--ps2-models 0`, `--enemy-animations ootf`, per pair in the editor's import
 dialog; formats `d18eb87`). Rynn and Arokh were already the disc's. Seen in game: Drakan 2 orcs and Wartoks walk, attack and
 die lying down, Rynn holds and swings the Drakan 2 long sword, the Ruined Village opening and the Islands arrival on Arokh

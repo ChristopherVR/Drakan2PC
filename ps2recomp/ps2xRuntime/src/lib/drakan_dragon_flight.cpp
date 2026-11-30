@@ -20,10 +20,12 @@ constexpr uint32_t kWorldRay = 0x372d38u;
 constexpr uint32_t kLookAheadBegin = 0x274250u, kLookAheadEnd = 0x274710u; // the dragon's look-ahead (the caller)
 constexpr uint32_t kWorldBox = 0xb8u; // object + 0xb8: its world box (minimum corner, three scaled edges)
 constexpr uint32_t kDragonAi = 0x267cf0u;
-constexpr uint32_t kTakeoff = 0x26f408u;
+constexpr uint32_t kGroundedUpdate = 0x274c18u;
 constexpr uint32_t kDragonFlags = 0x590u, kNoFly = 0x1u, kExplicitCall = 0x4u, kApproachTimeout = 0x8e0u;
 constexpr uint32_t kVerticalInput = 0x50cu, kClimb = 0x1u;
-Fn g_origRay = nullptr, g_origAi = nullptr, g_origTakeoff = nullptr;
+constexpr uint32_t kWorld = 0x31cu, kActorLayer = 0x7cu;
+constexpr uint32_t kLayerTable = 0x8u, kLayerCount = 0x10u, kLayerStride = 0x164u, kLayerId = 0x4u;
+Fn g_origRay = nullptr, g_origAi = nullptr, g_origGroundedUpdate = nullptr;
 uint32_t g_extendedCall = 0;
 bool g_alwarren = false;
 bool g_trace = false;
@@ -85,24 +87,40 @@ void dragonAiEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     g_origAi(rdram, c, rt);
 }
 
-void takeoffEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
+uint32_t terrainLayerId(const Ram& ram, uint32_t engine, uint32_t actor) {
+    const uint32_t world = ram.u32(engine + kWorld);
+    const uint32_t index = ram.u32(actor + kActorLayer);
+    const uint32_t count = ram.u32(world + kLayerCount);
+    const uint32_t layers = ram.u32(world + kLayerTable);
+    if (index >= count || count > 0x4000u || !Ram::ok(layers, count * kLayerStride))
+        return 0;
+    return ram.u32(layers + index * kLayerStride + kLayerId);
+}
+
+void groundedUpdateEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     if (g_alwarren) {
         const Ram ram{rdram};
         const uint32_t dragon = getRegU32(c, 4);
         const uint32_t flags = ram.u32(dragon + kDragonFlags);
         const uint32_t handle = ram.u32(dragon + 0x80u);
         const uint32_t engine = ram.u32(drakan_layout::kEngineContextPtr);
-        if ((flags & kNoFly) && (ram.u32(dragon + kVerticalInput) & kClimb) && Ram::ok(handle, 0x20u) &&
-            handle == ram.u32(engine + drakan_layout::engine::kControlledActor) &&
-            onAlwarrenWaterfallLedge(ram.f32(handle + 0x14u), ram.f32(handle + 0x18u), ram.f32(handle + 0x1cu))) {
-            // The tunnel detector can leave this bit set after the player reaches the ledge.
-            // Leave the native takeoff clearance check and the other dragon flags intact.
-            const uint32_t restored = flags & ~kNoFly;
-            std::memcpy(rdram + ((dragon + kDragonFlags) & PS2_RAM_MASK), &restored, sizeof(restored));
-            std::fprintf(stderr, "[dragon-flight] cleared the Alwarren waterfall takeoff restriction\n");
+        if ((flags & kNoFly) && Ram::ok(handle, kActorLayer + 4) &&
+            handle == ram.u32(engine + drakan_layout::engine::kControlledActor)) {
+            const bool lowerCavern = onAlwarrenLowerCavernFloor(terrainLayerId(ram, engine, handle));
+            const bool upperTakeoff =
+                (ram.u32(dragon + kVerticalInput) & kClimb) &&
+                onAlwarrenWaterfallLedge(ram.f32(handle + 0x14u), ram.f32(handle + 0x18u), ram.f32(handle + 0x1cu));
+            if (lowerCavern || upperTakeoff) {
+                // Detector 3063 grounds Arokh on the way out of the city. The next caverns have no detector
+                // to restore flight, so use the floor layer to handle arrival and loaded saves.
+                const uint32_t restored = flags & ~kNoFly;
+                std::memcpy(rdram + ((dragon + kDragonFlags) & PS2_RAM_MASK), &restored, sizeof(restored));
+                std::fprintf(stderr, "[dragon-flight] cleared the Alwarren %s takeoff restriction\n",
+                             lowerCavern ? "lower cavern" : "waterfall");
+            }
         }
     }
-    g_origTakeoff(rdram, c, rt);
+    g_origGroundedUpdate(rdram, c, rt);
 }
 
 void rayEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
@@ -155,7 +173,7 @@ void install(PS2Runtime& rt) {
         g_origAi = rt.lookupFunction(kDragonAi);
         rt.replaceFunction(kDragonAi, &dragonAiEntry);
     }
-    if (rt.hasFunction(kTakeoff)) {
+    if (rt.hasFunction(kGroundedUpdate)) {
         g_alwarren = false;
         using drakan_lifecycle::Kind;
         drakan_lifecycle::subscribe(Kind::BeforeLevelLoad, [](const auto&) { g_alwarren = false; });
@@ -163,8 +181,8 @@ void install(PS2Runtime& rt) {
             g_alwarren =
                 event.ok && event.level == "OotF 07 - Alwarren" && drakan_game::current() == drakan_game::Game::Ootf;
         });
-        g_origTakeoff = rt.lookupFunction(kTakeoff);
-        rt.replaceFunction(kTakeoff, &takeoffEntry);
+        g_origGroundedUpdate = rt.lookupFunction(kGroundedUpdate);
+        rt.replaceFunction(kGroundedUpdate, &groundedUpdateEntry);
     }
     if (!rt.hasFunction(drakan_region::guestAddress(kWorldRay)))
         return;

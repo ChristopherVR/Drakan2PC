@@ -14,12 +14,18 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 namespace drakan_dragon_flight {
 
 // The waterfall ledge beyond Alwarren's upper tunnel, above the waterfall pool.
 inline bool onAlwarrenWaterfallLedge(float x, float y, float z) {
     return x >= 528384.0f && x <= 549888.0f && y >= 90000.0f && y <= 107000.0f && z >= 475136.0f && z <= 483328.0f;
+}
+
+// Floor layers of the Lightning Crystal chamber and the lower waterway leading back to the Islands.
+inline bool onAlwarrenLowerCavernFloor(uint32_t layerId) {
+    return layerId == 1169u || layerId == 1091u || layerId == 200u;
 }
 
 // The retail approach expires after 20 seconds even on a valid long route. Allow one bounded

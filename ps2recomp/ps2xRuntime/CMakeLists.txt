@@ -376,6 +376,8 @@ add_library(ps2_runtime STATIC
     src/lib/drakan_texture_budget.cpp
     src/lib/drakan_save_reference_probe.cpp
     src/lib/drakan_lifecycle.cpp
+    src/lib/drakan_alwarren_barriers.cpp
+    src/lib/drakan_alwarren_flames.cpp
     src/lib/drakan_levelchange.cpp
     src/lib/drakan_dragon_flight.cpp
     src/lib/drakan_ponytail.cpp

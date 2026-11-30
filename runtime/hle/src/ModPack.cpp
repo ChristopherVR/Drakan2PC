@@ -2101,7 +2101,7 @@ static bool isPlainReadContainer(const std::string& name) {
     return up.size() > 4 && (up.compare(up.size() - 4, 4, ".LVL") == 0 || up.compare(up.size() - 4, 4, ".ODB") == 0);
 }
 
-static void fixOotfInventoryModels(std::vector<u8>& data) {
+static void fixOotfInventoryModels(std::vector<u8>& data, const Srsc& resourceModels) {
     constexpr size_t kRflClass = 80;
     constexpr size_t kFieldCount = 86;
     constexpr size_t kFields = 94;
@@ -2118,11 +2118,11 @@ static void fixOotfInventoryModels(std::vector<u8>& data) {
     while (!name.empty() && name.back() == '\0')
         name.remove_suffix(1);
     u8* body = data.data() + bodyStart;
-    const auto model = rd16(body + 2), type = rd16(body + kRflClass);
-    // These imported quivers draw blank in the native item passes. Use the stock quiver from the same model
-    // database and retain the original ammo classes and projectile links.
-    const bool blankQuiver = (name == "Freeze Arrows" && model == 7020) || (name == "Magic Arrows" && model == 7017);
-    if (blankQuiver && type == 39 && rd16(body + 4) == 0) {
+    const auto model = static_cast<u16>(rd16(body + 2));
+    const auto type = rd16(body + kRflClass);
+    // Older packs lack the strip display lists that the inventory needs for these imported quivers.
+    const bool legacyQuiver = (name == "Freeze Arrows" && model == 7020) || (name == "Magic Arrows" && model == 7017);
+    if (legacyQuiver && type == 39 && rd16(body + 4) == 0 && !resourceModels.find(0x0211, model, 0xFFFF)) {
         body[2] = 0x9c;
         body[3] = 0x14; // StandardQuiver, model 5276
         return;
@@ -2339,6 +2339,8 @@ size_t ModManager::installFiles(IsoFs& fsys) {
         readBytes += r.data.size();
     const size_t readCount = reads.size();
     size_t nextRead = 0;
+    Srsc resourceModels;
+    const std::string resourceModelKey = fsys.resolveKey("\\Common\\Resources\\Resources.MOD");
     // 1. whole files: replacement or new
     for (auto& [pk, src] : mountedFiles) {
         PackRead& got = reads[nextRead++];
@@ -2395,6 +2397,8 @@ size_t ModManager::installFiles(IsoFs& fsys) {
                              "that type in chunks)",
                              src.modId.c_str(), src.path.c_str(), e.type, e.id, e.sub, e.size, limits_.maxWholeEntry);
                 }
+                if (ok && key == resourceModelKey)
+                    resourceModels.entries = std::move(ne);
             }
         }
         if (!ok)
@@ -2442,7 +2446,7 @@ size_t ModManager::installFiles(IsoFs& fsys) {
             continue;
         }
         if (src.modId == "ootf-levels" && k.file == "RESOURES.ODB" && p.type == 0x0102)
-            fixOotfInventoryModels(p.data);
+            fixOotfInventoryModels(p.data, resourceModels);
         byFile[k.file].push_back({src.modIndex, 1, std::move(p)});
     }
     for (auto& [file, items] : byFile) {

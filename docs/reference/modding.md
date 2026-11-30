@@ -950,6 +950,17 @@ and the Lightning Blade's secondary-attack generator for the charged bolt (two s
 `[crystals] <name> (resource ...) used`, `effect ... spawned at Rynn`. `DRAKAN_CRYSTALS=0` turns it off. PAL only.
 Journal `docs/journal/2026-11-16/ootf-fire-crystal.md`.
 
+### Alwarren barrier crystal flames and fountain
+
+On PAL, the runtime restores the visibility and authored damage of the emitters around the six barrier
+crystals in `OotF 07 - Alwarren`, including when an older save has cleared their damage. Walking into an
+active jet applies damage through Rynn's native damage handler. The level's original timers still control
+when each jet burns. The converter imports the two flame textures and keeps the timer-linked sounds.
+The runtime suppresses the template loop that earlier saves can carry on the emitter itself.
+
+The fountain's saved Land Morph clock drives the native water layer from the authored start height to
+the end height. The converter also resolves the fountain spray's original texture reference.
+
 ### Melee weapon secondary attacks
 
 Drakan 2's melee weapons use a generator in `Secondary Attack Object`. The Order of the Flame converter selects the

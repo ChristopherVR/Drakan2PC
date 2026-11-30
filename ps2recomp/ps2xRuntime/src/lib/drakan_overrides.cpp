@@ -71,6 +71,8 @@
 #include "drakan_dual_wield.h"
 #include "drakan_texscale.h"
 #include "drakan_debug_menu.h"
+#include "drakan_alwarren_flames.h"
+#include "drakan_alwarren_barriers.h"
 #include "drakan_lifecycle.h"
 #include "drakan_stomp_probe.h"
 #include "drakan_dragon_flight.h"
@@ -2373,7 +2375,9 @@ void installEngineModules(PS2Runtime& runtime) {
         drakan_clip_subtitles::install(runtime); // timed pages of a pack's voice clips (PAL)
     drakan_texture_budget::install(runtime);
     drakan_save_reference_probe::install(runtime);
-    drakan_lifecycle::install(runtime);    // engine lifecycle events (PAL addresses; no-op elsewhere)
+    drakan_lifecycle::install(runtime); // engine lifecycle events (PAL addresses; no-op elsewhere)
+    drakan_alwarren_barriers::install();
+    drakan_alwarren_flames::install(runtime);
     drakan_levelchange::install(runtime);  // host-triggered level change through the exit triggers (PAL)
     drakan_polyclip::install(runtime);     // near-plane clip for projected polygons (ribbons crossing the camera)
     drakan_view_layer::install(runtime);   // the view keeps to the player's layer behind interior walls (issue #6, PAL)

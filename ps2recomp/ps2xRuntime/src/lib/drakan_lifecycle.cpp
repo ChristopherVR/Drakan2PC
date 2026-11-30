@@ -11,6 +11,7 @@
 #include "ps2_runtime.h"
 #include "ps2_runtime_macros.h"
 #include "runtime/ee_scheduler.h"
+#include "runtime/guest_access.h"
 
 #include <algorithm>
 #include <array>
@@ -146,6 +147,36 @@ uint32_t classOf(const Ram& r, uint32_t engine, uint32_t handle) {
     if (!Ram::ok(table, index * 0x24u + 0x24u))
         return 0;
     return r.u32(table + index * 0x24u + 8);
+}
+
+void hideAirCurrentMarkers(const Event& event) {
+    // The disc hides Air Current marker models. Old OotF saves restore the visible flag from the save.
+    if (!event.ok || event.fromSave || drakan_game::current() != drakan_game::Game::Ootf)
+        return;
+    constexpr uint32_t kClassAirCurrent = 0x1006fu;
+    constexpr uint32_t kVisible = 0x1u;
+    const Ram ram{event.rdram};
+    const uint32_t engine = engineOf(ram);
+    if (!engine)
+        return;
+    const uint32_t table = ram.u32(engine + world::ctx::kRegistryTable);
+    const uint32_t capacity = ram.u32(engine + world::ctx::kRegistryCapacity);
+    const uint32_t high = ram.u32(engine + world::ctx::kRegistryHighWater);
+    if (!capacity)
+        return;
+    const uint32_t slots = std::min({high, capacity - 1, 0xfffeu}) + 1;
+    if (!Ram::ok(table, slots * 8u))
+        return;
+
+    for (uint32_t slot = 0; slot < slots; ++slot) {
+        const uint32_t actor = ram.u32(table + slot * 8u);
+        if (classOf(ram, engine, actor) != kClassAirCurrent || !actorAlive(event, actor))
+            continue;
+        const uint32_t flagsAt = actor + world::handle::kRefTag;
+        const uint32_t flags = ram.u32(flagsAt);
+        if (flags & kVisible)
+            guest::writeHeap32(event.rdram, flagsAt, flags & ~kVisible);
+    }
 }
 
 Mount mountOf(const Ram& r) {
@@ -646,6 +677,10 @@ void install(PS2Runtime& runtime) {
     const bool save = installSlot<kSlotSave>(runtime, kSaveWrite, Kind::BeforeSaveWrite, Kind::AfterSaveWrite);
     const bool restore =
         installSlot<kSlotRestore>(runtime, kSaveRestore, Kind::BeforeSaveRestore, Kind::AfterSaveRestore);
+    if (level)
+        subscribe(Kind::AfterLevelLoad, hideAirCurrentMarkers);
+    if (restore)
+        subscribe(Kind::AfterSaveRestore, hideAirCurrentMarkers);
     bool mount = false;
     if (runtime.hasFunction(addr(kPadMgrUpdate))) {
         g_origTick = runtime.lookupFunction(addr(kPadMgrUpdate));

@@ -1,0 +1,7 @@
+# Alwarren's force fields and Tultal
+
+Alwarren's four `BarrierForceField` placements inherited the five-second lifetime of the PS2 `Projectile Shield` class. In the copied Slot 33 quicksave, counter 679 still reported six pending crystal locks, while the ground gates had faded. Rynn walked through gate 1221 and reached z 428805. The gate sits at z 422912.
+
+The converter assigns an infinite lifetime to converted Energy Doors. The PAL runtime also restores Alwarren's expired gates when it reads older state. It follows the native On handler by clearing the fade and inactive fields and restoring visibility. Gates 1221 and 1301 use the saved value of counter 679. Gates 1274 and 1304 have no switch links. The installed build stopped Rynn at z 422530 with the same movement and save. In a separate test level, a timer sent the final lock's Off message to counter 679. The counter reached zero, and Rynn crossed the gate after it faded. The gate stayed open through F5 and F8.
+
+Tultal is object 2016, class `starving wargiant`. The PC class uses `wargiant (starving)` in `NPCs.mod`, model 3764. The converter now keeps that model and its clips on the Giant engine class. Pack revision 9 can reclass saved object records for Tultal from `Primitive Giant` within the same database and field schema. The existing Slot 33 copy loaded class 7096, rendered Tultal's model, and advanced his idle animation. The original save kept its SHA-256 hash through installation and replay.

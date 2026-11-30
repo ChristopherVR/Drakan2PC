@@ -35,6 +35,7 @@
 #include "drakan_intro_movie.h"
 #include "drakan_arena.h"
 #include "drakan_crystals.h"
+#include "drakan_alwarren_flames.h"
 #include "drakan_dragon_breath.h"
 #include "drakan_lifecycle.h"
 #include "drakan_playtest.h"
@@ -1030,6 +1031,7 @@ void hookPadMgrUpdate(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     drakan_crystals::beforePadMgr(g, rdram, gameplay);
     drakan_dragon_breath::beforePadMgr(g, rdram, gameplay);
 #endif
+    drakan_alwarren_flames::beforePadMgr(g, rdram, gameplay);
     inventoryViewsTick(g, scr, gameplay);
     quickSlotsTick(g, scr, gameplay);
     pauseTick(rdram, g);
