@@ -515,10 +515,16 @@ if ($windowsHost -and (Test-Path -LiteralPath (Join-Path $RepoRoot 'KIT-VERSION.
     Invoke-Checked $Python @((Join-Path $PSScriptRoot 'refresh_kit_sources.py'), $RepoRoot)
 }
 Write-Detail "NVIDIA options: DLSS=$dlssBuild$(if ($DlssSdkDirectory) { " (SDK $DlssSdkDirectory)" })  [-NoNvidia disables]"
+# Use the same interpreter for disc profile generation, even if it is bundled off PATH.
+# Ask Python for its actual executable so command names and launchers also work with CMake.
+$pythonPathJson = & $Python -c 'import json, sys; print(json.dumps(sys.executable))'
+if ($LASTEXITCODE -ne 0 -or -not $pythonPathJson) { throw "Could not resolve the Python interpreter from '$Python'." }
+$pythonExecutable = ConvertFrom-Json -InputObject $pythonPathJson
 # One CMake root: the `game` preset (CMakePresets.json) selects drakan.exe, release logging and no debug UI.
 $preset = if ($webBuild) { 'web-game' } elseif ($WindowsNinja) { 'game-ninja' } elseif ($windowsHost) { 'game' } else { 'linux-game' }
 $argsList = @('-S',$RepoRoot,'--preset',$preset,'-B',$runtimeBuild,
-    "-DPS2X_GENERATED_DIR=$generatedDir","-DPS2X_OUTPUT_DIR=$gameOutput","-DDRAKAN_GAME_REGION=$gameRegion")
+    "-DPS2X_GENERATED_DIR=$generatedDir","-DPS2X_OUTPUT_DIR=$gameOutput","-DDRAKAN_GAME_REGION=$gameRegion",
+    "-DPython3_EXECUTABLE:FILEPATH=$pythonExecutable")
 if ($windowsHost) {
     $argsList += @("-DGSR_DLSS=$dlssBuild",
         "-DPS2X_VU1_AOT_SERIAL=$(if ($SerialVuSlices -or $VuChunk -eq 0) { 'ON' } else { 'OFF' })")

@@ -191,9 +191,11 @@ with room for both sets plus 6 GB) from the installed memory. `-VuBlocks Whole` 
 microcode as whole blocks", `/VUBLOCKS=whole`; remembered in `build/build-options.json`) passes `Build-LocalGame.ps1
 -VuChunk 0` (CMake `PS2X_VU1_AOT_CHUNK=0`, and `PS2X_VU1_AOT_SERIAL=ON`: whole-block slices take up to ~17 GB each in
 cl) and keeps a 17 GB reservation for a slice in the `-Jobs` choice. The builder asks for the ISO when omitted (file dialog; remembered in
-`build/iso-path.txt`) and calls `Build-LocalGame.ps1` with `WorkDir` `build/game` (`-Incremental` once prepared). A
-failed compile is retried once incrementally with `-Jobs 1` and half the compiler processes. `-DistDirectory` (play
-folder) is remembered in `build/build-options.json` with the CPU choices. Before a rebuild it reads
+`build/iso-path.txt`) and calls `Build-LocalGame.ps1` with `WorkDir` `build/game` (`-Incremental` once prepared).
+The build passes the selected Python executable to CMake for disc profile generation, so the bundled interpreter
+does not need to be on `PATH`. A failed compile is retried once incrementally with `-Jobs 1` and half the compiler
+processes. `-DistDirectory` (play folder) is remembered in `build/build-options.json` with the CPU choices.
+Before a rebuild it reads
 `build/game/build-state.json` (the step `Build-LocalGame.ps1` last started and how the run ended) and checks each
 step's outputs on disk (`Get-BuildReview` in `Build-Progress.ps1`: the boot ELF and `config.toml`, generated sources
 plus `recompile.stamp`, the VU1 image, `CMakeCache.txt`, and the object of every source of `ps2EntryRunner` and its
