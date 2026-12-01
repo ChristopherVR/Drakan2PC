@@ -525,6 +525,8 @@ Notes:
   0x100d1: first / second scrolling texture, flow, alpha by distance, wave amplitude, specular), 20 "Tan Dirt", 45 "Blue Snow"
   (splat materials: tiling, weight, fade). The disc's water entries (0x10e, 0x471d, 0x467f, 0x4682, 0x270, 0x3972, lava 0x1d7)
   are 64 x 64 placeholder pictures (a "T", an arrow) that the water pass never shows; it draws the material [disc, game].
+  On model polygons, the same texture header can select a contact material (engine class `0x1004b`) with
+  `Damage (hp/s)`. This also works on a moving mechanism, as used for the converted Islands lava sheets.
 * A model's texture refs follow the model container's own `.DB` (db 0 = its own TXD); `scene/decode.ts` `loadModelData` uses
   the class ODB's list instead, which is the same for the shipped data where both name the same stems.
 * **Animation clips (ADB) [disc]**: 0x0501 = `pstr name (no NUL), f32 duration (seconds), u32 flags (bit 0 = does not loop), u32 track
