@@ -316,3 +316,13 @@ and locomotion deltas, alternation and blade windows. `dual_wield_toggle.py --sa
 during attacks, re-enables and equips, draws the bow and disables again. It uses the script command
 `<time> dual_wield on|off`, which calls the same `setEnabled` setter as Settings without changing any INI. Both use
 isolated cards; the toggle fixture expects club right / dagger left, with bow/club/dagger in cells 0/1/16.
+
+## Order of the Flame bow ammunition
+
+Draw a bow that uses carried arrows, then use Equip on a quiver to select that arrow type. Switching keeps the
+other stacks in the inventory. The bow details and HUD show the ammunition the bow can use. Modern Inventory
+also shows the bow's durability separately. If the preferred quiver is missing, the bow uses another carried
+quiver when available.
+
+Dropping an attached quiver releases it from Rynn before the native drop. The complete stack can be picked up
+again independently of the bow. See [the Rift Crystal replay](../journal/2026-12-02/ootf-quiver-drop.md).

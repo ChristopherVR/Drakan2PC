@@ -1209,7 +1209,7 @@ void InventoryScreen::drawItemDetail(const Snapshot& s, const ItemEntry* it, con
             continue;
         const QuantityKind lineQk = it->quantityKind();
         if (it->quantityMax > 0 && lineQk != QuantityKind::None && splitStatLine(line, label, value) &&
-            it->isQuantityLabel(label))
+            it->isQuantityStat(label, value))
             continue; // shown by the bar below
         if (splitStatLine(line, label, value)) {
             textD(d, {x, y, w, 36}, label, FontRole::Body, th.textMuted);
@@ -1411,7 +1411,7 @@ void InventoryScreen::drawCharacter(const Snapshot& s, DrawList& d) const {
             for (size_t l = 1; l < eq->details.size() && n < 3; ++l) {
                 std::string label, value;
                 if (!splitStatLine(eq->details[l], label, value) || label.find("Price") != std::string::npos ||
-                    (eq->quantityMax > 0 && eq->isQuantityLabel(label)))
+                    (eq->quantityMax > 0 && eq->isQuantityStat(label, value)))
                     continue;
                 const float cy = r.y + 84 + static_cast<float>(n) * 28;
                 textD(d, {x, cy, w, 28}, label, FontRole::Small, th.textMuted);

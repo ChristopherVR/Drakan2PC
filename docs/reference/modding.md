@@ -961,6 +961,14 @@ The runtime suppresses the template loop that earlier saves can carry on the emi
 The fountain's saved Land Morph clock drives the native water layer from the authored start height to
 the end height. The converter also resolves the fountain spray's original texture reference.
 
+### Special-arrow flight effects
+
+The campaign pack supplies the projectile model, the flight effect classes, and their references. Flaming
+Arrows use `Arrow Fire`, `Flame Arrow Trail`, and `Fire Arrow Light`. Standard arrows use `Fork Arrow Blur`.
+A valid projectile model and a successful shot can coexist with missing flight effects in an older pack.
+The save build ID tracks save compatibility, so it can be the same on packs with different effect records.
+See [the Rift Crystal arrow replay](../journal/2026-12-02/ootf-arrow-flight-review.md).
+
 ### Melee weapon secondary attacks
 
 Drakan 2's melee weapons use a generator in `Secondary Attack Object`. The Order of the Flame converter selects the
@@ -1246,3 +1254,7 @@ and keep their sounds, as do enemies shown with a Drakan 2 model. `ootf-convert.
 The Order of the Flame miner classes (`male slave`, `male slave2` and `male slave3`) name their death voice in
 the PC animation header. When their class death-sound list is empty, conversion resolves that sound in the
 animation's database and writes it into the converted class's `Death Sounds` list.
+
+Rift Crystal's `Lightning Trap 01` takes its starting direction from the rotating emitter and uses an unbranched
+bolt, as in the PC trial. Conversion clears the template's random direction and branch count for this class.
+The generator releases a bolt every 0.5 seconds. Bolts retain their damage, lifetime and forward-cone target search.

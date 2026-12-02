@@ -56,7 +56,7 @@ struct ItemEntry {
     ItemCategory category = ItemCategory::Other;
     bool externalAmmoBow = false;
     QuantityKind quantityKind() const;
-    bool isQuantityLabel(const std::string& label) const;
+    bool isQuantityStat(std::string_view label, std::string_view value) const;
     uint32_t nameId = 0;
     std::string name;          // UTF-8; from the string cache, else the cached details line 0, else ""
     bool nameResident = false; // name came from the string cache
@@ -216,6 +216,7 @@ struct Snapshot {
     bool goldShown = true;
     bool dualWield = false;           // [general] dual_wield
     bool bowDrawn = false;            // the bow holds the left hand (no off-hand equip)
+    uint32_t selectedQuiver = 0;      // carried quiver selected on the drawn external-ammo bow
     uint32_t shieldSlot = 0;          // handle in equipment slot 2 (a shield or the left-hand weapon), 0 = empty
     std::vector<std::string> details; // the native details buffers of the selection (blank lines dropped)
 

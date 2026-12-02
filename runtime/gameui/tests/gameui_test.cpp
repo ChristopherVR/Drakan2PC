@@ -107,16 +107,37 @@ void testExternalBowAndQuiver() {
     w.g.setProp(w.g.rd(w.bow + addr::actor::kProps), addr::props::kBowAmmoObject, 0);
     FakeGame::ItemSpec quiver;
     quiver.cls = addr::cls::kAmmoA;
+    quiver.type = addr::actor::kTypeUsable;
     quiver.qty = quiver.qtyMax = 100;
-    w.g.addItem(7, quiver);
+    quiver.stack = 20;
+    const uint32_t arrows = w.g.addItem(7, quiver);
+    quiver.stack = 10;
+    const uint32_t magic = w.g.addItem(8, quiver);
     ReaderState st;
     const auto s = w.read(st);
     const auto* bow = s.itemAtCell(1);
-    CHECK(bow && bow->quantityKind() == QuantityKind::Durability && bow->isQuantityLabel("Arrows"));
+    CHECK(bow && bow->quantityKind() == QuantityKind::Durability);
+    CHECK(bow && bow->isQuantityStat("Arrows", "15/75") && !bow->isQuantityStat("Arrows", "0"));
     CHECK(s.itemAtCell(7) && s.itemAtCell(7)->quantityKind() == QuantityKind::None);
     w.g.setProp(w.g.rd(w.bow + addr::actor::kProps), addr::props::kBowAmmoObject, 0xffffffffu);
     const auto resolved = w.read(st);
     CHECK(resolved.itemAtCell(1) && resolved.itemAtCell(1)->quantityKind() == QuantityKind::Durability);
+
+    const uint32_t data = w.g.alloc(addr::actor::kBowInternalAmmo + 4);
+    w.g.w32(w.g.rd(w.bow + addr::actor::kInstance) + addr::actor::kInstanceData, data);
+    w.g.w32(w.g.slotRec(1) + addr::slot::kEquipped, 1);
+    w.g.w32(w.g.player + dualwield::kPlayerLeftHolder, dualwield::kBowMode);
+    w.g.w32(data + addr::actor::kBowPreferredQuiver, w.g.mem().read16(arrows + addr::actor::kResIndex));
+    const auto before = w.read(st);
+    const auto action = makeExpectation({1, ActionKind::UseOrEquip, 8, magic}, before);
+    CHECK(before.selectedQuiver == arrows && evaluate(action, before) == Outcome::Pending);
+
+    w.g.w32(data + addr::actor::kBowPreferredQuiver, w.g.mem().read16(magic + addr::actor::kResIndex));
+    const auto after = w.read(st);
+    CHECK(after.selectedQuiver == magic && evaluate(action, after) == Outcome::Confirmed);
+    CHECK(after.itemAtCell(7)->amount == 20 && after.itemAtCell(8)->amount == 10);
+    w.g.clearCell(8);
+    CHECK(w.read(st).selectedQuiver == 0);
 }
 
 void testWeaponEffects() {

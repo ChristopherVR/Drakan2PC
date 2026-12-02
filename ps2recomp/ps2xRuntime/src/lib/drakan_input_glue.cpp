@@ -67,6 +67,7 @@
 #include "drakan_widescreen.h"
 #include "gameui/Addresses.h"
 #include "gameui/Reader.h"
+#include "world/Addresses.h"
 #include "input/NativeInventoryFeedback.h"
 #include "input/QuickSlots.h"
 #include "drakan_present_clock.h"
@@ -741,6 +742,8 @@ void quickSlotsTick(RecompGuest& g, int scr, bool gameplay) {
 // semaphore.
 namespace dragon_lock {
 constexpr uint32_t kSetTargetLock = 0x45ef50u, kSightRay = 0x372b70u;
+constexpr uint32_t kCheckTarget = 0x460238u, kGroundObject = 0x10011u, kGroundObjectHp = 4;
+PS2Runtime::RecompiledFunction originalCheckTarget = nullptr;
 constexpr uint32_t kFilterBegin = 0x127988u, kFilterFlag = 0x1278a8u, kFilterClass = 0x127a48u, kFilterEnd = 0x1277f8u;
 constexpr uint32_t kCtxCollision = 0x348u, kCollisionFilter = 0x578u, kCtxRegistry = 0x7cu, kCtxRegistryCount = 0x84u;
 constexpr uint32_t kFlags = 0x90u, kLocked = 0x4000u, kTargetSlot = 0x4dau, kHandleProps = 0x54u;
@@ -757,6 +760,33 @@ bool g_trace = [] {
 bool guestPtr(uint32_t a, uint32_t bytes = 4) {
     const uint32_t p = a & 0x1fffffffu;
     return p >= 0x100000u && p < drakan_input::kGuestRamEnd && bytes <= drakan_input::kGuestRamEnd - p;
+}
+
+bool isIndestructibleScenery(const uint8_t* ram, uint32_t target) {
+    const uint16_t index = guest::readHeap16(ram, target + world::handle::kResIndex);
+    const uint32_t ctx = guest::read32(ram, drakan_layout::kEngineContextPtr);
+    const uint32_t db = guest::readHeap32(ram, ctx + world::ctx::kResourceDb);
+    const uint32_t table = guest::readHeap32(ram, db + world::resdb::kRecordTable);
+    if (!table || index == 0xffff || index > guest::readHeap32(ram, db + world::resdb::kRecordCount))
+        return false;
+    const uint32_t record = table + index * world::resdb::kRecordSize;
+    if (guest::readHeap32(ram, record + world::resdb::kRecClass) != kGroundObject)
+        return false;
+    const uint32_t inner = guest::readHeap32(ram, target + world::handle::kInner);
+    const uint32_t data = guest::readHeap32(ram, inner + world::handle::kInnerData);
+    // Ground Objects with no health are scenery. The native hit handler ignores them.
+    return guestPtr(data, kGroundObjectHp + 4) &&
+           static_cast<int32_t>(guest::readHeap32(ram, data + kGroundObjectHp)) <= 0;
+}
+
+void checkTarget(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
+    if (c->pc == kCheckTarget && drakan_game::current() == drakan_game::Game::Ootf &&
+        isIndestructibleScenery(ram, GPR_U32(c, 5))) {
+        SET_GPR_U64(c, 2, 0);
+        c->pc = GPR_U32(c, 31);
+        return;
+    }
+    originalCheckTarget(ram, c, rt);
 }
 
 // Ray flags of 0x372b70 / 0x375a80: bit 1 skips the terrain cells (cell type 2, 0x374ed0). The lock search passes 2, so
@@ -884,7 +914,12 @@ void tick(RecompGuest& g, bool dragon, bool play) {
          drakan_input::dragonLockReleaseName(release), data, static_cast<double>(s.distance),
          static_cast<double>(s.range), posted ? "" : ", the unlock call was refused");
 }
-void install() {
+void install(PS2Runtime& rt) {
+    if constexpr (drakan_region::build().identityAddresses) {
+        originalCheckTarget = rt.lookupFunction(kCheckTarget);
+        if (originalCheckTarget)
+            rt.replaceFunction(kCheckTarget, &checkTarget);
+    }
     const auto loaded = [](const drakan_lifecycle::Event&) { g_loaded = true; };
     drakan_lifecycle::subscribe(drakan_lifecycle::Kind::AfterLevelLoad, loaded);
     drakan_lifecycle::subscribe(drakan_lifecycle::Kind::AfterSaveRestore, loaded);
@@ -1867,7 +1902,7 @@ void drakanInstallInput(PS2Runtime& rt) {
     drakan_arena::install(rt);
     drakan_crystals::install(rt);
     drakan_dragon_breath::install(rt);
-    dragon_lock::install();
+    dragon_lock::install(rt);
 #endif
     if constexpr (drakan_region::supports(drakan_region::Feature::DebugMenu))
         drakan_debug_menu::install(rt);

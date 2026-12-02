@@ -546,7 +546,7 @@ void StripScreen::drawCard(const Snapshot& s, DrawList& d) const {
         if (price && !s.shop.active)
             continue;
         const bool split = splitStatLine(line, label, value);
-        if (hasBar && split && it->isQuantityLabel(label))
+        if (hasBar && split && it->isQuantityStat(label, value))
             continue; // the bar below
         if (split) {
             p.text(d, {x, y, w, kLineH}, label, FontRole::Small, th.textMuted, TextAlign::Left, 18);

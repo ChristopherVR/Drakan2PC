@@ -181,9 +181,10 @@ std::string ItemEntry::cellBadge() const {
     return {};
 }
 
-bool ItemEntry::isQuantityLabel(const std::string& label) const {
+bool ItemEntry::isQuantityStat(std::string_view label, std::string_view value) const {
     // The native bow details label the +14/+18 pair "Arrows" even when the bow consumes a separate quiver.
-    return label == quantityLabel(quantityKind()) || (externalAmmoBow && label == "Arrows");
+    return label == quantityLabel(quantityKind()) ||
+           (externalAmmoBow && label == "Arrows" && value.find('/') != std::string_view::npos);
 }
 
 // ---- Snapshot ----

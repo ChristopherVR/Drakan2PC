@@ -336,6 +336,23 @@ void readItems(const IGuestMemory& m, const GuestRoots& r, Snapshot& out) {
     const uint32_t right = m.read32(r.player + dualwield::kPlayerSlots);
     out.shieldSlot = m.read32(r.player + dualwield::kPlayerSlots + 2 * dualwield::kSlotStride);
     out.bowDrawn = m.read32(r.player + dualwield::kPlayerLeftHolder) == dualwield::kBowMode;
+    out.selectedQuiver = 0;
+    if (out.bowDrawn) {
+        const ItemEntry* bow = out.equippedIn(ItemCategory::Bow);
+        if (bow && bow->externalAmmoBow) {
+            const uint32_t instance = m.read32(bow->handle + a::actor::kInstance);
+            const uint32_t data = isRamPointer(instance) ? m.read32(instance + a::actor::kInstanceData) : 0;
+            if (isRamPointer(data)) {
+                const uint32_t preferred = m.read32(data + a::actor::kBowPreferredQuiver);
+                for (const ItemEntry& item : out.items) {
+                    if (item.classId == a::cls::kAmmoA && m.read16(item.handle + a::actor::kResIndex) == preferred) {
+                        out.selectedQuiver = item.handle;
+                        break;
+                    }
+                }
+            }
+        }
+    }
     out.dualWield = dualwield::enabled();
     for (ItemEntry& e : out.items)
         if (e.equipped && e.category == ItemCategory::Melee)
@@ -487,6 +504,7 @@ ReadStatus readSnapshot(const IGuestMemory& m, ReaderState& state, Snapshot& out
     out.stats = {};
     out.items.clear();
     out.cellItem.fill(-1);
+    out.selectedQuiver = 0;
     out.spells = {};
     out.skills = {};
     out.quests.clear();

@@ -169,7 +169,7 @@ Outcome evaluate(const Expectation& e, const Snapshot& now) {
             break;
         case Effect::ItemChanged:
             done = !item || (item->equipped ? 1 : 0) != e.before || item->quantity != e.before2 ||
-                   item->amount != e.before3 || boxOpened(e, now);
+                   item->amount != e.before3 || now.selectedQuiver == e.handle || boxOpened(e, now);
             break;
         case Effect::ItemRemoved:
             done = !item || boxOpened(e, now);

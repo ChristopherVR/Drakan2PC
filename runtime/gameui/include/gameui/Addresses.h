@@ -107,8 +107,10 @@ inline constexpr uint32_t kResIndex = 0x10;        // u16, 0xffff = none
 inline constexpr uint32_t kProps = 0x54;           // property block; re-read, it moves
 inline constexpr uint32_t kInstance = 0xfc;        // *(h+0xfc)+0x10 = instance data
 inline constexpr uint32_t kInstanceData = 0x10;
-inline constexpr uint32_t kQtyCur = 0x14; // dec()
-inline constexpr uint32_t kQtyMax = 0x18; // dec()
+inline constexpr uint32_t kQtyCur = 0x14;              // dec()
+inline constexpr uint32_t kQtyMax = 0x18;              // dec()
+inline constexpr uint32_t kBowPreferredQuiver = 0x148; // resource index, -1 if unset
+inline constexpr uint32_t kBowInternalAmmo = 0x14c;    // -1 for bows that fire from carried quivers
 // Items in a usable's (type 11) stack, plain s32: elixirs, potions and quivers stack in one cell. The native grid draw
 // 437170 passes it to the item draw 434e80, which prints it (4315b0) when > 1. A pickup that joins a stack raises it;
 // using one lowers it (the +0x14 / +0x18 pair stays).                    [dec] 437170, 434e80 [RAM] issue-12 note
@@ -154,6 +156,7 @@ inline constexpr int kSelSpell = 0x1c;
 // formatted details text for the selection, 0x40 bytes each, in draw order
 inline constexpr uint32_t kDetailLines[] = {0x244, 0x284, 0x2c4, 0x304, 0x344, 0x384, 0x3c4, 0x404, 0x450};
 inline constexpr uint32_t kDetailLineSize = 0x40;
+inline constexpr uint32_t kBowQuantityLine = 0x450;
 inline constexpr uint32_t kQuantity = 0x444;
 inline constexpr uint32_t kAmmo = 0x448;
 inline constexpr uint32_t kIconGlyph = 0x498;

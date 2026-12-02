@@ -99,6 +99,10 @@ locked at any distance up to the range. Since 2026-11-29 the port releases it th
 * mount: within 0.5 s of play after Rynn mounts or dismounts him, or after a level load or save restore (a quick save
   keeps the lock, and the quick load restored it before this).
 
+In Order of the Flame, the native candidate check (`0x460238`) also skips Ground Objects (`0x10011`) with no health.
+This applies on foot and on Arokh, including after loading a save. The hit handler already treats those objects as
+indestructible. [Rift Crystal quicksave verification](../journal/2026-12-02/ootf-rift-quicksave-playability.md)
+
 Each release logs `[dragon] lock released: out of sight|range|mount`; `DRAKAN_DRAGON_LOCK_TRACE=1` logs every locked tick
 (distance, range, visible, hidden seconds) and `DRAKAN_DRAGON_LOCK_RAYFLAGS` overrides the ray flags. A lock in view is
 unchanged. In Drakan 2's Ravenshold the Arokh property `0xa2` reads 0 and F did not lock (before and after).
