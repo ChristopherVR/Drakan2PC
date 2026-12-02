@@ -433,6 +433,8 @@ drakan::net::ServerOptions buildServerOptions(const Cmd& c) {
     so.config.mode = c.host.mode == 2   ? MatchMode::Coop
                      : c.host.mode == 1 ? MatchMode::TeamDeathmatch
                                         : MatchMode::Deathmatch;
+    so.config.teams = static_cast<uint8_t>(std::clamp(c.host.teams, 2, static_cast<int>(kMaxTeams)));
+    so.config.friendlyFire = so.config.mode == MatchMode::TeamDeathmatch && c.host.friendlyFire;
     if (const char* ml = std::getenv("DRAKAN_MP_MAP"); ml && *ml) // test aid: pick the map without the menu
         level = ml;
     so.config.level = (level.empty() ? std::string("any") : level).substr(0, kMaxLevelLength);

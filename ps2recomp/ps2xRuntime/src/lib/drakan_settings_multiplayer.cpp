@@ -160,6 +160,7 @@ gameui::mp::MpState mpState(bool wantLan) {
         e.description = m.description;
         e.teamBase = m.teamBase;
         e.teams = m.teamCount();
+        e.friendlyFire = m.friendlyFire;
         e.fragLimit = m.fragLimit;
         e.timeLimitSec = m.timeLimitSec;
         e.lives = m.lives;
@@ -277,6 +278,8 @@ void mpApply(const gameui::mp::MpAction& a, gameui::mp::MultiplayerScreen& scree
             hc.timeLimitSec = a.host.timeLimitMin * 60;
             hc.password = a.host.password;
             hc.modeId = a.host.modeId;
+            hc.teams = a.host.teams;
+            hc.friendlyFire = a.host.friendlyFire;
             hc.useOotfGroup = a.host.levelGroup >= 3;
             drakan_netplay::hostMatch(hc, a.setup.name);
             break;

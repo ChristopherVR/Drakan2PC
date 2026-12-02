@@ -41,8 +41,10 @@ void beforePadMgr(const uint8_t* rdram);
 
 struct HostConfig {
     std::string serverName = "Drakan server";
-    std::string level;      // engine level name ("Level 1B - Kragmor"); the match is played there
-    int mode = 0;           // 0 deathmatch, 1 team deathmatch, 2 co-op (net::MatchMode)
+    std::string level; // engine level name ("Level 1B - Kragmor"); the match is played there
+    int mode = 0;      // 0 deathmatch, 1 team deathmatch, 2 co-op (net::MatchMode)
+    int teams = 2;
+    bool friendlyFire = false;
     int maxPlayers = 8;     // 1..16 on the wire; the menu offers 2..8
     int fragLimit = 20;     // 0 = none
     int timeLimitSec = 600; // 0 = none

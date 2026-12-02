@@ -380,7 +380,8 @@ void readSpells(const IGuestMemory& m, const GuestRoots& r, SpellBook& out) {
         if (isRamPointer(pb)) {
             const uint32_t type = propIndexed(m, pb, a::props::kSpellTypes, i);
             const uint32_t typeProps = resourceProps(m, r.res, type);
-            if (auto name = lookupString(m, r.strings, prop(m, typeProps, a::props::kName))) {
+            e.nameId = prop(m, typeProps, a::props::kName);
+            if (auto name = lookupString(m, r.strings, e.nameId)) {
                 e.name = std::move(*name);
                 e.nameResident = true;
             }

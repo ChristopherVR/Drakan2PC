@@ -96,6 +96,7 @@ struct SpellEntry {
     int knownLevel = 0; // 0 = not learned
     std::string name;   // spell type name ("Fireball"); empty when the string is not resident
     bool nameResident = false;
+    uint32_t nameId = 0;
     uint32_t levelResource = 0;
     uint32_t state = 0;
     std::vector<std::string> details; // native details lines, cached from when the spell was last selected

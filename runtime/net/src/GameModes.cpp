@@ -289,6 +289,8 @@ const ModeDef* ModeCatalog::find(const std::string& idOrName) const {
 void applyModeToConfig(const ModeDef& mode, MatchConfigData& config) {
     config.mode = mode.teamBase ? MatchMode::TeamDeathmatch : MatchMode::Deathmatch;
     config.modeId = mode.id;
+    config.teams = mode.teamBase ? mode.teamCount() : 2;
+    config.friendlyFire = mode.teamBase && mode.friendlyFire;
     config.fragLimit = mode.fragLimit;
     config.timeLimitSec = mode.timeLimitSec;
     config.respawnDelayMs = static_cast<uint16_t>(mode.respawnDelaySec * 1000u);

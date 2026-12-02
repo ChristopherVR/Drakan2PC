@@ -473,19 +473,16 @@ void MultiplayerScreen::buildRows(const MpState& st) {
             add(RowId::HostTime, RowKind::Number, "Time Limit",
                 coop ? std::string("-") : limitText(host_.timeLimitMin, " minutes"), !fixed);
             add(RowId::HostTeams, RowKind::Number, "Number of Teams",
-                coop                       ? std::string("-")
-                : host_.teams == 0         ? std::string("No Teams")
-                : host_.teams > 2 && !mode ? std::to_string(host_.teams) + "  (coming)"
-                                           : std::to_string(host_.teams),
+                coop               ? std::string("-")
+                : host_.teams == 0 ? std::string("No Teams")
+                                   : std::to_string(host_.teams),
                 !fixed);
-            add(RowId::HostFriendly, RowKind::Toggle, "Friendly Fire?",
-                coop   ? "No"
-                : team ? "No  (coming)"
-                       : "No",
-                false);
+            const bool friendlyFire = mode ? mode->friendlyFire : host_.friendlyFire;
+            add(RowId::HostFriendly, RowKind::Toggle, "Friendly Fire?", !coop && team && friendlyFire ? "Yes" : "No",
+                !fixed && team);
             add(RowId::HostRegister, RowKind::Toggle, "Register With Master Servers?", "No  (servers are gone)", false);
             add(RowId::HostStart, RowKind::Action, "Begin Game", {},
-                net && (coop || host_.teams <= 2 || mode) && !levels.empty() &&
+                net && !levels.empty() && (coop || host_.teams <= host_.maxPlayers) &&
                     levels[static_cast<size_t>(host_.level)].supports(hostMode()));
             add(RowId::HostBack, RowKind::Action, "Back");
             break;
@@ -844,6 +841,9 @@ void MultiplayerScreen::adjust(int i, int dir, const MpState& st, MpFrameOutput&
             host_.mode = host_.coop         ? GameMode::Coop
                          : host_.teams >= 2 ? GameMode::TeamDeathmatch
                                             : GameMode::Deathmatch;
+            break;
+        case RowId::HostFriendly:
+            host_.friendlyFire = !host_.friendlyFire;
             break;
         case RowId::MenuColour:
             setup_.colour = wrapIdx(setup_.colour + dir, static_cast<int>(colourNames().size()));

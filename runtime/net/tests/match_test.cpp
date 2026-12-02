@@ -376,6 +376,46 @@ int main() {
         CHECK(rig.server->phase() == MatchPhase::Results);
     }
 
+    // Standard team games use the advertised team count and allow damage to teammates only when enabled.
+    for (uint8_t teams : {3, 4}) {
+        ServerOptions o = baseOptions();
+        o.config.mode = MatchMode::TeamDeathmatch;
+        o.config.teams = teams;
+        o.config.maxPlayers = teams + 1;
+        o.config.friendlyFire = true;
+        o.config.fragLimit = 1;
+        Rig rig(o);
+        for (uint8_t i = 0; i <= teams; ++i)
+            rig.addClient("Player " + std::to_string(i), 0xABCD);
+        rig.run(100);
+        for (uint8_t i = 0; i <= teams; ++i) {
+            const auto& client = *rig.clients[i];
+            CHECK(client.teamCount() == teams);
+            CHECK(client.self() && client.self()->team == i % teams);
+        }
+        CHECK(rig.server->startMatch(rig.now));
+        rig.run(50);
+        for (auto& client : rig.clients)
+            client->sendLoadDone();
+        rig.run(100);
+        for (auto& client : rig.clients)
+            client->sendState(PlayerState{});
+        rig.run(50);
+
+        auto& first = *rig.clients.front();
+        const PlayerId teammate = rig.clients.back()->playerId();
+        first.sendHit(teammate, 1, 100);
+        rig.run(50);
+        CHECK(!rig.server->player(teammate)->alive);
+        CHECK(rig.server->player(first.playerId())->kills == 0);
+        CHECK(rig.server->phase() == MatchPhase::Playing);
+
+        rig.clients[teams - 1]->sendHit(first.playerId(), 1, 100);
+        rig.run(50);
+        CHECK(rig.server->phase() == MatchPhase::Results);
+        CHECK(first.outcome().winningTeam == teams - 1);
+    }
+
     // PvP: per-weapon damage table, unarmed limit, melee vs projectile range, Hit.weapon validation.
     {
         ServerOptions o = baseOptions();

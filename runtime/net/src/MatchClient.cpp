@@ -74,7 +74,7 @@ MatchOutcome MatchClient::outcome() const {
 uint8_t MatchClient::teamCount() const {
     if (config_.mode != MatchMode::TeamDeathmatch)
         return 0;
-    uint8_t n = 2;
+    uint8_t n = config_.teams;
     for (const auto& kv : roster_)
         if (kv.second.team < kMaxTeams && kv.second.team + 1 > n)
             n = static_cast<uint8_t>(kv.second.team + 1);

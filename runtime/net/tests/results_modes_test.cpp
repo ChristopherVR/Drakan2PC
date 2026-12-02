@@ -110,7 +110,7 @@ void wire() {
     MatchConfigMsg mb;
     CHECK(decode(encode(m), mb) && mb.config.modeId == "instagib-lite");
     std::vector<uint8_t> oldCfg = encode(m);
-    oldCfg.resize(oldCfg.size() - 2 - 13);
+    oldCfg.resize(oldCfg.size() - 2 - (2 + m.config.modeId.size()));
     CHECK(decode(oldCfg, mb) && mb.config.modeId.empty());
     // Teams 0..3 exist; 4 does not.
     PlayerJoin j;

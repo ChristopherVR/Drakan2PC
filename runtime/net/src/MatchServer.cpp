@@ -296,7 +296,7 @@ uint8_t MatchServer::teamCount() const {
     if (options_.config.mode != MatchMode::TeamDeathmatch)
         return 0;
     const ModeDef* m = activeMode();
-    return m ? std::min<uint8_t>(m->teamCount(), static_cast<uint8_t>(kMaxTeams)) : 2;
+    return std::clamp<uint8_t>(m ? m->teamCount() : options_.config.teams, 2, kMaxTeams);
 }
 
 // The team with the fewest players (the lowest index on a tie); `except` is a player that is being placed.
@@ -911,7 +911,8 @@ const char* MatchServer::hitRejection(const ServerPlayer& attacker, const Hit& h
         return "bad damage or weapon";
     if (h.damage > hitLimit(attacker, h.weapon))
         return "damage above the weapon's limit";
-    if (const ModeDef* mode = activeMode(); mode && !mode->weapons.empty() && attacker.hasState) {
+    const ModeDef* mode = activeMode();
+    if (mode && !mode->weapons.empty() && attacker.hasState) {
         // The mode allows only some weapons: a hit with another one does nothing (bare hands always count).
         const uint32_t held = h.weapon == kHitMeleeRight ? attacker.state.weaponRight : attacker.state.weaponLeft;
         if (held != 0 && std::find(mode->weapons.begin(), mode->weapons.end(), held) == mode->weapons.end())
@@ -920,7 +921,7 @@ const char* MatchServer::hitRejection(const ServerPlayer& attacker, const Hit& h
     if (invulnerable(v))
         return "victim protected after its respawn";
     if (options_.config.mode == MatchMode::TeamDeathmatch && v.team == attacker.team &&
-        !(activeMode() && activeMode()->friendlyFire))
+        !(mode ? mode->friendlyFire : options_.config.friendlyFire))
         return "friendly fire";
     if (attacker.hasHit && now_ - attacker.lastHitAtMs < options_.minHitIntervalMs)
         return "attacker too fast";
@@ -989,12 +990,14 @@ void MatchServer::applyArenaDamage(ServerPlayer& v, ServerPlayer* attacker, uint
     ++v.deaths;
     const ModeDef* mode = activeMode();
     if (attacker) {
-        ++attacker->kills;
-        if (attacker->team < 2)
-            ++teamKills_[attacker->team];
         // Points: a kill is worth the mode's score_kill, a death its score_death; a team kill (friendly fire on) earns
         // nothing. Without a custom mode that is one point per kill.
         const bool teamKill = options_.config.mode == MatchMode::TeamDeathmatch && v.team == attacker->team;
+        if (!teamKill || mode) {
+            ++attacker->kills;
+            if (attacker->team < 2)
+                ++teamKills_[attacker->team];
+        }
         if (!teamKill)
             award(*attacker, mode ? mode->scoreKill : 1);
         else if (mode && mode->scoreTeamKill)
@@ -1668,6 +1671,9 @@ void MatchServer::tickArenaHazards() {
         return;
     const float step = std::min<uint64_t>(250, now_ - nextHazardTick_ + 50) / 1000.0f;
     nextHazardTick_ = now_ + 50;
+    const ModeDef* mode = activeMode();
+    const bool protectTeammates = options_.config.mode == MatchMode::TeamDeathmatch &&
+                                  !(mode ? mode->friendlyFire : options_.config.friendlyFire);
     for (auto& ring : fireRings_) {
         const auto elapsed = std::min<uint64_t>(ring.reward.durationMs, now_ - ring.startMs);
         const float radius = elapsed * ring.reward.speed / 1000.0f;
@@ -1675,8 +1681,7 @@ void MatchServer::tickArenaHazards() {
         for (auto& [id, p] : players_) {
             if (id == ring.owner || ring.hit[id] || !p.alive || !p.hasState || p.state.placing)
                 continue;
-            if (owner != players_.end() && options_.config.mode == MatchMode::TeamDeathmatch &&
-                p.team == owner->second.team)
+            if (protectTeammates && owner != players_.end() && p.team == owner->second.team)
                 continue;
             const float distance = std::hypot(p.state.pos[0] - ring.center[0], p.state.pos[2] - ring.center[2]);
             if (std::abs(p.state.pos[1] - ring.center[1]) > 1500 || distance > radius + 500 ||

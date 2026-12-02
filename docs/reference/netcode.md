@@ -1,4 +1,4 @@
-# Netcode: protocol v14, authority model, `runtime/net`
+# Netcode: protocol v15, authority model, `runtime/net`
 
 Status 2026-10-31 (later): protocol v6 adds the **co-op game mode** and a real `LevelChange` message (see "Co-op mode
 (protocol v6)"); co-op rides the same session as deathmatch and the hidden `@@LC` chat line is gone. Earlier the same day: the protocol, match state machine, transports and the headless `drakan_server` exist and are tested;
@@ -598,7 +598,7 @@ game's own font and skin art (Paint / `GameUiRenderer`); no OotF art is used.
 | Page | Contents |
 | --- | --- |
 | Multiplayer (OotF's player setup screen) | Player Name, Player Color (swatch), Character (15-character initial roster), Dragon Skin (7 names, no effect yet), Host Game, Join Game, Back (saves the profile) |
-| Host Game | Server Name, Password (blank = open), Level Group (disc, custom or an installed Order of the Flame group), Starting Level, Game Type, Maximum Number of Players 2..12, Kills Limit (No Limit, 5 .. 200), Time Limit (No Limit, 5 .. 45 minutes, 60), Number of Teams (No Teams, 2; 3 and 4 shown "(coming)"), Friendly Fire? and Register With Master Servers? (greyed placeholders), Begin Game, Back. Versus chooses Deathmatch or Team Deathmatch from the team count. The imported Order of the Flame arenas also apply their own map rules. Co-op hosts a `MatchMode::Coop` match and disables the combat limits and team choices. |
+| Host Game | Server Name, Password (blank = open), Level Group (disc, custom or an installed Order of the Flame group), Starting Level, Game Type, Maximum Number of Players 2..12, Kills Limit (No Limit, 5 .. 200), Time Limit (No Limit, 5 .. 45 minutes, 60), Number of Teams (No Teams, 2, 3 or 4), Friendly Fire? (team games), Register With Master Servers? (disabled), Begin Game, Back. Versus chooses Deathmatch or Team Deathmatch from the team count. The imported Order of the Flame arenas also apply their own map rules. Co-op hosts a `MatchMode::Coop` match and disables the combat limits and team choices. |
 | Join Game | the server table Server Name / Current Level / Players / Ping sorted by ping (blue = LAN, white "+" = Add Server entry, green = selected, "[password]" marker), Refresh, Add Server (address entry; OK keeps it for this session), Server Info (IP, level, players, mode, password card), Password, Connect; a list row also joins. No Stop / Remove / master server / version-colour rows yet. |
 | Lobby | server / mode / map / limits, the roster (ready flags, team names Fire / Water, `[host]`, character names), Character (every mode, hosts and joiners), Ready, Start Match (host), Leave; a Loading card while the match starts. Team select (four teams) is not shown: the server assigns teams. |
 | In game | see "Match flow and HUD": **F4** held = scoreboard (Player / Kills / Deaths / Ping / Time), kill feed, death overlay with the respawn countdown, limits chip with the time left, **F6** = chat, results banner with the final standings, then the lobby page again after Quit to Title. OotF binds the scoreboard to Tab; here Tab is the inventory, hence F4. |
@@ -1199,8 +1199,9 @@ breath damage, reload and energy values, including the arena recharge multiplier
 and spawn its converted poison projectile. The server implements pursuit and targeting for the port.
 
 The bound dragon and rider take damage separately. Killing either transfers the dragon at its last position and restores
-its health. The bound dragon's health cannot be restored by pickups. Use the same converted pack and protocol version 14
-on both peers.
+its health. The bound dragon's health cannot be restored by pickups. All peers need the same converted pack and protocol
+version 15. Standard Team Deathmatch advertises the configured team count and friendly-fire setting. A friendly-fire
+kill records a death and earns zero frags.
 
 The [parity verification](../journal/2026-11-22/ootf-parity-verification.md) records the map audit and the two-client
 checks for pickups, QuickSpeed, hostile breath and the dragon handoff.

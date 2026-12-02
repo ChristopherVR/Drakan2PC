@@ -11,7 +11,8 @@
 
 namespace drakan::net {
 
-constexpr uint16_t kProtocolVersion = 14; // v14: replay campaign exits for late co-op joiners;
+constexpr uint16_t kProtocolVersion = 15; // v15: configurable team counts and friendly fire;
+                                          // v14: replay campaign exits for late co-op joiners;
                                           // v13: rider and dragon hit targets;
                                           // v12: timed arena effects and neutral dragon snapshots;
                                           // v11: PickupState item choice and handoff/cast position;
@@ -25,7 +26,7 @@ constexpr uint16_t kProtocolVersion = 14; // v14: replay campaign exits for late
                                           // levelHash in PlayerState (v2: upper-body clip + channel mask)
 constexpr size_t kMaxPlayers = 16;
 constexpr size_t kMaxCoopRoute = 64; // recorded exits from the starting level
-constexpr size_t kMaxTeams = 4;      // custom game modes: 2..4 teams (standard team deathmatch has two)
+constexpr size_t kMaxTeams = 4;      // team deathmatch: 2..4 teams
 constexpr size_t kMaxModeIdLength = 32;
 // The first UDP port a server listens on and a LAN browser probes (kDiscoveryPortCount ports from it): kDefaultPort, or
 // the number in the DRAKAN_MP_PORT environment variable (test rigs that must not meet other instances on the PC).
@@ -145,6 +146,8 @@ struct MatchConfigData {
     // Trailing optional field (older peers omit it): the id of the custom game mode ([mode <id>], GameModes.h) the
     // match runs; empty = a standard deathmatch / team deathmatch / co-op.
     std::string modeId;
+    uint8_t teams = 2; // ignored unless mode is TeamDeathmatch
+    bool friendlyFire = false;
     void write(ByteWriter& w) const;
     bool read(ByteReader& r);
 };

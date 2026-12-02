@@ -265,7 +265,7 @@ void testReader() {
     CHECK(s.spells.entries.size() == 3 && s.spells.selected == 0);
     CHECK(s.spells.entries[0].name == "Fireball" && s.spells.entries[0].knownLevel == 1);
     CHECK(s.spells.entries[1].name == "Ice Blast" && s.spells.entries[1].knownLevel == 0);
-    CHECK(!s.spells.entries[2].nameResident);
+    CHECK(!s.spells.entries[2].nameResident && s.spells.entries[2].nameId == 0x60002);
 
     CHECK(s.quests.size() == 2);
     CHECK(s.quests[0].listed() && s.quests[0].text == "Find Lady Myschala at the palace in Surdana.");

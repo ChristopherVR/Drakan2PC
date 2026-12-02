@@ -186,7 +186,7 @@ int main() {
         for (size_t i = 0; i < 14; ++i)
             CHECK(r.s.rows()[i].id == order[i]);
         CHECK(!r.s.rows()[5].enabled);                             // Game Mode: no custom mode fits this map
-        CHECK(!r.s.rows()[10].enabled && !r.s.rows()[11].enabled); // friendly fire / master servers: placeholders
+        CHECK(!r.s.rows()[10].enabled && !r.s.rows()[11].enabled); // free-for-all and retired master servers
         // Game Type: Deathmatch <-> Co-op. Co-op greys the limits and the teams and hosts with the Coop mode.
         r.focusRow(RowId::HostType);
         CHECK(r.focused().value == "Deathmatch" && !r.s.host().coop);
@@ -212,15 +212,20 @@ int main() {
         r.press(UiKey::Right);
         CHECK(!r.s.host().coop && r.s.host().mode == GameMode::Deathmatch);
         CHECK(r.s.rows()[static_cast<size_t>(r.rowOf(RowId::HostFrag))].enabled);
-        // Teams: No Teams, 2, then 3 and 4 shown but not startable.
+        // Teams: No Teams, 2, 3 or 4. Friendly fire is editable for team games.
         r.focusRow(RowId::HostTeams);
         CHECK(r.focused().value == "No Teams");
         r.press(UiKey::Right);
         CHECK(r.s.host().teams == 2 && r.s.host().mode == GameMode::TeamDeathmatch);
         CHECK(r.s.rows()[static_cast<size_t>(r.rowOf(RowId::HostStart))].enabled);
         r.press(UiKey::Right);
-        CHECK(r.s.host().teams == 3 && r.focused().value.find("coming") != std::string::npos);
-        CHECK(!r.s.rows()[static_cast<size_t>(r.rowOf(RowId::HostStart))].enabled);
+        CHECK(r.s.host().teams == 3 && r.focused().value == "3");
+        CHECK(r.s.rows()[static_cast<size_t>(r.rowOf(RowId::HostStart))].enabled);
+        r.focusRow(RowId::HostFriendly);
+        CHECK(r.focused().value == "No");
+        r.press(UiKey::Confirm);
+        CHECK(r.focused().value == "Yes" && r.s.host().friendlyFire);
+        r.focusRow(RowId::HostTeams);
         r.press(UiKey::Right);
         r.press(UiKey::Right); // stops at 4
         CHECK(r.s.host().teams == 4);

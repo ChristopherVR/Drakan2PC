@@ -92,11 +92,15 @@ int main() {
         w.config.level = "ruins";
         w.config.fragLimit = 7;
         w.config.maxPlayers = 12;
+        w.config.teams = 4;
+        w.config.friendlyFire = true;
         Welcome wo;
         CHECK(decode(encode(w), wo));
         CHECK(wo.player == 2 && wo.phase == MatchPhase::Loading && wo.serverTimeMs == 99);
         CHECK(wo.config.mode == MatchMode::TeamDeathmatch && wo.config.level == "ruins" && wo.config.fragLimit == 7 &&
-              wo.config.maxPlayers == 12);
+              wo.config.maxPlayers == 12 && wo.config.teams == 4 && wo.config.friendlyFire);
+        w.config.teams = 5;
+        CHECK(!decode(encode(w), wo));
 
         Reject r;
         r.reason = RejectReason::ProfileMismatch;
@@ -203,7 +207,10 @@ int main() {
 
     // Truncation and trailing garbage.
     expectTruncationsFail(Hello{});
-    expectTruncationsFail(Welcome{.player = 1}, encode(Welcome{.player = 1}).size() - 2); // modeId is optional
+    Welcome legacyWelcome;
+    legacyWelcome.player = 1;
+    const auto welcomeSize = encode(legacyWelcome).size();
+    expectTruncationsFail(legacyWelcome, welcomeSize - 4, welcomeSize - 2); // optional modeId and team rules
     expectTruncationsFail(Reject{});
     expectTruncationsFail(sampleState());
     expectTruncationsFail(Hit{});
@@ -348,7 +355,7 @@ int main() {
 
     // v6: co-op messages round trip, strict lengths and ranges.
     {
-        static_assert(kProtocolVersion == 14);
+        static_assert(kProtocolVersion == 15);
         CoopAuthority a;
         a.player = 2;
         CoopAuthority ao;

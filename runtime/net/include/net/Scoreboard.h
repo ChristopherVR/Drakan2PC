@@ -75,7 +75,7 @@ enum class EndReason : uint8_t { None, FragLimit, TimeLimit, Ended, LastStanding
 struct MatchOutcome {
     EndReason reason = EndReason::None;
     PlayerId winner = kNoPlayer;   // deathmatch: the top player; kNoPlayer on a tie
-    uint8_t winningTeam = kNoTeam; // team deathmatch: 0 / 1; kNoTeam on a tie
+    uint8_t winningTeam = kNoTeam; // team deathmatch: 0..3; kNoTeam on a tie
     bool tie = false;
 };
 

@@ -36,6 +36,7 @@ struct TabState {
     uint32_t screen = 0;
     std::string levelTitle;
     gameui::ReaderState reader;
+    std::vector<uint32_t> spellNamesAsked;
     gameui::ActionTracker tracker;
     std::optional<gameui::UiAction> action; // being executed (steering or waiting for its effect)
     int wait = 0;                           // frames spent on the current action's steering
@@ -577,9 +578,9 @@ void tabInvokeSelector(uint8_t* ram, R5900Context* c, PS2Runtime* rt, uint32_t c
     ee.invokeCurrentSequence(std::move(calls)); // does not return
 }
 
-// Strings the map and pause panels show (objective texts, marker captions) are only resident once something asked the
-// string manager for them (the native Journal page does, the map only for the selected marker's caption), so outside
-// the Journal the objectives fell back to the region name. The missing ids are requested once each (per level) through
+// Names and captions are only resident once something asks the string manager for them. The native game requests
+// spell names while building selection details, so opening the modern Spells page requests all learned spell names.
+// The missing IDs are requested once each (per level) through
 // the game's own lookup 1b9fb0(mgr = ctx+0x344, id, buf, 1, max): with flag 1 it starts an asynchronous load and
 // returns (docs/journal/2026-10-24/tab-rework-data-model.md). The calls run as guest invocations of the current thread
 // (they may wait on the manager's semaphore), so this does not return when anything was queued; the hooked function
@@ -587,27 +588,34 @@ void tabInvokeSelector(uint8_t* ram, R5900Context* c, PS2Runtime* rt, uint32_t c
 std::vector<uint32_t> g_stringsAsked;
 std::string g_stringsLevel;
 void tabRequestStrings(uint8_t* ram, R5900Context* c, PS2Runtime* rt, const gameui::Snapshot& s,
-                       const std::string& levelTitle) {
+                       const std::string& levelTitle, bool spellNames = false) {
     constexpr uint32_t kLookup = 0x1b9fb0u;
     if (!rt->hasFunction(kLookup))
         return;
-    if (levelTitle != g_stringsLevel) {
+    if (!spellNames && levelTitle != g_stringsLevel) {
         g_stringsLevel = levelTitle;
         g_stringsAsked.clear();
     }
+    auto& asked = spellNames ? g_tab.spellNamesAsked : g_stringsAsked;
     std::vector<uint32_t> ids;
     const auto want = [&](uint32_t id) {
-        if (id && ids.size() < 12 &&
-            std::find(g_stringsAsked.begin(), g_stringsAsked.end(), id) == g_stringsAsked.end())
+        if (id && ids.size() < 12 && std::find(asked.begin(), asked.end(), id) == asked.end() &&
+            std::find(ids.begin(), ids.end(), id) == ids.end())
             ids.push_back(id);
     };
-    for (const gameui::QuestEntry& q : s.quests) {
-        if (q.listed() && !q.textResident)
-            want(q.textId);
-        if (q.enabled && q.marker() && !q.captionResident)
-            want(q.captionId);
+    if (spellNames) {
+        for (const gameui::SpellEntry& spell : s.spells.entries)
+            if (spell.knownLevel > 0 && !spell.nameResident && spell.name.empty())
+                want(spell.nameId);
+    } else {
+        for (const gameui::QuestEntry& q : s.quests) {
+            if (q.listed() && !q.textResident)
+                want(q.textId);
+            if (q.enabled && q.marker() && !q.captionResident)
+                want(q.captionId);
+        }
     }
-    if (ids.empty() || g_stringsAsked.size() > 512)
+    if (ids.empty() || asked.size() > 512)
         return;
     RecompGuest g(ram, c, rt);
     const uint32_t ctx = g.read32(0x5565d4u);
@@ -618,7 +626,7 @@ void tabRequestStrings(uint8_t* ram, R5900Context* c, PS2Runtime* rt, const game
     const uint32_t buf = (sp - 0x300u) & ~15u; // 0x100 bytes below the hook's frame, above the calls' stack
     std::vector<GuestInvocation> calls;
     for (uint32_t id : ids) {
-        g_stringsAsked.push_back(id);
+        asked.push_back(id);
         GuestInvocation call{};
         call.kind = GuestInvocationKind::HleCall;
         call.context = *c;
@@ -728,12 +736,14 @@ void tabFrame(uint8_t* ram, R5900Context* c, PS2Runtime* rt, uint32_t screen) {
         tabPlaySound(ram, c, rt, sound); // returns only when nothing was queued
     // The M view and the Tab screen's Map section: its locations list read "Location n" for every marker caption that
     // nothing had asked for yet (only the selected marker's is loaded natively).
-    const bool mapStrings = g_invView.view == drakan_views::View::Map ||
-                            (g_invView.view == drakan_views::View::Modern &&
-                             int32_t(RecompGuest(ram, c, rt).read32(screen + 0x154)) == drakan_views::kMapSection);
-    if (mapStrings && g_tab.frames > 2 && !g_tab.boxUp)
+    const bool modern = g_invView.view == drakan_views::View::Modern;
+    const auto section = static_cast<int32_t>(RecompGuest(ram, c, rt).read32(screen + 0x154));
+    const bool mapStrings =
+        g_invView.view == drakan_views::View::Map || (modern && section == drakan_views::kMapSection);
+    const bool spellStrings = modern && section == drakan_views::kSpellsSection && !campaignSpellsOff();
+    if ((mapStrings || spellStrings) && g_tab.frames > 2 && !g_tab.boxUp)
         if (const auto s = drakan_tab::shared().model.acquire())
-            tabRequestStrings(ram, c, rt, *s, g_tab.levelTitle); // returns only when nothing was queued
+            tabRequestStrings(ram, c, rt, *s, g_tab.levelTitle, spellStrings); // returns only when nothing was queued
     if (g_tab.rebuildCell >= 0) {
         RecompGuest g(ram, c, rt);
         const uint32_t player = g.read32(screen + 0x14c);

@@ -286,6 +286,7 @@ std::mutex g_shotM;
 unsigned g_shotAt = 0;
 unsigned g_shotTries = 0;
 std::string g_envShotFile; // DRAKAN_ARENA_PREVIEW_SHOT: the test aid takes the picture by itself
+bool g_previewCaptureOnly = false;
 bool g_vetoInstalled = false;
 std::mutex g_levelM;
 std::string g_loadedLevel;         // g_levelM: the level the last load opened (the lifecycle's mapped name)
@@ -2761,8 +2762,10 @@ bool spawnEffect(uint8_t* rdram, uint32_t resId, const float pos[3], const float
 }
 
 void install(PS2Runtime& rt) {
-    if (const char* f = std::getenv("DRAKAN_ARENA_PREVIEW_SHOT"))
+    if (const char* f = std::getenv("DRAKAN_ARENA_PREVIEW_SHOT"); f && *f) {
         g_envShotFile = f;
+        g_previewCaptureOnly = true;
+    }
     if (const char* v = std::getenv("DRAKAN_ARENA_LOG"))
         g_log = v[0] != '0';
     world::Globals g;
@@ -2942,8 +2945,11 @@ void beforePadMgr(drakan_input::IGuest& guest, uint8_t* rdram) {
     pumpSpawns(guest, rdram);
     loadoutTick(guest, rdram, player);
     armTick(guest, rdram, player);
-    spellTick(guest, rdram, player);
-    powerTick(guest, rdram, player);
+    // Automatic map captures should never pick up the native "Spells Unlocked" notices.
+    if (!g_previewCaptureOnly) {
+        spellTick(guest, rdram, player);
+        powerTick(guest, rdram, player);
+    }
     placementTick(guest, rdram, player);
     gotoTick(guest, rdram, player);
     testFallTick(guest, rdram, player, since);

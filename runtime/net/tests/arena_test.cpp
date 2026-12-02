@@ -465,6 +465,34 @@ int main() {
         rig.run(60);
         CHECK(count<PickupState>(collect(a)) == 0);
     }
+    for (bool friendlyFire : {false, true}) {
+        ArenaDef def;
+        def.startHealth = 100;
+        def.pickups.emplace_back().rewards.push_back({ArenaReward::Kind::FireRing, 0, 1000, 1000, 25});
+        auto options = arenaOptions(def);
+        options.config.mode = MatchMode::TeamDeathmatch;
+        options.config.friendlyFire = friendlyFire;
+        Rig rig(options);
+        auto& caster = rig.addClient("Caster", 0xABCD);
+        auto& opponent = rig.addClient("Opponent", 0xABCD);
+        auto& teammate = rig.addClient("Teammate", 0xABCD);
+        rig.run(100);
+        CHECK(caster.self()->team == teammate.self()->team);
+        CHECK(caster.self()->team != opponent.self()->team);
+        CHECK(rig.server->startMatch(rig.now));
+        rig.run(50);
+        for (auto& player : rig.clients)
+            player->sendLoadDone();
+        rig.run(100);
+        caster.sendState(at(0, 0));
+        opponent.sendState(at(250, 0));
+        teammate.sendState(at(250, 0));
+        rig.run(60);
+        CHECK(caster.sendPickupClaim(0));
+        rig.run(150);
+        CHECK(rig.server->player(opponent.playerId())->health == 75);
+        CHECK(rig.server->player(teammate.playerId())->health == (friendlyFire ? 75 : 100));
+    }
     std::puts("net_arena_test: ok");
     return 0;
 }

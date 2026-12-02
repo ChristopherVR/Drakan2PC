@@ -61,12 +61,13 @@ std::vector<LevelEntry> vanillaLevels();
 struct ModeEntry {
     std::string id, name, description;
     bool teamBase = false; // base = tdm
-    int teams = 0;         // teams the mode plays with (0 = free for all)
-    int fragLimit = 0;     // the limit on the mode's score, 0 = none
-    int timeLimitSec = 0;  // 0 = none
-    int lives = 0;         // 0 = unlimited, else lives per player (last one standing)
-    std::string goal;      // one line: what wins ("Last one standing, 3 lives each"), net::modeGoal
-    std::string summary;   // the rules in plain words (net::modeSummary), shown under the Host form
+    bool friendlyFire = false;
+    int teams = 0;        // teams the mode plays with (0 = free for all)
+    int fragLimit = 0;    // the limit on the mode's score, 0 = none
+    int timeLimitSec = 0; // 0 = none
+    int lives = 0;        // 0 = unlimited, else lives per player (last one standing)
+    std::string goal;     // one line: what wins ("Last one standing, 3 lives each"), net::modeGoal
+    std::string summary;  // the rules in plain words (net::modeSummary), shown under the Host form
 };
 
 struct HostForm {
@@ -80,12 +81,12 @@ struct HostForm {
     int fragLimit = 20;       // kills limit, 0 = No Limit
     int timeLimitMin = 10;    // 0 = No Limit
     bool coop = false;        // Game Type: Co-op (the mode is Coop; limits and teams do not apply)
-    int teams = 0; // 0 = No Teams, 2, 3, 4 (3 and 4 are shown but cannot start yet: the server has two teams)
+    int teams = 0;            // 0 = No Teams, 2, 3, 4
     // A custom game mode (ModeEntry::id) instead of the plain deathmatch: it sets the game type (its base), the teams
     // and the limits, so those rows show the mode's values and stay fixed. Empty = standard rules.
     std::string modeId;
-    bool modeTeam = false;       // the chosen mode's base is team deathmatch
-    bool friendlyFire = false;   // placeholder: the server never allows it in team games yet
+    bool modeTeam = false; // the chosen mode's base is team deathmatch
+    bool friendlyFire = false;
     bool registerMaster = false; // placeholder: the master servers are gone
 };
 

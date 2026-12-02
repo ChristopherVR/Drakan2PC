@@ -98,6 +98,8 @@ void MatchConfigData::write(ByteWriter& w) const {
     w.u16(startHealth);
     w.str(serverName);
     w.str(modeId);
+    w.u8(teams);
+    w.u8(friendlyFire ? 1 : 0);
 }
 bool MatchConfigData::read(ByteReader& r) {
     readEnum(r, mode, 2);
@@ -109,6 +111,13 @@ bool MatchConfigData::read(ByteReader& r) {
     startHealth = r.u16();
     serverName = r.str(kMaxServerNameLength);
     modeId = r.atEnd() ? std::string() : r.str(kMaxModeIdLength); // older peers stop after the server name
+    if (!r.atEnd()) {
+        teams = r.u8();
+        const uint8_t friendly = r.u8();
+        if (teams < 2 || teams > kMaxTeams || friendly > 1)
+            r.fail();
+        friendlyFire = friendly == 1;
+    }
     if (maxPlayers < 1 || maxPlayers > kMaxPlayers || startHealth == 0)
         r.fail();
     return r.ok();
