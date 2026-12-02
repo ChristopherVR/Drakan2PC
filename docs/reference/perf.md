@@ -1009,3 +1009,19 @@ is enabled, so raster-only play skips shader and driver work for those
 effects. The PAL store-image routine now blocks for the current readback
 directly, freeing CPU time spent in the FINISH polling loop.
 [Low-end performance review](../journal/2026-12-02/low-end-performance.md)
+
+## Guest floating-point overhead in the Rift Crystal corridor (2026-12-03)
+
+The recompiler's runtime inlines common scalar add, subtract, multiply and
+comparison helpers. The Rift Crystal quicksave profile put most game-thread
+time in object rendering and per-vertex lighting. In five alternating Windows
+runs per build, median throughput rose from 37.08 to 39.77 world FPS, and the
+median 99th-percentile frame time fell from 39.08 to 34.95 ms.
+[Rift Crystal corridor measurements](../journal/2026-12-03/ootf-rift-corridor-performance.md)
+
+Rift Crystal also staggers specular updates across static masonry. A piece can
+reuse its colors for one world frame when its diffuse lighting and transform
+match and the view changes only slightly. In five pairs on the same Release
+executable under CPU contention, the saved view went from 23.86 to 35.55 world
+FPS and from 47.22 to 31.99 ms at the 99th percentile.
+[Staggered highlight measurements](../journal/2026-12-03/ootf-rift-corridor-performance.md#staggered-highlights-on-static-masonry)

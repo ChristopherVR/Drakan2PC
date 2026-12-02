@@ -2,11 +2,15 @@
 #include "drakan_model_lights.h"
 
 #include "drakan_config.h"
+#include "drakan_guest_layout.h"
+#include "drakan_lifecycle.h"
+#include "ps2_perf.h"
 #include "drakan_region.h"
 #include "ps2_runtime.h"
 #include "ps2_runtime_macros.h"
 #include "world/ModelLights.h"
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -92,6 +96,122 @@ void put(uint8_t* ram, uint32_t a, float v) {
 }
 void put(uint8_t* ram, uint32_t a, ml::Vec3 v) {
     put(ram, a, v.x), put(ram, a + 4, v.y), put(ram, a + 8, v.z);
+}
+
+constexpr uint32_t kRelight = 0x189650u;
+constexpr uint32_t kObjectDrawFlags = 0x4u, kLightingFlags = 0x74u, kColours = 0x78u;
+constexpr uint32_t kLightDirty = 0x1000u, kPerFaceColours = 6u;
+constexpr uint32_t kRiftMasonryFirst = 0x31900u, kRiftMasonryEnd = 0x31c00u;
+constexpr float kSpecularDirectionDeltaSquared = 0.0025f;
+PS2Runtime::RecompiledFunction g_relight = nullptr;
+bool g_riftMasonryActive = false;
+bool g_logRelight = false;
+uint64_t g_relightChecks = 0, g_relightReused = 0;
+
+struct RelightState {
+    std::array<uint8_t, 0x14 + kModelLimit * kSlotSize> diffuse{};
+    std::array<uint8_t, 0x3c> transform{};
+    std::array<ml::Vec3, kModelLimit + 1> view{};
+    uint64_t lastLitWorld = 0;
+    uint32_t model = 0, colours = 0, resource = 0, specular = 0;
+};
+std::unordered_map<uint32_t, RelightState> g_masonry;
+
+bool staticMasonry(const uint8_t* ram, uint32_t object, uint32_t resource) {
+    const uint32_t engine = u32(ram, drakan_layout::kEngineContextPtr);
+    if (!inRam(engine, world::ctx::kResourceDb + 4))
+        return false;
+    const uint32_t db = u32(ram, engine + world::ctx::kResourceDb);
+    if (!inRam(db, world::resdb::kRecordCount + 4))
+        return false;
+    const uint32_t index = resource & 0xffffu;
+    if (index == 0xffffu || index > u32(ram, db + world::resdb::kRecordCount))
+        return false;
+    const uint32_t table = u32(ram, db + world::resdb::kRecordTable);
+    if (!inRam(table, (index + 1u) * world::resdb::kRecordSize))
+        return false;
+    const uint32_t kind = u32(ram, table + index * world::resdb::kRecordSize + world::resdb::kRecClass);
+    if (kind == 0x100d3u || kind == 0x100d8u)
+        return true;
+    if (kind != 0x10011u)
+        return false;
+    const uint32_t inner = u32(ram, object + world::handle::kInner);
+    if (!inRam(inner, world::handle::kInnerData + 4))
+        return false;
+    const uint32_t data = u32(ram, inner + world::handle::kInnerData);
+    return inRam(data, 8) && static_cast<int32_t>(u32(ram, data + 4)) <= 0;
+}
+
+bool sameDiffuseAndNearbyView(const RelightState& previous, const RelightState& next) {
+    if (!previous.colours || next.colours != previous.colours || next.model != previous.model ||
+        next.resource != previous.resource || next.specular != previous.specular ||
+        next.transform != previous.transform || next.diffuse != previous.diffuse)
+        return false;
+    for (size_t i = 0; i < next.view.size(); ++i) {
+        const ml::Vec3 delta = next.view[i] - previous.view[i];
+        if (!(ml::dot(delta, delta) <= kSpecularDirectionDeltaSquared))
+            return false;
+    }
+    return true;
+}
+
+void relightMasonry(uint8_t* ram, R5900Context* ctx, PS2Runtime* rt) {
+    const uint32_t object = GPR_U32(ctx, 4), set = GPR_U32(ctx, 5);
+    if (!g_riftMasonryActive || ctx->pc != kRelight || !inRam(object, 0x120) || !inRam(set, kSlotBase) ||
+        u32(ram, object) != drakan_layout::kHandleVtable) {
+        g_relight(ram, ctx, rt);
+        return;
+    }
+
+    const uint32_t model = u32(ram, object + world::handle::kModelId), drawFlags = u32(ram, object + kObjectDrawFlags);
+    const uint32_t count = u32(ram, set + kCount), resource = u32(ram, object + world::handle::kResIndex);
+    if (model < kRiftMasonryFirst || model >= kRiftMasonryEnd || !(drawFlags & kLightDirty) ||
+        u32(ram, object + kLightingFlags) != kPerFaceColours || !count || count > kModelLimit ||
+        !inRam(set, kSlotBase + count * kSlotSize) || !staticMasonry(ram, object, resource)) {
+        g_relight(ram, ctx, rt);
+        return;
+    }
+
+    RelightState next;
+    next.model = model;
+    next.resource = resource;
+    next.colours = u32(ram, object + kColours);
+    next.specular = u32(ram, set);
+    next.lastLitWorld = ps2perf::g_flips2.load(std::memory_order_relaxed);
+    next.view[0] = vec(ram, set + 4);
+    std::memcpy(next.transform.data(), ram + object + world::handle::kPos, next.transform.size());
+    std::memcpy(next.diffuse.data(), ram + set + 0x10, 0x14);
+    for (uint32_t i = 0; i < count; ++i) {
+        const uint32_t slot = set + kSlotBase + i * kSlotSize;
+        uint8_t* dest = next.diffuse.data() + 0x14 + i * kSlotSize;
+        std::memcpy(dest, ram + slot, 0x24);
+        std::memcpy(dest + 0x30, ram + slot + 0x30, 4);
+        next.view[i + 1] = vec(ram, slot + 0x24);
+    }
+
+    RelightState& last = g_masonry[object];
+    const unsigned group = ((object >> 4) ^ (object >> 8)) & 1u;
+    const bool reuse = (next.lastLitWorld & 1u) == group && next.lastLitWorld == last.lastLitWorld + 1 &&
+                       sameDiffuseAndNearbyView(last, next);
+    if (g_logRelight) {
+        ++g_relightChecks;
+        g_relightReused += reuse;
+        if (g_relightChecks % 4096 == 0)
+            std::fprintf(stderr, "[rift-masonry] %llu of %llu color updates reused\n",
+                         static_cast<unsigned long long>(g_relightReused),
+                         static_cast<unsigned long long>(g_relightChecks));
+    }
+    if (reuse) {
+        // The native relight routine already reuses these colors when the dirty bit is clear.
+        put(ram, object + kObjectDrawFlags, drawFlags & ~kLightDirty);
+        g_relight(ram, ctx, rt);
+        return;
+    }
+
+    const uint32_t returnPc = GPR_U32(ctx, 31);
+    g_relight(ram, ctx, rt);
+    next.colours = ctx->pc == returnPc ? u32(ram, object + kColours) : 0;
+    last = next;
 }
 
 bool readLight(const uint8_t* ram, uint32_t list, uint32_t index, ml::Light& out) {
@@ -351,6 +471,21 @@ void install(PS2Runtime& rt) {
     if (rt.hasFunction(kPackColour)) {
         g_packColour = rt.lookupFunction(kPackColour);
         rt.replaceFunction(kPackColour, &packColour);
+    }
+    const char* cadence = std::getenv("DRAKAN_RIFT_MASONRY_CADENCE");
+    if ((!cadence || std::strcmp(cadence, "0") != 0) && rt.hasFunction(kRelight)) {
+        g_relight = rt.lookupFunction(kRelight);
+        rt.replaceFunction(kRelight, &relightMasonry);
+        g_logRelight = std::getenv("DRAKAN_RIFT_MASONRY_LOG") != nullptr;
+        const auto reset = [](const drakan_lifecycle::Event&) {
+            g_riftMasonryActive = false;
+            g_masonry.clear();
+        };
+        drakan_lifecycle::subscribe(drakan_lifecycle::Kind::BeforeLevelLoad, reset);
+        drakan_lifecycle::subscribe(drakan_lifecycle::Kind::BeforeSaveRestore, reset);
+        drakan_lifecycle::subscribe(drakan_lifecycle::Kind::AfterLevelLoad, [](const drakan_lifecycle::Event& event) {
+            g_riftMasonryActive = event.ok && event.level == "OotF 08 - Rift Crystal";
+        });
     }
     std::fprintf(stderr, "[model-lights] installed (lights per model %d%s)\n", g_setting,
                  g_setting == ml::kOriginal ? ", original" : "");

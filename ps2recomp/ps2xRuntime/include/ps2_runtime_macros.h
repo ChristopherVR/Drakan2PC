@@ -14,6 +14,14 @@
 
 #include "ps2_runtime.h"
 
+#if defined(_MSC_VER)
+#define PS2_FORCEINLINE __forceinline
+#define PS2_NOINLINE __declspec(noinline)
+#else
+#define PS2_FORCEINLINE inline __attribute__((always_inline))
+#define PS2_NOINLINE __attribute__((noinline))
+#endif
+
 static inline int32_t Ps2ExtractEpi32(__m128i v, int index) {
     switch (index & 3) {
         case 0:
@@ -247,21 +255,21 @@ inline bool ps2_fall_normal(float a, float b, float r) {
 
 // The same test on the result alone. An exponent-255 operand always leaves exponent 255 in the host result
 // of an addition, subtraction or multiplication (Inf or NaN), so this finds those operands as well.
-inline bool ps2_fnormal(float r) {
+PS2_FORCEINLINE bool ps2_fnormal(float r) {
     return (std::bit_cast<uint32_t>(r) * 2u + 0x01000000u) >= 0x02000000u;
 }
 
-inline float ps2_fadd(float a, float b) {
+PS2_FORCEINLINE float ps2_fadd(float a, float b) {
     const float r = a + b;
     return ps2_fnormal(r) ? r : ps2_fadd_slow(a, b);
 }
 
-inline float ps2_fsub(float a, float b) {
+PS2_FORCEINLINE float ps2_fsub(float a, float b) {
     const float r = a - b;
     return ps2_fnormal(r) ? r : ps2_fsub_slow(a, b);
 }
 
-inline float ps2_fmul(float a, float b) {
+PS2_FORCEINLINE float ps2_fmul(float a, float b) {
     const float r = a * b;
     return ps2_fnormal(r) ? r : ps2_fmul_slow(a, b);
 }
@@ -522,14 +530,6 @@ static inline void Ps2FastWrite128(uint8_t* rdram, uint32_t addr, __m128i value)
 // Fast path: the address maps (KSEG0/1/uncached mirror/physical) into the first 32 MB - 16 bytes of RDRAM, so a plain
 // masked load/store is exact (no wrap-around possible). Everything else (scratchpad, I/O registers, GS, VU memory,
 // BIOS, KSEG2/3, the last 16 bytes of RDRAM) takes the former path through PS2Runtime::LoadN/StoreN.
-#if defined(_MSC_VER)
-#define PS2_FORCEINLINE __forceinline
-#define PS2_NOINLINE __declspec(noinline)
-#else
-#define PS2_FORCEINLINE inline __attribute__((always_inline))
-#define PS2_NOINLINE __attribute__((noinline))
-#endif
-
 constexpr uint32_t PS2_FAST_RAM_LIMIT = PS2_RAM_SIZE - 16u;
 
 static PS2_FORCEINLINE bool Ps2InFastRam(uint32_t a) {
@@ -819,7 +819,7 @@ inline __m128i ps2_u64_to_epi64_pair(uint64_t value) {
 // which is what x/0 gives), exponent 0 is zero whatever the mantissa. A host float compare calls those patterns NaN
 // (unordered: C.LT false, std::min/max keep the first operand), so Drakan code that compares against the result of a
 // division by zero took the wrong branch. The compare is done on a sign/magnitude integer key instead.
-inline int32_t ps2_fkey(float f) {
+PS2_FORCEINLINE int32_t ps2_fkey(float f) {
     const uint32_t b = std::bit_cast<uint32_t>(f);
     if ((b & 0x7F800000u) == 0u)
         return 0;
