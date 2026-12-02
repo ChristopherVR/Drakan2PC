@@ -49,8 +49,33 @@ const char* modeName(GameMode m) {
     return "?";
 }
 
-bool modeAvailable(GameMode m) {
-    return m == GameMode::Deathmatch || m == GameMode::TeamDeathmatch || m == GameMode::Coop;
+static LevelGroup dragonGroup(GameMode mode) {
+    switch (mode) {
+        case GameMode::DragonsDuel:
+            return LevelGroup::Air;
+        case GameMode::DragonMaster:
+            return LevelGroup::DragonMaster;
+        default:
+            return LevelGroup::All;
+    }
+}
+
+const char* dragonModeName(LevelGroup group) {
+    switch (group) {
+        case LevelGroup::Air:
+            return modeName(GameMode::DragonsDuel);
+        case LevelGroup::DragonMaster:
+            return modeName(GameMode::DragonMaster);
+        default:
+            return "";
+    }
+}
+
+bool LevelEntry::supports(GameMode mode) const {
+    const LevelGroup group = dragonGroup(mode);
+    if (group != LevelGroup::All)
+        return arena && ootfGroup == group;
+    return modes == 0 || (modes & (1u << static_cast<unsigned>(mode))) != 0;
 }
 
 const char* mpActionName(MpActionKind k) {
@@ -163,11 +188,14 @@ void MultiplayerScreen::open(const MpState& st, MpScope scope) {
     open_ = true;
     scope_ = scope;
     if (scope == MpScope::Coop) {
+        if (!host_.coop)
+            host_.levelGroup = LevelGroup::All;
         host_.coop = true;
         host_.mode = GameMode::Coop;
         host_.modeId.clear();
         host_.modeTeam = false;
     } else if (scope == MpScope::Versus && host_.coop) {
+        host_.levelGroup = LevelGroup::All;
         host_.coop = false;
         host_.mode = host_.teams >= 2 ? GameMode::TeamDeathmatch : GameMode::Deathmatch;
     }
@@ -246,18 +274,40 @@ static const std::vector<LevelEntry>& levelsOf(const MpState& st) {
     return st.levels.empty() ? vanilla : st.levels;
 }
 
-static constexpr const char* kOotfGroups[] = {"Air Only", "Ground Only", "Master of the Dragon"};
-static constexpr int kFirstOotfGroup = 3;
+static const char* levelGroupName(LevelGroup group, bool arenas) {
+    switch (group) {
+        case LevelGroup::All:
+            return arenas ? "All Maps" : "All Levels";
+        case LevelGroup::BuiltIn:
+            return arenas ? "Arenas" : "Disc levels";
+        case LevelGroup::Custom:
+            return arenas ? "Custom maps" : "Custom levels";
+        case LevelGroup::Air:
+            return "Air Only";
+        case LevelGroup::Ground:
+            return "Ground Only";
+        case LevelGroup::DragonMaster:
+            return "Master of the Dragon";
+    }
+    return "";
+}
 
-static std::vector<std::string> hostGroups(const MpState& st, bool arenas) {
-    std::vector<std::string> groups = {arenas ? "All Maps" : "All Levels", arenas ? "Arenas" : "Disc levels",
-                                       arenas ? "Custom maps" : "Custom levels"};
+static std::vector<LevelGroup> hostGroups(const MpState& st, bool arenas) {
+    std::vector<LevelGroup> groups = {LevelGroup::All, LevelGroup::BuiltIn, LevelGroup::Custom};
     if (arenas)
-        for (const char* group : kOotfGroups)
+        for (const LevelGroup group : {LevelGroup::Air, LevelGroup::Ground, LevelGroup::DragonMaster})
             if (std::any_of(st.arenas.begin(), st.arenas.end(),
                             [group](const LevelEntry& e) { return e.ootfGroup == group; }))
-                groups.emplace_back(group);
+                groups.push_back(group);
     return groups;
+}
+
+static bool canSelectMode(GameMode mode, const MpState& state, MpScope scope) {
+    if (mode == GameMode::Count || !scopeAllows(scope, mode))
+        return false;
+    return dragonGroup(mode) == LevelGroup::All ||
+           std::any_of(state.arenas.begin(), state.arenas.end(),
+                       [mode](const LevelEntry& level) { return level.supports(mode); });
 }
 
 // The Host page's Level Group: map source or a rules group carried by the level pack.
@@ -266,11 +316,10 @@ static std::vector<std::string> hostGroups(const MpState& st, bool arenas) {
 std::vector<LevelEntry> MultiplayerScreen::groupLevels(const MpState& st) const {
     std::vector<LevelEntry> out;
     const bool arenas = !host_.coop && !st.arenas.empty();
-    const auto groups = hostGroups(st, arenas);
-    const int group = wrapIdx(host_.levelGroup, static_cast<int>(groups.size()));
+    const LevelGroup group = host_.levelGroup;
     for (const LevelEntry& e : arenas ? st.arenas : levelsOf(st))
-        if (group == 0 || (group == 1 && !e.custom) || (group == 2 && e.custom) ||
-            (group >= kFirstOotfGroup && e.ootfGroup == groups[static_cast<size_t>(group)]))
+        if (group == LevelGroup::All || (group == LevelGroup::BuiltIn && !e.custom) ||
+            (group == LevelGroup::Custom && e.custom) || (arenas && e.ootfGroup == group))
             out.push_back(e);
     return out;
 }
@@ -334,8 +383,13 @@ std::vector<uint32_t> MultiplayerScreen::previewRequests(const MpState& st) cons
 }
 
 bool MultiplayerScreen::selectMode(GameMode m, const MpState& st) {
-    if (!modeAvailable(m) || !scopeAllows(scope_, m))
+    if (!canSelectMode(m, st, scope_))
         return false;
+    const LevelGroup group = dragonGroup(m);
+    if (group != LevelGroup::All)
+        host_.levelGroup = group;
+    else if (host_.coop != (m == GameMode::Coop) || *dragonModeName(host_.levelGroup))
+        host_.levelGroup = LevelGroup::All;
     host_.coop = m == GameMode::Coop;
     host_.modeId.clear();
     host_.modeTeam = false;
@@ -345,6 +399,13 @@ bool MultiplayerScreen::selectMode(GameMode m, const MpState& st) {
         host_.teams = 2;
     host_.mode = hostMode();
     host_.level = 0;
+    if (group != LevelGroup::All) {
+        const auto levels = groupLevels(st);
+        const auto compatible = std::find_if(levels.begin(), levels.end(),
+                                             [this](const LevelEntry& level) { return level.supports(host_.mode); });
+        if (compatible != levels.end())
+            host_.level = static_cast<int>(compatible - levels.begin());
+    }
     levelScroll_ = 0;
     buildRows(st);
     return true;
@@ -366,7 +427,7 @@ void MultiplayerScreen::buildEntries(const MpState& st) {
         e.pingMs = s.pingMs;
         e.locked = s.passwordProtected;
         e.mods = s.mods;
-        e.mode = s.mode;
+        e.modeLabel = s.modeLabel.empty() ? modeName(s.mode) : s.modeLabel;
         e.known = true;
         entries_.push_back(std::move(e));
     }
@@ -441,10 +502,9 @@ void MultiplayerScreen::buildRows(const MpState& st) {
             }
             const bool team = host_.teams >= 2;
             const bool arenas = !host_.coop && !st.arenas.empty();
-            const auto groups = hostGroups(st, arenas);
-            const std::string group =
-                groups[static_cast<size_t>(wrapIdx(host_.levelGroup, static_cast<int>(groups.size())))];
-            const std::string levelRules = levels.empty() ? "" : levels[static_cast<size_t>(host_.level)].ootfGroup;
+            const char* group = levelGroupName(host_.levelGroup, arenas);
+            const LevelGroup levelRules =
+                levels.empty() ? LevelGroup::All : levels[static_cast<size_t>(host_.level)].ootfGroup;
             const std::string lvl =
                 levels.empty() ? std::string("none") : levels[static_cast<size_t>(host_.level)].title;
             add(RowId::HostName, RowKind::Text, "Server Name", host_.serverName);
@@ -457,11 +517,11 @@ void MultiplayerScreen::buildRows(const MpState& st) {
                 host_.coop ? std::string("Co-op") : std::string(team ? "Team Deathmatch" : "Deathmatch"),
                 scope_ == MpScope::Any);
             add(RowId::HostMode, RowKind::Choice, "Game Mode",
-                host_.coop            ? std::string("-")
-                : mode                ? mode->name
-                : !levelRules.empty() ? levelRules
-                : fits.empty()        ? std::string("Standard  (no modes for this map)")
-                                      : std::string("Standard"),
+                host_.coop                      ? std::string("-")
+                : mode                          ? mode->name
+                : levelRules != LevelGroup::All ? std::string(levelGroupName(levelRules, true))
+                : fits.empty()                  ? std::string("Standard  (no modes for this map)")
+                                                : std::string("Standard"),
                 !host_.coop && !fits.empty());
             add(RowId::HostMax, RowKind::Number, "Maximum Number of Players", std::to_string(host_.maxPlayers));
             // Co-op has no kills, time or teams: the rows stay (the form keeps its shape) but are greyed. A custom mode
@@ -519,7 +579,7 @@ void MultiplayerScreen::buildRows(const MpState& st) {
             std::string limits =
                 st.mode == GameMode::Coop
                     ? "Players " + std::to_string(st.roster.size()) + "/" + std::to_string(st.maxPlayers)
-                    : (st.modeName.empty() ? "Kills limit " : "Score limit ") + limitText(st.fragLimit, "") +
+                    : (st.modeId.empty() ? "Kills limit " : "Score limit ") + limitText(st.fragLimit, "") +
                           "   Time limit " + limitText(st.timeLimitMin, " min") + "   Players " +
                           std::to_string(st.roster.size()) + "/" + std::to_string(st.maxPlayers);
             add(RowId::LobbyInfo, RowKind::Info, limits);
@@ -791,12 +851,15 @@ void MultiplayerScreen::adjust(int i, int dir, const MpState& st, MpFrameOutput&
     };
     bool changed = true;
     switch (r.id) {
-        case RowId::HostGroup:
-            host_.levelGroup = wrapIdx(host_.levelGroup + dir,
-                                       static_cast<int>(hostGroups(st, !host_.coop && !st.arenas.empty()).size()));
+        case RowId::HostGroup: {
+            const auto groups = hostGroups(st, !host_.coop && !st.arenas.empty());
+            const auto current = std::find(groups.begin(), groups.end(), host_.levelGroup);
+            const int index = current == groups.end() ? 0 : static_cast<int>(current - groups.begin());
+            host_.levelGroup = groups[static_cast<size_t>(wrapIdx(index + dir, static_cast<int>(groups.size())))];
             host_.level = 0;
             levelScroll_ = 0;
             break;
+        }
         case RowId::HostLevel:
             host_.level = wrapIdx(host_.level + dir, static_cast<int>(groupLevels(st).size()));
             break;
@@ -804,6 +867,7 @@ void MultiplayerScreen::adjust(int i, int dir, const MpState& st, MpFrameOutput&
             if (scope_ != MpScope::Any) // the scope fixes the type (Multiplayer: versus; campaign: Co-op)
                 break;
             host_.coop = !host_.coop;
+            host_.levelGroup = LevelGroup::All;
             host_.level = 0; // the map list changes (arenas vs campaign levels)
             levelScroll_ = 0;
             host_.mode = host_.coop         ? GameMode::Coop
@@ -1453,7 +1517,7 @@ void MultiplayerScreen::draw(const MpState& st, DrawList& d, const std::vector<H
         std::string s;
         for (int m = 0; m < static_cast<int>(GameMode::Count); ++m) {
             const GameMode gm = static_cast<GameMode>(m);
-            if (!modeAvailable(gm) || !e.supports(gm))
+            if (!e.supports(gm))
                 continue;
             s += (s.empty() ? "" : ", ") + std::string(modeName(gm));
         }
@@ -1500,15 +1564,18 @@ void MultiplayerScreen::draw(const MpState& st, DrawList& d, const std::vector<H
         }
         case MpPage::Host: {
             // Mode cards across the top.
-            static const char* const kDesc[] = {"Free for all. Most kills wins.", "Two teams. The team total wins.",
-                                                "Dragon combat in the air.", "Hold the dragon soul crystal.",
+            static const char* const kDesc[] = {"Free for all. Most kills wins.", "The team with the most kills wins.",
+                                                "Fight on dragonback.", "Claim the Soul Crystal to ride the dragon.",
                                                 "Fight through the campaign together."};
             for (int m = 0; m < static_cast<int>(GameMode::Count); ++m) {
                 const GameMode gm = static_cast<GameMode>(m);
                 if (scope_ == MpScope::Versus && gm == GameMode::Coop)
                     continue; // co-op is played from New Game, not from the Multiplayer menu
                 const Rect c = hostCard(m);
-                const bool sel = gm == hostMode(), ok = modeAvailable(gm) && scopeAllows(scope_, gm);
+                const LevelGroup group = dragonGroup(gm);
+                const bool sel = group != LevelGroup::All ? group == host_.levelGroup
+                                                          : gm == hostMode() && !*dragonModeName(host_.levelGroup);
+                const bool ok = canSelectMode(gm, st, scope_);
                 const bool hov = ptrValid_ && p.map(c).contains(ptrX_, ptrY_);
                 d.panel(p.map(c), PanelStyle::Card,
                         !ok ? withAlpha(th.panel, 120) : (sel || hov ? th.panelRaised : th.panel));
@@ -1543,8 +1610,9 @@ void MultiplayerScreen::draw(const MpState& st, DrawList& d, const std::vector<H
                     lineWrapped({c.x + 96, c.y + 58, c.w - 108, 24}, kDesc[m], FontRole::Small, 18, th.textMuted, 2,
                                 24);
                 else
-                    p.text(d, {c.x + 96, c.y + 62, c.w - 108, 26}, "Coming", FontRole::Small, th.textDisabled,
-                           TextAlign::Left, 20);
+                    p.text(d, {c.x + 96, c.y + 62, c.w - 108, 26},
+                           group != LevelGroup::All && scopeAllows(scope_, gm) ? "No compatible maps" : "Unavailable",
+                           FontRole::Small, th.textDisabled, TextAlign::Left, 20);
             }
             // Fields.
             for (int i = 0; i < rowCount(); ++i) {
@@ -1683,8 +1751,8 @@ void MultiplayerScreen::draw(const MpState& st, DrawList& d, const std::vector<H
                            c, TextAlign::Left, 24);
                     p.text(d, {x + 330, r.rect.y, 230, r.rect.h}, s.known ? s.level : "-", FontRole::Small,
                            th.textMuted, TextAlign::Left, 20);
-                    p.text(d, {x + 570, r.rect.y, 190, r.rect.h}, s.known ? modeName(s.mode) : "-", FontRole::Small,
-                           th.text, TextAlign::Left, 20);
+                    p.text(d, {x + 570, r.rect.y, 190, r.rect.h}, s.known ? s.modeLabel : "-", FontRole::Small, th.text,
+                           TextAlign::Left, 20);
                     p.text(d, {x + 770, r.rect.y, 110, r.rect.h},
                            s.known ? std::to_string(s.players) + "/" + std::to_string(s.maxPlayers) : "-",
                            FontRole::Body, th.text, TextAlign::Center, 22);
@@ -1713,7 +1781,7 @@ void MultiplayerScreen::draw(const MpState& st, DrawList& d, const std::vector<H
                 const float y = pv.y + 380;
                 statLine(pv.x, y, pv.w, "ADDRESS", e.address, th.text);
                 statLine(pv.x, y + 36, pv.w, "MAP", e.known ? (me.title.empty() ? e.level : me.title) : "-", th.text);
-                statLine(pv.x, y + 72, pv.w, "MODE", e.known ? modeName(e.mode) : "-", th.text);
+                statLine(pv.x, y + 72, pv.w, "MODE", e.known ? e.modeLabel : "-", th.text);
                 statLine(pv.x, y + 108, pv.w, "PLAYERS",
                          e.known ? std::to_string(e.players) + " / " + std::to_string(e.maxPlayers) : "-", th.text);
                 statLine(pv.x, y + 144, pv.w, "PING", e.known ? std::to_string(e.pingMs) + " ms" : "-", th.text);

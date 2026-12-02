@@ -192,6 +192,13 @@ int main() {
         const ArenaDef* arena = cat.find("mixed");
         CHECK(arena && arena->ootfRules == OotfArenaRules::MasterOfTheDragon && arena->ootfOrder == 7);
         CHECK(arena->ootfDragon.health == 300 && arena->ootfDragon.energyRecharge == 2.5f);
+        ArenaDef dragonMaster = *arena;
+        CHECK(!dragonMaster.supportsOotfRules(OotfArenaRules::MasterOfTheDragon));
+        dragonMaster.markers.emplace_back().label = "Red dragon launch pad";
+        CHECK(dragonMaster.supportsOotfRules(OotfArenaRules::MasterOfTheDragon));
+        CHECK(!dragonMaster.supportsOotfRules(OotfArenaRules::Air));
+        dragonMaster.pickups.erase(dragonMaster.pickups.begin());
+        CHECK(!dragonMaster.supportsOotfRules(OotfArenaRules::MasterOfTheDragon));
         auto opts = arenaOptions(*arena);
         opts.damageScale = 50.0;
         Rig rig(opts);

@@ -116,6 +116,7 @@ struct ArenaDef {
     // choice exists; -1 when there are no spawns. Ties go to the lower index.
     int pickSpawn(const std::vector<std::pair<float, float>>& others, int avoid = -1) const;
     bool insideBounds(float x, float z) const;
+    bool supportsOotfRules(OotfArenaRules rules) const;
 };
 
 class ArenaCatalog {

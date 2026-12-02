@@ -30,11 +30,11 @@ enum class MpPage : uint8_t { Menu, Host, Join, Lobby };
 // New Game -> Co-op flow (campaign levels only; the Game Type is fixed). Any keeps both (tests, legacy callers).
 enum class MpScope : uint8_t { Any, Versus, Coop };
 
-// Game modes. Deathmatch, Team Deathmatch and Co-op exist in the netcode (wire modes 0, 1 and 2); the rest are shown
-// greyed as "coming".
+// The dragon cards select arena groups. The match still uses Deathmatch or Team Deathmatch scoring.
 enum class GameMode : uint8_t { Deathmatch, TeamDeathmatch, DragonsDuel, DragonMaster, Coop, Count };
 const char* modeName(GameMode m);
-bool modeAvailable(GameMode m);
+enum class LevelGroup : uint8_t { All, BuiltIn, Custom, Air, Ground, DragonMaster };
+const char* dragonModeName(LevelGroup group);
 
 struct LevelEntry {
     std::string name;  // long level name the engine loads ("Level 1B - Kragmor"), or a custom map's name
@@ -50,8 +50,8 @@ struct LevelEntry {
     bool arena = false;     // a multiplayer map (not a campaign level)
     std::string game;       // which game the map belongs to ("Drakan 1" / "Drakan 2"), empty = not shown
     std::vector<std::string> modeIds; // custom game modes (ModeEntry::id) the map can play (the glue checks them)
-    std::string ootfGroup;            // the retail arena's rules and level group, when supplied by the map pack
-    bool supports(GameMode m) const { return modes == 0 || (modes & (1u << static_cast<unsigned>(m))) != 0; }
+    LevelGroup ootfGroup = LevelGroup::All;
+    bool supports(GameMode m) const;
 };
 // The disc's levels (the playable ones; cut scene levels are not matches), in campaign order.
 std::vector<LevelEntry> vanillaLevels();
@@ -76,12 +76,12 @@ struct HostForm {
     GameMode mode =
         GameMode::Deathmatch; // derived: teams >= 2 is team deathmatch (OotF: the mode comes from the level)
     int level = 0;            // index into the level list filtered by `levelGroup`
-    int levelGroup = 0;       // 0 All Levels, 1 disc levels, 2 custom (mod) levels
-    int maxPlayers = 8;       // 2..12
-    int fragLimit = 20;       // kills limit, 0 = No Limit
-    int timeLimitMin = 10;    // 0 = No Limit
-    bool coop = false;        // Game Type: Co-op (the mode is Coop; limits and teams do not apply)
-    int teams = 0;            // 0 = No Teams, 2, 3, 4
+    LevelGroup levelGroup = LevelGroup::All;
+    int maxPlayers = 8;    // 2..12
+    int fragLimit = 20;    // kills limit, 0 = No Limit
+    int timeLimitMin = 10; // 0 = No Limit
+    bool coop = false;     // Game Type: Co-op (the mode is Coop; limits and teams do not apply)
+    int teams = 0;         // 0 = No Teams, 2, 3, 4
     // A custom game mode (ModeEntry::id) instead of the plain deathmatch: it sets the game type (its base), the teams
     // and the limits, so those rows show the mode's values and stay fixed. Empty = standard rules.
     std::string modeId;
@@ -123,6 +123,7 @@ struct LanServer {
     bool inProgress = false;
     int pingMs = 0;
     std::string mods; // comma separated mod pack names the server runs ("" = none)
+    std::string modeLabel;
 };
 
 struct RosterRow {
@@ -323,10 +324,9 @@ private:
     bool addingServer_ = false, showInfo_ = false;
     int selectedServer_ = 0;
     struct JoinEntry {
-        std::string name, level, address, mods;
+        std::string name, level, address, mods, modeLabel;
         int players = 0, maxPlayers = 0, pingMs = 0;
         bool custom = false, locked = false, known = false;
-        GameMode mode = GameMode::Deathmatch;
     };
     std::vector<JoinEntry> entries_; // LAN answers sorted by ping, then the custom entries
     int focus_ = 0, hover_ = -1;

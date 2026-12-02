@@ -168,6 +168,8 @@ void fillHudState(gameui::mp::HudState& hs, const MpHud& h, const drakan_netplay
     hs.now = sb.now;
     // The standings come from the scoreboard (kills / deaths as the server scored them, most kills first).
     hs.scoreMode = !sb.modeId.empty();
+    if (hs.mode != gameui::mp::GameMode::Coop)
+        hs.modeName = mpDragonModeName(hs.level);
     const drakan::net::ModeDef* hudMode = hs.scoreMode ? drakan_modes::customModes().find(sb.modeId) : nullptr;
     if (hudMode) {
         hs.modeName = hudMode->name;

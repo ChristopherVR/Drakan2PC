@@ -638,6 +638,65 @@ int main() {
         CHECK(f.focused().value == "Disc levels");
     }
 
+    // The dragon cards select an imported arena group and keep the base scoring mode in the host action.
+    {
+        Rig r;
+        const auto arena = [](const char* name, LevelGroup group, unsigned modes = 0) {
+            LevelEntry level;
+            level.name = level.title = name;
+            level.arena = level.custom = true;
+            level.ootfGroup = group;
+            level.modes = modes;
+            return level;
+        };
+        const unsigned solo = 1u << static_cast<unsigned>(GameMode::Deathmatch);
+        r.st.arenas = {arena("Meadow", LevelGroup::All), arena("Duel Pit", LevelGroup::Air, solo),
+                       arena("Dragon Loft", LevelGroup::Air), arena("Dragon Island", LevelGroup::DragonMaster)};
+        r.s.open(r.st, MpScope::Versus);
+        r.s.setPage(MpPage::Host, r.st);
+        CHECK(r.s.selectMode(GameMode::TeamDeathmatch, r.st));
+
+        UiInput click;
+        click.pointerValid = click.pointerMoved = click.leftClick = true;
+        click.pointerY = 200;
+        click.pointerX = 960;
+        r.send(click);
+        CHECK(r.s.host().levelGroup == LevelGroup::Air && r.s.hostMode() == GameMode::TeamDeathmatch);
+        CHECK(r.s.hostMap(r.st).name == "Dragon Loft");
+        r.focusRow(RowId::HostLevel);
+        r.press(UiKey::Left);
+        CHECK(r.s.hostMap(r.st).name == "Duel Pit");
+        CHECK(!r.s.rows()[static_cast<size_t>(r.rowOf(RowId::HostStart))].enabled);
+        r.press(UiKey::Right);
+        r.focusRow(RowId::HostStart);
+        r.press(UiKey::Confirm);
+        CHECK(r.actions.back().kind == MpActionKind::HostMatch);
+        CHECK(r.actions.back().level == "Dragon Loft" && r.actions.back().host.levelGroup == LevelGroup::Air &&
+              r.actions.back().host.mode == GameMode::TeamDeathmatch);
+
+        r.s.setPage(MpPage::Host, r.st);
+        r.focusRow(RowId::HostGroup);
+        r.press(UiKey::Right); // the catalog has no Ground Only arenas
+        CHECK(r.focused().value == "Master of the Dragon" && r.s.hostMap(r.st).name == "Dragon Island");
+        CHECK(r.s.selectMode(GameMode::Deathmatch, r.st) && r.s.hostMap(r.st).name == "Meadow");
+        click.pointerX = 1315;
+        r.send(click);
+        CHECK(r.s.hostMode() == GameMode::Deathmatch && r.s.hostMap(r.st).name == "Dragon Island");
+        r.focusRow(RowId::HostStart);
+        r.press(UiKey::Confirm);
+        CHECK(r.actions.back().kind == MpActionKind::HostMatch);
+        CHECK(r.actions.back().level == "Dragon Island" &&
+              r.actions.back().host.levelGroup == LevelGroup::DragonMaster &&
+              r.actions.back().host.mode == GameMode::Deathmatch);
+
+        r.st.arenas.pop_back();
+        r.s.setPage(MpPage::Host, r.st);
+        CHECK(!r.s.selectMode(GameMode::DragonMaster, r.st) && r.s.hostMap(r.st).name.empty());
+        CHECK(!r.s.rows()[static_cast<size_t>(r.rowOf(RowId::HostStart))].enabled);
+        r.s.open(r.st, MpScope::Coop);
+        CHECK(!r.s.selectMode(GameMode::DragonsDuel, r.st));
+    }
+
     // Lobby: ready states in the roster, chat sends a SendChat action, the countdown draws, team rows go in columns.
     {
         Rig r;

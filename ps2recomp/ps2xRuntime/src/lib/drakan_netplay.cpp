@@ -446,7 +446,7 @@ drakan::net::ServerOptions buildServerOptions(const Cmd& c) {
     if (customMode)
         so.config.mode = customMode->teamBase ? MatchMode::TeamDeathmatch : MatchMode::Deathmatch;
     if (const drakan::net::ArenaDef* arena = drakan_arena::findMap(level);
-        arena && so.config.mode != MatchMode::Coop &&
+        arena && so.config.mode != MatchMode::Coop && arena->supportsOotfRules(c.host.ootfRules) &&
         (customMode ? drakan::net::modeFitsArena(*customMode, *arena)
                     : (so.config.mode == MatchMode::TeamDeathmatch ? arena->teamDeathmatch : arena->deathmatch))) {
         // A multiplayer map: the server also owns its spawn choice and its pickups (MatchServer arena options).
@@ -469,12 +469,12 @@ drakan::net::ServerOptions buildServerOptions(const Cmd& c) {
     for (const drakan_arena::MapEntry& me : drakan_arena::maps())
         if (me.installed)
             if (const drakan::net::ArenaDef* a = drakan_arena::findMap(me.id);
-                a && (!c.host.useOotfGroup || !so.hasArena || so.arena.ootfRules == a->ootfRules))
+                a && a->supportsOotfRules(c.host.ootfRules))
                 so.rotation.push_back(*a);
     if (so.arena.ootfRules != drakan::net::OotfArenaRules::None)
         std::stable_sort(so.rotation.begin(), so.rotation.end(),
                          [](const auto& a, const auto& b) { return a.ootfOrder < b.ootfOrder; });
-    so.autoRotateArena = c.host.useOotfGroup;
+    so.autoRotateArena = c.host.ootfRules != OotfArenaRules::None;
     // Test aids for the menu host (the menu offers 5 .. 200 kills and 5 .. 60 minutes): a short match for the
     // harness.
     if (const char* fl = std::getenv("DRAKAN_MP_FRAG_LIMIT"); fl && *fl)
@@ -520,20 +520,23 @@ drakan::net::ServerOptions buildServerOptions(const Cmd& c) {
 bool startServer(const Cmd& c, uint16_t& port, State& base, std::unique_ptr<drakan::net::UdpTransport>& serverT,
                  std::unique_ptr<drakan::net::MatchServer>& server) {
     using namespace drakan::net;
+    const ServerOptions so = buildServerOptions(c);
+    const bool validArena = c.host.ootfRules == OotfArenaRules::None || so.hasArena;
     serverT = std::make_unique<UdpTransport>();
     // The first free port from the requested one (a second instance on this PC takes the next, LAN discovery probes
     // ten ports).
     bool listening = false;
-    for (uint16_t p = port; p < port + 10 && serverT->available() && !listening; ++p) {
+    for (uint16_t p = port; validArena && p < port + 10 && serverT->available() && !listening; ++p) {
         serverT = std::make_unique<UdpTransport>();
         listening = serverT->listen(p);
     }
     if (listening)
         port = serverT->localPort();
     if (!listening) {
-        netLog("host: cannot listen on UDP port %u", port);
         base.conn = Conn::Rejected;
-        base.message = "Cannot listen on UDP port " + std::to_string(port) + " (already in use?)";
+        base.message = validArena ? "Cannot listen on UDP port " + std::to_string(port) + " (already in use?)"
+                                  : "The selected map does not support these arena rules.";
+        netLog("host: %s", base.message.c_str());
         publishState(base);
         while (!g_stop.load()) { // stay until the UI leaves, so it can show the message
             Cmd x;
@@ -543,7 +546,6 @@ bool startServer(const Cmd& c, uint16_t& port, State& base, std::unique_ptr<drak
         }
         return false;
     }
-    const ServerOptions so = buildServerOptions(c);
     server = std::make_unique<MatchServer>(*serverT, so);
     server->onLog = [](const std::string& s) { netLog("server: %s", s.c_str()); };
     serverT->setQueryResponder([&server](const std::vector<uint8_t>& req) { return server->answerQuery(req); });
@@ -787,10 +789,18 @@ private:
     void onEvent(const drakan::net::PhaseChange& pc, uint64_t) {
         using namespace drakan::net;
         drakan_pvp::onServerPhase(static_cast<uint8_t>(pc.phase));
-        if (pc.byHost && pc.phase == MatchPhase::Lobby) {
-            // The host chose from the results screen (back to the lobby, next map or rematch): this game still
-            // sits in the match level, so it goes to the title, where the lobby and the next load are.
-            netLog("host chose from the results: returning to the title");
+        if (pc.phase == MatchPhase::Lobby) {
+            resetFollow();
+            std::lock_guard<std::mutex> l(g_launchM);
+            g_launchDone = false;
+            setRedirect("");
+        }
+        // An automatic rotation can start loading while this client is still in the previous arena.
+        const bool hostLeftResults = pc.byHost && pc.phase == MatchPhase::Lobby;
+        if (hostLeftResults || (pc.phase == MatchPhase::Loading && nextMatchNeedsTitle_)) {
+            nextMatchNeedsTitle_ = false;
+            netLog(hostLeftResults ? "host chose from the results: returning to the title"
+                                   : "next match loading: returning to the title");
             requestReturnToTitle();
         }
         if (pc.phase == MatchPhase::Results) {
@@ -806,6 +816,7 @@ private:
                    rows.c_str());
         }
         if (pc.phase == MatchPhase::Playing) {
+            nextMatchNeedsTitle_ = !legacy_;
             std::lock_guard<std::mutex> lk(g_combatM);
             g_playingSinceServerMs = pc.serverTimeMs;
             g_havePlayingSince = true;
@@ -833,23 +844,12 @@ private:
             // was reached by "Quit to Title", which reports no load) must not count as "our level is up".
             if (client_.phase() == MatchPhase::Loading)
                 g_levelHash.store(0);
-            if (client_.phase() ==
-                MatchPhase::Lobby) { // the match is over: a New Game from the title is an ordinary one
-                resetFollow();
-                std::lock_guard<std::mutex> l(g_launchM);
-                setRedirect("");
-            }
         }
         if (!legacy_ && (client_.phase() == MatchPhase::Loading || client_.phase() == MatchPhase::Playing))
             requestLaunch(client_.config().level, client_.config().mode != MatchMode::Coop);
         // LoadDone only once our own level is up (a New Game from the title needs the intro and the load first).
         if (client_.phase() == MatchPhase::Loading && !loadDoneSent_ && g_levelHash.load() != 0)
             loadDoneSent_ = client_.sendLoadDone();
-        if (client_.phase() == MatchPhase::Lobby || client_.phase() == MatchPhase::Results) {
-            std::lock_guard<std::mutex> l(g_launchM);
-            if (client_.phase() == MatchPhase::Lobby)
-                g_launchDone = false; // the next match launches again
-        }
     }
 
     // ---- the arena world mode (drakan_arena) follows the session: on for a deathmatch match that is loading,
@@ -1282,6 +1282,7 @@ private:
     uint64_t statSnapshots_ = 0, statSent_ = 0;
     drakan::net::MatchPhase lastPhase_ = drakan::net::MatchPhase::Lobby;
     bool loadDoneSent_ = false;
+    bool nextMatchNeedsTitle_ = false;
     bool charSent_ = false;
     uint16_t lastChar_ = 0;
     bool wasConnected_ = false;

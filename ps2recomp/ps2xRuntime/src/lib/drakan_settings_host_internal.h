@@ -160,6 +160,7 @@ void releasePreviewTextures(); // every picture texture, after their decodes end
 
 // ---- drakan_settings_multiplayer.cpp: the Multiplayer menu glue (title pages <-> drakan_netplay) ----
 gameui::mp::MpState mpState(bool wantLan);
+const char* mpDragonModeName(const std::string& level);
 void mpApply(const gameui::mp::MpAction& a, gameui::mp::MultiplayerScreen& screen);
 
 // ---- drakan_settings_mp_hud.cpp: the in-game multiplayer HUD ----

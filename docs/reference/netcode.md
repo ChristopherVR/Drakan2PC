@@ -76,11 +76,10 @@ enabled buttons, Confirm presses, the mouse hovers and clicks. Only the host's b
   wraps around), the match config and the arena change (MatchConfig broadcast), then the same start. Co-op has no rotation: it is
   the same level again.
 * Leave: `leave()` (the server removes the player when the connection drops) and the game goes to the title.
-* The game is still inside the match level after any of them. A `byHost` PhaseChange to the lobby (and Leave) therefore sets
-  `drakan_netplay::requestReturnToTitle()`; `autoTitleTick` (EE side, `drakan_pause_screen.inl`) taps START until the pause
-  menu is bound, forces the modern pause menu for the run (its Quit to Title executor answers the native box) and queues
-  `QuitToTitle`; at the title the lobby page resumes, the countdown runs and the Loading phase launches the next match through
-  the usual New Game path. Gives up after 45 s. The results *timer* does not do this (the old "Esc > Quit to Title" flow stays).
+* A `byHost` PhaseChange to the lobby or a local Leave requests a return to the title. Loading a subsequent match also
+  requests the title if the previous match is still open, including after automatic rotation. `autoTitleTick` taps START
+  until the pause menu binds, then queues `QuitToTitle` through the modern pause menu. The title launches the pending map
+  through the New Game path. The return request times out after 45 seconds.
 
 ### Map vote (2026-11-01, no version bump)
 
@@ -1205,6 +1204,12 @@ kill records a death and earns zero frags.
 
 The [parity verification](../journal/2026-11-22/ootf-parity-verification.md) records the map audit and the two-client
 checks for pickups, QuickSpeed, hostile breath and the dragon handoff.
+
+In **Multiplayer > Host Game**, **Dragon's Duel** selects **Air Only** and **Dragon Master** selects **Master of the
+Dragon**. You can also select either group in **Level Group**. The cards need compatible installed maps. The selected
+group limits map votes and automatic rotation, while the team count determines Deathmatch or Team Deathmatch scoring.
+The map name in the existing match protocol identifies the arena rules to clients. See the
+[dragon mode review](../journal/2026-12-02/dragon-mode-review.md) for the implementation and verification.
 
 ## Inquisitor movement follow-up
 

@@ -8,6 +8,29 @@ namespace drakan_settings_host::detail {
 namespace {
 // ---- multiplayer menu glue: gameui::mp::MpState <- drakan_netplay::state(), MpAction -> the netplay API ----
 
+using drakan::net::OotfArenaRules;
+using gameui::mp::LevelGroup;
+
+OotfArenaRules rulesForGroup(LevelGroup group) {
+    switch (group) {
+        case LevelGroup::Air:
+            return OotfArenaRules::Air;
+        case LevelGroup::Ground:
+            return OotfArenaRules::Ground;
+        case LevelGroup::DragonMaster:
+            return OotfArenaRules::MasterOfTheDragon;
+        default:
+            return OotfArenaRules::None;
+    }
+}
+
+LevelGroup groupForArena(const drakan::net::ArenaDef& arena) {
+    for (const LevelGroup group : {LevelGroup::Air, LevelGroup::Ground, LevelGroup::DragonMaster})
+        if (arena.supportsOotfRules(rulesForGroup(group)))
+            return group;
+    return LevelGroup::All;
+}
+
 struct MpProfile {
     std::string name;
     int colour = 0, model = 0, character = -1;
@@ -94,20 +117,7 @@ std::vector<gameui::mp::LevelEntry> mpArenas() {
             e.modes = (a.deathmatch ? 1u << static_cast<unsigned>(GameMode::Deathmatch) : 0u) |
                       (a.teamDeathmatch ? 1u << static_cast<unsigned>(GameMode::TeamDeathmatch) : 0u);
             if (const drakan::net::ArenaDef* def = drakan_arena::findMap(a.id)) {
-                using Rules = drakan::net::OotfArenaRules;
-                switch (def->ootfRules) {
-                    case Rules::Air:
-                        e.ootfGroup = "Air Only";
-                        break;
-                    case Rules::Ground:
-                        e.ootfGroup = "Ground Only";
-                        break;
-                    case Rules::MasterOfTheDragon:
-                        e.ootfGroup = "Master of the Dragon";
-                        break;
-                    case Rules::None:
-                        break;
-                }
+                e.ootfGroup = groupForArena(*def);
                 for (const drakan::net::ModeDef& m : drakan_modes::customModes().modes())
                     if (drakan::net::modeFitsArena(m, *def))
                         e.modeIds.push_back(m.id);
@@ -121,6 +131,11 @@ std::vector<gameui::mp::LevelEntry> mpArenas() {
     return out;
 }
 } // namespace
+
+const char* mpDragonModeName(const std::string& level) {
+    const drakan::net::ArenaDef* arena = level.empty() ? nullptr : drakan_arena::findMap(level);
+    return arena ? gameui::mp::dragonModeName(groupForArena(*arena)) : "";
+}
 
 gameui::mp::MpState mpState(bool wantLan) {
     using namespace gameui::mp;
@@ -142,6 +157,8 @@ gameui::mp::MpState mpState(bool wantLan) {
     s.fragLimit = ns.fragLimit;
     s.timeLimitMin = (ns.timeLimitSec + 59) / 60; // a mode's 150 s is 3 min (the Host page rounds up too)
     s.modeId = ns.modeId;
+    if (s.mode != GameMode::Coop)
+        s.modeName = mpDragonModeName(ns.level);
     if (!ns.modeId.empty())
         if (const drakan::net::ModeDef* m = drakan_modes::customModes().find(ns.modeId)) {
             s.modeName = m->name;
@@ -207,6 +224,8 @@ gameui::mp::MpState mpState(bool wantLan) {
             o.name = l.name;
             o.level = l.level;
             o.mode = l.mode == 2 ? GameMode::Coop : l.mode == 1 ? GameMode::TeamDeathmatch : GameMode::Deathmatch;
+            if (o.mode != GameMode::Coop)
+                o.modeLabel = mpDragonModeName(l.level);
             o.players = l.players;
             o.maxPlayers = l.maxPlayers;
             o.passwordProtected = l.passwordProtected;
@@ -280,7 +299,7 @@ void mpApply(const gameui::mp::MpAction& a, gameui::mp::MultiplayerScreen& scree
             hc.modeId = a.host.modeId;
             hc.teams = a.host.teams;
             hc.friendlyFire = a.host.friendlyFire;
-            hc.useOotfGroup = a.host.levelGroup >= 3;
+            hc.ootfRules = rulesForGroup(a.host.levelGroup);
             drakan_netplay::hostMatch(hc, a.setup.name);
             break;
         }

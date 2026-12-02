@@ -57,6 +57,20 @@ bool ArenaDef::insideBounds(float x, float z) const {
     return !hasBounds || (x >= bounds[0] && x <= bounds[2] && z >= bounds[1] && z <= bounds[3]);
 }
 
+bool ArenaDef::supportsOotfRules(OotfArenaRules rules) const {
+    if (rules == OotfArenaRules::None)
+        return true;
+    if (ootfRules != rules)
+        return false;
+    if (rules != OotfArenaRules::MasterOfTheDragon)
+        return true;
+    return std::any_of(markers.begin(), markers.end(),
+                       [](const ArenaMarker& marker) { return marker.label == "Red dragon launch pad"; }) &&
+           std::any_of(pickups.begin(), pickups.end(), [](const ArenaPickup& pickup) {
+               return pickup.rewards.size() == 1 && pickup.rewards.front().kind == ArenaReward::Kind::SoulCrystal;
+           });
+}
+
 int ArenaDef::pickSpawn(const std::vector<std::pair<float, float>>& others, int avoid) const {
     if (spawns.empty())
         return -1;

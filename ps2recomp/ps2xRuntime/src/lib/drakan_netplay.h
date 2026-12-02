@@ -17,6 +17,8 @@
 // thread safe (UI thread, EE thread, network thread).
 // Compiled only with the GS renderer (PS2X_HAVE_GSR), like drakan_ghost.
 #pragma once
+#include "net/ArenaMaps.h"
+
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -51,7 +53,7 @@ struct HostConfig {
     std::string password;   // empty = open
     uint16_t port = 0; // UDP; 0 = net::basePort() (47800, or DRAKAN_MP_PORT); LAN discovery probes ten ports from it
     bool autoStart = false; // start as soon as one player is in (the DRAKAN_NET_HOST shortcut)
-    bool useOotfGroup = false;
+    drakan::net::OotfArenaRules ootfRules = drakan::net::OotfArenaRules::None;
     std::string
         modeId; // a custom game mode ([mode <id>], drakan_modes.h): scoring, teams, objectives; empty = standard
 };
