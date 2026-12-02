@@ -33,20 +33,22 @@ void PcProfiler::startFromEnvironment(const EeScheduler& scheduler) {
     if (!prof || m_thread.joinable())
         return;
     const double profSeconds = std::atof(prof);
-    m_thread = std::thread([this, &scheduler, profSeconds]() {
+    const bool quicksaveOnly = std::getenv("PS2X_PROFILE_QUICKSAVE") != nullptr;
+    m_thread = std::thread([this, &scheduler, profSeconds, quicksaveOnly]() {
         std::unordered_map<uint32_t, uint32_t> hist;
         const auto t0 = std::chrono::steady_clock::now();
         while (!m_stop.load() &&
                std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() < profSeconds) {
             uint32_t pc = 0, ra = 0, sp = 0;
             int tid = 0;
-            if (scheduler.sampleLive(pc, ra, sp, tid))
+            if ((!quicksaveOnly || g_quicksaveWriterActive.load(std::memory_order_relaxed)) &&
+                scheduler.sampleLive(pc, ra, sp, tid))
                 ++hist[pc];
             std::this_thread::sleep_for(std::chrono::microseconds(500));
         }
         std::vector<std::pair<uint32_t, uint32_t>> v(hist.begin(), hist.end());
         std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.second > b.second; });
-        std::cerr << "[profile] top pcs:";
+        std::cerr << (quicksaveOnly ? "[profile] quicksave writer pcs:" : "[profile] top pcs:");
         for (size_t i = 0; i < v.size() && i < kProfileTopCount; ++i)
             std::cerr << " " << std::hex << v[i].first << "x" << std::dec << v[i].second;
         std::cerr << std::endl;

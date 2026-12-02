@@ -11,6 +11,8 @@
 class EeScheduler;
 class PS2Memory;
 
+inline std::atomic_bool g_quicksaveWriterActive{false};
+
 // PS2X_PROFILE=<seconds>: samples the live guest pc about every 0.5 ms on its own thread and prints the 25 hottest
 // addresses when it stops (needs the code generated with always_write_pc = true for instruction-level precision).
 class PcProfiler {

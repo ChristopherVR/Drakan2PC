@@ -1,11 +1,13 @@
 #include "drakan_save_previews.h"
 #include "drakan_region.h"
+#include "drakan_save_pages_policy.h"
 #if defined(PS2X_HAVE_GSR)
 #include "ps2_runtime.h"
 #include "Kernel/Stubs/MemoryCard.h"
 #include <gsr/gsr.h>
 #include <algorithm>
 #include <atomic>
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -57,7 +59,13 @@ std::string keyName(uint64_t key) {
 void written(const std::filesystem::path& path) {
     // A successful close after writes, never a read/scan or a canceled dialog.
     const std::string slotPrefix = std::string(drakan_region::build().saveId) + "Slot";
-    if (path.extension() != ".rsg" || path.parent_path().filename().string().find(slotPrefix) != 0)
+    const std::string folder = path.parent_path().filename().string();
+    if (path.extension() != ".rsg" || !folder.starts_with(slotPrefix))
+        return;
+    int slot = 0;
+    const auto end = folder.data() + folder.size();
+    const auto parsed = std::from_chars(folder.data() + slotPrefix.size(), end, slot);
+    if (parsed.ec != std::errc{} || parsed.ptr != end || slot < 1 || slot >= drakan_menus::policy::kQuickSlot)
         return;
     gsr::Image source;
     float aspect = 4.0f / 3.0f;
@@ -157,7 +165,7 @@ uint64_t generation() {
     return revision.load();
 }
 std::string previewPath(int slot) {
-    if (slot < 1 || slot > 32)
+    if (slot < 1 || slot >= drakan_menus::policy::kQuickSlot)
         return {};
     const auto& io = PS2Runtime::getIoPaths();
     const auto root = io.mcRoot.empty() ? io.elfDirectory / "mc0" : io.mcRoot;
@@ -177,7 +185,7 @@ std::string previewPath(int slot) {
     return {};
 }
 void registerSlot(int slot, const std::vector<uint32_t>& nativePixels) {
-    if (slot < 1 || slot > 32 || nativePixels.size() != 128 * 128)
+    if (slot < 1 || slot >= drakan_menus::policy::kQuickSlot || nativePixels.size() != 128 * 128)
         return;
     if (const std::string preview = previewPath(slot); !preview.empty()) {
         auto pixels = nativePixels;

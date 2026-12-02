@@ -7,6 +7,7 @@
 #include "drakan_guest_layout.h"
 #include "drakan_game.h"
 #include "drakan_lifecycle.h"
+#include "ps2_run_diagnostics.h"
 #include "drakan_region.h"
 #include "ps2_runtime.h"
 #include "ps2_runtime_macros.h"
@@ -90,6 +91,7 @@ Registry& registry() {
 
 bool g_installed = false, g_log = false;
 uint64_t g_flushCalls = 0; // kill-list flushes (0x142e50) seen; EE thread
+uint32_t g_fastSaveLookups = 0;
 Mount g_mount = Mount::None;
 std::chrono::steady_clock::time_point g_t0 = std::chrono::steady_clock::now();
 
@@ -101,6 +103,13 @@ void fire(Event& e, uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     e.rdram = rdram;
     e.runtime = rt;
     e.ctx = c;
+    if (e.kind == Kind::BeforeSaveWrite) {
+        g_fastSaveLookups = 0;
+        g_quicksaveWriterActive.store(e.path.find("Slot33/") != std::string::npos, std::memory_order_relaxed);
+    } else if (e.kind == Kind::AfterSaveWrite) {
+        if (g_quicksaveWriterActive.exchange(false, std::memory_order_relaxed) && g_log)
+            std::fprintf(stderr, "[quicksave] flat reference lookups: %u\n", g_fastSaveLookups);
+    }
     if (g_log) {
         std::fprintf(
             stderr, "[lifecycle %.3f] %s level='%s' path='%s' fromSave=%d ok=%d result=%d mount=%d->%d flushes=%llu\n",
@@ -115,6 +124,44 @@ void fire(Event& e, uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     }
     for (auto& entry : copy)
         entry.second(e);
+}
+
+constexpr uint32_t kSaveFindHandle = 0x16def8u;
+constexpr uint32_t kSaveGetHandle = 0x16d4f0u;
+PS2Runtime::RecompiledFunction g_origSaveFindHandle = nullptr;
+
+// The save writer repeatedly translates object handles into positional references. Its flat table accessor
+// has no side effects, so scanning it on the host avoids a guest virtual call for every candidate.
+void hookSaveFindHandle(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
+    const Ram r{ram};
+    const uint32_t owner = GPR_U32(c, 4);
+    const uint32_t handle = GPR_U32(c, 5);
+    if (!g_quicksaveWriterActive.load(std::memory_order_relaxed) || !Ram::ok(owner, 0x7c) || !handle ||
+        GPR_U64(c, 5) != handle)
+        return g_origSaveFindHandle(ram, c, rt);
+
+    const uint32_t accessor = r.u32(owner + 0x78);
+    if (!Ram::ok(accessor, 0x18) || r.u32(accessor + 0x14) != kSaveGetHandle || r.u16(accessor + 0x10) != 0 ||
+        r.u32(owner + 0x58) != 0)
+        return g_origSaveFindHandle(ram, c, rt);
+
+    const uint32_t table = r.u32(owner + 0x60);
+    const auto count = static_cast<int32_t>(r.u32(owner + 0x68));
+    if (count <= 0 || static_cast<uint32_t>(count) > PS2_RAM_SIZE / 4u ||
+        !Ram::ok(table, static_cast<uint32_t>(count) * 4u))
+        return g_origSaveFindHandle(ram, c, rt);
+
+    const uint8_t* entries = ram + (table & 0x1fffffffu);
+    int32_t index = 0;
+    for (; index < count; ++index) {
+        uint32_t value;
+        std::memcpy(&value, entries + index * sizeof(value), sizeof(value));
+        if (value == handle)
+            break;
+    }
+    ++g_fastSaveLookups;
+    SET_GPR_S32(c, 2, index < count ? index : -1);
+    c->pc = GPR_U32(c, 31);
 }
 
 std::string stem(const std::string& path) {
@@ -675,6 +722,11 @@ void install(PS2Runtime& runtime) {
     }
     const bool level = installSlot<kSlotLevel>(runtime, kLevelLoad, Kind::BeforeLevelLoad, Kind::AfterLevelLoad);
     const bool save = installSlot<kSlotSave>(runtime, kSaveWrite, Kind::BeforeSaveWrite, Kind::AfterSaveWrite);
+    const char* fastLookup = std::getenv("DRAKAN_QUICKSAVE_FAST_LOOKUP");
+    if (save && (!fastLookup || fastLookup[0] != '0') && runtime.hasFunction(kSaveFindHandle)) {
+        g_origSaveFindHandle = runtime.lookupFunction(kSaveFindHandle);
+        runtime.replaceFunction(kSaveFindHandle, &hookSaveFindHandle);
+    }
     const bool restore =
         installSlot<kSlotRestore>(runtime, kSaveRestore, Kind::BeforeSaveRestore, Kind::AfterSaveRestore);
     if (level)

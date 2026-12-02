@@ -74,6 +74,7 @@ struct McOpenFile {
     int32_t port = 0;
     std::filesystem::path hostPath;
     bool writable = false;
+    bool bufferedSave = false;
     bool wrote = false;
     bool writeFailed = false;
 };
@@ -352,7 +353,10 @@ int32_t allocateMcFdLocked(FILE* file, int32_t port, const std::filesystem::path
             continue;
         }
 
-        g_mcFiles.emplace(fd, McOpenFile{file, port, hostPath, writable});
+        // The native serializer streams small records to one handle, then closes it before examining the save.
+        const bool bufferedSave =
+            writable && hostPath.extension() == ".rsg" && std::setvbuf(file, nullptr, _IOFBF, 64 * 1024) == 0;
+        g_mcFiles.emplace(fd, McOpenFile{file, port, hostPath, writable, bufferedSave});
         return fd;
     }
 
@@ -502,12 +506,15 @@ void sceMcClose(uint8_t* rdram, R5900Context* ctx, PS2Runtime* runtime) {
         std::lock_guard<std::mutex> lock(g_mcStateMutex);
         auto it = g_mcFiles.find(fd);
         if (it != g_mcFiles.end()) {
-            if (!it->second.file || std::fclose(it->second.file) == 0) {
+            const bool closed = !it->second.file || std::fclose(it->second.file) == 0;
+            if (closed && !it->second.writeFailed) {
                 result = kMcResultSucceed;
-                if (it->second.wrote && !it->second.writeFailed) {
+                if (it->second.wrote) {
                     written = it->second.hostPath;
                     callbacks = g_fileWritten;
                 }
+            } else {
+                result = kMcResultDeniedPermit;
             }
             g_mcFiles.erase(it);
         }
@@ -589,6 +596,8 @@ void sceMcFlush(uint8_t* rdram, R5900Context* ctx, PS2Runtime* runtime) {
         auto it = g_mcFiles.find(fd);
         if (it != g_mcFiles.end() && it->second.file) {
             result = (std::fflush(it->second.file) == 0) ? kMcResultSucceed : kMcResultDeniedPermit;
+            if (result != kMcResultSucceed && it->second.writable)
+                it->second.writeFailed = true;
         }
         setMcCommandResultLocked(kMcCmdFlush, result);
     }
@@ -1139,11 +1148,12 @@ void sceMcWrite(uint8_t* rdram, R5900Context* ctx, PS2Runtime* runtime) {
                 it->second.wrote = true;
             if (bytesWritten != static_cast<size_t>(size) || std::ferror(it->second.file))
                 it->second.writeFailed = true;
-            result = std::ferror(it->second.file) ? kMcResultDeniedPermit : static_cast<int32_t>(bytesWritten);
-            if (!std::ferror(it->second.file)) {
-                std::fflush(it->second.file);
-            } else {
+            if (std::ferror(it->second.file) || (!it->second.bufferedSave && std::fflush(it->second.file) != 0)) {
+                it->second.writeFailed = true;
+                result = kMcResultDeniedPermit;
                 std::clearerr(it->second.file);
+            } else {
+                result = static_cast<int32_t>(bytesWritten);
             }
         }
 

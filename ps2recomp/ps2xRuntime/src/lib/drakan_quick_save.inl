@@ -133,9 +133,17 @@ void quickSaveTick(uint8_t* ram, R5900Context* c, PS2Runtime* rt, RecompGuest& g
         return;
     }
     if (g_quickSave.phase == 2 && id == wanted) {
-        // Wait for the actual native scan and fade. All four entries describe the reserved page now.
-        if (!g.read32(active + 0x14) || (g.read16(active + saveui::kFlags) & 0xc) ||
-            g.read32(active + saveui::kCount) < 4)
+        if (!g.read32(active + 0x14))
+            return;
+        const uint16_t flags = g.read16(active + saveui::kFlags);
+        if (g_quickOperation == 1 && (flags & 0xc) == 0xc) {
+            // The native handler clears bit 2 and returns for one "Reading..." frame. The quicksave overlay
+            // already shows progress. Leave bit 3 set so the next handler runs the real card scan.
+            menuWrite16(g, active + saveui::kFlags, static_cast<uint16_t>(flags & ~4u));
+            return;
+        }
+        // The native scan must finish before an empty save or overwrite can be chosen.
+        if ((flags & 0xc) || g.read32(active + saveui::kCount) < 4)
             return;
         const auto entries = g.read32(active + saveui::kEntries);
         if (!pauseValidPtr(entries))
