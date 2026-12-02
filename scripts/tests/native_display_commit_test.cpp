@@ -421,40 +421,37 @@ int main() {
         }
     }
 
-    // Shared initial/resize algorithm: viewport fit, width for a known square
-    // 512-line display, legacy vertical fallback otherwise, bounds and stability.
-    check(AutoInternalScale::choose(3840, 2160, 4.0 / 3, false, true) == 6);
-    check(AutoInternalScale::choose(3840, 2160, 16.0 / 9, false, true) == 8);
-    check(AutoInternalScale::choose(3840, 2160, 1, false, true) == 5);
-    check(AutoInternalScale::choose(3840, 2160, 4.0 / 3, true, true) == 8);
-    check(AutoInternalScale::choose(3840, 2160, 4.0 / 3, false, false) == 5);
-    check(AutoInternalScale::choose(1920, 1080, 4.0 / 3, false, true) == 3);
-    check(AutoInternalScale::choose(1280, 720, 4.0 / 3, false, true) == 2);
-    check(AutoInternalScale::choose(512, 512, 4.0 / 3, false, true) == 1);
-    check(AutoInternalScale::choose(1, 1, 4.0 / 3, false, true) == 1);
-    check(AutoInternalScale::choose(UINT32_MAX, UINT32_MAX, 4.0 / 3, false, true) == 8);
-    check(AutoInternalScale::choose(0, 2160, 4.0 / 3, false, true) == 0);
-    check(AutoInternalScale::choose(3840, 0, 4.0 / 3, false, true) == 0);
-    check(AutoInternalScale::choose(3840, 2160, 0, false, true) == 8);
-    check(AutoInternalScale::choose(3840, 2160, NAN, false, true) == 8);
-    check(AutoInternalScale::choose(3840, 2160, INFINITY, false, true) == 8);
+    // Startup and resize share the fitted-height rule. Letterboxing reduces
+    // that height, and stretch or an unavailable aspect uses the full height.
+    check(AutoInternalScale::choose(3840, 2160, 4.0 / 3, false) == 5);
+    check(AutoInternalScale::choose(3840, 2160, 16.0 / 9, false) == 5);
+    check(AutoInternalScale::choose(3840, 2160, 21.0 / 9, false) == 4);
+    check(AutoInternalScale::choose(3840, 2160, 21.0 / 9, true) == 5);
+    check(AutoInternalScale::choose(1920, 1080, 4.0 / 3, false) == 3);
+    check(AutoInternalScale::choose(1280, 720, 4.0 / 3, false) == 2);
+    check(AutoInternalScale::choose(512, 512, 4.0 / 3, false) == 1);
+    check(AutoInternalScale::choose(1, 1, 4.0 / 3, false) == 1);
+    check(AutoInternalScale::choose(UINT32_MAX, UINT32_MAX, 4.0 / 3, false) == 8);
+    check(AutoInternalScale::choose(0, 2160, 4.0 / 3, false) == 0);
+    check(AutoInternalScale::choose(3840, 0, 4.0 / 3, false) == 0);
+    check(AutoInternalScale::choose(3840, 2160, 0, false) == 5);
+    check(AutoInternalScale::choose(3840, 2160, NAN, false) == 5);
+    check(AutoInternalScale::choose(3840, 2160, INFINITY, false) == 5);
     AutoInternalScale policy;
     policy.configure("AuTo");
     check(policy.enabled);
-    check(policy.update(3840, 2160, 4.0 / 3, false, true));
-    check(policy.requested == 6);
-    check(!policy.update(3840, 2160, 4.0 / 3, false, true));
-    check(!policy.update(0, 0, 4.0 / 3, false, true));
-    check(policy.requested == 6);
-    check(!policy.update(160, 160, 4.0 / 3, false, true, true));
-    check(policy.requested == 6);
-    check(policy.update(1280, 720, 4.0 / 3, false, true));
+    check(policy.update(3840, 2160, 4.0 / 3, false));
+    check(policy.requested == 5);
+    check(!policy.update(3840, 2160, 16.0 / 9, false));
+    check(!policy.update(0, 0, 4.0 / 3, false));
+    check(policy.requested == 5);
+    check(policy.update(1280, 720, 4.0 / 3, false));
     check(policy.requested == 2);
-    check(policy.update(3840, 2160, 4.0 / 3, false, true));
-    check(policy.requested == 6);
+    check(policy.update(3840, 2160, 4.0 / 3, false));
+    check(policy.requested == 5);
     policy.configure("4");
     check(!policy.enabled && policy.requested == 4);
-    check(!policy.update(7680, 4320, 16.0 / 9, false, true));
+    check(!policy.update(7680, 4320, 16.0 / 9, false));
     check(policy.requested == 4);
     policy.configure("0");
     check(!policy.enabled && policy.requested == 1);
@@ -462,12 +459,6 @@ int main() {
     check(!policy.enabled && policy.requested == 8);
     policy.configure("");
     check(policy.enabled);
-    const uint64_t squareDisplay = (511ull << 32) | (511ull << 44);
-    check(native512Display(1, squareDisplay, 0));
-    check(native512Display(2, 0, squareDisplay));
-    check(!native512Display(0, squareDisplay, squareDisplay));
-    check(!native512Display(1, 0, squareDisplay));
-    check(!native512Display(1, squareDisplay | (1ull << 23), 0));
 
     // Exercise the real bridge resize entry with the recording renderer. The
     // setter queues only; no scale is applied until a renderer frame boundary.
@@ -483,53 +474,39 @@ int main() {
     {
         std::lock_guard<std::recursive_mutex> lock(a.rmtx);
         a.syncSizeTo(3840, 2160);
-        check(a.autoScale.requested == 6 && a.curW == 3840 && a.curH == 2160);
+        check(a.autoScale.requested == 5 && a.curW == 3840 && a.curH == 2160);
         check(a.gs->internalScale() == 1 && count('S') == 0);
         a.syncSizeTo(3840, 2160);
-        check(a.autoScale.requested == 6);
+        check(a.autoScale.requested == 5);
         a.gs->completeDisplayFrame();
-        check(a.gs->internalScale() == 6);
-        auto applied = a.gs->stats().liveApplied;
-        viewportW = 2880;
+        check(a.gs->internalScale() == 5);
+        const auto applied = a.gs->stats().liveApplied;
         viewportH = 2160;
-        for (unsigned i = 0; i < 4; ++i) {
+        // The 4:3 menu and 16:9 world have the same height on a 4K output.
+        for (uint32_t width : {2880u, 3840u, 2880u, 3840u}) {
+            viewportW = width;
             a.syncSizeTo(3840, 2160);
             a.gs->completeDisplayFrame();
+            check(a.gs->stats().liveApplied == applied && a.gs->internalScale() == 5);
         }
-        check(a.gs->stats().liveApplied == applied && a.gs->internalScale() == 6);
-        for (unsigned scene = 0; scene < 3; ++scene) {
-            viewportW = 3840;
-            viewportH = 2160; // wide world: one increase, then stable
-            a.syncSizeTo(3840, 2160);
-            a.gs->completeDisplayFrame();
-            check(a.gs->internalScale() == 8);
-            applied = a.gs->stats().liveApplied;
-            for (unsigned i = 0; i < 4; ++i) {
-                a.syncSizeTo(3840, 2160);
-                a.gs->completeDisplayFrame();
-            }
-            check(a.gs->stats().liveApplied == applied);
-            viewportW = 2880;
-            viewportH = 2160; // menu: one decrease, then stable
-            a.syncSizeTo(3840, 2160);
-            a.gs->completeDisplayFrame();
-            check(a.gs->internalScale() == 6);
-            applied = a.gs->stats().liveApplied;
-            for (unsigned i = 0; i < 4; ++i) {
-                a.syncSizeTo(3840, 2160);
-                a.gs->completeDisplayFrame();
-            }
-            check(a.gs->stats().liveApplied == applied);
-        }
+        viewportH = 1646; // a letterboxed 21:9 picture on the same 4K output
+        a.syncSizeTo(3840, 2160);
+        check(a.autoScale.requested == 4 && a.gs->internalScale() == 5);
+        a.gs->completeDisplayFrame();
+        check(a.gs->internalScale() == 4);
+        viewportH = 2160;
+        a.syncSizeTo(3840, 2160);
+        a.gs->completeDisplayFrame();
+        check(a.gs->internalScale() == 5);
         a.syncSizeTo(0, 0);
         a.syncSizeTo(160, 160, true);
-        check(a.curW == 3840 && a.curH == 2160 && a.autoScale.requested == 6);
+        check(a.curW == 3840 && a.curH == 2160 && a.autoScale.requested == 5);
         a.syncSizeTo(1280, 720);
         a.gs->completeDisplayFrame();
         check(a.gs->internalScale() == 2);
         a.syncSizeTo(3840, 2160);
         a.gs->completeDisplayFrame();
-        check(a.gs->internalScale() == 6);
+        check(a.gs->internalScale() == 5);
         a.autoScale.configure("4");
         a.gs->setInternalScale(4);
         a.gs->completeDisplayFrame();
@@ -542,10 +519,10 @@ int main() {
         check(a.autoScale.enabled && a.autoScale.requested == 0 && a.reqScale.load() == -1);
         a.syncSizeTo(3840, 2160);
         a.gs->completeDisplayFrame();
-        check(a.gs->internalScale() == 6);
+        check(a.gs->internalScale() == 5);
         a.reqScale.store(3);
         a.applyScaleRequest();
-        check(!a.autoScale.enabled && a.gs->internalScale() == 6);
+        check(!a.autoScale.enabled && a.gs->internalScale() == 5);
         a.syncSizeTo(7680, 4320);
         a.gs->completeDisplayFrame();
         check(a.gs->internalScale() == 3);
@@ -561,7 +538,7 @@ int main() {
         check(a.gs->internalScale() == 1);
         a.syncSizeTo(3840, 2160);
         a.gs->completeDisplayFrame();
-        check(a.gs->internalScale() == 6);
+        check(a.gs->internalScale() == 5);
         // Last pending setting wins without an intermediate resource rebuild.
         a.reqScale.store(2);
         a.reqScale.store(7);

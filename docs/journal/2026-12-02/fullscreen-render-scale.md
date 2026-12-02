@@ -35,3 +35,12 @@ world frames per second in Surdana and 60 in Ruined Village. These were smoke ru
 Logs and screenshots are under `build/harness/issue31-fixed-*-gameplay`.
 
 The six targeted CTest cases passed, covering the settings schema, menu, host bridge pacing and upscaler sizing.
+
+## Windows CI follow-up
+
+The Windows runtime job could not compile `native_display_commit_test` because it still passed the removed
+native display and minimize arguments to the Auto policy and called the removed `native512Display` helper.
+The updated test checks that the 4:3 menu and 16:9 world share 5× at 4K without reapplying render settings,
+while a letterboxed 21:9 picture queues 4× at the next frame boundary. It also checks that minimizing preserves
+the active scale and that fixed scale settings survive a resize. The Windows target built locally and the
+`native_display_commit` CTest case passed.
