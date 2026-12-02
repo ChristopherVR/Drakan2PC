@@ -316,8 +316,8 @@ void CommandTracker::update(const std::vector<Binding>& layer, const FrameInput&
             const int64_t count =
                 b.src == Binding::WheelUp ? static_cast<int64_t>(in.wheel) : -static_cast<int64_t>(in.wheel);
             for (int64_t notch = 0; notch < count; ++notch) {
-                out.push_back({isAct, b.value, true});
-                out.push_back({isAct, b.value, false});
+                out.push_back({isAct, b.value, true, true});
+                out.push_back({isAct, b.value, false, true});
             }
             prev_[i] = false;
             continue;

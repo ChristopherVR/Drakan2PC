@@ -70,6 +70,7 @@ struct CommandEvent {
     bool isAction; // true: id is an action id (DIK / 0x100..); false: id is a command id
     uint32_t id;
     bool pressed;
+    bool fromWheel = false;
 };
 
 // Edge generator for ACT:/CMD: bindings. Releases are always generated (the game uses them to clear hold flags).

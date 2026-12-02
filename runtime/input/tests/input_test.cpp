@@ -1,6 +1,7 @@
 // Unit tests with a fake guest. Plain asserts, no framework. Exit code != 0 on failure.
 #include "input/CameraCarry.h"
 #include "input/DrakanInput.h"
+#include "input/QuickSlots.h"
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -1292,7 +1293,9 @@ static void testControlsV2() {
 
 static void testCommands() {
     InputModule m;
-    m.initHeadless(legacyPitch(Config::defaults()));
+    Config cfg = Config::defaults();
+    cfg.gamepadEnabled = false;
+    m.initHeadless(legacyPitch(cfg));
     FakeGuest g;
     const uint32_t PAD = 0x4e90c0;
     g.write16(PAD + 8 + 2 * 0x0e, 0x403a); // keymap[DIK '6' slot action 0x0e] = 0x403a (6 = ACT:0x0e)
@@ -1344,12 +1347,34 @@ static void testCommands() {
     CHECK(m.afterPadMgrUpdate(g).empty());
     int inv2 = 0;
     for (auto& c : g.calls)
-        if (c.addr == 0x131fa8)
+        if (c.addr == 0x131fa8) {
+            CHECK(c.integerRegisters()[1] == 0x4034);
             ++inv2;
+        }
     CHECK(inv2 == 2); // press + release
 
-    // Mounted breath cycling needs the scheduler. Preserve both edges, the action id and every notch in order.
     g.write16(PAD + 8 + 2 * 0x115, 0x4035);
+    constexpr uint32_t ctx = 0x110000, handle = 0x120000, inner = 0x130000, player = 0x140000;
+    g.write32(quickslot::kContextPtr, ctx);
+    g.write32(ctx + 0x4b0, handle);
+    g.write32(handle + 0xfc, inner);
+    g.write32(inner + 0x10, player);
+    g.write32(player + quickslot::kController + quickslot::kBarShown, 1);
+    for (int notches : {1, -1}) {
+        g.calls.clear();
+        w.wheel = notches;
+        m.beginFrame(w);
+        CHECK(m.afterPadMgrUpdate(g).empty());
+        CHECK(g.calls.size() == 3); // timer, press, release
+        for (size_t i = 1; i < g.calls.size(); ++i) {
+            const auto& c = g.calls[i];
+            CHECK(c.addr == 0x131fa8 && c.integerRegisters()[1] == (notches > 0 ? 0x4015u : 0x4016u) &&
+                  c.integerRegisters()[3] == 2 - i);
+        }
+    }
+    g.write32(player + quickslot::kController + quickslot::kBarShown, 0);
+
+    // Mounted breath cycling needs the scheduler. Preserve both edges, the action id and every notch in order.
     for (int notches : {1, -3}) {
         g.calls.clear();
         w.wheel = notches;

@@ -1441,6 +1441,11 @@ std::vector<GuestCall> InputModule::afterPadMgrUpdate(IGuest& g) {
     }
     // ---- direct command events
     if (!pending_.empty()) {
+        constexpr uint32_t kPreviousItem = 0x4034, kNextItem = 0x4035;
+        const bool canBrowse =
+            frame_.wheel && camera_.advancedInput && !blocked && !layerIsMenu_ && !dragon_ && !sceneHeld_;
+        const uint32_t player = canBrowse ? quickSlotPlayer(g) : 0;
+        const bool quickBarShown = player && g.read32(player + quickslot::kController + quickslot::kBarShown);
         uint32_t ms = 0;
         bool haveMs = false;
         for (const CommandEvent& e : pending_) {
@@ -1454,6 +1459,10 @@ std::vector<GuestCall> InputModule::afterPadMgrUpdate(IGuest& g) {
                 cmd = e.id;
                 actionId = 0;
             }
+            const bool itemCycle = cmd == kPreviousItem || cmd == kNextItem;
+            // While the bar is shown, it handles the D-pad Left / Right commands for its previous / next item.
+            if (e.fromWheel && itemCycle && quickBarShown)
+                cmd = cmd == kPreviousItem ? 0x4015 : 0x4016;
             if (!haveMs) {
                 ms = g.call(GuestCall(cfg_.addrTimerMs));
                 haveMs = true;
@@ -1461,7 +1470,7 @@ std::vector<GuestCall> InputModule::afterPadMgrUpdate(IGuest& g) {
             GuestCall c(cfg_.addrInvokeCallback);
             c.arg(cfg_.addrPadMgr).arg(cmd).arg(actionId).arg(e.pressed ? 1u : 0u).arg(ms);
             // Cycling Arokh's breath can load resources and wait on the guest scheduler.
-            if (dragon_ && !layerIsMenu_ && (cmd == 0x4034 || cmd == 0x4035))
+            if (dragon_ && !layerIsMenu_ && itemCycle)
                 breathCallbacks.push_back(c);
             else
                 g.call(c);

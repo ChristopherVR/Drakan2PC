@@ -776,6 +776,10 @@ off it) and stuck where the ray met the ground. Renderer `shot` frames do show t
 equips the Nth item of the game's own Quick Inventory: weapons are drawn, potions drunk, as the native bar's confirm.
 Items are marked with Cross in the native inventory or F on the modern Tab screen / I strip (slot record `+4`).
 
+While the Quick Inventory bar is open, the wheel browses it. The previous / next item wheel bindings (`0x4034` /
+`0x4035`) send the bar's native D-pad Left / Right commands (`0x4015` / `0x4016`) until it closes. This also works
+with the gamepad disabled. [Issue #32](https://github.com/ChristopherVR/Drakan2PC/issues/32)
+
 * **Order** = the native bar's list (`ctl+0x214`, `ctl = player+0x584`): the hot-slotted items column by column, top
   to bottom (cells 0, 8, 16, 1, 9, ...), rebuilt when the inventory closes. The Tab screen and the strip number their
   quick-slot pills in that order (`gameui::quickSlotItems`).
