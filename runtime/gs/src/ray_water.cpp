@@ -1291,8 +1291,7 @@ void RayWater::Impl::packGeometry(Job& job, PassWork& w) {
         w.staticTotal = s.staticCounts[0] + s.staticCounts[1] + s.staticCounts[2];
         s.passStats.rebase = rebuildStatic ? (s.rebaseReuse ? 2 : 1) : 0;
         s.passStats.step(PassStats::kStatic);
-        const bool staticWaterVisible =
-            s.staticCounts[1] || (s.staticCounts[2] && !job.options.requireWaterCoverage);
+        const bool staticWaterVisible = s.staticCounts[1] || (s.staticCounts[2] && !job.options.requireWaterCoverage);
         // Unvalidated frame geometry is excluded by the land ray masks. Only water reflections can see it.
         if (!w.validatedFrame && !job.triangles.empty() && !staticWaterVisible && !job.gpuSlots &&
             job.diagnosticDump.empty() && runtimeFlags().raySkipUnusedFrame &&

@@ -79,7 +79,7 @@ Scope g_scope;
 
 // Far scenery state (g_mutex).
 std::atomic<bool> g_sceneryOn{true};
-bool g_sceneryAllowed = false; // heap_extend on: more layers drawn means more draw blocks resident at once
+bool g_sceneryAllowed = false;      // heap_extend on: more layers drawn means more draw blocks resident at once
 bool g_authoredSceneryOnly = false; // EE thread, latched on a successful level load
 PS2Runtime::RecompiledFunction g_origDraw = nullptr;
 PS2Runtime::RecompiledFunction g_origLookup = nullptr;
