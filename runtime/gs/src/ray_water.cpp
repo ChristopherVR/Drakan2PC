@@ -146,6 +146,7 @@ struct RayWater::Impl {
         bool consumedSignaled = false;
         bool cpuCache = false, checkCache = false, worldCache = false, packedTextures = false, modelReuse = true;
         bool stableUpload = true;
+        bool staticGlossy = false;
         std::span<const Triangle> staticTriangleSpan() const {
             return staticTriangles ? std::span<const Triangle>(*staticTriangles) : std::span<const Triangle>();
         }
@@ -214,6 +215,7 @@ struct RayWater::Impl {
     std::shared_ptr<const std::vector<Triangle>> staticPublished;
     uint64_t staticPublishedGeometry = 0, staticPublishedAttributes = 0;
     uint32_t staticPublishedWater = 0;
+    bool staticPublishedGlossy = false;
     bool staticPublishedValid = false;
     // The static triangles changed since the version the next job will start from (pendingFrom).
     std::vector<uint32_t> pendingChanged;
@@ -922,6 +924,10 @@ void RayWater::shareStaticWorld(std::shared_ptr<const std::vector<Triangle>> tri
     if (s.staticPublishedGeometry != geometryVersion && s.staticPublished != triangles)
         s.staticPublishedWater =
             uint32_t(std::count_if(triangles->begin(), triangles->end(), [](const Triangle& t) { return t.water; }));
+    if (!s.staticPublishedValid || s.staticPublishedGeometry != geometryVersion ||
+        s.staticPublishedAttributes != attributeVersion)
+        s.staticPublishedGlossy = std::any_of(triangles->begin(), triangles->end(),
+                                              [](const Triangle& t) { return rayMaterialGlossy(t.roughness); });
     s.staticPublished = std::move(triangles);
     s.staticPublishedGeometry = geometryVersion;
     s.staticPublishedAttributes = attributeVersion;
@@ -1115,6 +1121,7 @@ bool RayWater::submit(ID3D11Texture2D* color, ID3D11Texture2D* depth, ID3D11Text
             job->textureUploads.push_back({uint32_t(i), {texture.pixels.begin(), texture.pixels.end()}});
         }
         job->staticTriangles = s.staticPublished;
+        job->staticGlossy = s.staticPublishedGlossy;
         job->staticGeometry = s.staticPublishedGeometry;
         job->staticAttributes = s.staticPublishedAttributes;
         job->changedKnown = s.pendingKnown;
@@ -1899,7 +1906,17 @@ void RayWater::Impl::buildParameters(Job& job, PassWork& w) {
     params.effects[1] = options.shadows;
     params.effects[3] = (totalCounts[2] ? 1u : 0u) | (totalCounts[1] ? 2u : 0u) |
                         (options.requireWaterCoverage ? 4u : 0u) | (packedTextures ? 16u : 0u);
-    params.effects[3] |= (options.globalIllumination ? 512u : 0u) | (options.materialReflections ? 1024u : 0u);
+    bool opaqueReflections = options.materialReflections;
+    // Without a glossy material, opaque reflection transport can only return zero. GPU-built geometry and
+    // coverage diagnostics still need the original dispatch decision.
+    if (opaqueReflections && !options.globalIllumination && runtimeFlags().raySkipEmptyTransport &&
+        !job.coverageDebug && !w.gpuSlots && !job.staticGlossy) {
+        opaqueReflections = std::any_of(job.triangles.begin(), job.triangles.end(),
+                                        [](const Triangle& t) { return rayMaterialGlossy(t.roughness); }) ||
+                            (models && std::any_of(models->textures.begin(), models->textures.end(),
+                                                   [](const auto& t) { return rayMaterialGlossy(t->roughness); }));
+    }
+    params.effects[3] |= (options.globalIllumination ? 512u : 0u) | (opaqueReflections ? 1024u : 0u);
     params.effects[3] |= runtimeFlags().rayAlphaFastPath ? 2048u : 0u;
     params.effects[3] |= runtimeFlags().rayAlphaCoverage ? 4096u : 0u;
     params.effects[3] |= runtimeFlags().rayAcceptedAlpha ? 8192u : 0u;

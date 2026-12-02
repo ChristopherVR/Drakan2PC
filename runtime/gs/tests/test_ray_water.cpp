@@ -957,8 +957,8 @@ int main(int argc, char** argv) {
     sun.color[0] = sun.color[1] = sun.color[2] = 1;
     models.lighting.lights.push_back(sun);
     const gsr::surface::RayOptions shadows{false, true};
-    // Native lighting is a GS display-space multiplier. A fully blocked sun with .25 ambient and 1 direct must
-    // retain .25/1.25 of the displayed input, rather than applying that ratio to linear radiance (too bright).
+    // A fully blocked sun with .25 ambient and 1 direct retains 20% native ambient and about 31% indirect fill.
+    // This is a display-space multiplier. Applying it to linear radiance would wash out the shadow.
     // Put the blocker beyond AO reach and behind the camera so neither AO nor receiver matching changes it.
     {
         const auto saved = triangles;
@@ -969,7 +969,7 @@ int main(int argc, char** argv) {
         const auto bits = blocked[((h / 2) * w + w / 2) * 4];
         const float displayed = std::ldexp(float((bits & 1023) + ((bits & 0x7c00) ? 1024 : 0)),
                                            int((bits >> 10) & 31) - ((bits & 0x7c00) ? 25 : 24));
-        assert(std::abs(displayed - .2f * (.25f / 1.25f)) < .001f);
+        assert(std::abs(displayed - .10272f) < .001f);
         // Sun occluders fade out from 8 m to 16 m (4000-8000 units): the native lighting the levels were authored
         // with ignores occlusion, so far cliffs must not put a lit valley floor into full shadow (GitHub issue 1).
         auto sunBlockerAt = [&](float z) {
@@ -982,12 +982,11 @@ int main(int argc, char** argv) {
         };
         const float nearSun = sunBlockerAt(-320 + 3500), fading = sunBlockerAt(-320 + 6000),
                     farSun = sunBlockerAt(-320 + 9000);
-        assert(std::abs(nearSun - .2f * (.25f / 1.25f)) < .001f);
+        assert(std::abs(nearSun - displayed) < .001f);
         assert(fading > nearSun + .01f && fading < .2f - .01f);
         assert(std::abs(farSun - .2f) < .001f);
         triangles = saved;
-        std::cout << "Blocked native sun preserves the authored display-space ambient ratio; far sun occluders fade "
-                     "out (near "
+        std::cout << "Blocked native sun retains indirect fill in display space; far sun occluders fade out (near "
                   << nearSun << ", 12 m " << fading << ", 18 m " << farSun << ")\n";
     }
     assert(water.render(color.Get(), depth.Get(), output.Get(), c, triangles, 1, false, {}, &models, shadows));

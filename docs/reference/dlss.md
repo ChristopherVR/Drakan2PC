@@ -255,6 +255,12 @@ matched to the resident grid vertically
 ([ray-shadow-facets.md](../journal/2026-10-24/ray-shadow-facets.md)). World scale is about 500 units per metre. Details, test changes and
 matched gameplay frames: [water-shadow-upgrade.md](../journal/2026-10-23/water-shadow-upgrade.md).
 
+On opaque surfaces, ray-traced shadows retain some of the native picture as indirect fill when the frame
+lights are heavily blocked. The fill eases in as more direct light is blocked, up to 35% of the native
+display color under complete direct occlusion. Ambient occlusion still uses the native ambient term.
+When ray-traced diffuse global illumination is on, its traced bounce supplies the indirect light.
+[Rift Crystal lighting check](../journal/2026-12-02/ootf-rift-archway-render-review.md#native-lighting-in-deep-ray-shadows)
+
 ## Reflection and model-guide follow-up, 19 October 2026
 
 The current source review found a runtime shader compilation failure in the

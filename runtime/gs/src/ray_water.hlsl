@@ -39,6 +39,7 @@ static const float kSunShadowFade=8*kMetre,kSunShadowReach=16*kMetre;
 static const uint kOcclusionRays=4;
 static const float kOcclusionRadius=kMetre;      // ambient occlusion reach: contact grounding and creases
 static const float kOcclusionStrength=.6;        // full-strength AO inks every wall/ground contact like an outline
+static const float kNativeShadowFill=.35;
 static const uint kNoInstance=0xffffffff;
 static const uint kAttributes=7; // float4 material attributes per triangle (kTriangleAttributes)
 static const uint kMaterialGlossy=65536; // kRayMaterialGlossy in attribute 6.w
@@ -309,11 +310,23 @@ Lighting nativeLightingVisible(float3 p,float3 normal,float3 shading,float rotat
 Lighting nativeLighting(float3 p,float3 normal,float3 shading,float rotation,float occlusion,uint self) {
     return nativeLightingVisible(p,normal,shading,rotation,occlusion,self,false);
 }
-float3 shadowRatio(Lighting light) {
+float3 displayShadowRatio(Lighting light) {
     // Native lights modulate the GS display-space vertex colour. The scene and reflected texels are already
     // linear here, so convert the multiplier too: applying a 0.2 display multiplier in linear space would leave
     // 48% of the displayed brightness and wash out cast shadows instead of retaining the intended 20%.
-    return toLinear(saturate((light.lit+.0001)/(light.unshadowed+.0001)));
+    return saturate((light.lit+.0001)/(light.unshadowed+.0001));
+}
+float3 shadowRatio(Lighting light) {return toLinear(displayShadowRatio(light));}
+float3 rasterLandShadowRatio(Lighting light,float occlusion) {
+    float3 ratio=displayShadowRatio(light);
+    // The frame light set approximates lighting already baked into the GS colour. Keep some of that colour
+    // as indirect fill where direct light is heavily blocked. AO and traced diffuse bounce have their own terms.
+    if(!(Effects.w&512)){
+        float3 directLoss=max(0,light.unshadowed-light.lit-Ambient.rgb*(1-occlusion));
+        float3 blocked=saturate(directLoss/(light.unshadowed+.0001));
+        ratio+=kNativeShadowFill*smoothstep(0,1,blocked);
+    }
+    return toLinear(ratio);
 }
 float3 worldPosition(float2 pixel,float depth) {
     float2 uv=(pixel+.5)/SizeTime.xy;
@@ -595,8 +608,8 @@ float caustic(float2 p) {
 }
 float3 landShadow(float3 p,float3 normal,float3 shading,float confidence,uint self,uint2 pixel) {
     float occlusion=ambientOcclusion(p,normal,pixelNoise(pixel,1),self);
-    return lerp(float3(1,1,1),shadowRatio(nativeLighting(p,normal,shading,pixelNoise(pixel,0),
-                                                        occlusion,self)),confidence);
+    Lighting light=nativeLighting(p,normal,shading,pixelNoise(pixel,0),occlusion,self);
+    return lerp(float3(1,1,1),rasterLandShadowRatio(light,occlusion),confidence);
 }
 
 uint2 halfGuidePixel(uint2 q) {

@@ -630,7 +630,19 @@ fn nativeLighting(p: vec3f, normal: vec3f, shading: vec3f, rotation: f32, occlus
     return nativeLightingVisible(p, normal, shading, rotation, occlusion, self_, samples, false);
 }
 // Native lighting multiplies display-referred GS vertex colors. Convert its ratio before applying it to radiance.
-fn shadowRatio(l: Lighting) -> vec3f { return toLinear(saturate((l.lit + 0.0001) / (l.unshadowed + 0.0001))); }
+fn displayShadowRatio(l: Lighting) -> vec3f { return saturate((l.lit + 0.0001) / (l.unshadowed + 0.0001)); }
+fn shadowRatio(l: Lighting) -> vec3f { return toLinear(displayShadowRatio(l)); }
+fn rasterLandShadowRatio(l: Lighting, occlusion: f32) -> vec3f {
+    var ratio = displayShadowRatio(l);
+    // Preserve indirect fill from the native picture when the approximate frame lights are heavily blocked.
+    if ((L.effects.w & 512u) == 0u) {
+        let nativeShadowFill = 0.35;
+        let directLoss = max(vec3f(0.0), l.unshadowed - l.lit - L.ambient.rgb * (1.0 - occlusion));
+        let blocked = saturate(directLoss / (l.unshadowed + 0.0001));
+        ratio += nativeShadowFill * smoothstep(vec3f(0.0), vec3f(1.0), blocked);
+    }
+    return toLinear(ratio);
+}
 fn worldPosition(pixel: vec2f, depth: f32) -> vec3f {
     let uv = (pixel + 0.5) / size();
     let ndc = (uv - C.jitter.xy / size()) * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0);
@@ -1014,8 +1026,9 @@ fn lowMain(@builtin(global_invocation_id) id: vec3u) {
             let s = primarySurface(surface, true);
             if (s.ok) {
                 let occlusion = ambientOcclusion(s.p, s.normal, pixelNoise(vec2u(pixel), 1u), s.self_);
-                ratio = mix(vec3f(1.0), shadowRatio(nativeLighting(s.p, s.normal, s.shading, pixelNoise(vec2u(pixel), 0u),
-                                                                   occlusion, s.self_, C.quality.x)), s.confidence);
+                let light = nativeLighting(s.p, s.normal, s.shading, pixelNoise(vec2u(pixel), 0u),
+                                           occlusion, s.self_, C.quality.x);
+                ratio = mix(vec3f(1.0), rasterLandShadowRatio(light, occlusion), s.confidence);
                 if ((L.effects.w & 128u) != 0u) { ratio = vec3f(s.confidence); }
             }
         }

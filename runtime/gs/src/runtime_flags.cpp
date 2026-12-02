@@ -73,6 +73,7 @@ RuntimeFlags parse() {
     f.rayZeroAmbient = firstCharNotZeroDefaultOn("GSR_RAY_ZERO_AMBIENT");
     f.rayPruneRejected = firstCharNotZeroDefaultOn("GSR_RAY_PRUNE_REJECTED");
     f.raySkipUnusedFrame = firstCharNotZeroDefaultOn("GSR_RAY_SKIP_UNUSED_FRAME");
+    f.raySkipEmptyTransport = firstCharNotZeroDefaultOn("GSR_RAY_SKIP_EMPTY_TRANSPORT");
     f.rtUploadSpecialize = firstCharNotZeroDefaultOn("GSR_RT_UPLOAD_SPECIALIZE");
     f.rayUploadCache = firstCharNotZeroDefaultOn("GSR_RAY_UPLOAD_CACHE");
     f.rayCpuCache = firstCharNotZeroDefaultOn("GSR_RAY_CPU_CACHE");
