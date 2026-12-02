@@ -217,11 +217,12 @@ void displayPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& e
              "In widescreen keep the HUD and in-game panels at their 4:3 proportions (round orbs stay round). Off "
              "stretches them with the picture.");
     {
-        SettingRow& r = b.row("video.scale", SettingKind::Choice, "Internal render scale",
-                              "Auto follows the visible output size when you resize or enter fullscreen, up to 8x. A "
-                              "fixed scale stays unchanged. Higher scales sharpen rendering but cost performance; "
-                              "original artwork can remain soft.",
-                              true, caps.internalResolution);
+        SettingRow& r =
+            b.row("video.scale", SettingKind::Choice, "Internal render scale",
+                  "Auto follows the visible picture height when you resize or enter fullscreen, up to 8x. A "
+                  "fixed scale stays unchanged. Higher scales sharpen rendering but cost performance; "
+                  "original artwork can remain soft.",
+                  true, caps.internalResolution);
         r.choices.push_back({"auto", "Auto", true});
         for (int s = 1; s <= 8; ++s)
             r.choices.push_back({std::to_string(s), fmtc("%dx  (about %d lines)", s, s * 448), true});

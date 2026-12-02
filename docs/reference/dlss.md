@@ -54,6 +54,11 @@ are history.
 
 ## What the upscaler reads and writes, 12 November 2026
 
+The sizes in this section use the November Auto scale policy. Since 2 December, Auto follows the fitted picture
+height. A 3840x2160 picture uses 5x, giving a 2560x2560 target for the 512x512 GS frame. DLSS Super Resolution
+uses target-sized output when a window is wider than the target. A fixed 8x scale at 4K still gives the
+window-sized output described below.
+
 Sizes are decided by `upscale::plan` (`runtime/gs/src/upscale_render_size.h`, backend neutral, unit tested):
 
 - **Target.** The world target is the frame times the internal scale, as always: 4096x4096 for the 512x512 frame at

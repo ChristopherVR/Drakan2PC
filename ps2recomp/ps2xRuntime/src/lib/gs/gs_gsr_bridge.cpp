@@ -86,43 +86,27 @@ struct AutoInternalScale {
         requested = enabled ? 1u : static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 1, 8));
     }
 
-    static uint32_t choose(uint32_t w, uint32_t h, double aspect, bool stretch, bool native512) {
+    static uint32_t choose(uint32_t w, uint32_t h, double aspect, bool stretch) {
         if (!w || !h)
             return 0; // no decision for a minimized/invalid client
-        double vw = w, vh = h;
-        if (!stretch && std::isfinite(aspect) && aspect > 0) {
-            if (vw / vh > aspect)
-                vw = std::floor(vh * aspect + 0.5);
-            else
-                vh = std::floor(vw / aspect + 0.5);
-        }
-        const double pixels = native512 ? std::max(vw, vh) : vh;
-        return static_cast<uint32_t>(std::clamp(std::ceil(pixels / 512.0), 1.0, 8.0));
+        double height = h;
+        if (!stretch && std::isfinite(aspect) && aspect > 0 && static_cast<double>(w) / h < aspect)
+            height = std::floor(w / aspect + 0.5);
+        // One multiplier scales both axes of the GS target. Sizing it from the width of a widescreen viewport
+        // oversamples vertically and changes the scale on every 4:3 menu transition even at the same visible height.
+        return static_cast<uint32_t>(std::clamp(std::ceil(height / 512.0), 1.0, 8.0));
     }
 
-    bool update(uint32_t w, uint32_t h, double aspect, bool stretch, bool native512, bool minimized = false) {
-        if (!enabled || minimized)
+    bool update(uint32_t w, uint32_t h, double aspect, bool stretch) {
+        if (!enabled)
             return false;
-        const auto next = choose(w, h, aspect, stretch, native512);
+        const auto next = choose(w, h, aspect, stretch);
         if (!next || next == requested)
             return false;
         requested = next;
         return true;
     }
 };
-
-bool native512Display(uint64_t pmode, uint64_t display1, uint64_t display2) {
-    for (unsigned i = 0; i < 2; ++i) {
-        if (!(pmode & (1ull << i)))
-            continue;
-        const auto d = i ? display2 : display1;
-        const auto w = (((d >> 32) & 0xfffu) + 1) / (((d >> 23) & 15u) + 1);
-        const auto h = (((d >> 44) & 0x7ffu) + 1) / (((d >> 27) & 3u) + 1);
-        if (w && h)
-            return w == 512 && h == 512;
-    }
-    return false;
-}
 
 // GIF records produced by a thread inside a gsr_batch scope (the VU1 worker during one VIF1 job) are staged here and
 // queued in one locked append, instead of one lock and copy per XGKICK packet. Every other record the thread queues,
@@ -252,12 +236,11 @@ struct GsrBridge::Impl {
         gs->getViewport(vw, vh);
         const bool haveViewport = vw && vh;
         const double aspect = haveViewport ? static_cast<double>(vw) / vh : initialAspect;
-        const bool known512 = native512Display(gs->readPriv(0), gs->readPriv(0x80), gs->readPriv(0xa0));
         const auto oldScale = autoScale.requested;
-        if (autoScale.update(w, h, aspect, haveViewport ? false : initialStretch, known512)) {
+        if (autoScale.update(w, h, aspect, !haveViewport && initialStretch)) {
             gs->setInternalScale(autoScale.requested); // queues under setMu; no context work here
-            std::fprintf(stderr, "[gsr-auto-scale] output=%ux%u->%ux%u viewportAspect=%.6f native512=%d scale=%u->%u\n",
-                         oldW, oldH, w, h, aspect, static_cast<int>(known512), oldScale, autoScale.requested);
+            std::fprintf(stderr, "[gsr-auto-scale] output=%ux%u->%ux%u viewportAspect=%.6f scale=%u->%u\n", oldW, oldH,
+                         w, h, aspect, oldScale, autoScale.requested);
         }
     }
 
@@ -848,8 +831,7 @@ std::unique_ptr<GsrBridge> GsrBridge::create(void* parentHwnd, GSRegisters* priv
         }
         const std::string scs = drakan_cfg::getString("video", "scale", "PS2X_GS_SCALE", "auto");
         s.autoScale.configure(scs);
-        s.autoScale.update(outW, outH, s.initialAspect, s.initialStretch,
-                           native512Display(priv->pmode, priv->display1, priv->display2));
+        s.autoScale.update(outW, outH, s.initialAspect, s.initialStretch);
         cfg.scale = s.autoScale.requested;
         if (s.autoScale.enabled)
             std::fprintf(stderr, "[gsr-auto-scale] startup output=%ux%u viewportAspect=%.6f scale=%u\n", outW, outH,

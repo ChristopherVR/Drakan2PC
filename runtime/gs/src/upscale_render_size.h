@@ -54,10 +54,9 @@ struct Plan {
     bool windowSized = false;
 };
 
-// The GS frame is square (512 x 512) while the window is not, and the internal scale is one integer chosen for the
-// wider axis: at 3840 x 2160 that is scale 8, a 4096 x 4096 target of which the window shows 3840 x 2160. An
-// upscaler that writes the target does 2.02 times the work the window can show (16.8 against 8.3 megapixels), and
-// its "quality" input of 2730 x 2730 is 2.02 times the 2560 x 1440 that quality mode means at that window.
+// One internal scale applies to both axes of the square 512 x 512 GS frame. At 3840 x 2160, a fixed scale of 8
+// gives a 4096 x 4096 target. Writing that whole target costs 16.8 megapixels compared with 8.3 for the window.
+// In Quality mode the corresponding render rectangles are 2730 x 2730 and 2560 x 1440.
 //
 // Rule: the upscaler writes the window pixels the frame covers, when that is a whole number of pixels on both axes
 // and not more than the target on either; the render rectangle is the mode's ratio of that. Otherwise (unknown
