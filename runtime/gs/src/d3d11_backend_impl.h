@@ -248,6 +248,7 @@ public:
     bool valid() const override;
     std::string adapterName() const override;
     bool deviceLost(std::string* reason = nullptr) const override; // d3d11_device_loss.cpp
+    uint32_t autoScaleLimit() const override;
     void draw(const GsDrawState& st, const ClutBuf& clut, const DrawVertex* v, uint32_t count) override;
     void drawSegments(const DrawSegment* segments, uint32_t segmentCount, const DrawVertex* v, uint32_t count) override;
     void flushToMemory(uint32_t firstBlock, uint32_t lastBlock) override;
@@ -323,6 +324,7 @@ struct D3D11Backend::Impl {
     Config cfg;
     Stats& st;
     uint32_t scale = 1;
+    uint32_t autoScaleLimit = 8;
     // ---- temporal upscaler (DLSS, optional): see temporal.h / docs/reference/dlss.md. upMode 0 = everything below is
     // dormant.
     uint32_t upMode = 0, upPreset = 0;

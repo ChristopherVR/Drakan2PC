@@ -80,6 +80,7 @@ float parseAspect(const std::string& str, float def) {
 struct AutoInternalScale {
     bool enabled = false;
     uint32_t requested = 1;
+    uint32_t limit = 8;
 
     void configure(const std::string& value) {
         enabled = value.empty() || compareNoCase(value.c_str(), "auto") == 0;
@@ -100,7 +101,7 @@ struct AutoInternalScale {
     bool update(uint32_t w, uint32_t h, double aspect, bool stretch) {
         if (!enabled)
             return false;
-        const auto next = choose(w, h, aspect, stretch);
+        const auto next = std::min(choose(w, h, aspect, stretch), limit);
         if (!next || next == requested)
             return false;
         requested = next;
@@ -820,8 +821,8 @@ std::unique_ptr<GsrBridge> GsrBridge::create(void* parentHwnd, GSRegisters* priv
         s.initialStretch = cfg.stretchToWindow;
         cfg.smoothMenuHighlight = drakan_ws::smoothHighlightInitial();
     }
+    uint32_t outW = static_cast<uint32_t>(w), outH = static_cast<uint32_t>(h);
     {
-        uint32_t outW = static_cast<uint32_t>(w), outH = static_cast<uint32_t>(h);
         if (wantFullscreen) {
             int mw = 0, mh = 0;
             if (drakan_win::monitorSize(mw, mh)) {
@@ -833,9 +834,7 @@ std::unique_ptr<GsrBridge> GsrBridge::create(void* parentHwnd, GSRegisters* priv
         s.autoScale.configure(scs);
         s.autoScale.update(outW, outH, s.initialAspect, s.initialStretch);
         cfg.scale = s.autoScale.requested;
-        if (s.autoScale.enabled)
-            std::fprintf(stderr, "[gsr-auto-scale] startup output=%ux%u viewportAspect=%.6f scale=%u\n", outW, outH,
-                         s.initialAspect, cfg.scale);
+        cfg.scaleAuto = s.autoScale.enabled;
     }
     {
         const std::string f = drakan_cfg::getString("video", "filter", "DRAKAN_FILTER", "game");
@@ -942,6 +941,13 @@ std::unique_ptr<GsrBridge> GsrBridge::create(void* parentHwnd, GSRegisters* priv
         std::fprintf(stderr, "[gsr] renderer creation failed\n");
         return nullptr;
     }
+    const uint32_t internalScale = s.gs->internalScale();
+    s.autoScale.limit = s.gs->autoScaleLimit();
+    if (s.autoScale.enabled) {
+        s.autoScale.requested = internalScale;
+        std::fprintf(stderr, "[gsr-auto-scale] startup output=%ux%u viewportAspect=%.6f scale=%u limit=%u\n", outW,
+                     outH, s.initialAspect, s.autoScale.requested, s.autoScale.limit);
+    }
     // keep presenting while Windows runs its modal move / size loop
     drakan_win::setModalTick([](void* c) { static_cast<GsrBridge::Impl*>(c)->tickWindow(); }, &s);
     s.curW = w;
@@ -1002,9 +1008,10 @@ std::unique_ptr<GsrBridge> GsrBridge::create(void* parentHwnd, GSRegisters* priv
     std::fprintf(stderr,
                  "[gsr] %s renderer on '%s', window %dx%d, internal scale %u (%ux%u), aspect %.3f%s, vsync %d, "
                  "filter %u, deinterlace %u, flicker_filter %d\n",
-                 cfg.api == gsr::Config::Api::D3D11 ? "D3D11" : "WebGPU", s.gs->adapterName().c_str(), w, h, cfg.scale,
-                 512u * cfg.scale, 512u * cfg.scale, cfg.forcedAspect, cfg.stretchToWindow ? " (stretch)" : "",
-                 (int)cfg.vsync, cfg.textureFilter, cfg.deinterlace, (int)cfg.flickerFilter);
+                 cfg.api == gsr::Config::Api::D3D11 ? "D3D11" : "WebGPU", s.gs->adapterName().c_str(), w, h,
+                 internalScale, 512u * internalScale, 512u * internalScale, cfg.forcedAspect,
+                 cfg.stretchToWindow ? " (stretch)" : "", (int)cfg.vsync, cfg.textureFilter, cfg.deinterlace,
+                 (int)cfg.flickerFilter);
     drakan_fpsmeter::setInfo(s.gs->adapterName(), (uint32_t)w, (uint32_t)h);
     if (wantFullscreen)
         s.setFullscreen(true);

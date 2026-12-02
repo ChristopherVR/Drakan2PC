@@ -547,10 +547,13 @@ inline void lightingReleaseHook(uint8_t* ram, R5900Context* ctx, PS2Runtime* rt)
     lightingReleaseOriginal(ram, ctx, rt);
 }
 inline void install(PS2Runtime& rt) {
-    // [video] frame_queue: the read-back and display-commit pipeline of runtime/ps2_readback.h (late reads and the
-    // frame queue) from the ini; PS2X_READBACK / PS2X_FRAME_QUEUE still override it.
-    ps2x_readback::configuredFrameQueue().store(drakan_cfg::getBool("video", "frame_queue", nullptr, false) ? 1 : 0,
-                                                std::memory_order_relaxed);
+    const bool knownStoreImage = drakan_region::build().identityAddresses && rt.hasFunction(0x1dbfa8u);
+    const bool frameQueue = drakan_cfg::getBool("video", "frame_queue", nullptr, false);
+    using ReadbackMode = ps2x_readback::Mode;
+    const auto readbackDefault = frameQueue        ? ReadbackMode::Late
+                                 : knownStoreImage ? ReadbackMode::Eager
+                                                   : ReadbackMode::Poll;
+    ps2x_readback::configuredMode().store(readbackDefault, std::memory_order_relaxed);
     const char* metricsValue = std::getenv("DRAKAN_FRAME_METRICS");
     const bool metrics = metricsValue && std::atoi(metricsValue) != 0;
     drakan_presentation::g_frameMetrics.enable(metrics);
@@ -641,16 +644,19 @@ inline void install(PS2Runtime& rt) {
     }
     // GS read-backs that do not stop the frame pipeline (PS2X_READBACK, runtime/ps2_readback.h). The addresses are the
     // PAL executable's.
-    if (drakan_region::build().identityAddresses && ps2x_readback::mode() != ps2x_readback::Mode::Poll &&
-        rt.hasFunction(0x1dbfa8u)) {
-        storeImageOriginal = rt.lookupFunction(0x1dbfa8u);
-        rt.replaceFunction(0x1dbfa8u, storeImageHook);
+    const auto readbackMode = ps2x_readback::mode();
+    if (knownStoreImage && readbackMode != ReadbackMode::Poll) {
+        if (readbackMode == ReadbackMode::Late) {
+            storeImageOriginal = rt.lookupFunction(0x1dbfa8u);
+            rt.replaceFunction(0x1dbfa8u, storeImageHook);
+        }
         ps2x_readback::setFinishPollPc(0x1dc668u);
-        std::fprintf(stderr, "[readback] %s%s\n",
-                     ps2x_readback::mode() == ps2x_readback::Mode::Late
-                         ? "late: a repeated small read gets the bytes of its previous read"
-                         : "eager: no FINISH poll, blocking read",
-                     ps2x_readback::verify() ? ", verified against the blocking read" : "");
+        std::fprintf(
+            stderr, "[readback] %s%s\n",
+            readbackMode == ReadbackMode::Late ? "late: a repeated small read gets the bytes of its previous read"
+                                               : "eager: no FINISH poll, blocking read",
+            readbackMode == ReadbackMode::Late && ps2x_readback::verify() ? ", verified against the blocking read"
+                                                                          : "");
     }
     // PS2X_FRAME_QUEUE: the flip worker (1d78f0) tests the VIF1 / GIF status and the DMA channels before every flip.
     if (drakan_region::build().identityAddresses && ps2x_readback::frameQueue() && rt.hasFunction(0x1d78f0u)) {

@@ -66,7 +66,8 @@ struct Config {
     std::string canvasSelector;
     uint32_t windowWidth = 0; // swapchain size (0 = query from hwnd)
     uint32_t windowHeight = 0;
-    uint32_t scale = 1; // internal resolution multiplier (1..8)
+    uint32_t scale = 1;     // internal resolution multiplier (1..8)
+    bool scaleAuto = false; // the supplied startup scale may be capped to suit the active adapter
     bool vsync = true;
     bool stretchToWindow = false; // false: keep display aspect (letterbox), true: fill window
     float forcedAspect = 0.0f;    // 0 = native (width/height of the DISPLAY rect); e.g. 4.0f/3.0f to force 4:3
@@ -422,6 +423,7 @@ public:
     void reset();
     const Stats& stats() const;
     std::string adapterName() const;
+    uint32_t autoScaleLimit() const;
     Config::Api api() const; // the renderer actually in use (never Auto)
     // The renderer lost its graphics device (driver reset or time-out, out of video memory, adapter removed) and
     // draws nothing more; *reason gets the driver's text. The host should tell the player and end the session.

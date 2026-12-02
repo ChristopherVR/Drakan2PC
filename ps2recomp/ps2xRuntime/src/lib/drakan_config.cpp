@@ -125,7 +125,8 @@ constexpr Entry kEntries[] = {
      "same renderer held to Vulkan, d3d11 = Direct3D 11 (Windows; DLSS and DXR ray tracing), sw = slow reference "
      "software renderer (env PS2X_GS)"},
     {"video", "scale", "auto",
-     "internal resolution multiplier 1..8; auto follows the fitted picture height (env PS2X_GS_SCALE)"},
+     "internal resolution multiplier 1..8; auto follows the fitted picture height and uses 1x on Direct3D 11 "
+     "shared-memory GPUs (env PS2X_GS_SCALE)"},
     {"video", "aspect", "4:3",
      "4:3 (original) | 16:9 | 21:9 | auto (= the window's shape): the 3D world gets a wider field of view, menus / "
      "movies / loading screens stay 4:3 | native | stretch (env DRAKAN_WS_ASPECT / PS2X_ASPECT)"},

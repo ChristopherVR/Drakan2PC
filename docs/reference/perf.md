@@ -998,3 +998,14 @@ that already matches its viewport. The 4K DLSS Quality comparison with Dota 2
 open pooled 100.16 FPS before and 100.88 FPS after across seven pairs. Both
 variants recorded zero presentation gaps over 33 ms. Same-frame 4K output
 matched byte for byte. [Profile and benchmark details](../journal/2026-11-21/rift-world-ray-geometry-preparation.md)
+
+## Integrated graphics and CPU readbacks (2026-12-02)
+
+Direct3D 11 Auto scale uses 1× on adapters that report unified memory.
+Reducing the scale lowers the size of render targets and the amount of
+work for rendering, uploads, and readbacks. A fixed scale gives players
+control over that tradeoff. Ray pipeline creation starts when a ray effect
+is enabled, so raster-only play skips shader and driver work for those
+effects. The PAL store-image routine now blocks for the current readback
+directly, freeing CPU time spent in the FINISH polling loop.
+[Low-end performance review](../journal/2026-12-02/low-end-performance.md)

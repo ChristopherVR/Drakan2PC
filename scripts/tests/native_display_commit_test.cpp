@@ -550,6 +550,21 @@ int main() {
         a.applyScaleRequest();
         a.gs->completeDisplayFrame();
         check(a.gs->internalScale() == 8 && !a.autoScale.enabled);
+
+        a.autoScale.limit = 1;
+        a.reqScale.store(0);
+        a.applyScaleRequest();
+        a.syncSizeTo(3840, 2160);
+        a.gs->completeDisplayFrame();
+        check(a.autoScale.requested == 1 && a.gs->internalScale() == 1);
+        const auto cappedApplied = a.gs->stats().liveApplied;
+        a.syncSizeTo(7680, 4320);
+        a.gs->completeDisplayFrame();
+        check(a.gs->stats().liveApplied == cappedApplied && a.gs->internalScale() == 1);
+        a.reqScale.store(2);
+        a.applyScaleRequest();
+        a.gs->completeDisplayFrame();
+        check(!a.autoScale.enabled && a.gs->internalScale() == 2);
     }
     viewportW = viewportH = 0;
     scaling.reset();

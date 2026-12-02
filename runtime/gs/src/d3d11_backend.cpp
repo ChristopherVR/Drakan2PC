@@ -75,8 +75,13 @@ inline void sceneModelsNoted(D3D11Backend::Impl& s) {
             s.surfaceBuilder->submitTask(std::move(prepare));
     }
 }
-inline bool rayDeviceMissing(D3D11Backend::Impl&, std::string&) {
+inline bool rayDeviceMissing(D3D11Backend::Impl&, [[maybe_unused]] std::string& status) {
+#ifdef GSR_HAVE_DXR_WATER
     return false;
+#else
+    status = "DXR water unavailable in this build (requires DXC and the D3D12 interop module)";
+    return true;
+#endif
 }
 inline surface::RayWater* acquireRayPass(D3D11Backend::Impl& s) {
     return s.rayPass();
@@ -96,6 +101,10 @@ constexpr const char* kRayImageSuffix = "";
 #undef GSR_IMPL
 
 namespace gsr {
+
+uint32_t D3D11Backend::autoScaleLimit() const {
+    return m_impl->autoScaleLimit;
+}
 
 void D3D11Backend::draw(const GsDrawState& st, const ClutBuf& clut, const DrawVertex* v, uint32_t count) {
     m_impl->pendingMotionBase = v;

@@ -2220,6 +2220,10 @@ bool Renderer::valid() const {
 std::string Renderer::adapterName() const {
     return m_impl->backend->adapterName();
 }
+
+uint32_t Renderer::autoScaleLimit() const {
+    return m_impl->backend->autoScaleLimit();
+}
 bool Renderer::deviceLost(std::string* reason) const {
     return m_impl->backend->deviceLost(reason);
 }

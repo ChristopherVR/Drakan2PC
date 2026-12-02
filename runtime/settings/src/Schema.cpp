@@ -219,9 +219,9 @@ void displayPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& e
     {
         SettingRow& r =
             b.row("video.scale", SettingKind::Choice, "Internal render scale",
-                  "Auto follows the visible picture height when you resize or enter fullscreen, up to 8x. A "
-                  "fixed scale stays unchanged. Higher scales sharpen rendering but cost performance; "
-                  "original artwork can remain soft.",
+                  "Auto follows the visible picture height, up to 8x, and uses 1x on Direct3D 11 shared-memory GPUs. "
+                  "Choose a fixed scale to set the resolution yourself. Higher scales sharpen rendering and cost "
+                  "performance.",
                   true, caps.internalResolution);
         r.choices.push_back({"auto", "Auto", true});
         for (int s = 1; s <= 8; ++s)

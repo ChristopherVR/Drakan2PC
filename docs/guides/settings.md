@@ -24,7 +24,7 @@ The supplied Windows `Play-Original30.cmd` launcher is another way to run the wo
 
 Choose a window size, internal render scale and aspect ratio. Widescreen widens the 3D view; menus and movies stay 4:3.
 
-Use F11 or Alt+Enter for borderless fullscreen on Windows. Increase render scale gradually: a larger scale increases GPU work and memory demand.
+Use F11 or Alt+Enter for borderless fullscreen on Windows. On Direct3D 11 shared-memory GPUs, **Auto** renders at the original 1× internal resolution and scales the result to the window. A fixed scale lets you trade frame rate and memory for a sharper image.
 
 ![Display settings in the native Linux player](https://github.com/ChristopherVR/Drakan2PC/releases/download/site-media-20261028/display-settings.jpg)
 

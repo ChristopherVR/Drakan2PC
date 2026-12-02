@@ -327,9 +327,14 @@ bool GSR_BACKEND::waterRenderingAvailable(std::string& status) const {
     auto& s = *m_impl;
     if (backend_hook::rayDeviceMissing(s, status))
         return false;
-    // The settings host asks from the window thread: never build or wait for the pass here, only start the background
-    // build or adopt the finished one (the renderer lock serialises this with the GS worker). "Starting" counts as
-    // available so the menu offers the effects; it re-reads its capabilities.
+    // The settings host queries capabilities during startup even with the effects disabled. Leave the option
+    // selectable and defer driver pipeline creation until an effect is requested.
+    if (!s.rayLoader.started() && !(s.modernWater || s.rayShadows || s.rayReflections || s.rayGlobalIllumination)) {
+        status = "Ray tracing off";
+        return true;
+    }
+    // Adopt the finished build or report that it is still running. The renderer lock serialises this with the GS
+    // worker.
     const auto* pass = backend_hook::acquireRayPass(s);
     if (!pass) {
         status = raystatus::kStarting;

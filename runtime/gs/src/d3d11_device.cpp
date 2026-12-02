@@ -2,13 +2,13 @@
 #include "d3d11_backend_impl.h"
 #include "shader_cache.h"
 
+#include <charconv>
 #include <cstring>
 
 namespace gsr {
 
 D3D11Backend::Impl::Impl(LocalMemory& m, const Config& c, Stats& s) : mem(m), cfg(c), st(s) {
     scale = std::clamp(c.scale, 1u, 8u);
-    initTexQuality();
     const RuntimeFlags& f = runtimeFlags();
     spriteFootprint = f.spriteFootprint;
     if (f.inventoryDrawLogDelay >= 0)
@@ -102,23 +102,45 @@ bool D3D11Backend::Impl::init() {
         flags |= D3D11_CREATE_DEVICE_DEBUG;
     const D3D_FEATURE_LEVEL lv[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0};
     D3D_FEATURE_LEVEL got{};
+    ComPtr<IDXGIAdapter> selected;
+    if (const char* value = std::getenv("GSR_D3D11_ADAPTER"); value && !cfg.forceWarp) {
+        UINT index = 0;
+        const char* end = value + std::strlen(value);
+        const auto parsed = std::from_chars(value, end, index);
+        ComPtr<IDXGIFactory1> factory;
+        if (parsed.ec != std::errc{} || parsed.ptr != end || FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory))) ||
+            FAILED(factory->EnumAdapters(index, &selected))) {
+            std::fprintf(stderr, "[gsr] invalid or unavailable DXGI adapter index '%s'\n", value);
+            return false;
+        }
+    }
+    const auto driver = selected ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE;
     HRESULT hr = E_FAIL;
     if (!cfg.forceWarp)
-        hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags, lv, 2, D3D11_SDK_VERSION, &dev, &got,
-                               &ctx);
+        hr = D3D11CreateDevice(selected.Get(), driver, nullptr, flags, lv, 2, D3D11_SDK_VERSION, &dev, &got, &ctx);
     if (FAILED(hr) && cfg.debugLayer) {
         flags &= ~D3D11_CREATE_DEVICE_DEBUG;
         if (!cfg.forceWarp)
-            hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags, lv, 2, D3D11_SDK_VERSION, &dev,
-                                   &got, &ctx);
+            hr = D3D11CreateDevice(selected.Get(), driver, nullptr, flags, lv, 2, D3D11_SDK_VERSION, &dev, &got, &ctx);
     }
-    if (FAILED(hr) && (cfg.allowWarp || cfg.forceWarp))
+    if (FAILED(hr) && !selected && (cfg.allowWarp || cfg.forceWarp))
         hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, flags, lv, 2, D3D11_SDK_VERSION, &dev, &got,
                                &ctx);
     if (FAILED(hr)) {
         std::fprintf(stderr, "[gsr] D3D11CreateDevice failed 0x%08lx\n", (unsigned long)hr);
         return false;
     }
+    // Render targets scale on both axes. Use native targets for Auto on shared-memory GPUs.
+    D3D11_FEATURE_DATA_D3D11_OPTIONS2 options{};
+    const char* umaScale = std::getenv("GSR_AUTO_SCALE_UMA");
+    if ((!umaScale || umaScale[0] != '0') &&
+        SUCCEEDED(dev->CheckFeatureSupport(D3D11_FEATURE_D3D11_OPTIONS2, &options, sizeof(options))) &&
+        options.UnifiedMemoryArchitecture) {
+        autoScaleLimit = 1;
+    }
+    if (cfg.scaleAuto)
+        scale = std::min(scale, autoScaleLimit);
+    initTexQuality();
     ctx.attach([](void* owner) { static_cast<Impl*>(owner)->foreignContext(); }, this);
     drawState.enable(runtimeFlags().drawStateCache.value_or(cfg.drawStateCache));
     velocitySkip = runtimeFlags().velocitySkip.value_or(cfg.velocitySkip);

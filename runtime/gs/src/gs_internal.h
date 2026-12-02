@@ -207,6 +207,7 @@ public:
     virtual bool init() = 0;
     virtual bool valid() const = 0;
     virtual std::string adapterName() const = 0;
+    virtual uint32_t autoScaleLimit() const { return 8; }
     // The backend lost its graphics device and cannot draw any more (reason for the log and the player). Backend
     // stops forwarding work once this is true; the host ends the session (gsr::Renderer::deviceLost).
     virtual bool deviceLost(std::string* /*reason*/ = nullptr) const { return false; }
@@ -316,6 +317,7 @@ public:
     bool init();
     bool valid() const;
     std::string adapterName() const;
+    uint32_t autoScaleLimit() const { return m_api->autoScaleLimit(); }
 
     // draw a triangle list
     void draw(const GsDrawState& st, const ClutBuf& clut, const DrawVertex* v, uint32_t count);
