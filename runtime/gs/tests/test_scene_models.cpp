@@ -109,6 +109,28 @@ int main(int argc, char** argv) {
             fading = run(s, &dark, four);
         assert(fading.lights[0].type == gsr::SceneLight::Point);
     }
+    {
+        using C = LightSelection::Candidate;
+        const C pillar{1, 2.f, {gsr::SceneLight::Point, {156672, 210077, 140288}, {1, 1, 1}, 3072.f * 3072.f}};
+        const C doorway{2, 3.f, {gsr::SceneLight::Point, {157556, 210329, 135175}, {1, 1, 1}, 8192.f * 8192.f}};
+        const LightSelection::Environment original{
+            {.125f, .125f, .125f}, true, {gsr::SceneLight::Directional, {0, 1, 0}, {.5f, .5f, .5f}}};
+        const float exterior[3]{156000, 210400, 135000};
+        auto lighting = original;
+        std::vector<C> points{pillar, doorway};
+        applyRiftPillarLighting(exterior, lighting, points);
+        assert(lighting.hasSun && lighting.ambient[0] == .125f && points.size() == 2 && points[1].score == 3.f);
+        const float threshold[3]{156000, 210400, 135936};
+        applyRiftPillarLighting(threshold, lighting, points);
+        assert(lighting.hasSun && lighting.ambient[0] == .375f && lighting.sun.color[0] == .25f);
+        assert(points.size() == 2 && points[0].score == 2.f && points[1].score == 1.5f);
+        const float inside[3]{154344, 210400, 139128};
+        lighting = original;
+        points = {pillar, doorway};
+        applyRiftPillarLighting(inside, lighting, points);
+        assert(!lighting.hasSun && lighting.ambient[0] == .625f);
+        assert(points.size() == 1 && points[0].key == pillar.key && points[0].light.color[0] == 1.f);
+    }
     Capture cache;
     assert(cache.capture(nullptr, 0, 1)->instances.empty());
     {

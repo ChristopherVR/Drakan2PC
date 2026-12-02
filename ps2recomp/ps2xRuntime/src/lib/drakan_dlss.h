@@ -27,7 +27,7 @@ void configure(gsr::Config& cfg);
 void attach(GsrBridge* bridge, gsr::Renderer* gs);
 void detach();
 void installSceneHooks(PS2Runtime& runtime);
-void noteNativeCharacterShadow(uint32_t object); // EE thread, selected visible caster, before native projection
+void noteNativeCharacterShadow(uint32_t object); // EE thread, native silhouette caster or drawn attachment
 void hostTick();                                 // optional bounded developer toggle sequence
 void commitDisplay(PS2Runtime& runtime);         // ordered complete native display transaction
 // Queues a reader for the GS local-to-host transfer set up by what was queued before (GsrBridge::readLocalToHostLater).

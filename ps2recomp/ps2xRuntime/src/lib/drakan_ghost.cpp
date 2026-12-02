@@ -121,6 +121,8 @@ uint32_t g_t1 = 0, g_t2 = 0, g_t3 = 0, g_channelDone = 0, g_handlerSlot = 0, g_w
 PS2Runtime::RecompiledFunction g_rynn = nullptr;
 PS2Runtime::RecompiledFunction g_renderObject = nullptr;
 PS2Runtime::RecompiledFunction g_characterProjector = nullptr;
+PS2Runtime::RecompiledFunction g_modelStrip = nullptr;
+uint32_t g_shadowStripReturn = 0;
 PS2Runtime::RecompiledFunction g_playSound = nullptr;
 uint32_t g_shadowedBody = 0;
 PS2Runtime::RecompiledFunction g_renderWorld = nullptr;
@@ -170,6 +172,15 @@ uint32_t resourceOf(const uint8_t* ram, uint32_t object) { // actor+8, for the s
     if (object + 12 <= PS2_RAM_SIZE)
         std::memcpy(&v, ram + object + 8, 4);
     return v;
+}
+
+void hookModelStrip(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
+    // The silhouette builder asks for a strip only after validating the model and its posed vertices.
+    // It keeps the actual drawn object in s2, including each attachment it draws separately.
+    const uint32_t caster = getRegU32(c, 31) == g_shadowStripReturn ? getRegU32(c, 18) : 0;
+    g_modelStrip(ram, c, rt);
+    if (caster && getRegU32(c, 2))
+        drakan_dlss::noteNativeCharacterShadow(caster);
 }
 
 void hookCharacterProjector(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
@@ -234,7 +245,8 @@ void hookCharacterProjector(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
                 std::fprintf(stderr, "[local-character] character shadow: %x -> selected body %x\n", source, caster);
             }
         }
-        drakan_dlss::noteNativeCharacterShadow(caster);
+        if (!g_modelStrip)
+            drakan_dlss::noteNativeCharacterShadow(caster);
         const uint32_t projector = getRegU32(c, 4);
         if (guest::isHeapPtr(guest::phys(projector), 0x3c) && drakan_ladder::grottoPlayer(ram, caster)) {
             const uint32_t vector = projector + 0x30;
@@ -1253,6 +1265,12 @@ void install(PS2Runtime& rt) {
     if (const uint32_t shadow = guestAddress(0x1ab890u); shadow && rt.hasFunction(shadow)) {
         g_characterProjector = rt.lookupFunction(shadow);
         rt.replaceFunction(shadow, &hookCharacterProjector);
+        const uint32_t strip = guestAddress(0x173658u);
+        g_shadowStripReturn = guestAddress(0x1ab71cu);
+        if (g_shadowStripReturn && strip && rt.hasFunction(strip)) {
+            g_modelStrip = rt.lookupFunction(strip);
+            rt.replaceFunction(strip, &hookModelStrip);
+        }
     }
     if (const uint32_t draw = guestAddress(0x139010u); draw && rt.hasFunction(draw)) {
         g_renderWorld = rt.lookupFunction(draw);

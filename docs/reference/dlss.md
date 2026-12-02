@@ -201,12 +201,16 @@ For a controlled Surdana comparison, run `python scripts/harness/shadow_review.p
 Both cases use the same placement, camera turns and lighting settings. Only the latter admits sky-class models
 to the ray scene. Check the face/left/right screenshots and the run receipts together.
 
-For characters, the native projector owns direct shadow casting when it is requested during the current world
-submission. The resolved visible caster and its lifetime generation are recorded, then published in an immutable
-model snapshot **before** EndWorld triggers the modern pass. DXR and WebGPU use a separate direct-caster mask;
-native-owned models remain shadow receivers, reflectors and contact-AO contributors. Unprojected models keep their
-ray shadows. Native rendering is retained if the modern pass fails; no previous-frame success feedback is used.
-This deliberately retains the original character silhouette rather than replacing it with a ray-traced silhouette.
+For characters, the native projector owns direct shadow casting for each model it draws into the silhouette during
+the current world submission. The silhouette's strip lookup records the visible body and each drawn attachment
+with its lifetime generation. An immutable model snapshot publishes that ownership before EndWorld triggers the
+modern pass. DXR and WebGPU use a separate direct-caster mask. Native-owned models remain shadow receivers,
+reflectors, and contact-AO contributors. Models absent from the native silhouette can still cast ray shadows.
+Native projection continues if the modern pass fails.
+
+In Rift Crystal's pillar chamber, the layer's directional light contributes fill and local point lights cast ray
+shadows. The ray lighting fades across the chamber entrances. See the
+[Rift Crystal comparison](../journal/2026-12-02/ootf-rift-crystal-shadows.md).
 
 `DRAKAN_NATIVE_CHARACTER_SHADOWS=0` remains an isolation switch: with no native projector requests, the same models
 regain direct ray casting. Settings changes and each new world submission recompute ownership. Evidence and the

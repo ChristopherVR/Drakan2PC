@@ -2,6 +2,7 @@
 #include "drakan_dlss.h"
 #include "gs/gs_scene_sync_profile.h"
 #include "drakan_config.h"
+#include "drakan_lifecycle.h"
 #include "drakan_vu1_hook.h"
 #include "drakan_scene_camera.h"
 #include "drakan_scene_geometry.h"
@@ -45,6 +46,7 @@ void setAssetSource(hle::IsoFs* fs) {
     reflectionAssets.source(fs);
 }
 namespace {
+bool g_riftCrystal = false; // EE thread
 GsrBridge* g_bridge = nullptr;
 gsr::Renderer* g_gs = nullptr;
 std::atomic<bool> g_tap{false};
@@ -192,7 +194,7 @@ void sceneSink(PS2Runtime& runtime, const gsr::SceneGuideCamera& camera, void*) 
                 capture.motionOnly = motionOnlyAllowed && lease->gs->sceneModelsMotionOnly();
                 capture.posedFused = drakan_scene_models::Capture::posedFusedDefault() && !gsr::dlssCanyonToggledOff();
                 auto models = capture.capture(runtime.memory().getRDRAM(), runtime.memory().guestRamInUse(), topology,
-                                              includeSkyForComparison);
+                                              includeSkyForComparison, g_riftCrystal);
                 shadowFrame.begin(models);
                 if (!wasOn || checks % 120 == 0)
                     std::fprintf(stderr,
@@ -320,6 +322,12 @@ void installSceneHooks(PS2Runtime& runtime) {
 }
 
 void attach(GsrBridge* bridge, gsr::Renderer* gs) {
+    static const auto levelListener =
+        drakan_lifecycle::subscribe(drakan_lifecycle::Kind::AfterLevelLoad, [](const drakan_lifecycle::Event& event) {
+            if (event.ok)
+                g_riftCrystal = event.level == "OotF 08 - Rift Crystal";
+        });
+    (void)levelListener;
     std::lock_guard<std::mutex> lock(g_mutex);
     g_bridge = bridge;
     g_gs = gs;

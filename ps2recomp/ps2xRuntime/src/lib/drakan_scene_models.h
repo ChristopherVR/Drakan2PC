@@ -463,6 +463,38 @@ private:
         }
     }
 };
+
+// The Rift Crystal pillar chamber and the two torch vestibules share one terrain layer.
+// The layer sun is indoor fill here. The doorway torches should not compete with
+// the pillar's own emitter or cast through the entire chamber via the native fill.
+inline void applyRiftPillarLighting(const float (&eye)[3], LightSelection::Environment& lighting,
+                                    std::vector<LightSelection::Candidate>& points) {
+    constexpr float west = 153600, east = 159744, south = 135168, north = 145408;
+    constexpr float low = 208900, high = 212500, doorway = 256;
+    const float across = std::min(eye[0] - west, east - eye[0]) / 512.f;
+    const float along = std::min(eye[2] - south, north - eye[2]) / 1536.f;
+    const float room = std::min({across, along, 1.f});
+    if (!(eye[1] >= low && eye[1] <= high && room > 0))
+        return;
+    if (lighting.hasSun) {
+        for (unsigned c = 0; c < 3; ++c) {
+            const float fill = lighting.sun.color[c] * room;
+            lighting.ambient[c] += fill;
+            lighting.sun.color[c] -= fill;
+        }
+        lighting.hasSun = room < 1;
+    }
+    std::erase_if(points, [&](LightSelection::Candidate& candidate) {
+        const auto& p = candidate.light.vector;
+        if (p[0] > west && p[0] < east && p[1] >= low && p[1] <= high && p[2] > south + doorway &&
+            p[2] < north - doorway)
+            return false;
+        candidate.score *= 1 - room;
+        for (float& channel : candidate.light.color)
+            channel *= 1 - room;
+        return room >= 1;
+    });
+}
 // 12b640's resource buckets, 189b38/18bb90's model faces and 1ec160/1ec8f0's
 // packed position selectors, zero-delimited strips and per-output-vertex UVs.
 class Capture {
@@ -1058,7 +1090,7 @@ public:
         ++liveEpoch;
     }
     std::shared_ptr<gsr::SceneModels> capture(const uint8_t* ram, uint32_t bytes, uint64_t scene,
-                                              bool includeSkyForComparison = false) {
+                                              bool includeSkyForComparison = false, bool riftCrystal = false) {
         auto out = std::make_shared<gsr::SceneModels>();
         out->level = scene;
         Reader r{ram, bytes};
@@ -1138,6 +1170,8 @@ public:
                         if (finite)
                             local.push_back({p, brightness * light.radiusSquared / distance, light});
                     }
+                if (riftCrystal)
+                    applyRiftPillarLighting(eye, environment, local);
             }
         }
         lights.apply(selected ? &environment : nullptr, std::move(local), out->lighting);
