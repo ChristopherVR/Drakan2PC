@@ -80,6 +80,7 @@ Scope g_scope;
 // Far scenery state (g_mutex).
 std::atomic<bool> g_sceneryOn{true};
 bool g_sceneryAllowed = false; // heap_extend on: more layers drawn means more draw blocks resident at once
+bool g_authoredSceneryOnly = false; // EE thread, latched on a successful level load
 PS2Runtime::RecompiledFunction g_origDraw = nullptr;
 PS2Runtime::RecompiledFunction g_origLookup = nullptr;
 uint32_t g_cacheBase = 0, g_cacheCount = 0;
@@ -373,8 +374,8 @@ void hookTerrainDraw(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
         const uint32_t terrain = GPR_U32(c, 4) & 0x1fffffffu;
         // Factor 1: far land, in converted levels only (their lists are the PC's, made for a shorter fog).
         const bool farLand = !(factor > rules::kOff) && g_farLandOn && drakan_texture_budget::convertedLevel();
-        if (g_sceneryAllowed && g_sceneryOn.load(std::memory_order_relaxed) && (factor > rules::kOff || farLand) &&
-            g_known && inGuest(terrain, 0x14)) {
+        if (!g_authoredSceneryOnly && g_sceneryAllowed && g_sceneryOn.load(std::memory_order_relaxed) &&
+            (factor > rules::kOff || farLand) && g_known && inGuest(terrain, 0x14)) {
             const uint32_t base = u32(ram, terrain + 8) & 0x1fffffffu, count = u32(ram, terrain + 0x10);
             const uint32_t view = u32(ram, kViewLayer);
             if (count && count <= kMaxEntries && view < count && inGuest(base, count * kLayerStride)) {
@@ -544,6 +545,14 @@ void install(PS2Runtime& rt) {
         g_origLookup = rt.lookupFunction(kCellLookup);
         rt.replaceFunction(kTerrainDraw, &hookTerrainDraw);
         rt.replaceFunction(kCellLookup, &hookCellLookup);
+        drakan_lifecycle::subscribe(drakan_lifecycle::Kind::AfterLevelLoad, [](const drakan_lifecycle::Event& e) {
+            if (!e.ok)
+                return;
+            // Rift Crystal's walls are models. The terrain-only sight test sees through them into other chambers.
+            g_authoredSceneryOnly = e.level == "OotF 08 - Rift Crystal";
+            if (g_log && g_authoredSceneryOnly)
+                std::fprintf(stderr, "[view-distance] %s uses its authored scenery lists\n", e.level.c_str());
+        });
     }
     g_installed = true;
     std::fprintf(stderr, "[view-distance] installed (view distance x%.2f, far scenery %s)\n", g_factor.load(),

@@ -440,6 +440,28 @@ int main(int argc, char** argv) {
         assert(read() == on);
     }
     std::cout << "Static world, static/per-frame split and rebase match per-frame submission\n";
+    {
+        using namespace gsr::surface;
+        const std::span<const Triangle> all(triangles);
+        auto unused = triangles[2];
+        unused.shadowGeometry = false;
+        const std::array<Triangle, 1> reconstructed{unused};
+        gsr::SceneModels lighting;
+        lighting.lighting.ambient[0] = lighting.lighting.ambient[1] = lighting.lighting.ambient[2] = .5f;
+        RayOptions effects{true, true};
+        effects.requireWaterCoverage = true;
+        effects.materialReflections = true;
+        water.setStaticWorld(all, 4, 4);
+        clear(depth.Get(), {32.f / 200, 0, 0, 0});
+        assert(water.render(color.Get(), depth.Get(), output.Get(), c, {}, 1, true, {}, &lighting, effects));
+        const auto dry = read();
+        assert(dry != read(color.Get()));
+        assert(water.render(color.Get(), depth.Get(), output.Get(), c, reconstructed, 1, true, {}, &lighting, effects));
+        assert(read() == dry);
+        clear(depth.Get(), {.001f, 0, 0, 0});
+        water.setStaticWorld({}, 0, 0);
+        std::cout << "Dry ray lighting ignores reconstructed geometry without visible water\n";
+    }
     // A water-scope pass reconstructed as fallback reflection geometry lies tilted through the water plane (its GS
     // depth scale differs). Rays leaving the surface must not reflect off it where it rises above the water.
     {

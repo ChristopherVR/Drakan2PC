@@ -471,6 +471,7 @@ struct RayWater::Impl {
         std::span<const uint32_t> alphaCoverage;
         uint32_t counts[3]{};      // frame triangles per instance group (0 dry, 1 water coverage, 2 native water)
         uint32_t totalCounts[3]{}; // ... with the static world
+        uint32_t omittedFrameTriangles = 0;
         uint32_t texturedTriangles = 0;
         std::vector<uint32_t> modelOffsets; // first attribute slot of each model mesh
         std::set<uint64_t> usedMeshes, usedTopologies;
@@ -1283,6 +1284,15 @@ void RayWater::Impl::packGeometry(Job& job, PassWork& w) {
         w.staticTotal = s.staticCounts[0] + s.staticCounts[1] + s.staticCounts[2];
         s.passStats.rebase = rebuildStatic ? (s.rebaseReuse ? 2 : 1) : 0;
         s.passStats.step(PassStats::kStatic);
+        const bool staticWaterVisible =
+            s.staticCounts[1] || (s.staticCounts[2] && !job.options.requireWaterCoverage);
+        // Unvalidated frame geometry is excluded by the land ray masks. Only water reflections can see it.
+        if (!w.validatedFrame && !job.triangles.empty() && !staticWaterVisible && !job.gpuSlots &&
+            job.diagnosticDump.empty() && runtimeFlags().raySkipUnusedFrame &&
+            std::none_of(job.triangles.begin(), job.triangles.end(), [](const Triangle& t) { return t.water; })) {
+            w.omittedFrameTriangles = uint32_t(job.triangles.size());
+            job.triangles.clear();
+        }
         packFrameTriangles(job, w);
     }
     s.passStats.step(PassStats::kFrame);
@@ -2448,7 +2458,7 @@ void RayWater::Impl::submitPass(Job& job, PassWork& w, Frame& frame) {
         frame.timedWidth = uint32_t(job.width);
         frame.timedHeight = job.height;
         frame.timedEffects = w.params.effects[3] | (w.nativeOpaque ? 1u << 17 : 0u);
-        frame.timedRejectedTriangles = w.validatedFrame ? 0 : w.counts[0];
+        frame.timedRejectedTriangles = w.validatedFrame ? 0 : w.counts[0] + w.omittedFrameTriangles;
         frame.timedCachedCompose = w.transportEnabled && s.cachedCompose;
         frame.timedDryCompose = w.useDryCompose;
         frame.timedUploadBytes = w.stagingBytes;

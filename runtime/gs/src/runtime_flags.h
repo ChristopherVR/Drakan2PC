@@ -67,6 +67,7 @@ struct RuntimeFlags {
     bool rayAcceptedAlpha = true;       // GSR_RAY_ACCEPTED_ALPHA=0: resample nonblended hits after acceptance
     bool rayZeroAmbient = true;         // GSR_RAY_ZERO_AMBIENT=0: trace AO even when its light contribution is zero
     bool rayPruneRejected = true;       // GSR_RAY_PRUNE_REJECTED=0: traverse batches rejected by every hit test
+    bool raySkipUnusedFrame = true;     // GSR_RAY_SKIP_UNUSED_FRAME=0: still pack unused dry frame triangles
     bool rtUploadSpecialize = true;     // GSR_RT_UPLOAD_SPECIALIZE=0: variable-scale CPU upload expansion
     bool rayUploadCache = true;         // GSR_RAY_UPLOAD_CACHE: first-char != '0'; exact attribute dirty ranges
     bool rayShadows = false;            // GSR_RAY_SHADOWS: not-"0"; default off

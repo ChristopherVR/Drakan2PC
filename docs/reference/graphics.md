@@ -488,9 +488,10 @@ the sky showed through, cut along layer edges. At `view_distance` 1 in a convert
 (`drakan_texture_budget::convertedLevel`) the same swap gives the draw the view layer's own list plus the unlisted
 floors and ceilings visible across the current fog range plus the engine's two-cell margin. The search starts at the
 camera cell (2,048 units across), using the corners and centre at the top of a 1,024-unit height bin for line of sight.
-The renderer caches these lists per terrain layout, fog range, view layer and camera cell. Gameplay and collision use
-the authored lists. `DRAKAN_FAR_LAND_REACH` can cap the search for performance comparisons. With far scenery enabled,
-`game_texture_cache_kb = auto` gives converted levels 16 MB.
+The renderer caches these lists per terrain layout, fog range, view layer and camera cell. Rift Crystal uses its
+authored lists at every view distance because the terrain search cannot see the model walls between chambers.
+Gameplay and collision use the authored lists. `DRAKAN_FAR_LAND_REACH` can cap the search for performance comparisons.
+With far scenery enabled, `game_texture_cache_kb = auto` gives converted levels 16 MB.
 [distance view](../journal/2026-11-16/ootf-distance-view.md).
 
 Object `+0xf8` comes from the model's 0x0200 float (`shading & 0x20000`), from `radius * 70.71` (`0x17f8d8`) or from a
