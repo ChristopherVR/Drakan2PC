@@ -35,6 +35,11 @@ it('renders distinct antialiased crystal art and shares Fire art with its level 
         expect([...rgba.subarray(0, 4)]).toEqual([0, 0, 0, 0]);
         expect(rgba.some((value, i) => i % 4 === 3 && value > 0 && value < 255)).toBe(true);
     }
+    const { width, rgba } = decodePng(lightning!);
+    const alpha = rgba.filter((_, i) => i % 4 === 3);
+    const tip = alpha.findIndex((a) => a >= 128);
+    const base = alpha.length - 1 - alpha.reverse().findIndex((a) => a >= 128);
+    expect(Math.abs((tip % width) - (base % width))).toBeLessThan(4);
 });
 
 describe('buildOotfPack arena pictures', () => {

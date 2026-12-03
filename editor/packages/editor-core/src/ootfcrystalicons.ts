@@ -69,12 +69,14 @@ function paintLightning(paint: Paint): void {
 
 function renderCrystal(element: Element): Uint8Array {
     const source = new Uint8Array(canvas * canvas * 4);
-    const tilt = element === 'lightning' ? -38 : designs[element].tilt;
+    const upright = element === 'lightning';
+    const tilt = upright ? 0 : designs[element].tilt;
     const angle = (tilt * Math.PI) / 180;
     const cos = Math.cos(angle), sin = Math.sin(angle);
-    const scale = canvas / 88;
+    const scale = canvas / (upright ? 104 : 88);
+    const centerX = canvas / 2 - (upright ? 4 * scale : 0);
     const transform = ([x, y]: Point): Point => [
-        canvas / 2 + (x * cos - (y + 4) * sin) * scale,
+        centerX + (x * cos - (y + 4) * sin) * scale,
         canvas / 2 + (x * sin + (y + 4) * cos) * scale,
     ];
 

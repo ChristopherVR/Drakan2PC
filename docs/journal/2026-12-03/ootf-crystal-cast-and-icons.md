@@ -30,3 +30,8 @@ crystal models.
 
 The installed revision 10 pack replaced only the Lightning icon and the cast's key data. A new replay of the 43 HP
 Rift Crystal save showed the corrected grip and inventory icon. Lightning cast once and Rynn stayed at 43 HP.
+
+The Lightning icon and the held model now point up. In the earlier clip's overhead pose, the weapon's tip axis was
+almost horizontal even though Rynn's hands were above her head. The revised shared clip turns her right wrist as she
+raises the crystal and solves the left hand against the rotated handle. A replay shows both hands closed around the
+upright Lightning Crystal during the hold. Lightning cast once and Rynn stayed at 43 HP.
