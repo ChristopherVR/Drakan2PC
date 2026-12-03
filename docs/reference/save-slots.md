@@ -1,5 +1,9 @@
 # Save pages (16 slots), title "Quit", text-bound menu hit areas
 
+## Order of the Flame corridor visibility
+
+Toggle Visibility groups can contain opposing sets of Ground Objects that start with different visibility. The PAL save stores the first linked object's state. On restore, the runtime uses that state to recover whether the group was flipped and applies that phase to each piece's starting visibility. This keeps the alternate wall panels complementary in Rift Crystal, including on existing saves. See [the Slot 1 corridor review](../journal/2026-12-03/ootf-rift-slot1-wall-ceiling.md#save-restore-keeps-complementary-walls).
+
 ## Overlapping level-name copies (issue #21)
 
 The guest `strcpy` stub bounds its source scan and destination to their contiguous guest-memory windows, measures
