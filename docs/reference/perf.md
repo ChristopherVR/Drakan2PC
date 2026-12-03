@@ -1025,3 +1025,14 @@ match and the view changes only slightly. In five pairs on the same Release
 executable under CPU contention, the saved view went from 23.86 to 35.55 world
 FPS and from 47.22 to 31.99 ms at the 99th percentile.
 [Staggered highlight measurements](../journal/2026-12-03/ootf-rift-corridor-performance.md#staggered-highlights-on-static-masonry)
+
+## Order of the Flame survey at the player's settings (2026-12-03)
+
+At 2560x2560 internal with ray water, reflections and shadows, most Order of the Flame levels are GPU bound (97 to
+98 %); the Wartok Canyons and Ruined Village starts are bound by the GS worker, the Mines and the Rift Crystal
+corridor by the game thread. The GS worker read every vertex back from write-combined vertex buffer memory in the
+right clip-guard pass (20 % of its samples at Wartok); it now reads the source copy. The GS worker shortcuts
+(`GSR_CPU_CUTS`) are on by default after 0 differences in 19 million verified shortcuts. The model relight vertex
+loop `0x1870a0` runs natively (`[video] native_vertex_lighting`, bit-exact over 9.7 million colours). On the GPU the
+ray composition pass (6 to 6.6 ms of a 12 ms frame where water is in view) is the largest single cost.
+[Survey and measurements](../journal/2026-12-03/perf-survey.md)

@@ -1127,10 +1127,12 @@ void GSR_IMPL::mapVertices(Draw& d) {
     constexpr float clipGuard = 2.0f / 16.0f;
     if (engineWorldOpen && d.zte && d.ztst >= 2 && !(s.flags & (DF_SPRITE | DF_LINE | DF_POINT)) && d.sx0 == 0 &&
         d.sx1 + 1 == static_cast<int>(rt->w) && d.maxx >= rightEdge - clipGuard) {
+        // Test the source copy: `mapped` is write-combined upload memory on Direct3D 11, and reading it back stalls
+        // on every vertex (a fifth of the GS worker in the Wartok Canyons start view). Only the stores go there.
         for (uint32_t i = 0; i < count; ++i) {
-            float& x = mapped[i].x;
+            const float x = v[i].x;
             if (x >= rightEdge - clipGuard && x < rightEdge)
-                x = rightEdge;
+                mapped[i].x = rightEdge;
         }
     }
     if (d.inventoryFontShadow) {

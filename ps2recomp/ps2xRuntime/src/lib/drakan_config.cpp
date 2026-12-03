@@ -238,6 +238,10 @@ constexpr Entry kEntries[] = {
     {"video", "terrain_detail", "0",
      "1 = fine surface detail and large-scale variation on the ground and mountains, fixed in the world (Direct3D 11 "
      "renderer); 0 = the terrain exactly as before (env GSR_TERRAIN_DETAIL)"},
+    {"video", "native_vertex_lighting", "1",
+     "1 = the lighting of models with smooth shading is worked out by native code (the same colours, much less work "
+     "for the game thread); 0 = by the game's own recompiled code; needs a restart (PAL only; env "
+     "DRAKAN_NATIVE_VERTEX_LIGHTING)"},
     {"video", "draw_state_cache", "1",
      "1 = the Direct3D 11 renderer sets only the drawing state that changed since the previous draw (less work per "
      "draw, most with DLSS on ground made of many small pieces); 0 = every state set for every draw, as before. Same "

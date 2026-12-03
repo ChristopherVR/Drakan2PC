@@ -321,7 +321,7 @@ void GSR_IMPL::endFrame() {
             if (r->dirty && r->drawFrame + 1 == frame && rt_sync::lazySyncTarget(*r))
                 prefetchReadback(*r, true);
     ++frame;
-    // GSR_CPU_CUTS=1 (opt-in until its gain is measured): the texture resolve and target refresh shortcuts.
+    // GSR_CPU_CUTS (on by default, 0 = off): the texture resolve and target refresh shortcuts.
     cpuCutsOld = !runtimeFlags().cpuCuts || cpuOffloadToggledOff();
     if (runtimeFlags().cpuOffloadVerify && frame % 600 == 0)
         std::fprintf(stderr,

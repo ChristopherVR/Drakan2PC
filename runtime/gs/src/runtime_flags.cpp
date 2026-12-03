@@ -306,7 +306,7 @@ RuntimeFlags parse() {
     if (const char* e = env("GSR_SEAMFIX"))
         f.seamFix = e[0] != '0';
     if (const char* v = env("GSR_CPU_CUTS"))
-        f.cpuCuts = v[0] == '1';
+        f.cpuCuts = v[0] != '0';
     if (const char* v = env("GSR_CPU_OFFLOAD_VERIFY"))
         f.cpuOffloadVerify = v[0] == '1';
     if (const char* value = env("GSR_PROFILE")) {
