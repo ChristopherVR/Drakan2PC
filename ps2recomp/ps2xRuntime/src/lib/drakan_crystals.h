@@ -14,6 +14,7 @@
 #include <vector>
 
 class PS2Runtime;
+struct R5900Context;
 namespace drakan_input {
 class IGuest;
 }
@@ -23,6 +24,7 @@ namespace drakan_crystals {
 // The `gameplay/crystals.ini` texts of the enabled packs (ModManager::crystalFiles), in load order.
 void setTables(const std::vector<std::pair<std::string, std::string>>& files);
 void install(PS2Runtime& rt);
+void selectUseMotion(uint8_t* rdram, R5900Context& context);
 // Every PadMgr update on the EE thread; `gameplay` = the world is running (no menu or inventory screen).
 void beforePadMgr(drakan_input::IGuest& guest, uint8_t* rdram, bool gameplay);
 

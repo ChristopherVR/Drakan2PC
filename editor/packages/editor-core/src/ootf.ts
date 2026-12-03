@@ -37,40 +37,9 @@ import {
     type MarkerKind,
     type Vec3,
 } from './arena.ts';
-import { encodePng } from './cover.ts';
 import { buildManifestToml, ModError, MOD_MAX_ENTRY, zipModFiles, type ModMeta } from './mod.ts';
 
-/** Crystal inventory sprites from PC bitmap 6, which is Dragon.rrc texture 4135. */
-export async function ootfCrystalIcons(
-    src: PcFileSource,
-    classes: readonly { name: string; file: string; classId: number; rfl: number }[],
-): Promise<Record<string, Uint8Array>> {
-    // The PC uses one-based icon indices and 32-pixel, four-column tiles.
-    const indices = new Map([
-        ['Lightning Crystal', 9],
-        ['Ice Crystal', 10],
-        ['Fire Crystal', 11],
-        ['FIRE!', 11],
-    ]);
-    const raw = await src.read('Dragon.rrc');
-    if (!raw) return {};
-    const texture = await readPcTexture(await SrscReader.fromBytes(raw), 4135);
-    if (isSkip(texture) || texture.image.width !== 128 || texture.image.height !== 128) return {};
-    const files: Record<string, Uint8Array> = {};
-    for (const item of classes) {
-        const index = indices.get(item.name.trim());
-        if (item.file !== 'RESOURES.ODB' || item.rfl !== 171 || index === undefined) continue;
-        const x = ((index - 1) % 4) * 32;
-        const y = Math.floor((index - 1) / 4) * 32;
-        const rgba = new Uint8Array(32 * 32 * 4);
-        for (let row = 0; row < 32; row++) {
-            const start = ((127 - y - row) * 128 + x) * 4;
-            rgba.set(texture.image.rgba.subarray(start, start + 32 * 4), row * 32 * 4);
-        }
-        files[`previews/ootf-crystal-${item.classId}.png`] = encodePng(32, 32, rgba, 4);
-    }
-    return files;
-}
+export { ootfCrystalIcons } from './ootfcrystalicons.ts';
 
 /** Read the original credits text and artwork from the player's Dragon.rrc. */
 export async function ootfCredits(src: PcFileSource): Promise<{

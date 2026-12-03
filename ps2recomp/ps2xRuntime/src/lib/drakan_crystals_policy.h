@@ -3,6 +3,7 @@
 // guest access (drakan_crystals.cpp uses it; scripts/tests crystals_policy covers it).
 //
 //   format = 1
+//   animation = 2512      ; optional SYSTEM.ADB clip, shared by the rows in this file
 //   [crystal 0x34200]      ; the crystal's resource id (level dependency << 16 | class id)
 //   effect = 0x20c07       ; the resource id of the effect class
 //   kind = fire            ; for the log
@@ -20,6 +21,7 @@ namespace drakan_crystals {
 struct Crystal {
     uint32_t effect = 0;
     std::string kind, name;
+    uint16_t animation = 0; // SYSTEM.ADB clip, optional on earlier packs
 };
 
 // The engine message a usable item gets when it is used (the mana power-up's handler 392aa0 adds its Mana Boost only
@@ -49,10 +51,12 @@ inline bool parseNumber(const std::string& text, uint32_t& out) {
 inline size_t parseCrystalTable(const std::string& text, std::map<uint32_t, Crystal>& out) {
     size_t rows = 0;
     uint32_t current = 0;
-    bool inCrystal = false;
+    uint32_t animation = 0;
+    bool inCrystal = false, inHeader = true;
     Crystal pending;
     auto flush = [&]() {
         if (inCrystal && current && pending.effect) {
+            pending.animation = static_cast<uint16_t>(animation);
             out[current] = pending;
             ++rows;
         }
@@ -74,6 +78,7 @@ inline size_t parseCrystalTable(const std::string& text, std::map<uint32_t, Crys
         if (line.empty())
             continue;
         if (line.front() == '[') {
+            inHeader = false;
             flush();
             const size_t close = line.find(']');
             const std::string head =
@@ -83,9 +88,15 @@ inline size_t parseCrystalTable(const std::string& text, std::map<uint32_t, Crys
             continue;
         }
         const size_t eq = line.find('=');
-        if (!inCrystal || eq == std::string::npos)
+        if (eq == std::string::npos)
             continue;
         const std::string key = drakan_text::trim(line.substr(0, eq)), value = drakan_text::trim(line.substr(eq + 1));
+        if (!inCrystal) {
+            uint32_t v = 0;
+            if (inHeader && key == "animation" && parseNumber(value, v) && v <= 0xffff)
+                animation = v;
+            continue;
+        }
         if (key == "effect") {
             uint32_t v = 0;
             if (parseNumber(value, v))

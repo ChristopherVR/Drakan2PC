@@ -137,7 +137,7 @@ constexpr uint32_t kCameraRays = 0x21ad48u, kCameraObjects = 0x21b280u;
 uint32_t g_followCamera = 0;
 bool g_followTarget = false;
 float g_followTargetAt[3] = {};
-PS2Runtime::RecompiledFunction g_origBowAttackReset = nullptr, g_origBowShotMotion = nullptr;
+PS2Runtime::RecompiledFunction g_origBowAttackReset = nullptr, g_origPlayerMotion = nullptr;
 PS2Runtime::RecompiledFunction g_origBowSightController = nullptr, g_origBowSightGuard = nullptr;
 PS2Runtime::RecompiledFunction g_origBowSightClose = nullptr, g_origBowSightFinalize = nullptr;
 bool g_bowSightControls = false;
@@ -1477,8 +1477,10 @@ void hookBowAttackReset(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 }
 
 // FUN_0032cf30 (f12..f14 blend/start/rate, a0 = player, a1 = motion, a2 = channel): the player's motion setter.
-// Only attack start's first archer-clip call (return 0x301b7c) is considered; see InputModule::bowShotChannel.
-void hookBowShotMotion(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
+// The bow channel override applies to attack start's first archer-clip call (return 0x301b7c).
+void hookPlayerMotion(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
+    if (c->pc == 0x32cf30u)
+        drakan_crystals::selectUseMotion(rdram, *c);
     if (c->pc == 0x32cf30u && bowLog2())
         ilog("[bow] motion call: ret=%x player=%x source=%x channel=%u\n", getRegU32(c, 31), getRegU32(c, 4),
              getRegU32(c, 5), getRegU32(c, 6));
@@ -1489,7 +1491,7 @@ void hookBowShotMotion(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         const uint32_t channel = module().bowShotChannel(g, getRegU32(c, 4), getRegU32(c, 31), 0);
         SET_GPR_U32(c, 6, channel);
     }
-    g_origBowShotMotion(rdram, c, rt);
+    g_origPlayerMotion(rdram, c, rt);
 }
 
 // FUN_0020e6c8 (a0 = bow object): launches the nocked arrow along its matrix, retargeted for a native target.
@@ -1912,9 +1914,9 @@ void drakanInstallInput(PS2Runtime& rt) {
         g_origBowAttackReset = rt.lookupFunction(0x307198u);
         if (g_origBowAttackReset && !(skip & 64))
             rt.replaceFunction(0x307198u, &hookBowAttackReset);
-        g_origBowShotMotion = rt.lookupFunction(0x32cf30u);
-        if (g_origBowShotMotion && !(skip & 64))
-            rt.replaceFunction(0x32cf30u, &hookBowShotMotion);
+        g_origPlayerMotion = rt.lookupFunction(0x32cf30u);
+        if (g_origPlayerMotion && !(skip & 64))
+            rt.replaceFunction(0x32cf30u, &hookPlayerMotion);
         if (!(skip & 64))
             installBowSightControls(rt);
         installNoArrowsHook(rt);
@@ -1948,9 +1950,9 @@ void drakanInstallPortableMenuHooks(PS2Runtime& rt) {
         g_origBowAttackReset = rt.lookupFunction(0x307198u);
         if (g_origBowAttackReset)
             rt.replaceFunction(0x307198u, &hookBowAttackReset);
-        g_origBowShotMotion = rt.lookupFunction(0x32cf30u);
-        if (g_origBowShotMotion)
-            rt.replaceFunction(0x32cf30u, &hookBowShotMotion);
+        g_origPlayerMotion = rt.lookupFunction(0x32cf30u);
+        if (g_origPlayerMotion)
+            rt.replaceFunction(0x32cf30u, &hookPlayerMotion);
         installBowSightControls(rt);
         installNoArrowsHook(rt);
         installBowHudHooks(rt);

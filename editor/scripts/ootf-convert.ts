@@ -509,7 +509,7 @@ const pack = await buildOotfPack(
         extraFiles: {
             ...res.files,
             ...credits?.files,
-            ...(await ootfCrystalIcons(src, res.classPlan?.synthesized ?? [])),
+            ...ootfCrystalIcons(res.classPlan?.synthesized ?? []),
         },
     },
 );

@@ -936,6 +936,7 @@ writes a table the runtime acts on (formats `ootfcrystal.ts`, runtime `drakan_cr
 
 ```
 format = 1
+animation = 2512       ; optional Rynn use clip id in SYSTEM.ADB (pack-specific)
 [crystal 0x342a3]      ; the crystal class (resource id: database index << 16 | class id, Resources = bank 3)
 effect = 0x40c07       ; the class spawned at Rynn on each use
 kind = fire            ; for the log
@@ -945,11 +946,16 @@ name = Fire Crystal    ; for the log
 The runtime hooks the power-up's message handler (`392aa0`); on the use message (`0x10cb`) of a listed crystal it queues
 one effect and, once the game is back in play (inventory closed), spawns it at Rynn through the engine's public spawn
 `0x181ad8` with Rynn as the owner. The native use still runs (one charge consumed; the hidden mana refill is harmless).
+With an animation set, the shared inventory and quick-slot use action selects a two-handed overhead lift for a listed
+crystal. The pack appends the clip to SYSTEM.ADB and keeps the native use clock, with Rynn holding the crystal overhead
+when the use message is sent. The Modern Inventory and quick inventory strip load the 192-pixel crystal artwork from
+`previews/ootf-crystal-<classId>.png`.
 The converted campaign casts the PC Fire Crystal FX (a native FX.ODB class: a ring of fire that burns what it reaches),
 Rynn's Ice Ring for the Ice Shield (it freezes and hurts; the PS2 Frost Shield draws and does nothing when spawned alone)
 and the Lightning Blade's secondary-attack generator for the charged bolt (two seeking bolts, no hold-to-charge). Log:
 `[crystals] <name> (resource ...) used`, `effect ... spawned at Rynn`. `DRAKAN_CRYSTALS=0` turns it off. PAL only.
-Journal `docs/journal/2026-11-16/ootf-fire-crystal.md`.
+See the [original effect investigation](../journal/2026-11-16/ootf-fire-crystal.md) and
+[cast and icon verification](../journal/2026-12-03/ootf-crystal-cast-and-icons.md).
 
 ### Alwarren barrier crystal flames and fountain
 

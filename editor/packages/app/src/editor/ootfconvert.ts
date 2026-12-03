@@ -222,7 +222,7 @@ export async function runConversion(
         extraFiles: {
             ...result.files,
             ...credits?.files,
-            ...(await ootfCrystalIcons(src, result.classPlan?.synthesized ?? [])),
+            ...ootfCrystalIcons(result.classPlan?.synthesized ?? []),
         },
     });
     if (credits && !credits.files['credits/credits.txt'])

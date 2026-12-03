@@ -1,0 +1,18 @@
+# Order of the Flame crystal cast and icons
+
+Fire, Ice and Lightning Crystal previews use new 192×192 RGBA artwork in the Modern Inventory and the quick inventory
+strip. The converter renders the gem facets and metal mounts with antialiased edges. The crystal heads have distinct
+shapes and elemental colors. The Fire Crystal and its `FIRE!` level alias share one image.
+
+The Fire quick-slot replay showed Rynn playing the native potion clip on the upper-body layer. The original game data
+for the PS2 staff raise supplied a standing motion with both hands above Rynn's head and close together. The converter
+uses the raise and samples it back to the starting pose, with a hold across activation. It appends the result to
+SYSTEM.ADB after the scene clips and records the resulting ID in `gameplay/crystals.ini`. The PAL runtime selects it when
+the use action has attached a listed crystal. It keeps the clip going through item detachment and preserves the native
+2.7-second use clock, charge consumption and the existing effect and caster protection paths.
+
+Verified in the installed PAL build using private Rift Crystal quicksave copies. The Fire quick slot used one charge
+(10 to 9). The Ice and Lightning inventory actions also used one charge each (9 to 8 and 4 to 3). Each selected the
+overhead clip, spawned its effect once and left Rynn at 100 HP. The newer quicksave also cast Lightning from its existing
+quick slot and kept Rynn at 43 HP. The Invulnerability Potion used its charge and played `DrinkPotion`. Screenshots
+confirmed the new images at 3840×2160 and the Fire and Ice overhead poses during activation.

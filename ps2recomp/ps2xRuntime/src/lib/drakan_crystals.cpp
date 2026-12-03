@@ -187,6 +187,54 @@ void stage2(uint8_t* ram, R5900Context* c, PS2Runtime*) {
 
 } // namespace
 
+void selectUseMotion(uint8_t* ram, R5900Context& c) {
+    constexpr uint32_t kBeginUse = 0x30386cu, kContinueUpperBodyMotion = 0x325500u, kDrinkPotion = 0x2081bu;
+    const uint32_t caller = getRegU32(&c, 31);
+    if (!g_enabled || getRegU32(&c, 5) != kDrinkPotion || (caller != kBeginUse && caller != kContinueUpperBodyMotion))
+        return;
+
+    const uint32_t player = getRegU32(&c, 4);
+    const uint32_t handle = guest::readHeap32(ram, player + 0x80u);
+    const uint32_t ctx = guest::readHeap32(ram, kContextPtr);
+    if (!ramPtr(handle) || handle != guest::readHeap32(ram, ctx + 0x4b0u))
+        return;
+
+    if (caller == kBeginUse) {
+        // The native use action has attached the selected item to Rynn's right hand by this point.
+        const uint32_t itemRef = guest::readHeap16(ram, player + 0xed0u);
+        if (!itemRef || itemRef > guest::readHeap32(ram, ctx + 0x84u))
+            return;
+        const uint32_t registry = guest::readHeap32(ram, ctx + 0x7cu);
+        const uint32_t item = guest::readHeap32(ram, registry + (itemRef - 1u) * 8u);
+        const uint32_t rec = recordOf(ram, item);
+        std::lock_guard<std::mutex> lock(g_mutex);
+        const auto it = g_table.find(guest::readHeap32(ram, rec));
+        if (it != g_table.end() && it->second.animation) {
+            SET_GPR_U32(&c, 5, (kDrinkPotion & 0xffff0000u) | it->second.animation);
+            logf("%s: overhead use (clip %x)", it->second.name.c_str(), getRegU32(&c, 5));
+        }
+    } else {
+        // Continue the same clip after the game dispatches use and detaches the item. The motion setter
+        // is called every tick with the native potion clip and the time already reached on that layer.
+        const uint32_t model = guest::readHeap32(ram, handle + 0x50u);
+        const uint32_t layers = guest::readHeap32(ram, model + 0xdcu);
+        const uint32_t records = guest::readHeap32(ram, model + 0xe8u);
+        const auto layer = getRegU32(&c, 6);
+        if (!ramPtr(layers) || !ramPtr(records) || layer >= 64)
+            return;
+        const auto row = static_cast<int16_t>(guest::readHeap16(ram, layers + layer * 2u));
+        if (row < 0 || row >= 64)
+            return;
+        const uint32_t active = guest::readHeap32(ram, records + row * 0x80u + 0x50u);
+        std::lock_guard<std::mutex> lock(g_mutex);
+        const auto it = std::find_if(g_table.begin(), g_table.end(), [&](const auto& entry) {
+            return entry.second.animation && active == ((kDrinkPotion & 0xffff0000u) | entry.second.animation);
+        });
+        if (it != g_table.end())
+            SET_GPR_U32(&c, 5, active);
+    }
+}
+
 void setTables(const std::vector<std::pair<std::string, std::string>>& files) {
     std::lock_guard<std::mutex> lock(g_mutex);
     g_table.clear();
