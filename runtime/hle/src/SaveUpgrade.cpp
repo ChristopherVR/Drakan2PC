@@ -18,7 +18,8 @@ constexpr size_t kNpcWeaponRef = 0x6c;
 constexpr u32 kEmptyWeapon = 0xffffffffu;
 constexpr size_t kSavedItemType = 0x56;
 constexpr size_t kSavedItemOverrides = 0x5c;
-constexpr size_t kMeleeSaveMinSize = 594;
+constexpr size_t kMeleeSaveMinSize = 590;
+constexpr size_t kLegacyMeleeSaveMinSize = 594;
 constexpr size_t kMeleeChargesFromEnd = 0x7c;
 constexpr u32 kSaveStatsKey = 0x739acd45u;
 
@@ -123,14 +124,16 @@ bool parseSaveRevisionRule(const std::string& line, SaveRevisionRule::Kind kind,
     r.level = f[1];
     if (kind == SaveRevisionRule::Kind::RestoreWeaponCharges) {
         const auto values = words(f[2]);
-        u32 classId = 0, field = 0, charges = 0;
-        if (f.size() != 3 || f[1] != "*" || values.size() != 3 || !toU32(values[0], 16, classId) || classId == 0 ||
-            classId > 0xffff || !toU32(values[1], 10, field) || field > 0xffff || !toU32(values[2], 10, charges) ||
-            charges > 0x7fffffffu)
+        u32 classId = 0, field = 0, charges = 0, minSize = 0;
+        if (f.size() != 3 || f[1] != "*" || values.size() < 3 || values.size() > 4 || !toU32(values[0], 16, classId) ||
+            classId == 0 || classId > 0xffff || !toU32(values[1], 10, field) || field > 0xffff ||
+            !toU32(values[2], 10, charges) || charges > 0x7fffffffu ||
+            (values.size() == 4 && (!toU32(values[3], 10, minSize) || minSize < kMeleeSaveMinSize || minSize > 0xffff)))
             return false;
         r.fromClass = static_cast<u16>(classId);
         r.chargeField = static_cast<u16>(field);
         r.defaultCharges = charges;
+        r.minWeaponRecordSize = static_cast<u16>(minSize);
     } else if (kind == SaveRevisionRule::Kind::ReclassObjects || kind == SaveRevisionRule::Kind::RestoreNpcWeapons) {
         const std::vector<std::string> cls = f.size() == 4 ? words(f[3]) : std::vector<std::string>();
         u32 id = 0, from = 0, to = 0;
@@ -177,7 +180,10 @@ std::string formatSaveRevisionRule(const SaveRevisionRule& r) {
     if (r.kind == SaveRevisionRule::Kind::RestoreWeaponCharges) {
         char classId[8];
         std::snprintf(classId, sizeof classId, "%x", static_cast<unsigned>(r.fromClass));
-        return s + classId + " " + std::to_string(r.chargeField) + " " + std::to_string(r.defaultCharges);
+        s += std::string(classId) + " " + std::to_string(r.chargeField) + " " + std::to_string(r.defaultCharges);
+        if (r.minWeaponRecordSize)
+            s += " " + std::to_string(r.minWeaponRecordSize);
+        return s;
     }
     if (r.kind == SaveRevisionRule::Kind::ReclassObjects || r.kind == SaveRevisionRule::Kind::RestoreNpcWeapons) {
         char b[64];
@@ -521,11 +527,13 @@ bool upgradeSave(const std::vector<u8>& in, const std::vector<const SaveRevision
                 if (rule == chargeRules.end() || database >= databases.size() ||
                     !databases[database].ends_with("/resources/resources"))
                     continue;
+                const size_t minSize =
+                    rule->second->minWeaponRecordSize ? rule->second->minWeaponRecordSize : kLegacyMeleeSaveMinSize;
                 auto pending = std::find_if(patches.rbegin(), patches.rend(), [&](const SrscPatch& patch) {
                     return patch.type == e.type && patch.id == e.id && patch.sub == e.sub;
                 });
-                if (pending != patches.rend() &&
-                    (!unzlib(pending->data.data(), pending->data.size(), data) || data.size() < kMeleeSaveMinSize))
+                if ((pending != patches.rend() && !unzlib(pending->data.data(), pending->data.size(), data)) ||
+                    data.size() < minSize)
                     continue;
                 const size_t charge = data.size() - kMeleeChargesFromEnd;
                 if (rd32(&data[charge]) != kSaveStatsKey || rd32(&data[charge + 4]) != kSaveStatsKey)

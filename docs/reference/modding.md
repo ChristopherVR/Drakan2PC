@@ -500,13 +500,13 @@ was made with, and the game refuses a save it cannot vouch for.
   and lists per revision what changed:
 
   ```toml
-  save_revision = 7
+  save_revision = 10
   save_added_objects = ["1 | OotF 01 - Ruined Village | 3353@2855"]                 # rev | level | uid[@needed uid] ...
   save_replaced_effects = ["1 | OotF 01 - Ruined Village | 3a2b 48d5 | 321687 197611"] # rev | level | class inert | x z
   save_reset_togglers = ["1 | OotF 01 - Ruined Village | 2337 2684"]                 # rev | level | toggler ...
   save_reclassed_objects = ["5 | OotF 04 - Grimstone Mines | 2676 | 3f8 8ac"]       # rev | level | uid | class new
   save_restored_npc_weapons = ["7 | OotF 01 - Ruined Village | 1399 | c19 48f9"]    # rev | level | uid | NPC class weapon class
-  save_restored_weapon_charges = ["7 | * | 448a 33 5"]                            # rev | any pack level | class field count
+  save_restored_weapon_charges = ["10 | * | 42aa 33 5 590"]                      # rev | any pack level | class field count [min bytes]
   # save_relinked_powerups = ["<rev> | <level> | <dragon> <power-up> ..."]           # read by the game, not written yet
   ```
 
@@ -526,7 +526,8 @@ was made with, and the game refuses a save it cannot vouch for.
   NPC record when its class matches and its saved weapon is empty. The converter reads these IDs from the converted
   Ruined Village placement and its `Weapon Object` override. Weapon charge rules apply to melee records in the pack's
   own levels when both saved charge counters are zero. They use the saved object's `# of Secondary Charges` override
-  when present and the converted class default otherwise. A nonzero maximum preserves spent charges. A save the
+  when present and the converted class default otherwise. A nonzero maximum preserves spent charges. The optional
+  record length lets a revised rule cover short carried-item records. Legacy rules use a 594-byte minimum. A save the
   loader cannot parse is read as it is (logged). Log: `[saves]
   <file> (pack '<id>' revision 0 < 1): upgraded on load: ...`.
 
@@ -539,8 +540,8 @@ was made with, and the game refuses a save it cannot vouch for.
   Play Mode onto the object: an old record keeps the parameter list its pack wrote and so the PS2 class default (a
   one-shot line looped), and gets a class of the same database and fields whose defaults are the PC values
   (`reclassTarget`; Grimstone's crusher lines 2676 and 2681 become the disc's `Sound FX`). Lines the previous
-  pack listed keep their revision; anything new opens revision previous + 1 (`save revision N (new)` in the log). A new
-  build (old saves refused) starts again at 0.
+  pack listed keep their revision. New rules and weapon charge rules that now cover shorter records open revision
+  previous + 1 (`save revision N (new)` in the log). A new build (old saves refused) starts again at 0.
 * **The record.** When the game writes a save (`<saveId>Slot<n>/<level>.rsg`, manual, quick and level-change saves
   alike, and the level-start save `<card>/<level>.rsg` that a death reloads) while content packs are active, it writes
   `<level>.rsg.mods` beside it (memory card write observer, `drakan_save_guard.cpp`; `[saves] <file>: pack record <id>

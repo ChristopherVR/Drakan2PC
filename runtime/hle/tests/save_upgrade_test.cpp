@@ -502,7 +502,8 @@ int main() {
         }
         src.push_back({0x22, 0, 0, std::move(databases)});
         constexpr u32 encodedZero = 0x739acd45u;
-        const auto weapon = [](u32 resource, u32 count, u32 max, std::optional<u32> override = {}) {
+        const auto weapon = [](u32 resource, u32 count, u32 max, std::optional<u32> override = {},
+                               bool shortRecord = false) {
             std::vector<u8> data;
             p32(data, resource);
             data.resize(0x56);
@@ -515,7 +516,7 @@ int main() {
                 p32(data, 123);
                 p16(data, 33);
             }
-            data.resize(data.size() + 0x176);
+            data.resize(data.size() + (shortRecord ? 0x172 : 0x176));
             p32(data, (count << 8) ^ encodedZero);
             p32(data, (max << 8) ^ encodedZero);
             data.resize(data.size() + 0x74);
@@ -546,6 +547,21 @@ int main() {
         src[1].data = weapon(0x42aa, 0, 0, 0); // explicitly has no charges
         const auto untouched = container(src);
         CHECK(upgradeSave(untouched, repair, out, report, err) && !report.changed() && out == untouched);
+
+        src[0].data = weapon(0x42aa, 0, 0, {}, true);
+        src[1].data = weapon(0x42aa, 0, 5, {}, true);
+        const auto shortSave = container(src);
+        CHECK(src[0].data.size() == 590);
+        CHECK(upgradeSave(shortSave, repair, out, report, err) && !report.changed() && out == shortSave);
+        CHECK(parseSaveRevisionRule("10 | * | 42aa 33 5 590", Kind::RestoreWeaponCharges, axe));
+        CHECK(formatSaveRevisionRule(axe) == "10 | * | 42aa 33 5 590");
+        CHECK(!parseSaveRevisionRule("10 | * | 42aa 33 5 589", Kind::RestoreWeaponCharges, bad));
+        CHECK(rulesFor({axe}, Kind::RestoreWeaponCharges, "Rift Crystal", 9).size() == 1);
+        CHECK(rulesFor({axe}, Kind::RestoreWeaponCharges, "Rift Crystal", 10).empty());
+        CHECK(upgradeSave(shortSave, repair, out, report, err) && report.weaponChargesRestored == 1);
+        CHECK(entries(out, upgraded));
+        CHECK(upgraded.size() == src.size() && upgraded[0].data == weapon(0x42aa, 5, 5, {}, true) &&
+              upgraded[1].data == src[1].data);
     }
 
     printf("save_upgrade_test: %d passed, %d failed\n", g_pass, g_fail);

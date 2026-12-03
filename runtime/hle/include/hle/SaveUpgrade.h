@@ -36,7 +36,8 @@ struct SaveRevisionRule {
         ReclassObjects, // manifest `save_reclassed_objects = ["<rev> | <level title> | <object id> | <class hex> <class
                         // hex>"]`
         RestoreNpcWeapons, // manifest `save_restored_npc_weapons = ["<rev> | <level> | <id> | <NPC hex> <weapon hex>"]`
-        RestoreWeaponCharges, // manifest `save_restored_weapon_charges = ["<rev> | * | <class hex> <field> <charges>"]`
+        RestoreWeaponCharges, // `save_restored_weapon_charges = ["<rev> | * | <class hex> <field> <charges> [min
+                              // bytes]"]`
     };
     Kind kind = Kind::AddObjects;
     int revision = 0;     // the pack revision that made the change: applies to saves of an older revision
@@ -55,6 +56,7 @@ struct SaveRevisionRule {
     // RestoreWeaponCharges: Resources weapon class in fromClass, plus the converted charge field and default.
     u16 chargeField = 0;
     u32 defaultCharges = 0;
+    u16 minWeaponRecordSize = 0; // zero uses the legacy 594-byte minimum
 };
 constexpr float kEffectRadius = 64.0f;
 
