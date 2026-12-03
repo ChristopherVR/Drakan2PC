@@ -874,9 +874,13 @@ Visibility, Depends on Message). The full table is `FIELD_ENUMS` in `logic.ts`.
 | `0x100c5` | Chest | | | links to the gold it spews |
 | `0x10006` | Looping / Triggered Sound, music | `Message To Send when Sound Ends` | On / Off | targets of detectors (285) and ambient transitions (255) |
 
+The PAL NPC field 190, `Drop Weapons When Dead?`, uses `0` for No, `1` for Yes and `2` for Invisible. It controls the held weapon at death. The `Death Items Discarded` list supplies additional items independently. See [the miniboss drop review](../journal/2026-12-03/ootf-miniboss-weapon-drops.md).
+
 The converted Islands bell lock uses a one-shot Trigger Detector with `Trigger Only If Carrying Item...` set to the Bell Hammer class and `Remove Item If Triggered?` enabled. The detector consumes the hammer when Rynn rings the bell and sends the lock's message to the original links that open the way to Rift Crystal.
 
 The PAL runtime handles the converted Rift Crystal combination lock (337) through its Message Relay. On and Off cycle the two dials, and the plate timer's Lock message tests the selected combination. An unlinked native counter keeps the dial and release state in the existing save format. During restore the initial hider gives way to the saved crystal swap. See [Rift Crystal final chamber quicksave review](../journal/2026-12-03/ootf-rift-crystal-quicksave-puzzle.md).
+
+In Order of the Flame's Succubus Lair, the PAL runtime copies `Flight Ceiling (wu)` to `Flying AI Flight Ceiling (wu)` when the AI field still holds the 200000-unit template value. It applies the correction after a level load or save restore because the save carries the Level Properties overrides. The two dormant bridge harpies start above the lip of their perches so they can reach their first waypoints and approach Rynn. See [the Succubus Lair replay](../journal/2026-12-03/ootf-lair-harpies.md#runtime-fix-and-replay).
 
 ### 15.3 Trigger volumes and radii
 

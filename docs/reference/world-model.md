@@ -195,6 +195,11 @@ and 26 (end) over the three sword hits; `world_ram_test` reads 137 creatures in 
 can go to 0 or below (accepted down to -100000); a destroyed handle leaves the registry. The panel shows them as
 `6/7 creature` with `cur/max` and the HP filter includes them.
 
+**Death Mage damage [RAM, PAL].** NPC construction sets bit `0x40000000` of `q+0x3a8` from class property 169,
+`Invulnerable?`. Save restore can put the old bit back after construction. In Order of the Flame's Succubus Lair
+the PAL runtime clears the restored bit when the Death Mage's current property permits damage. The converter now
+sets the property to zero on Death Mage clones.
+
 **Panel [RAM, live].** Opened in game on Surdana (PAL, 3840x2160 overlay): the window is now sized from the font
 (`em * 60` wide, at most 60% / 80% of the output); with fixed 760x520 pixels it was 20% of a 4K frame and clipped. Filters
 (class, type, has HP 4602 to 108 shown), the player highlight, the distance column, the details line and Dump JSON

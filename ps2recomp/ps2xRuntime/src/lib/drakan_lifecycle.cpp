@@ -226,6 +226,100 @@ void hideAirCurrentMarkers(const Event& event) {
     }
 }
 
+void restoreSuccubusLairGhostVulnerability(const Event& event) {
+    if (!event.ok || event.level != "OotF 10 - Succubus Lair" || drakan_game::current() != drakan_game::Game::Ootf)
+        return;
+
+    const Ram ram{event.rdram};
+    const uint32_t engine = engineOf(ram);
+    if (!engine)
+        return;
+    const uint32_t table = ram.u32(engine + world::ctx::kRegistryTable);
+    const uint32_t capacity = ram.u32(engine + world::ctx::kRegistryCapacity);
+    const uint32_t high = ram.u32(engine + world::ctx::kRegistryHighWater);
+    if (high >= capacity || high >= UINT16_MAX || !Ram::ok(table, (high + 1) * 8u))
+        return;
+
+    constexpr uint32_t kDeathMage = 0x10052u, kInvulnerableProperty = 169;
+    constexpr uint32_t kNpcFlags = 0x3a8, kInvulnerableFlag = 0x40000000u;
+    for (uint32_t slot = 0; slot <= high; ++slot) {
+        const uint32_t actor = ram.u32(table + slot * 8u);
+        if (classOf(ram, engine, actor) != kDeathMage || !actorAlive(event, actor))
+            continue;
+        const uint32_t data = ram.u32(ram.u32(actor + 0xfc) + 0x10);
+        if (!Ram::ok(data, kNpcFlags + 4) || ram.u32(data + 0x23c) != actor)
+            continue;
+        const uint32_t flags = ram.u32(data + kNpcFlags);
+        if (!(flags & kInvulnerableFlag))
+            continue;
+
+        // Saves restore the old NPC flags after construction. Reapply the current authored property.
+        const uint32_t block = ram.u32(actor + 0x54);
+        const uint32_t vtable = ram.u32(block + 8);
+        const uint32_t getter = ram.u32(vtable + 0x1c);
+        if (getter != 0x192e48 && getter != 0x193230)
+            continue;
+        const auto offset = static_cast<int16_t>(ram.u16(vtable + 0x18));
+        const uint32_t property = callGuest(event, getter, block + offset, kInvulnerableProperty, 0xffffffffu);
+        if (Ram::ok(property) && ram.u32(property) == 0)
+            guest::writeHeap32(event.rdram, data + kNpcFlags, flags & ~kInvulnerableFlag);
+    }
+}
+
+void fixSuccubusLairFlight(const Event& event) {
+    if (!event.ok || event.fromSave || drakan_game::current() != drakan_game::Game::Ootf)
+        return;
+    const Ram ram{event.rdram};
+    const uint32_t engine = engineOf(ram);
+    constexpr char kLevel[] = "OotF 10 - Succubus Lair";
+    if (!engine || ram.str(engine + world::ctx::kLevelName, sizeof(kLevel)) != kLevel)
+        return;
+
+    // Old level and save records both carry the template's AI ceiling below the harpies' waypoints.
+    // Use the campaign's authored flight ceiling in the active Level Properties override array.
+    constexpr uint32_t kLevelProperties = 0x4c0, kIndexedPropertyGetter = 0x193230;
+    constexpr uint16_t kFlightCeiling = 120, kAiFlightCeiling = 122;
+    const uint32_t properties = ram.u32(ram.u32(engine + kLevelProperties));
+    if (ram.u32(ram.u32(properties + 8) + 0x1c) != kIndexedPropertyGetter)
+        return;
+    const uint32_t count = ram.u32(properties + 0x10), fields = ram.u32(properties + 0x14);
+    const uint32_t values = ram.u32(properties + 4);
+    if (count > UINT16_MAX || !Ram::ok(fields, count * 2u) || !Ram::ok(values, count * 4u))
+        return;
+    uint32_t flightCeiling = 0, aiCeiling = 0;
+    for (uint32_t i = 0; i < count; ++i) {
+        const uint16_t field = ram.u16(fields + i * 2u);
+        if (field == kFlightCeiling)
+            flightCeiling = values + i * 4u;
+        else if (field == kAiFlightCeiling)
+            aiCeiling = values + i * 4u;
+    }
+    if (!flightCeiling || !aiCeiling || !(guest::readF(event.rdram, flightCeiling) >= 227000.f))
+        return;
+    if (guest::readF(event.rdram, aiCeiling) == 200000.f)
+        guest::writeHeap32(event.rdram, aiCeiling, ram.u32(flightCeiling));
+
+    // Objects 1771 and 1772 start in holes at the edge of the upper ledge. Start their
+    // takeoff above the ledge lip so the native flier does not settle into the lower layer.
+    constexpr uint32_t kFlyingCreature = 0x1001eu, kVisible = 1u;
+    const uint32_t table = ram.u32(engine + world::ctx::kRegistryTable);
+    const uint32_t capacity = ram.u32(engine + world::ctx::kRegistryCapacity);
+    const uint32_t high = ram.u32(engine + world::ctx::kRegistryHighWater);
+    if (high >= capacity || high >= UINT16_MAX || !Ram::ok(table, (high + 1) * 8u))
+        return;
+    for (uint32_t slot = 0; slot <= high; ++slot) {
+        const uint32_t actor = ram.u32(table + slot * 8u);
+        if (!actorAlive(event, actor) || (ram.u32(actor + world::handle::kRefTag) & kVisible))
+            continue;
+        const uint32_t pos = actor + world::handle::kPos;
+        if (guest::readF(event.rdram, pos) != 89088.f || guest::readF(event.rdram, pos + 4) != 222000.f)
+            continue;
+        const float z = guest::readF(event.rdram, pos + 8);
+        if ((z == 168960.f || z == 179200.f) && classOf(ram, engine, actor) == kFlyingCreature)
+            guest::writeF(event.rdram, pos + 4, 224500.f);
+    }
+}
+
 Mount mountOf(const Ram& r) {
     const uint32_t engine = engineOf(r);
     if (!engine)
@@ -729,10 +823,15 @@ void install(PS2Runtime& runtime) {
     }
     const bool restore =
         installSlot<kSlotRestore>(runtime, kSaveRestore, Kind::BeforeSaveRestore, Kind::AfterSaveRestore);
-    if (level)
+    if (level) {
         subscribe(Kind::AfterLevelLoad, hideAirCurrentMarkers);
-    if (restore)
+        subscribe(Kind::AfterLevelLoad, fixSuccubusLairFlight);
+    }
+    if (restore) {
         subscribe(Kind::AfterSaveRestore, hideAirCurrentMarkers);
+        subscribe(Kind::AfterSaveRestore, fixSuccubusLairFlight);
+        subscribe(Kind::AfterSaveRestore, restoreSuccubusLairGhostVulnerability);
+    }
     bool mount = false;
     if (runtime.hasFunction(addr(kPadMgrUpdate))) {
         g_origTick = runtime.lookupFunction(addr(kPadMgrUpdate));
