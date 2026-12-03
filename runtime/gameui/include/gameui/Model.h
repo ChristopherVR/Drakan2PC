@@ -202,6 +202,9 @@ struct Snapshot {
     // campaign's built-in table. Empty for a level without any (Drakan 2 uses its journal).
     std::vector<AuthoredObjective> authored;
     std::vector<uint32_t> heldKeyCodes;
+    bool linkedDragonRunning = false; // Arokh's actor updates are enabled, or Rynn controls him directly
+    bool ootfLairEntered = false;
+    bool ootfArokhReleased = false;
     std::optional<int> objectiveRegion; // local map and pause lists: unset = campaign-wide, -1 = no local quest region
     bool showsObjectiveRegion(int region) const {
         return !objectiveRegion || (region >= 0 && region == *objectiveRegion);

@@ -761,10 +761,19 @@ optional = Free the slaves held in the prisons.
   named record is enabled.
 * `key = <code>` completes an acquisition objective while Rynn carries a key with that decimal lock code. It can be
   combined with `done` to recognize a completed record after the key has left her inventory.
+* `milestone = enter_lair` and `milestone = release_arokh` follow the built-in Order of the Flame progression. A
+  linked journal or map record supplies the marker. The campaign milestone determines the check mark.
 * The level title is the level's name in the pack's `levels` (the folder and file stem). Lookup order: the current
   campaign's pack, the other enabled packs in load order, then the built-in table of Order of the Flame
   (`runtime/gameui/data/ootf-objectives.ini`, compiled into the game). Mistakes are logged (`[objectives] mod <id>:
   story/objectives.ini line N: ...`) and the line is skipped. The text is shown as written (no translation).
+
+On Islands Night, the arrival timer enables both objective markers and the lair icon. The converted `Succ Lair`
+icon appears under Places as `Succubus Lair`. Finding the way completes when the lair loads. Rescue Arokh stays open
+through the lair and into Volcanic, where the rune cage scene gives Arokh control again.
+
+Built-in objectives tied to discovery wait for their named records to become enabled. An objective with a reveal
+condition also owns its raw journal row while hidden. Levels without usable discovery markers still have entry objectives.
 
 ### Campaign title music
 

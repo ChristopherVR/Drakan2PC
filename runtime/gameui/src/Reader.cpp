@@ -464,24 +464,26 @@ std::vector<std::string> readDetails(const IGuestMemory& m, uint32_t ctl) {
 
 namespace {
 
-uint32_t mountedRider(const IGuestMemory& m, const GuestRoots& r) {
-    const uint32_t dragon = m.read32(r.ctx + a::ctx::kPlayerActor);
-    const uint32_t instance = m.read32(dragon + a::actor::kInstance);
-    if (!isRamPointer(instance))
-        return 0;
-    const uint32_t data = m.read32(instance + a::actor::kInstanceData);
+uint32_t actorData(const IGuestMemory& m, uint32_t actor) {
+    const uint32_t instance = m.read32(actor + a::actor::kInstance);
+    return isRamPointer(instance) ? m.read32(instance + a::actor::kInstanceData) : 0;
+}
+
+uint32_t riderDragonPartner(const IGuestMemory& m, const GuestRoots& r, uint32_t data) {
     if (!isRamPointer(data))
         return 0;
-    constexpr uint32_t kDragonRiderRef = 0x4d8;
-    const uint16_t ref = m.read16(data + kDragonRiderRef);
+    const uint16_t ref = m.read16(data + a::actor::kRiderDragonRef);
     const uint32_t registry = m.read32(r.ctx + a::ctx::kActorRegistry);
     if (!ref || ref - 1u > m.read32(r.ctx + a::ctx::kActorRegistryLast) || !isRamPointer(registry))
         return 0;
-    const uint32_t rider = m.read32(registry + (ref - 1u) * 8u);
-    if (!isRamPointer(rider))
-        return 0;
-    const uint32_t holder = m.read32(rider + a::actor::kInstance);
-    return isRamPointer(holder) ? m.read32(holder + a::actor::kInstanceData) : 0;
+    const uint32_t partner = m.read32(registry + (ref - 1u) * 8u);
+    return isRamPointer(partner) ? partner : 0;
+}
+
+uint32_t mountedRider(const IGuestMemory& m, const GuestRoots& r) {
+    const uint32_t dragon = m.read32(r.ctx + a::ctx::kPlayerActor);
+    const uint32_t rider = riderDragonPartner(m, r, actorData(m, dragon));
+    return rider ? actorData(m, rider) : 0;
 }
 
 void readHeldKeys(const IGuestMemory& m, const GuestRoots& r, Snapshot& out) {
@@ -511,6 +513,9 @@ ReadStatus readSnapshot(const IGuestMemory& m, ReaderState& state, Snapshot& out
     out.skills = {};
     out.quests.clear();
     out.heldKeyCodes.clear();
+    out.linkedDragonRunning = false;
+    out.ootfLairEntered = false;
+    out.ootfArokhReleased = false;
     out.regions.clear();
     out.objectiveRegion.reset();
     out.mapRegion = -1;
@@ -542,6 +547,13 @@ ReadStatus readSnapshot(const IGuestMemory& m, ReaderState& state, Snapshot& out
     }
     if (std::any_of(out.authored.begin(), out.authored.end(), [](const AuthoredObjective& o) { return o.keyCode > 0; }))
         readHeldKeys(m, r, out);
+    if (std::any_of(out.authored.begin(), out.authored.end(),
+                    [](const AuthoredObjective& o) { return o.milestone == OotfMilestone::ReleaseArokh; })) {
+        const uint32_t dragon = riderDragonPartner(m, r, r.player);
+        out.linkedDragonRunning =
+            r.onDragon || (dragon && (m.read32(dragon + a::actor::kFlags) & a::actor::kRunning) &&
+                           resourceClass(m, r.res, m.read16(dragon + a::actor::kResIndex)) == a::cls::kDragon);
+    }
     if (st != ReadStatus::Ok)
         return st;
 

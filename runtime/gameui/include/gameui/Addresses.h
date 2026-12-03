@@ -101,12 +101,15 @@ inline constexpr uint32_t kMapSelection = 0x6c; // selected record of the quest 
 
 // ---- item / actor handle ----
 namespace actor {
+inline constexpr uint32_t kFlags = 0x4;
+inline constexpr uint32_t kRunning = 0x20;         // a scene's Run/Stop action sets or clears actor updates
 inline constexpr uint32_t kMaxContinuation = 0x53; // slot values <= this are continuation markers
 inline constexpr uint32_t kType = 0xc;             // 10 weapon, 11 usable
 inline constexpr uint32_t kResIndex = 0x10;        // u16, 0xffff = none
 inline constexpr uint32_t kProps = 0x54;           // property block; re-read, it moves
 inline constexpr uint32_t kInstance = 0xfc;        // *(h+0xfc)+0x10 = instance data
 inline constexpr uint32_t kInstanceData = 0x10;
+inline constexpr uint32_t kRiderDragonRef = 0x4d8;     // instance data: each partner's ref in the actor registry
 inline constexpr uint32_t kQtyCur = 0x14;              // dec()
 inline constexpr uint32_t kQtyMax = 0x18;              // dec()
 inline constexpr uint32_t kBowPreferredQuiver = 0x148; // resource index, -1 if unset

@@ -885,6 +885,156 @@ void testOotfLocalObjectives() {
     CHECK(islands.currentItem() && islands.currentItem()->text == "Elemental Amulet");
 }
 
+void testIslandsNightObjectives() {
+    const auto tables = parseObjectivesIni(builtinObjectivesIni("ootf"));
+    const auto* night = findLevelObjectives(tables, "OotF 09 - Islands Night");
+    if (!night) {
+        CHECK(night);
+        return;
+    }
+
+    Snapshot s;
+    s.authored = night->objectives;
+    s.regions = {{0, night->level}};
+    s.quests = {record(0, false, "Rescue Arokh"), record(1, false, "Find Way to the Succubus Lair"),
+                record(2, false, "Succ Lair")};
+    s.quests[2].type = 1;
+    s.quests[2].captionId = 0;
+    s.quests[2].caption.clear();
+    applyOotfObjectiveRules(s, night->level);
+    const auto arrived = gatherObjectives(s, night->level);
+    CHECK(arrived.items.size() == 2 && arrived.openCount() == 2);
+    CHECK(arrived.currentItem() && arrived.currentItem()->text == "Find the way to the Succubus Lair." &&
+          arrived.currentItem()->quest == 1);
+
+    const Viewport vp{0, 0, 1920, 1080};
+    MapScreen map;
+    map.open(s);
+    const auto mapped = map.frame(s, {}, {}, vp);
+    CHECK(hasText(mapped.draw, "PLACES") && hasText(mapped.draw, "Succubus Lair") &&
+          !hasText(mapped.draw, "Succ Lair"));
+    PauseScreen pause;
+    pause.open();
+    const auto paused = pause.frame(s, PauseState{}, {}, vp);
+    CHECK(hasText(paused.draw, "Rescue Arokh.") && !hasText(paused.draw, "Succ Lair"));
+}
+
+void testOotfLairAndRescueMilestones() {
+    const auto tables = parseObjectivesIni(builtinObjectivesIni("ootf"));
+    const auto* night = findLevelObjectives(tables, "OotF 09 - Islands Night");
+    const auto* lair = findLevelObjectives(tables, "OotF 10 - Succubus Lair");
+    const auto* volcanic = findLevelObjectives(tables, "OotF 11 - Volcanic");
+    if (!night || !lair || !volcanic) {
+        CHECK(night && lair && volcanic);
+        return;
+    }
+    const auto objectiveDone = [](const Snapshot& s, std::string_view text, bool done) {
+        const auto list = gatherObjectives(s, "");
+        return std::any_of(list.items.begin(), list.items.end(),
+                           [&](const ObjectiveItem& item) { return item.text == text && item.done == done; });
+    };
+    constexpr std::string_view findLair = "Find the way to the Succubus Lair.";
+    constexpr std::string_view rescue = "Rescue Arokh.";
+    Snapshot s;
+    s.regions = {{7, night->level}, {8, lair->level}, {9, volcanic->level}};
+    s.quests = {record(0, true, "Find Way to the Succubus Lair"), record(1, true, "Get Arokh"),
+                record(2, false, "Rescue Arokh")};
+    s.quests[0].region = 7;
+    s.quests[1].region = 8;
+    s.quests[1].enabled = false;
+    s.quests[2].region = 7;
+    s.authored = night->objectives;
+    applyOotfObjectiveRules(s, night->level);
+    CHECK(objectiveDone(s, findLair, false) && objectiveDone(s, rescue, false));
+
+    s.authored = lair->objectives;
+    applyOotfObjectiveRules(s, lair->level);
+    CHECK(objectiveDone(s, findLair, true) && gatherObjectives(s, "").items.size() == 1);
+    s.quests[1].enabled = true;
+    applyOotfObjectiveRules(s, lair->level);
+    CHECK(objectiveDone(s, rescue, false));
+    s.authored = night->objectives;
+    applyOotfObjectiveRules(s, night->level);
+    CHECK(objectiveDone(s, findLair, true) && objectiveDone(s, rescue, false));
+
+    gameui::test::FakeGame g;
+    s.authored = volcanic->objectives;
+    g.addString(0x21000, "Get Arokh");
+    g.setQuests({{2, false, 0x21000}});
+    const uint32_t dragon = g.alloc(0x100);
+    const uint32_t registry = g.alloc(8);
+    g.w16(dragon + addr::actor::kResIndex, static_cast<uint16_t>(g.resource(addr::cls::kDragon, g.props())));
+    g.w16(g.player + addr::actor::kRiderDragonRef, 1);
+    g.w32(registry, dragon);
+    g.w32(gameui::test::FakeGame::kCtx + addr::ctx::kActorRegistry, registry);
+    gameui::test::FakeGame::ItemSpec spec;
+    spec.cls = addr::cls::kKey;
+    const uint32_t key = g.addItem(0, spec);
+    g.setProp(g.rd(key + addr::actor::kProps), addr::props::kKeyLockCode, 7);
+    ReaderState reader;
+    CHECK(readSnapshot(g.mem(), reader, s) == ReadStatus::Ok);
+    applyOotfObjectiveRules(s, volcanic->level);
+    CHECK(objectiveDone(s, rescue, false));
+    g.w32(dragon + addr::actor::kFlags, addr::actor::kRunning);
+    CHECK(readSnapshot(g.mem(), reader, s) == ReadStatus::Ok);
+    applyOotfObjectiveRules(s, volcanic->level);
+    CHECK(objectiveDone(s, rescue, true));
+    g.w32(gameui::test::FakeGame::kCtx + addr::ctx::kPlayerActor, dragon);
+    g.w32(addr::kTopScreenPtr, 0);
+    CHECK(readSnapshot(g.mem(), reader, s) == ReadStatus::Dragon);
+    applyOotfObjectiveRules(s, volcanic->level);
+    CHECK(objectiveDone(s, rescue, true));
+}
+
+void testOotfCheckpointReveal() {
+    const auto tables = parseObjectivesIni(builtinObjectivesIni("ootf"));
+    const auto* lair = findLevelObjectives(tables, "OotF 10 - Succubus Lair");
+    const auto* volcanic = findLevelObjectives(tables, "OotF 11 - Volcanic");
+    if (!lair || !volcanic) {
+        CHECK(lair && volcanic);
+        return;
+    }
+    Snapshot s;
+    s.regions = {{0, lair->level}, {1, volcanic->level}};
+    s.authored = lair->objectives;
+    s.quests = {record(0, false, "Get Arokh"), record(1, false, "Magic Mirror"), record(2, false, "Throne Room")};
+    s.quests[1].enabled = s.quests[2].enabled = false;
+    applyOotfObjectiveRules(s, lair->level);
+    const Viewport vp{0, 0, 1920, 1080};
+    MapScreen map;
+    map.open(s);
+    const auto entry = map.frame(s, {}, {}, vp);
+    CHECK(hasText(entry.draw, "Rescue Arokh.") && !hasText(entry.draw, "Find the Magic Mirror.") &&
+          !hasText(entry.draw, "Reach the Throne Room."));
+    s.quests[1].enabled = true;
+    applyOotfObjectiveRules(s, lair->level);
+    const auto disclosed = map.frame(s, {}, {}, vp);
+    CHECK(hasText(disclosed.draw, "Find the Magic Mirror.") && !hasText(disclosed.draw, "Reach the Throne Room."));
+
+    s.authored = volcanic->objectives;
+    s.quests.push_back(record(3, false, "Get Rune Cage Key"));
+    s.quests.back().region = 1;
+    s.quests.back().enabled = false;
+    applyOotfObjectiveRules(s, volcanic->level);
+    PauseScreen pause;
+    pause.open();
+    const auto before = pause.frame(s, PauseState{}, {}, vp);
+    CHECK(hasText(before.draw, "Rescue Arokh.") && !hasText(before.draw, "Get the Rune Cage Key.") &&
+          !hasText(before.draw, "Find the Rune Blade."));
+    s.quests.back().enabled = true;
+    applyOotfObjectiveRules(s, volcanic->level);
+    const auto after = pause.frame(s, PauseState{}, {}, vp);
+    CHECK(hasText(after.draw, "Get the Rune Cage Key.") && !hasText(after.draw, "Find the Rune Blade."));
+
+    // An enabled raw journal row cannot reveal an authored objective ahead of its own checkpoint.
+    s.authored = parseObjectivesIni("[A]\nobjective = Find the Rune Blade. | done = Blade | after_seen = Briefing\n")
+                     .front()
+                     .objectives;
+    s.quests = {record(4, false, "Blade")};
+    s.objectiveRegion.reset();
+    CHECK(gatherObjectives(s, "").items.empty());
+}
+
 void testIslandsAcquisitionObjectives() {
     const auto tables = parseObjectivesIni(builtinObjectivesIni("ootf"));
     const auto* islands = findLevelObjectives(tables, "OotF 06 - Islands");
@@ -908,7 +1058,7 @@ void testIslandsAcquisitionObjectives() {
     CHECK(readSnapshot(w.g.mem(), state, s) == ReadStatus::Ok);
     applyOotfObjectiveRules(s, islands->level);
     CHECK(s.quests.back().done());
-    CHECK(gatherObjectives(s, "Islands").openCount() == 4); // Flame Test and three revealed acquisitions
+    CHECK(gatherObjectives(s, "Islands").openCount() == 3); // the three revealed acquisitions
 
     gameui::test::FakeGame::ItemSpec spec;
     spec.cls = addr::cls::kKey;
@@ -918,7 +1068,7 @@ void testIslandsAcquisitionObjectives() {
     applyOotfObjectiveRules(s, islands->level);
     const auto checkAmulet = [](const Snapshot& snapshot) {
         const ObjectiveList list = gatherObjectives(snapshot, "Islands");
-        CHECK(list.openCount() == 3);
+        CHECK(list.openCount() == 2);
         CHECK(std::any_of(list.items.begin(), list.items.end(), [](const ObjectiveItem& item) {
             return item.text == "Find the Elemental Amulet." && item.done;
         }));
@@ -944,7 +1094,7 @@ void testIslandsAcquisitionObjectives() {
     w.g.clearCell(4);
     CHECK(readSnapshot(w.g.mem(), state, s) == ReadStatus::Dragon);
     applyOotfObjectiveRules(s, islands->level);
-    CHECK(gatherObjectives(s, "Islands").openCount() == 4);
+    CHECK(gatherObjectives(s, "Islands").openCount() == 3);
 }
 
 void testPauseQueue() {
@@ -980,6 +1130,9 @@ int main() {
     testObjectivesCurrent();
     testObjectivesScreens();
     testOotfLocalObjectives();
+    testIslandsNightObjectives();
+    testOotfLairAndRescueMilestones();
+    testOotfCheckpointReveal();
     testIslandsAcquisitionObjectives();
     std::printf("%d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;

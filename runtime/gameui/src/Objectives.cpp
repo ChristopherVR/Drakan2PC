@@ -114,7 +114,14 @@ std::vector<LevelObjectives> parseObjectivesIni(std::string_view text, std::vect
                 o.reached = v;
             else if (k == "after_seen")
                 o.afterSeen = v;
-            else if (k == "key") {
+            else if (k == "milestone") {
+                if (iequals(v, "enter_lair"))
+                    o.milestone = OotfMilestone::EnterLair;
+                else if (iequals(v, "release_arokh"))
+                    o.milestone = OotfMilestone::ReleaseArokh;
+                else
+                    problem("unknown milestone '" + v + "'");
+            } else if (k == "key") {
                 uint32_t code = 0;
                 const auto [ptr, ec] = std::from_chars(v.data(), v.data() + v.size(), code);
                 if (ec == std::errc{} && ptr == v.data() + v.size() && code != 0)
@@ -148,9 +155,21 @@ std::string_view builtinObjectivesIni(std::string_view campaign) {
 }
 
 void applyOotfObjectiveRules(Snapshot& s, std::string_view level) {
-    const auto region =
-        std::find_if(s.regions.begin(), s.regions.end(), [&](const MapRegion& r) { return iequals(r.name, level); });
-    s.objectiveRegion = region == s.regions.end() ? -1 : region->index;
+    constexpr std::string_view lair = "OotF 10 - Succubus Lair";
+    const auto regionIndex = [&](std::string_view title) {
+        const auto region = std::find_if(s.regions.begin(), s.regions.end(),
+                                         [&](const MapRegion& r) { return iequals(r.name, title); });
+        return region == s.regions.end() ? -1 : region->index;
+    };
+    s.objectiveRegion = regionIndex(level);
+    const bool islandsNight = iequals(level, "OotF 09 - Islands Night");
+    const int lairRegion = regionIndex(lair);
+    s.ootfLairEntered = iequals(level, lair) ||
+                        (lairRegion >= 0 && std::any_of(s.quests.begin(), s.quests.end(), [&](const QuestEntry& q) {
+                             return q.enabled && q.region == lairRegion;
+                         }));
+    // Volcanic's opening scene stops Arokh's actor updates. The rune cage release scene turns them back on.
+    s.ootfArokhReleased = iequals(level, "OotF 11 - Volcanic") && s.linkedDragonRunning;
 
     static const auto markers = [] {
         std::vector<std::string> keys;
@@ -163,6 +182,11 @@ void applyOotfObjectiveRules(Snapshot& s, std::string_view level) {
     for (QuestEntry& q : s.quests) {
         if (!q.enabled)
             continue;
+        // The arrival timer plays the quest sound for the lair icon, so converted packs list it as a quest.
+        if (islandsNight && s.showsObjectiveRegion(q.region) && recordNamed(q, "succ lair")) {
+            q.type = 0;
+            q.caption = "Succubus Lair";
+        }
         const std::string text = nameKey(q.text), caption = nameKey(q.caption);
         q.discovered = std::find(markers.begin(), markers.end(), text) != markers.end() ||
                        std::find(markers.begin(), markers.end(), caption) != markers.end();
@@ -178,6 +202,9 @@ ObjectiveList gatherObjectives(const Snapshot& s, const std::string& fallback) {
     std::vector<ObjectiveItem> authored, journal;
     for (size_t i = 0; i < s.authored.size(); ++i) {
         const AuthoredObjective& a = s.authored[i];
+        const QuestEntry* q = findRecord(s, a.reached.empty() ? a.done : a.reached);
+        if (q)
+            out.linkedQuests.push_back(q->index);
         if (!a.after.empty()) {
             const QuestEntry* gate = findRecord(s, a.after);
             if (!gate || !gate->completed)
@@ -190,13 +217,16 @@ ObjectiveList gatherObjectives(const Snapshot& s, const std::string& fallback) {
         it.optional = a.optional;
         it.authored = true;
         it.id = kAuthoredObjectiveId + static_cast<int>(i);
-        if (const QuestEntry* q = findRecord(s, a.reached.empty() ? a.done : a.reached)) {
+        if (q) {
             it.done = !a.reached.empty() || q->completed;
             it.quest = q->index;
-            out.linkedQuests.push_back(q->index);
         }
         if (a.keyCode && std::find(s.heldKeyCodes.begin(), s.heldKeyCodes.end(), a.keyCode) != s.heldKeyCodes.end())
             it.done = true;
+        if (a.milestone == OotfMilestone::EnterLair)
+            it.done = s.ootfLairEntered;
+        else if (a.milestone == OotfMilestone::ReleaseArokh)
+            it.done = s.ootfArokhReleased;
         authored.push_back(std::move(it));
     }
     for (const QuestEntry& q : s.quests) {

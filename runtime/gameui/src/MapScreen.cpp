@@ -167,7 +167,7 @@ void MapScreen::buildRows(const Snapshot& s) {
     bool first = true;
     int n = 0;
     for (const QuestEntry& q : s.quests) {
-        if (!q.marker() || !q.enabled || q.listed() || !s.showsObjectiveRegion(q.region) ||
+        if ((!q.marker() && q.caption.empty()) || !q.enabled || q.listed() || !s.showsObjectiveRegion(q.region) ||
             std::find(objectives.linkedQuests.begin(), objectives.linkedQuests.end(), q.index) !=
                 objectives.linkedQuests.end())
             continue;
