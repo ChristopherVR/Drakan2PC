@@ -5,6 +5,7 @@ import {
     buildOotfPack,
     ootfArenaFromPc,
     ootfCredits,
+    ootfCrystalIcons,
     ootfSubtitleTable,
     previewFileName,
     type ModMeta,
@@ -218,7 +219,11 @@ export async function runConversion(
     progress('Building the mod pack');
     const pack = await buildOotfPack(meta, template, inputs, ps2BlobFor, {
         splats,
-        extraFiles: { ...result.files, ...credits?.files },
+        extraFiles: {
+            ...result.files,
+            ...credits?.files,
+            ...(await ootfCrystalIcons(src, result.classPlan?.synthesized ?? [])),
+        },
     });
     if (credits && !credits.files['credits/credits.txt'])
         pack.warnings.push('Dragon.rrc has no Order of the Flame credits');

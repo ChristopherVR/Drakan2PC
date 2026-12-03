@@ -41,6 +41,7 @@ import {
     buildOotfPack,
     ootfArenaFromPc,
     ootfCredits,
+    ootfCrystalIcons,
     ootfSubtitleTable,
     previewFileName,
     zipOotfPack,
@@ -503,7 +504,14 @@ const pack = await buildOotfPack(
         preview: previewPng(arenas.get(l.pcPath)?.name),
     })),
     ps2BlobFor,
-    { splats, extraFiles: { ...res.files, ...credits?.files } },
+    {
+        splats,
+        extraFiles: {
+            ...res.files,
+            ...credits?.files,
+            ...(await ootfCrystalIcons(src, res.classPlan?.synthesized ?? [])),
+        },
+    },
 );
 // --cover <png> / --background <png>: the campaign's card cover (previews/campaign-ootf.png) and its menu background
 // (previews/background-ootf.png, docs/reference/modding.md "Campaign packs"). The art is the player's own file (never committed);
@@ -524,7 +532,10 @@ for (const w of [...res.warnings, ...pack.warnings]) console.warn('warning:', w)
     const layout = await packSaveLayout(pack.files);
     const previousLayout = previous && (await packSaveLayout(previous.files));
     const levelPathOf = new Map(
-        pack.levels.map((l) => [l.title, `files/english/levels/${l.mangled.toLowerCase()}/${l.mangled.toLowerCase()}.lvl`]),
+        pack.levels.map((l) => [
+            l.title,
+            `files/english/levels/${l.mangled.toLowerCase()}/${l.mangled.toLowerCase()}.lvl`,
+        ]),
     );
     const reclasses = [...(res.saveReclasses ?? [])];
     const reclassifications = new Map(reclasses.map((rule) => [`obj|${levelPathOf.get(rule.level)}|${rule.id}`, rule]));

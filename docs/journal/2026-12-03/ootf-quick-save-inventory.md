@@ -43,3 +43,21 @@ The converter reissues weapon charge rules at revision 10. The game accepts the 
 rules. A normal F8 load of the copied revision 9 quick save restored the Lightning Axe to 5/5. Its special attack
 spent one charge, and F5 then F8 showed 4/5 with revision 10. The pack retains build `493b53de681b8791` and all saved
 class and level object IDs. The player's quick-save file was used only as a source for local copies.
+
+## Crystal sprites and self-damage
+
+The PC inventory draws a 2D sprite for each crystal. Its bitmap-number table resolves bitmap 6 to `Dragon.rrc`
+texture 4135, and the inventory subtracts one from the item's icon index before choosing a 32-pixel tile. Both
+converter entry points now extract those sprites for the modern inventory and quick inventory strip. The loose
+items and use animation still use the converted world meshes.
+
+On a copied Rift Crystal quick save, the Lightning Crystal took Rynn from 100 to 79 HP. The native damage trace
+identified the exact generator spawned by the crystal as the source of the hits. The same replay with crystal
+effects disabled left Rynn at 100 HP. The runtime records the caster of each spawned crystal effect and uses the
+native ignored-hit result when that effect hits its caster. The filter checks the live actor and instance. Other
+damage stays on the native path. Reloading or changing levels clears the recorded casts.
+
+Replays from a copied Rift Crystal quick save after the fix consumed one charge each and spawned the Fire, Ice and
+Lightning effects with Rynn at 100 HP throughout. The three inventory sprites were checked against the extracted
+PC tiles in the running Modern Inventory. A separate replay of the newer quick save cast Lightning at 43 HP and
+still had 43 HP after the effect.

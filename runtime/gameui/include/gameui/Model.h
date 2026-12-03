@@ -53,6 +53,7 @@ struct ItemEntry {
     uint32_t handle = 0; // guest actor handle: identity for verification; never dereferenced by the UI
     uint32_t objectType = 0;
     uint32_t classId = 0;
+    uint32_t resourceId = 0;
     ItemCategory category = ItemCategory::Other;
     bool externalAmmoBow = false;
     QuantityKind quantityKind() const;

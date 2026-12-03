@@ -226,7 +226,9 @@ WeaponEffects readWeaponEffects(const IGuestMemory& m, uint32_t res, uint32_t cl
 void readItem(const IGuestMemory& m, const GuestRoots& r, uint32_t h, ItemEntry& e) {
     e.handle = h;
     e.objectType = m.read32(h + a::actor::kType);
-    e.classId = resourceClass(m, r.res, m.read16(h + a::actor::kResIndex));
+    const uint16_t index = m.read16(h + a::actor::kResIndex);
+    e.classId = resourceClass(m, r.res, index);
+    e.resourceId = resourceField(m, r.res, index, a::res::kRecId);
     e.category = categoryFor(e.classId, e.objectType);
     const uint32_t pb = m.read32(h + a::actor::kProps);
     if (isRamPointer(pb)) {

@@ -1,7 +1,11 @@
 // Drakan: the modern Tab screen, the I strip and the M map's objectives panel (runtime/gameui), drawn by the
 // overlay's screen layer on the present thread. EE side: drakan_tab_screen.inl.
 #if defined(PS2X_HAVE_DRAKAN_SETTINGS)
+#include "drakan_game.h"
 #include "drakan_settings_host_internal.h"
+
+#include <algorithm>
+#include <array>
 
 namespace drakan_settings_host::detail {
 
@@ -309,6 +313,16 @@ void tabDraw(const dsettings::SettingsOverlay::ScreenFrame& f) {
         ui.gridTime = now;
     }
     const bool gridFresh = (frozen && ui.gridTime > 0) || now - ui.gridTime < 0.3;
+    std::array<uint32_t, 24> crystalIcons{};
+    if (snap && drakan_game::current() == drakan_game::Game::Ootf) {
+        for (const auto& item : snap->items) {
+            if (item.classId == 0x100ab && item.resourceId >> 16 == 3 && item.slot >= 0 && item.slot < 24)
+                crystalIcons[size_t(item.slot)] =
+                    mapPreviewId("ootf-crystal-" + std::to_string(item.resourceId & 0xffff));
+        }
+        if (std::any_of(crystalIcons.begin(), crystalIcons.end(), [](uint32_t id) { return id != 0; }))
+            updateMapPreviews();
+    }
     const dsettings::IconSource icons = [&](const gameui::ImageRef& ref, dsettings::IconCrop& c) {
         if (ref.kind == gameui::ImageKind::MapBackground) {
             // The native map image, drawn by the EE where the host's map area is (Map page).
@@ -325,7 +339,12 @@ void tabDraw(const dsettings::SettingsOverlay::ScreenFrame& f) {
             c.opaque = true;
             return true;
         }
-        if (ref.kind != gameui::ImageKind::ItemIcon || !gridFresh || !snap || ref.index >= 24 || f.frameW <= 0)
+        if (ref.kind != gameui::ImageKind::ItemIcon || !snap || ref.index >= crystalIcons.size())
+            return false;
+        if (const uint32_t preview = crystalIcons[ref.index];
+            preview && previewCrop({gameui::ImageKind::LevelPreview, preview}, c))
+            return true;
+        if (!gridFresh || f.frameW <= 0)
             return false;
         const int slot = static_cast<int>(ref.index);
         const gameui::ItemEntry* it = snap->itemAtCell(slot);

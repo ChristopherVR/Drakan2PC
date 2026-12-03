@@ -1,5 +1,6 @@
 // Drakan: Order of the Flame Magic Crystals (drakan_crystals.h). PAL addresses.
 #include "drakan_crystals.h"
+#include "drakan_combat_guest.h"
 #include "drakan_guest_layout.h"
 #include "drakan_crystals_policy.h"
 #include "drakan_lifecycle.h"
@@ -9,6 +10,7 @@
 #include "ps2_runtime_macros.h"
 #include "runtime/guest_access.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdarg>
 #include <cstdio>
@@ -17,6 +19,7 @@
 #include <deque>
 #include <map>
 #include <mutex>
+#include <vector>
 
 namespace drakan_crystals {
 namespace {
@@ -33,6 +36,7 @@ std::mutex g_mutex;
 std::map<uint32_t, Crystal> g_table; // crystal resource id -> effect
 bool g_enabled = false, g_log = true, g_trace = false;
 PS2Runtime::RecompiledFunction g_origUse = nullptr;
+PS2Runtime::RecompiledFunction g_origPlayerDamage = nullptr;
 uint32_t g_slot1 = 0, g_slot2 = 0;
 
 std::deque<uint32_t> g_pending; // effects (resource ids) to spawn at Rynn, one per use, guarded by g_mutex
@@ -42,6 +46,10 @@ struct Flight {
     float xform[12] = {};
     uint32_t idx = 0, owner = 0, savedSp = 0, savedRa = 0;
 } g_flight;
+struct CrystalCast {
+    uint32_t effect, instance, caster;
+};
+std::vector<CrystalCast> g_casts; // EE thread only
 std::atomic<uint32_t> g_result{0}, g_serial{0};
 bool g_inFlight = false;
 uint32_t g_inflightSerial = 0, g_inflightEffect = 0;
@@ -118,6 +126,30 @@ void hookUse(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     g_origUse(ram, c, rt);
 }
 
+uint32_t actorInstance(const uint8_t* ram, uint32_t handle) {
+    return guest::readHeap32(ram, guest::readHeap32(ram, handle + 0xfcu) + 0x10u);
+}
+
+void hookPlayerDamage(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
+    if (c->pc == drakan_combat_guest::kPlayerDamage && !g_casts.empty()) {
+        const uint32_t source = getRegU32(c, 6), victim = getRegU32(c, 4);
+        const drakan_lifecycle::Event e{.rdram = ram};
+        // A crystal spawns its effect directly. The native damage call names the effect as its source,
+        // and the generator can pick the caster as a target.
+        const auto cast = std::find_if(g_casts.begin(), g_casts.end(), [&](const CrystalCast& x) {
+            return x.effect == source && x.caster == guest::readHeap32(ram, victim + 0x80u) &&
+                   actorInstance(ram, x.caster) == victim && drakan_lifecycle::actorAlive(e, x.effect) &&
+                   actorInstance(ram, x.effect) == x.instance;
+        });
+        if (cast != g_casts.end()) {
+            SET_GPR_U32(c, 2, 2u); // native damage handler's ignored-hit result
+            c->pc = getRegU32(c, 31);
+            return;
+        }
+    }
+    g_origPlayerDamage(ram, c, rt);
+}
+
 // The spawn takes six arguments and a posted guest call four, so the post lands on this host trampoline (the arena's
 // way): stage 1 puts the transform on the dispatcher thread's stack and calls the spawn returning to stage 2.
 void stage1(uint8_t* rdram, R5900Context* c, PS2Runtime*) {
@@ -136,8 +168,17 @@ void stage1(uint8_t* rdram, R5900Context* c, PS2Runtime*) {
     c->pc = kFactory;
 }
 
-void stage2(uint8_t*, R5900Context* c, PS2Runtime*) {
-    g_result.store(getRegU32(c, 2));
+void stage2(uint8_t* ram, R5900Context* c, PS2Runtime*) {
+    const uint32_t result = getRegU32(c, 2);
+    if (result && g_origPlayerDamage) {
+        const drakan_lifecycle::Event e{.rdram = ram};
+        std::erase_if(g_casts, [&](const CrystalCast& cast) {
+            return cast.effect == result || !drakan_lifecycle::actorAlive(e, cast.effect);
+        });
+        if (const auto instance = actorInstance(ram, result))
+            g_casts.push_back({result, instance, g_flight.owner});
+    }
+    g_result.store(result);
     g_serial.fetch_add(1);
     SET_GPR_U32(c, 29, g_flight.savedSp);
     SET_GPR_U32(c, 31, g_flight.savedRa);
@@ -185,6 +226,17 @@ void install(PS2Runtime& rt) {
             return;
         }
         rt.replaceFunction(kUseHandler, &hookUse);
+        g_origPlayerDamage = rt.lookupFunction(drakan_combat_guest::kPlayerDamage);
+        if (g_origPlayerDamage) {
+            rt.replaceFunction(drakan_combat_guest::kPlayerDamage, &hookPlayerDamage);
+            const auto clear = [](const drakan_lifecycle::Event&) {
+                g_casts.clear();
+                std::lock_guard<std::mutex> lock(g_mutex);
+                g_pending.clear();
+            };
+            drakan_lifecycle::subscribe(drakan_lifecycle::Kind::BeforeLevelLoad, clear);
+            drakan_lifecycle::subscribe(drakan_lifecycle::Kind::BeforeSaveRestore, clear);
+        }
         g_enabled = true;
     }
 }
