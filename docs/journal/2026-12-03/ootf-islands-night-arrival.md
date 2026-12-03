@@ -1,0 +1,7 @@
+# Islands Night whirlpool arrival
+
+The Rift Crystal whirlpool triggered a normal transition to Islands Night after loading a private copy of a Rift Crystal campaign save. The converted arrival marker was at `(596992, 54472, 457728)`, 400 units above the pool floor and 832 below the water. Rynn settled at Y 54,516 with standing animation `206b4`. Moving forward used walking animation `20606`. Tilting up or turning exposed a dark band across the upper part of the view.
+
+The original PC placement at the same X and Z puts Rynn at Y 57,752, above the water surface at Y 55,304. The converter used a single ground snap for both the placed player and the generated arrival marker. They now share a height calculation that preserves the authored drop into deep water. It checks the triangle at the start for a solid water texture and water vertex types, and requires at least half a terrain cell of depth. The audit compared 23 original player starts. Only Islands Night changed. Rift Crystal's 800-unit-deep entry still uses its ground height.
+
+The same campaign replay reached the authored height and switched to surface treading (`20637`) and forward swimming (`205f0`). The dark band was absent in the matched tilt and left and right views. The recipe used player placement in Rift Crystal to reach the trigger, then the normal transition prompt and save screen. Rynn was never placed in Islands Night. The baseline, corrected replay and screenshots are under `build/harness/islands-night-entry-*`. The save build and revision stayed the same.

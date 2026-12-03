@@ -211,6 +211,9 @@ cell   = u16 flags, u32 texture, 8 x u16 uv      // row-major, top-left first, l
   (0x100 on vertices with no adjacent cell). Second u16 low 4 bits = which of the four surrounding
   cells exist **and are not holes** (8 down-right, 4 down-left, 2 up-right, 1 up-left; 98.8 % of LEVEL1NA vertices, "exist"
   alone 91 %); its upper byte is 0 on every disc vertex [disc, 2026-11-02].
+  The OotF converter preserves Rynn's authored start height when she starts above a water triangle with water vertex
+  types and at least half a terrain cell of depth. The same height applies to one-way arrival markers, so the Islands Night
+  whirlpool puts her into the pool from above. [Entry verification](../journal/2026-12-03/ootf-islands-night-arrival.md)
 * **`visible` [disc]**: every layer lists itself (483 of 483 in LEVEL1NA, first in 175); 90 % of links are symmetric. An
   appended layer that did not list itself hung the game when the player came near it [game, 2026-11-02].
   At run time the list is also the search set of the **cell lookup** `0x14b6b8` (x, y, z, world `0x4dc110`, old layer,
