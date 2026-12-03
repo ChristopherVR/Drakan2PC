@@ -478,16 +478,33 @@ if ($SourceOnly) {
     Write-Host "Private sources prepared under $WorkDir. Generated-game compilation and launch were skipped."
     return
 }
-$cmakeCommand = Get-Command cmake -ErrorAction SilentlyContinue
-if ($cmakeCommand) { $cmake = $cmakeCommand.Source }
-elseif ($windowsHost) {
-    $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
-    if (-not (Test-Path -LiteralPath $vswhere)) { throw 'Install VS 2022 Desktop development with C++ and CMake tools.' }
-    $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-    $cmake = Join-Path $vs 'Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe'
-}
-else { throw 'CMake must be installed and available on PATH.' }
 $runtimeBuild = Join-Path $WorkDir $(if ($WindowsNinja) { 'runtime-build-ninja' } else { "runtime-build$platformSuffix" })
+$generatorArgs = @()
+if ($windowsHost -and -not $WindowsNinja -and -not $webBuild) {
+    # Visual Studio 2019, 2022 or 2026 (Insiders included) and a CMake that knows its generator; an existing tree keeps
+    # the instance it was configured with (vs_toolchain.py).
+    $toolchainJson = & $Python (Join-Path $PSScriptRoot 'vs_toolchain.py') --build-dir $runtimeBuild
+    if ($LASTEXITCODE -ne 0 -or -not $toolchainJson) { throw 'No usable Visual Studio C++ toolchain (see the message above).' }
+    $toolchain = ($toolchainJson | Select-Object -Last 1) | ConvertFrom-Json
+    $cmake = $toolchain.cmake
+    foreach ($tree in $toolchain.stale) {
+        # Configured with a Visual Studio that is no longer installed: configure again (every object is rebuilt).
+        Write-Warning "$tree was configured with another Visual Studio; its CMake cache is reset for $($toolchain.generator)."
+        Remove-Item -LiteralPath (Join-Path $tree 'CMakeCache.txt') -Force
+        Remove-Item -LiteralPath (Join-Path $tree 'CMakeFiles') -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    $generatorArgs = @('-G', $toolchain.generator, "-DCMAKE_GENERATOR_INSTANCE=$($toolchain.instance)")
+    Write-Detail "C++ toolchain: $($toolchain.generator) $($toolchain.version) ($($toolchain.path)), CMake $cmake"
+} else {
+    $cmakeCommand = Get-Command cmake -ErrorAction SilentlyContinue
+    if ($cmakeCommand) { $cmake = $cmakeCommand.Source }
+    elseif ($windowsHost) {
+        $toolchainJson = & $Python (Join-Path $PSScriptRoot 'vs_toolchain.py')
+        if ($LASTEXITCODE -ne 0 -or -not $toolchainJson) { throw 'No usable CMake (see the message above).' }
+        $cmake = (($toolchainJson | Select-Object -Last 1) | ConvertFrom-Json).cmake
+    }
+    else { throw 'CMake must be installed and available on PATH.' }
+}
 $gameOutput = Join-Path $WorkDir "bin$platformSuffix"
 $dlssBuild = 'OFF'
 if ($windowsHost -and -not $NoNvidia) {
@@ -522,7 +539,7 @@ if ($LASTEXITCODE -ne 0 -or -not $pythonPathJson) { throw "Could not resolve the
 $pythonExecutable = ConvertFrom-Json -InputObject $pythonPathJson
 # One CMake root: the `game` preset (CMakePresets.json) selects drakan.exe, release logging and no debug UI.
 $preset = if ($webBuild) { 'web-game' } elseif ($WindowsNinja) { 'game-ninja' } elseif ($windowsHost) { 'game' } else { 'linux-game' }
-$argsList = @('-S',$RepoRoot,'--preset',$preset,'-B',$runtimeBuild,
+$argsList = @('-S',$RepoRoot,'--preset',$preset,'-B',$runtimeBuild) + $generatorArgs + @(
     "-DPS2X_GENERATED_DIR=$generatedDir","-DPS2X_OUTPUT_DIR=$gameOutput","-DDRAKAN_GAME_REGION=$gameRegion",
     "-DPython3_EXECUTABLE:FILEPATH=$pythonExecutable")
 if ($windowsHost) {

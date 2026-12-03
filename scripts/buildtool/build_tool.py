@@ -15,6 +15,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import vs_toolchain
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 SOURCE = ROOT  # single CMake root; the compiler itself is ps2recomp/ps2xRecomp
@@ -54,28 +57,7 @@ def find_cmake():
     found = shutil.which("cmake")
     if found:
         return found
-    if os.name == "nt":
-        vswhere = (
-            Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)"))
-            / "Microsoft Visual Studio/Installer/vswhere.exe"
-        )
-        if vswhere.exists():
-            install = output(
-                [
-                    vswhere,
-                    "-latest",
-                    "-products",
-                    "*",
-                    "-requires",
-                    "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
-                    "-property",
-                    "installationPath",
-                ]
-            )
-            candidate = Path(install) / "Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe"
-            if candidate.is_file():
-                return str(candidate)
-    raise RuntimeError("CMake 3.21+ is required (PATH or Visual Studio C++ CMake tools)")
+    raise RuntimeError("CMake 3.21+ is required on PATH")
 
 
 def main():
@@ -100,7 +82,18 @@ def main():
         fetch(spec, work / "deps" / name)
     if args.prepare_only:
         return
-    cmake = find_cmake()
+    generator = []
+    if os.name == "nt":
+        # Visual Studio 2019, 2022 or 2026 and a CMake that knows its generator; an existing tree keeps its instance.
+        toolchain = vs_toolchain.select([work / "cmake"])
+        cmake = toolchain["cmake"]
+        for tree in toolchain["stale"]:
+            print(f"{tree} was configured with another Visual Studio; resetting its CMake cache", file=sys.stderr)
+            (Path(tree) / "CMakeCache.txt").unlink()
+            shutil.rmtree(Path(tree) / "CMakeFiles", ignore_errors=True)
+        generator = ["-G", toolchain["generator"], f"-DCMAKE_GENERATOR_INSTANCE={toolchain['instance']}"]
+    else:
+        cmake = find_cmake()
     # Same configuration as the `recompiler` (Windows) / `linux-recompiler` presets in CMakePresets.json.
     config = [
         cmake,
@@ -110,6 +103,7 @@ def main():
         "recompiler" if os.name == "nt" else "linux-recompiler",
         "-B",
         work / "cmake",
+        *generator,
         "-DCMAKE_BUILD_TYPE=Release",
     ]
     config += [

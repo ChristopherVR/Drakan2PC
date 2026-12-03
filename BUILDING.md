@@ -46,7 +46,14 @@ failing the build; `upload_artifacts=false` skips uploading.
   `analysis/scripts/character_motion_retarget.ts` with it, through Node's built-in type stripping and no
   flags (the installer bundles Node.js). The editor code therefore keeps to erasable TypeScript syntax
   (`erasableSyntaxOnly` in the tsconfigs): no parameter properties, enums or namespaces.
-- Windows: VS 2022 Desktop development with C++, x64 tools and a Windows SDK.
+- Windows: Visual Studio 2022 (preferred), 2026 (including Insiders) or 2019, with the C++ x64 tools and a Windows
+  SDK. `scripts/buildtool/vs_toolchain.py` picks the instance and its generator for `Build-LocalGame.ps1`,
+  `Build-Drakan.ps1` and `build_tool.py` (2022, then 2026, then 2019; an existing build tree keeps the instance it was
+  configured with, and a tree whose instance is gone gets a fresh CMake cache). It also finds a CMake that knows the
+  generator (3.21+, 4.2+ for Visual Studio 2026) on PATH, under `build/native-tools` or in the instance, else installs
+  one from PyPI into `build/native-tools/cmake-4`. `DRAKAN_VS_INSTANCE=<installation path>` forces an instance. The
+  CMake presets name Visual Studio 17 2022; with another version pass `-G "<generator>"` and
+  `-DCMAKE_GENERATOR_INSTANCE=<path>` (prerelease channels: `<path>,version=<version>`) after `--preset`.
 - Linux compiler only: GCC with C++20, CMake and Ninja.
 - Linux runtime tests additionally need ALSA development headers (`libasound2-dev` on Ubuntu).
   Native game builds also use window/OpenGL and FFmpeg development packages. The Debian/Ubuntu

@@ -230,11 +230,13 @@ function Show-ExtrasEstimate([string]$Python, [string]$Extras, [bool]$Ootf, [str
 }
 
 function Find-VisualStudio {
-    $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
-    if (-not (Test-Path -LiteralPath $vswhere)) { return $null }
-    $found = & $vswhere -latest -products '*' -version '[17.0,18.0)' -requires @vsComponents -property installationPath
-    if ($found) { return @($found)[0] }
-    return $null
+    # Visual Studio 2019, 2022 or 2026 (Insiders included) with the C++ x64 tools, chosen as the build chooses it
+    # (vs_toolchain.py: 2022 first; the existing build tree keeps its instance). CMake is found or installed there.
+    if (-not $python) { return $null }
+    $json = & $python -I (Join-Path $PSScriptRoot 'vs_toolchain.py') --instance-only `
+        --build-dir (Join-Path $WorkDir 'runtime-build') 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $json) { return $null }
+    return (($json | Select-Object -Last 1) | ConvertFrom-Json).path
 }
 
 function Install-BuildTools {
@@ -248,8 +250,10 @@ function Install-BuildTools {
     }
     Write-Host (Get-BuildText 'cpp_prompt')
     if ($existing -and (Test-Path -LiteralPath "$installerDir/setup.exe")) {
-        $arguments = @('modify', '--installPath', "`"$(@($existing)[0])`"") + $vsArguments
-        $code = (Start-Process -FilePath "$installerDir/setup.exe" -ArgumentList $arguments -Wait -PassThru).ExitCode
+        # The installed setup.exe rejects --wait (exit 87; only the downloaded bootstrapper takes it), and refuses
+        # --passive unless it starts elevated (exit 5007).
+        $arguments = @('modify', '--installPath', "`"$(@($existing)[0])`"") + @($vsArguments | Where-Object { $_ -ne '--wait' })
+        $code = (Start-Process -FilePath "$installerDir/setup.exe" -ArgumentList $arguments -Verb RunAs -Wait -PassThru).ExitCode
     } elseif (Get-Command winget -ErrorAction SilentlyContinue) {
         & winget install --id Microsoft.VisualStudio.2022.BuildTools --exact --source winget `
             --accept-package-agreements --accept-source-agreements --override ($vsArguments -join ' ')
@@ -575,9 +579,9 @@ try {
         $vs = Find-VisualStudio
         if (-not $vs) { throw (Get-BuildText 'cpp_not_found') }
     }
-    # Use the CMake that belongs to the selected Visual Studio instance.
+    # Build-LocalGame.ps1 and build_tool.py pass this instance, its generator and a CMake that knows it
+    # (vs_toolchain.py); the variable only matters to a plain `cmake` someone runs from this window.
     $env:CMAKE_GENERATOR_INSTANCE = $vs
-    $env:PATH = "$(Join-Path $vs 'Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin');$env:PATH"
     # Builds up to v0.1.11 saved into the build folder (next to the ELF) instead of the play folder. Before the build
     # folder is deleted, those saves are copied into the play folder (migrate_saves.py, issue #6); when that fails the
     # folder is not deleted.

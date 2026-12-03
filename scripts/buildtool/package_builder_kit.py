@@ -145,6 +145,7 @@ BUILDER_FILES = {
             "serve_web.py",
             "stage_texture_pack.py",
             "toolchain.lock.json",
+            "vs_toolchain.py",
             "web-toolchain.lock.json",
         )
     ),
