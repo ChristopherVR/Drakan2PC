@@ -1212,7 +1212,21 @@ void D3D11Backend::drawVertexProgram(const GsDrawState& st, const ClutBuf& clut,
             i.programFailed("a buffer could not be created");
         }
     }
-    if (!ready) {
+    // The exact bounds of the batch: the stand-ins span them instead of the scissor (program_draw::programBounds).
+    // A batch wide enough to hold a wrapped triangle is drawn from its CPU evaluation, which drops those triangles.
+    program_draw::Bounds bounds;
+    bool wide = false;
+    if (ready) {
+        if (g.dumpLeft) // GSR_VP_BOUNDS_DUMP (vertex_program_dump.h)
+            g.dump(batch, (int32_t)(st.xyoffset & 0xFFFF), (int32_t)((st.xyoffset >> 32) & 0xFFFF));
+        CpuProfile::Scope profile(i.cpuProfile, CpuProfile::ProgramBounds);
+        bounds = program_draw::programBounds(batch, (int32_t)(st.xyoffset & 0xFFFF),
+                                             (int32_t)((st.xyoffset >> 32) & 0xFFFF), g.boundsScratch);
+        g.boundsExact += bounds.exact;
+        g.boundsVertices += batch.vertexCount;
+        wide = program_draw::mayDropWrapped(bounds, st.flags);
+    }
+    if (!ready || wide) {
         // The exact CPU evaluation of the batch as a triangle list, through the ordinary draw (no motion history
         // for this one batch). The core took only records whose vertices are all drawn (no skip bit).
         const int ofx = (int)(st.xyoffset & 0xFFFF), ofy = (int)((st.xyoffset >> 32) & 0xFFFF);
@@ -1239,10 +1253,14 @@ void D3D11Backend::drawVertexProgram(const GsDrawState& st, const ClutBuf& clut,
             std::memcpy(&d.t, &o.t, 4);
             std::memcpy(&d.q, &o.q, 4);
         }
+        uint32_t count = batch.indexCount;
+        if (dropsWrappedTriangles(st.flags))
+            count = program_draw::dropWrapped(g.fallback.data(), count);
+        const vpath::Fallback reason = wide ? vpath::Fallback::DrawState : vpath::Fallback::Internal;
         if (bp)
-            vpath::countBatchFallback(vpath::Fallback::Internal);
+            vpath::countBatchFallback(reason);
         else
-            vpath::countFallback(vpath::Fallback::Internal);
+            vpath::countFallback(reason);
         // the core counted these vertices as drawn by a shader: they were evaluated on the CPU after all
         vpath::Counters& c = vpath::state().counters;
         c.gpuVertices.fetch_sub(batch.countedVertices, std::memory_order_relaxed);
@@ -1251,24 +1269,15 @@ void D3D11Backend::drawVertexProgram(const GsDrawState& st, const ClutBuf& clut,
             c.gpuBatchVertices.fetch_sub(batch.countedVertices, std::memory_order_relaxed);
         applyNotes();
         i.pendingMotionBase = g.fallback.data();
-        i.pendingMotionCount = batch.indexCount;
-        i.draw(st, clut, g.fallback.data(), batch.indexCount);
+        i.pendingMotionCount = count;
+        if (count)
+            i.draw(st, clut, g.fallback.data(), count);
         return;
     }
     DrawVertex standIns[3];
     program_draw::standIns(st, standIns);
-    {
-        // The exact bounds of the batch: the stand-ins span them instead of the scissor (program_draw::programBounds)
-        if (g.dumpLeft) // GSR_VP_BOUNDS_DUMP (vertex_program_dump.h)
-            g.dump(batch, (int32_t)(st.xyoffset & 0xFFFF), (int32_t)((st.xyoffset >> 32) & 0xFFFF));
-        CpuProfile::Scope profile(i.cpuProfile, CpuProfile::ProgramBounds);
-        const program_draw::Bounds bounds = program_draw::programBounds(
-            batch, (int32_t)(st.xyoffset & 0xFFFF), (int32_t)((st.xyoffset >> 32) & 0xFFFF), g.boundsScratch);
-        g.boundsExact += bounds.exact;
-        g.boundsVertices += batch.vertexCount;
-        if (bounds.any)
-            program_draw::standInsOver(bounds, standIns);
-    }
+    if (bounds.any)
+        program_draw::standInsOver(bounds, standIns);
     g.previousConstants.clear();
     g.previousPasses.clear();
     g.motionTracked = false;

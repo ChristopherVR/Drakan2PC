@@ -1083,14 +1083,7 @@ struct Renderer::Impl {
 
     void emitTri(const Vtx& a, const Vtx& b, const Vtx& c) {
         beginDraw(3);
-        // XYZ uses 16-bit 12.4 coordinates. A projected off-screen vertex can wrap across the 4096-pixel
-        // boundary. Reject an edge spanning half that range in perspective-textured, fogged world geometry.
-        // The game's world clip window is only 512 pixels across, even with anamorphic widescreen.
-        constexpr float kHalfXyzRange = 2048.0f;
-        constexpr uint32_t kPerspectiveFlags = DF_TME | DF_FGE | DF_FST;
-        if ((batchState.flags & kPerspectiveFlags) == (DF_TME | DF_FGE) &&
-            (std::max({a.x, b.x, c.x}) - std::min({a.x, b.x, c.x}) > kHalfXyzRange ||
-             std::max({a.y, b.y, c.y}) - std::min({a.y, b.y, c.y}) > kHalfXyzRange))
+        if (dropsWrappedTriangles(batchState.flags) && wrappedTriangle(a.x, a.y, b.x, b.y, c.x, c.y))
             return;
         const bool fst = (batchState.flags & DF_FST) != 0;
         DrawVertex v0 = toDV(a, fst), v1 = toDV(b, fst), v2 = toDV(c, fst);

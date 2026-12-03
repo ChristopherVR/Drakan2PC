@@ -47,6 +47,9 @@ struct WgpuBackend::Impl::ProgramGpu {
     uint64_t xyoffset = 0;
     const VertexProgramBatch* evaluatedFor = nullptr;
     std::vector<DrawVertex> evaluated; // the batch evaluated on the CPU, as a triangle list
+    uint32_t evaluatedCount = 0;       // its triangles after dropWrapped
+    bool wide = false;                 // the batch may hold a wrapped triangle: drawn from the CPU evaluation
+    bool dropWrapped = false;          // the draw state drops wrapped triangles (gs_internal.h)
     bool shaderPass = false, cpuPass = false;
     vpath::Fallback cpuReason = vpath::Fallback::NotReady;
     program_draw::BoundsScratch boundsScratch;
@@ -239,7 +242,7 @@ void WgpuBackend::Impl::bindProgramDraw(const GsDrawState& s, const VertexProgra
 // gets there is the one the program's stage makes: tests/test_vertex_program_webgpu.cpp).
 void WgpuBackend::Impl::drawProgramVertices(const VertexProgramBatch& batch) {
     ProgramGpu& g = programState();
-    if (g.program) {
+    if (g.program && !g.wide) {
         rhi::Device::PipelineState pipeline = gpu->pipelineState();
         if (pipeline == rhi::Device::PipelineState::Pending && g.wait) {
             gpu->waitPipelines();
@@ -279,12 +282,15 @@ void WgpuBackend::Impl::drawProgramVertices(const VertexProgramBatch& batch) {
             std::memcpy(&d.t, &o.t, 4);
             std::memcpy(&d.q, &o.q, 4);
         }
+        g.evaluatedCount =
+            g.dropWrapped ? program_draw::dropWrapped(g.evaluated.data(), batch.indexCount) : batch.indexCount;
         g.evaluatedFor = &batch;
     }
     if (!g.ordinary)
         return;
     gpu->setProgram(g.ordinary);
-    gpu->draw(g.evaluated.data(), batch.indexCount);
+    if (g.evaluatedCount)
+        gpu->draw(g.evaluated.data(), g.evaluatedCount);
     if (g.program) // a second pass of this draw may find its pipeline
         gpu->setProgram(g.program);
     g.cpuPass = true;
@@ -353,6 +359,10 @@ void WgpuBackend::drawVertexProgram(const GsDrawState& st, const ClutBuf& clut, 
         batch, (int32_t)(st.xyoffset & 0xFFFF), (int32_t)((st.xyoffset >> 32) & 0xFFFF), g.boundsScratch);
     if (bounds.any)
         program_draw::standInsOver(bounds, standIns);
+    g.dropWrapped = dropsWrappedTriangles(st.flags);
+    g.wide = program_draw::mayDropWrapped(bounds, st.flags);
+    if (g.wide && g.cpuReason == vpath::Fallback::NotReady)
+        g.cpuReason = vpath::Fallback::DrawState;
     i.programBatch = &batch;
     i.draw(st, clut, standIns, 3);
     i.programBatch = nullptr;

@@ -95,6 +95,23 @@ enum DrawFlags : uint32_t {
     DF_POINT = 1u << 11,
 };
 
+// XYZ uses 16-bit 12.4 coordinates. A projected off-screen vertex can wrap across the 4096-pixel boundary. Triangles
+// of perspective-textured, fogged world geometry with an edge spanning half that range are dropped: the game's world
+// clip window is only 512 pixels across, even with anamorphic widescreen. Every path that draws triangles applies
+// the same rule (x, y in native pixels after XYOFFSET), so the vertex-program shader paths match the core.
+inline constexpr float kWrappedTriangleSpan = 2048.0f;
+inline bool dropsWrappedTriangles(uint32_t flags) {
+    return (flags & (DF_TME | DF_FGE | DF_FST)) == (DF_TME | DF_FGE);
+}
+inline bool wrappedTriangle(float ax, float ay, float bx, float by, float cx, float cy) {
+    const auto span = [](float a, float b, float c) {
+        const float lo = a < b ? (a < c ? a : c) : (b < c ? b : c);
+        const float hi = a > b ? (a > c ? a : c) : (b > c ? b : c);
+        return hi - lo;
+    };
+    return span(ax, bx, cx) > kWrappedTriangleSpan || span(ay, by, cy) > kWrappedTriangleSpan;
+}
+
 struct ClutBuf {
     uint32_t raw[512] = {};
     bool is16 = false; // CPSM was a 16-bit format

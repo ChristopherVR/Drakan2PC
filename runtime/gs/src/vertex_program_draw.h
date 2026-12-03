@@ -172,6 +172,25 @@ struct Bounds {
     bool any = false;
     uint32_t exact = 0; // vertices evaluated exactly (statistics)
 };
+// Whether a triangle of the batch can be one the core drops as wrapped (gs_internal.h wrappedTriangle): only when the
+// exact bounds of the whole batch are that wide. Such a batch is drawn from its CPU evaluation (dropWrapped).
+inline bool mayDropWrapped(const Bounds& b, uint32_t flags) {
+    return dropsWrappedTriangles(flags) && b.any &&
+           (b.x1 - b.x0 > kWrappedTriangleSpan || b.y1 - b.y0 > kWrappedTriangleSpan);
+}
+// Removes the wrapped triangles from an evaluated triangle list as the core's emitTri does; returns the new count.
+inline uint32_t dropWrapped(DrawVertex* list, uint32_t count) {
+    uint32_t kept = 0;
+    for (uint32_t n = 0; n + 2 < count; n += 3) {
+        const DrawVertex *a = list + n, *b = a + 1, *c = a + 2;
+        if (wrappedTriangle(a->x, a->y, b->x, b->y, c->x, c->y))
+            continue;
+        if (kept != n)
+            std::memmove(list + kept, a, 3 * sizeof(DrawVertex));
+        kept += 3;
+    }
+    return kept;
+}
 namespace batchdetail {
 inline bool ordinary(uint32_t bits) {
     const uint32_t e = (bits >> 23) & 0xFFu;
