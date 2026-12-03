@@ -7,7 +7,7 @@ interface CrystalDesign {
     tilt: number;
     outline: readonly Point[];
     ridge: Point;
-    facets: readonly string[];
+    facets: readonly [string, string, string, string, ...string[]];
     specular: string;
     mount: readonly [shadow: string, metal: string, edge: string];
 }
@@ -29,17 +29,10 @@ const designs = {
         specular: 'f2ffff',
         mount: ['202934', '7d9dae', 'e5f4ea'],
     },
-    lightning: {
-        tilt: -38,
-        outline: [[0, -47], [10, -35], [13, -22], [1, -11], [-11, -21], [-10, -35]],
-        ridge: [-2, -28],
-        facets: ['f6dcff', 'bd6fef', '53317c', '943ace', 'df7cff', '9a56dd'],
-        specular: 'fff0ff',
-        mount: ['2d263c', '80758e', 'f5eaff'],
-    },
 } as const satisfies Record<string, CrystalDesign>;
 
-type Element = keyof typeof designs;
+type Element = keyof typeof designs | 'lightning';
+type Paint = (points: readonly Point[], top: string, bottom?: string) => void;
 const elements = new Map<string, Element>([
     ['Fire Crystal', 'fire'],
     ['FIRE!', 'fire'],
@@ -56,9 +49,27 @@ function rgb(hex: string): RGB {
     return [word >> 16, (word >> 8) & 255, word & 255];
 }
 
+function paintLightning(paint: Paint): void {
+    // The Lightning Crystal is a silver blade with two side points and violet visible through its angular setting.
+    paint([[0, -50], [7, -34], [10, -20], [12, -11], [10, 6], [24, 3], [8, 19], [5, 28], [18, 29],
+        [5, 36], [0, 42], [-6, 34], [-4, 16], [-13, -1], [-12, -18], [-7, -34]], '9aa7b4', '30353d');
+    paint([[0, -50], [7, -34], [10, -20], [1, -24]], 'f8fbff', '98adb9');
+    paint([[0, -50], [1, -24], [-9, -21], [-7, -34]], '637485', 'dae4e9');
+    paint([[-9, -22], [1, -27], [11, -19], [12, -9], [4, 7], [-7, 5], [-13, -1], [-12, -18]], 'eef5ff', '626e83');
+    paint([[-9, -18], [0, -23], [8, -18], [8, -8], [2, 2], [-6, 0], [-9, -5]], 'b9b4df', '58517d');
+    paint([[-9, -18], [0, -23], [8, -18], [-1, -13], [-9, -5]], 'e4d7fa', '777da6');
+    paint([[-1, -13], [8, -18], [8, -8], [2, 2], [-6, 0]], '9585bb', '433a60');
+    paint([[-13, -1], [-6, 1], [3, 7], [10, 6], [6, 12], [-2, 12]], 'eff4f7', '6b7683');
+    paint([[6, 9], [24, 3], [8, 19], [4, 16]], 'fbfdff', '818d9a');
+    paint([[6, 10], [24, 3], [10, 12], [5, 16]], 'f4f6ff', 'a1b1bd');
+    paint([[-2, 11], [5, 14], [4, 28], [-1, 32], [-4, 23]], 'c3d1d9', '5a6872');
+    paint([[-1, 30], [18, 29], [5, 36], [0, 42], [-6, 34]], 'eaf2f6', '77808c');
+    paint([[-1, 30], [18, 29], [5, 33], [0, 39]], 'f9fcff', 'bfcbd4');
+}
+
 function renderCrystal(element: Element): Uint8Array {
-    const { tilt, outline, ridge, facets, specular, mount: [shadow, metal, edge] } = designs[element];
     const source = new Uint8Array(canvas * canvas * 4);
+    const tilt = element === 'lightning' ? -38 : designs[element].tilt;
     const angle = (tilt * Math.PI) / 180;
     const cos = Math.cos(angle), sin = Math.sin(angle);
     const scale = canvas / 88;
@@ -97,27 +108,8 @@ function renderCrystal(element: Element): Uint8Array {
         }
     }
 
-    // The wide crystal face stays legible in a quick slot. The bevel and handle carry the detail at inventory scale.
-    paint([[-5, -19], [6, -19], [4, 25], [7, 31], [0, 42], [-6, 34], [-3, 24]], metal, shadow);
-    paint([[-4, -18], [1, -18], [1, 27], [-2, 30]], edge, metal);
-    paint([[-6, 27], [4, 25], [7, 31], [0, 42], [-6, 34]], metal, shadow);
-    paint([[-6, 30], [0, 28], [2, 32], [0, 40]], edge, metal);
-    for (let y = -4; y <= 22; y += 5) {
-        paint([[-4, y], [5, y - 2], [5, y + 2], [-4, y + 4]], shadow, metal);
-        paint([[-4, y], [5, y - 2], [3, y], [-4, y + 1.5]], edge, metal);
-    }
-
-    paint(outline, facets[0], facets[3]);
-    for (const [i, point] of outline.entries()) {
-        const next = outline[(i + 1) % outline.length]!;
-        paint([point, next, ridge], facets[i]!, facets[(i + 1) % facets.length]!);
-    }
-    const [tipX, tipY] = outline[0];
-    paint([outline.at(-1)!, [tipX, tipY], [tipX + 4, tipY + 4], ridge], specular, facets[0]);
-    paint([ridge, [ridge[0] + 5, ridge[1] - 2], [ridge[0] + 10, ridge[1] - 9]], specular, facets[1]);
-    paint([[-13, -23], [-4, -16], [4, -16], [13, -24], [9, -13], [3, -8], [-5, -8], [-10, -13]], edge, shadow);
-    paint([[-13, -23], [-4, -16], [4, -16], [13, -24], [8, -16], [3, -13], [-5, -13]], edge, metal);
-    paint([[-6, -11], [6, -13], [5, -8], [-5, -6]], edge, shadow);
+    if (element === 'lightning') paintLightning(paint);
+    else paintMountedCrystal(paint, designs[element]);
 
     // Average only covered colors so the transparent border cannot create a dark fringe.
     const pixels = new Uint8Array(iconSize * iconSize * 4);
@@ -138,6 +130,29 @@ function renderCrystal(element: Element): Uint8Array {
         }
     }
     return encodePng(iconSize, iconSize, pixels, 4);
+}
+
+function paintMountedCrystal(paint: Paint, { outline, ridge, facets, specular, mount: [shadow, metal, edge] }: CrystalDesign) {
+    paint([[-5, -19], [6, -19], [4, 25], [7, 31], [0, 42], [-6, 34], [-3, 24]], metal, shadow);
+    paint([[-4, -18], [1, -18], [1, 27], [-2, 30]], edge, metal);
+    paint([[-6, 27], [4, 25], [7, 31], [0, 42], [-6, 34]], metal, shadow);
+    paint([[-6, 30], [0, 28], [2, 32], [0, 40]], edge, metal);
+    for (let y = -4; y <= 22; y += 5) {
+        paint([[-4, y], [5, y - 2], [5, y + 2], [-4, y + 4]], shadow, metal);
+        paint([[-4, y], [5, y - 2], [3, y], [-4, y + 1.5]], edge, metal);
+    }
+
+    paint(outline, facets[0], facets[3]);
+    for (const [i, point] of outline.entries()) {
+        const next = outline[(i + 1) % outline.length]!;
+        paint([point, next, ridge], facets[i]!, facets[(i + 1) % facets.length]!);
+    }
+    const [tipX, tipY] = outline[0]!;
+    paint([outline.at(-1)!, [tipX, tipY], [tipX + 4, tipY + 4], ridge], specular, facets[0]);
+    paint([ridge, [ridge[0] + 5, ridge[1] - 2], [ridge[0] + 10, ridge[1] - 9]], specular, facets[1]);
+    paint([[-13, -23], [-4, -16], [4, -16], [13, -24], [9, -13], [3, -8], [-5, -8], [-10, -13]], edge, shadow);
+    paint([[-13, -23], [-4, -16], [4, -16], [13, -24], [8, -16], [3, -13], [-5, -13]], edge, metal);
+    paint([[-6, -11], [6, -13], [5, -8], [-5, -6]], edge, shadow);
 }
 
 export function ootfCrystalIcons(

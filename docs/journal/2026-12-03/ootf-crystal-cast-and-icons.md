@@ -16,3 +16,17 @@ Verified in the installed PAL build using private Rift Crystal quicksave copies.
 overhead clip, spawned its effect once and left Rynn at 100 HP. The newer quicksave also cast Lightning from its existing
 quick slot and kept Rynn at 43 HP. The Invulnerability Potion used its charge and played `DrinkPotion`. Screenshots
 confirmed the new images at 3840×2160 and the Fire and Ice overhead poses during activation.
+
+## Lightning icon and overhead grip follow-up
+
+The Lightning Crystal's held model has a silver pointed frame and a violet inset. The icon follows that shape, including
+the two side points. The Fire and Ice icon files compare byte for byte with the previous pack.
+
+The first overhead clip brought Rynn's left hand near the handle with her fingers extended. Its pose also put the grip
+beyond her left arm's reach. The revised clip stops slightly later in the lift, where the arm can still reach with a bend
+at the elbow. The converter solves the left arm against the weapon frame and curls the fingers from Rynn's native
+two-handed grip. The off hand closes around the shaft below the right hand. The same short handle is used by all three
+crystal models.
+
+The installed revision 10 pack replaced only the Lightning icon and the cast's key data. A new replay of the 43 HP
+Rift Crystal save showed the corrected grip and inventory icon. Lightning cast once and Rynn stayed at 43 HP.
