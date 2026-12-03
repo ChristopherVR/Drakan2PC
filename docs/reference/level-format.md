@@ -871,6 +871,8 @@ Visibility, Depends on Message). The full table is `FIELD_ENUMS` in `logic.ts`.
 | `0x100c5` | Chest | | | links to the gold it spews |
 | `0x10006` | Looping / Triggered Sound, music | `Message To Send when Sound Ends` | On / Off | targets of detectors (285) and ambient transitions (255) |
 
+The converted Islands bell lock uses a one-shot Trigger Detector with `Trigger Only If Carrying Item...` set to the Bell Hammer class and `Remove Item If Triggered?` enabled. The detector consumes the hammer when Rynn rings the bell and sends the lock's message to the original links that open the way to Rift Crystal.
+
 The PAL runtime handles the converted Rift Crystal combination lock (337) through its Message Relay. On and Off cycle the two dials, and the plate timer's Lock message tests the selected combination. An unlinked native counter keeps the dial and release state in the existing save format. During restore the initial hider gives way to the saved crystal swap. See [Rift Crystal final chamber quicksave review](../journal/2026-12-03/ootf-rift-crystal-quicksave-puzzle.md).
 
 ### 15.3 Trigger volumes and radii

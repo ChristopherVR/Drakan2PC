@@ -162,6 +162,73 @@ int main() {
     setVerbose(false);
 
     {
+        // A three-cell hammer and another item with a wide shape word, as in a native Islands Night save.
+        constexpr size_t grid = 0x40, stream = grid + 24 * 16;
+        constexpr u32 hammerHandle = 0xa46690;
+        std::vector<u8> rynn(stream);
+        const auto put = [](std::vector<u8>& bytes, size_t offset, u32 value) {
+            for (size_t i = 0; i < 4; ++i)
+                bytes[offset + i] = static_cast<u8>(value >> (8 * i));
+        };
+        put(rynn, 0, 0xa50);
+        put(rynn, 8, 0x1a081069);
+        put(rynn, grid - 4, 0xffffffff);
+        put(rynn, grid - 0x14, 0xffffffff);
+        put(rynn, grid + 8, hammerHandle);
+        put(rynn, grid + 8 * 16 + 8, 1);
+        put(rynn, grid + 16 * 16 + 8, 2);
+        put(rynn, grid + 16 + 8, 0xa46790);
+        for (u32 value : {1u, 3u, 0xffffffffu, 0xffffffffu, 2u, 0x16u})
+            p32(rynn, value);
+        for (int i = 0; i < 20; ++i)
+            p32(rynn, 0xffffffff);
+        std::vector<u8> hammer(0x216), other(12), databases, pairs;
+        put(hammer, 0, 0x425f);
+        put(hammer, 0x56, 0xa);
+        put(hammer, 0x86, hammerHandle);
+        put(hammer, 0x166, hammerHandle);
+        p32(databases, 1);
+        const std::string path = "cdrom0:/English/Common/Resources/Resources";
+        p16(databases, static_cast<u32>(path.size() + 1));
+        databases.insert(databases.end(), path.begin(), path.end());
+        databases.push_back(0);
+        for (u32 value : {3u, 0u, 0u, 1u, 6167u, 1u})
+            p32(pairs, value);
+        std::vector<Entry> fixture = {{0x102, 1, 0, rynn},        {0x102, 2, 0, hammer},   {0x102, 3, 0, other},
+                                      {0x24, 0, 0, {0, 0, 0, 0}}, {0x22, 0, 0, databases}, {0x21, 0, 0, pairs}};
+        std::vector<u8> out;
+        SaveUpgradeReport report;
+        std::string error;
+        const auto before = container(fixture);
+        CHECK(upgradeSave(before, {}, out, report, error, {}, nullptr, OotfBellProgress::Islands));
+        CHECK(!report.changed() && out == before);
+        put(fixture.back().data, 20, 0xffffffff);
+        const auto after = container(fixture);
+        CHECK(upgradeSave(after, {}, out, report, error, {}, nullptr, OotfBellProgress::Unchecked));
+        CHECK(!report.changed() && out == after);
+        for (const auto progress : {OotfBellProgress::Islands, OotfBellProgress::PastRiftEntrance}) {
+            CHECK(upgradeSave(after, {}, out, report, error, {}, nullptr, progress));
+            CHECK(report.bellHammersRemoved == 1);
+            std::vector<Entry> rebuilt;
+            if (!entries(out, rebuilt) || rebuilt.size() != fixture.size()) {
+                CHECK(false);
+                continue;
+            }
+            const auto& player = rebuilt[0].data;
+            CHECK(player.size() + 4 == rynn.size());
+            CHECK(r32(player, grid + 8) == 0 && r32(player, grid + 8 * 16 + 8) == 0 &&
+                  r32(player, grid + 16 * 16 + 8) == 0);
+            CHECK(r32(player, grid + 16 + 8) == 0xa46790 && r32(player, stream) == 0xffffffff &&
+                  r32(player, stream + 12) == 2 && r32(player, stream + 16) == 0x16);
+            for (size_t i = 1; i < rebuilt.size(); ++i)
+                CHECK(rebuilt[i].data == fixture[i].data);
+            const auto repaired = out;
+            CHECK(upgradeSave(repaired, {}, out, report, error, {}, nullptr, progress));
+            CHECK(!report.changed() && out == repaired);
+        }
+    }
+
+    {
         auto fixture = levelSave();
         std::vector<u8> databases;
         p32(databases, 3);

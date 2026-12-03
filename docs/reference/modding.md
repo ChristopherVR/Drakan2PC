@@ -483,6 +483,10 @@ was made with, and the game refuses a save it cannot vouch for.
   `.mods` record beside the `.rsg`. The Book exit restores that Village state from the selected slot, including when
   the active card has a different Village state at its root. The game uses a read-only copy during the transition.
   Consuming that copy leaves the saved companion and any existing card-root state file intact.
+* **Spent Order of the Flame Bell Hammer.** The game repairs compatible saves that still carry the hammer after the
+  bell. In the daytime Islands, the save must record that the one-shot bell detector was consumed. Rift Crystal and
+  the chapters after it are already past that gate. The load uses the repaired inventory after backing up the original
+  slot. Saving again records the repaired inventory.
 * **`save_scope = "levels"`** (top-level manifest key; the OotF converter writes it): the pack's saved classes and objects
   only concern its own `levels` (it adds classes and levels and changes no disc class or level). A save of another level
   does not record it, and an older record of it is not checked for such a save (`ActivePacks::levelScoped`), so Drakan 2

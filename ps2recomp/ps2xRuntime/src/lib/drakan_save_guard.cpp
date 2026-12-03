@@ -415,6 +415,18 @@ struct SaveSnapshot {
     bool fromCatalog = false;
 };
 
+hle::mods::OotfBellProgress ootfBellProgress(std::string_view level) {
+    using Progress = hle::mods::OotfBellProgress;
+    if (level == "OotF 06 - Islands")
+        return Progress::Islands;
+    constexpr std::string_view pastRiftEntrance[] = {"OotF 08 - Rift Crystal", "OotF 09 - Islands Night",
+                                                     "OotF 10 - Succubus Lair", "OotF 11 - Volcanic",
+                                                     "OotF 12 - Rift World"};
+    return std::find(std::begin(pastRiftEntrance), std::end(pastRiftEntrance), level) != std::end(pastRiftEntrance)
+               ? Progress::PastRiftEntrance
+               : Progress::Unchecked;
+}
+
 UpgradeState upgradeFile(const fs::path& host, std::vector<uint8_t>* data, std::optional<SaveSnapshot> snapshot = {}) {
     const std::string ext = host.extension().string();
     if (ext != ".rsg" && ext != ".rlt")
@@ -433,6 +445,8 @@ UpgradeState upgradeFile(const fs::path& host, std::vector<uint8_t>* data, std::
     std::vector<const hle::mods::SaveRevisionRule*> rules;
     std::span<const hle::mods::SaveClassRemap> remaps;
     const hle::mods::SaveVisibilityRepair* visibility = nullptr;
+    using BellProgress = hle::mods::OotfBellProgress;
+    BellProgress bell = BellProgress::Unchecked;
     std::string about;
     using Kind = hle::mods::SaveRevisionRule::Kind;
     const hle::mods::SaveRevisionRule statue{Kind::AddObjects, 1, "OotF 01 - Ruined Village", {3353}, {2855}};
@@ -451,6 +465,10 @@ UpgradeState upgradeFile(const fs::path& host, std::vector<uint8_t>* data, std::
         if (pr.migrateOotfCreatures && (saved.build == kOotfCreatureSwapBuild || saved.build == kOotfPreviousBuild) &&
             rev <= 1 && hle::mods::ruleLevelMatches(kVillageLevel, level))
             visibility = &kVillageSpit;
+        // The exact class and detector IDs are pinned in these compatible layouts. Check even at the current revision.
+        if (ext == ".rsg" && pr.migrateOotfCreatures &&
+            (saved.build == kOotfCreatureSwapBuild || saved.build == kOotfPreviousBuild))
+            bell = ootfBellProgress(level);
         if (rev >= pr.revision)
             continue;
         for (const Kind kind : {Kind::AddObjects, Kind::ReplaceEffects, Kind::RelinkPowerUps, Kind::ResetTogglers,
@@ -465,10 +483,13 @@ UpgradeState upgradeFile(const fs::path& host, std::vector<uint8_t>* data, std::
         about += (about.empty() ? "" : ", ") + ("pack '" + pr.id + "' revision ") + std::to_string(rev) + " < " +
                  std::to_string(pr.revision);
     }
-    if (rules.empty() && remaps.empty() && !visibility && !(snapshot && snapshot->fromCatalog))
+    if (rules.empty() && remaps.empty() && !visibility && bell == BellProgress::Unchecked &&
+        !(snapshot && snapshot->fromCatalog))
         return UpgradeState::Unchanged;
     if (visibility && about.empty())
         about = "Order of the Flame village scenery";
+    if (bell != BellProgress::Unchecked && about.empty())
+        about = "Order of the Flame spent Bell Hammer";
     if (!snapshot) {
         std::lock_guard<std::mutex> lock(g_mutex);
         const auto it = g_upgraded.find(key);
@@ -486,11 +507,11 @@ UpgradeState upgradeFile(const fs::path& host, std::vector<uint8_t>* data, std::
     }
     hle::mods::SaveUpgradeReport report;
     std::string err;
-    if (!hle::mods::upgradeSave(snapshot ? snapshot->bytes : in, rules, u.data, report, err, remaps, visibility)) {
+    if (!hle::mods::upgradeSave(snapshot ? snapshot->bytes : in, rules, u.data, report, err, remaps, visibility,
+                                bell)) {
         std::fprintf(stderr, "[saves] %s (%s): upgrade failed (%s)\n", name.c_str(), about.c_str(), err.c_str());
-        const bool visibilityOnly =
-            visibility && rules.empty() && remaps.empty() && !(snapshot && snapshot->fromCatalog);
-        u.state = visibilityOnly ? UpgradeState::Unchanged : UpgradeState::Failed;
+        const bool optionalOnly = rules.empty() && remaps.empty() && !(snapshot && snapshot->fromCatalog);
+        u.state = optionalOnly ? UpgradeState::Unchanged : UpgradeState::Failed;
     } else if (!report.changed()) {
         std::fprintf(stderr, "[saves] %s (%s): nothing to upgrade\n", name.c_str(), about.c_str());
     } else {
@@ -501,10 +522,11 @@ UpgradeState upgradeFile(const fs::path& host, std::vector<uint8_t>* data, std::
             stderr,
             "[saves] %s (%s): upgraded on load: level objects added [%s], %zu spawned record(s) made inert, "
             "%zu dragon(s) given their power-ups again, %zu toggler(s) reset, %zu object(s) reclassed, %zu creature "
-            "class(es) mapped, %zu NPC weapon(s) restored, charges restored to %zu weapon(s)%s\n",
+            "class(es) mapped, %zu NPC weapon(s) restored, charges restored to %zu weapon(s), %zu spent Bell Hammer(s) "
+            "removed%s\n",
             name.c_str(), about.c_str(), list.c_str(), report.replaced, report.relinked, report.togglers,
             report.reclassed, report.reclassified, report.weaponsRestored, report.weaponChargesRestored,
-            report.visibilityRestored ? ", scenery visibility restored" : "");
+            report.bellHammersRemoved, report.visibilityRestored ? ", scenery visibility restored" : "");
         u.state = UpgradeState::Replaced;
     }
     if (u.state != UpgradeState::Replaced)
