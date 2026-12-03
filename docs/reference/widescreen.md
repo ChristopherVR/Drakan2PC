@@ -180,6 +180,10 @@ Horizontal FOV for the 4:3 frame: `tan(hfov/2) = 1/(-(+0x48) * ...)`; patch fact
   afterwards. A narrower view keeps the original rectangle. Cost and pictures:
   [issue6-view-distance](../journal/2026-11-15/issue6-view-distance.md).
 * Unprojection (screen -> ray, `FUN_0021eb00`, one caller at `0x4416a0` region) uses `+0x108` for both axes and would need `x_ray / k`; not used in normal play.
+* The GS core rejects fogged, perspective-textured triangles whose packed XY spans more than half the coordinate
+  range. The normal world clip window is much smaller. An off-screen vertex can wrap through the 12.4 coordinate
+  field and pull a triangle across the viewport, as in the Rift Crystal chamber at 90° FOV. See the
+  [quicksave replay](../journal/2026-12-03/ootf-rift-crystal-quicksave-puzzle.md#follow-up-from-the-1039-quicksave).
 
 ## 4. Render resolution: anamorphic vs true wide buffer
 

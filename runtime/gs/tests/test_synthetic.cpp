@@ -145,6 +145,38 @@ static void expectTrue(bool v, const char* what) {
         ++g_fail;
 }
 
+static void wrappedTriangleTest(Config cfg) {
+    auto gs = Renderer::create(cfg);
+    expectTrue(bool(gs), "wrapped triangle test renderer");
+    if (!gs)
+        return;
+
+    constexpr uint32_t fbw = 8, texture = 0x2000;
+    Gif g;
+    uploadImage(g, texture, 1, 0, 0, 0, 8, 8, std::vector<uint8_t>(8 * 8 * 4, 0xff));
+    g.ad({{FRAME_1, uint64_t(fbw) << 16},
+          {ZBUF_1, 0x80 | (1ull << 32)},
+          {XYOFFSET_1, kOfs},
+          {SCISSOR_1, (511ull << 16) | (511ull << 48)},
+          {TEST_1, mkTest(0, 1, 0, 0, 0, 0, 1, 1)},
+          {COLCLAMP, 1},
+          {PRMODECONT, 1},
+          {FOGCOL, 0xffffff},
+          {TEX0_1, mkTex0(texture, 1, 0, 3, 3, 0, 1, 0, 0, 0, 0, 0)}});
+    sprite(g, 0, 0, 512, 512, 0, 0, 0, 0x80, 0, int(mkPrim(6, 0, 0, 0, 0, 0)));
+    g.tag(6, true, true, mkPrim(3, 0, 1, 1, 0, 0), 0, 4, 0x5a12);
+    for (const auto p : {std::pair{-1700, 140}, {1180, 140}, {1150, 280}, {8, 8}, {64, 8}, {8, 64}}) {
+        g.qw(fbits(0.5f) | (fbits(0.5f) << 32), fbits(1.0f));
+        g.qw(0x80ull | (0x80ull << 32), 0x80ull | (0x80ull << 32));
+        g.qw(0, 0xffull << 36);
+        g.qw(xy(float(p.first), float(p.second)), 0x400000);
+    }
+    gs->submitGifPacket(GifPath::Path1, g.d.data(), uint32_t(g.d.size()));
+    gs->flushToMemory();
+    expectTrue((gs->readVram(0, 0, fbw, 256, 165) & 0xffffff) == 0, "wrapped triangle leaves the frame clear");
+    expectTrue((gs->readVram(0, 0, fbw, 16, 16) & 0xffffff) == 0xffffff, "ordinary fogged triangle is visible");
+}
+
 // ------------------------------------------------------------------------------------------------
 // Regression: two textured sprites that tile a surface but leave a <2 px gap (Drakan menu background: 170..340.625 and
 // 342..512). Real GS leaves the gap pixels untouched; with Config::fixSpriteSeams (default) the second sprite is
@@ -3107,6 +3139,7 @@ int main(int argc, char** argv) {
 
     seamTest(cfg, true, outDir);
     seamTest(cfg, false, outDir);
+    wrappedTriangleTest(cfg);
     fadeTest(cfg, outDir);
     texFormatTests(cfg);
     runtimeAtlasTest(cfg);
