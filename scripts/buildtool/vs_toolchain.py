@@ -61,7 +61,9 @@ class Instance:
 
 
 def norm(path: str) -> str:
-    return os.path.normcase(os.path.normpath(path.split(",", maxsplit=1)[0].strip()))
+    # Windows paths compared the same on any host (the tests also run on Linux): one separator, no case, no trailing
+    # separator.
+    return path.split(",", maxsplit=1)[0].strip().replace("\\", "/").rstrip("/").lower()
 
 
 def vswhere() -> Path:
