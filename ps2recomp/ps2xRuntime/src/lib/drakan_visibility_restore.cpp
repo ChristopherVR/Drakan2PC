@@ -3,6 +3,7 @@
 #include "drakan_game.h"
 #include "drakan_guest_call.h"
 #include "drakan_region.h"
+#include "drakan_rift_crystal.h"
 #include "runtime/guest_access.h"
 #include "world/Reader.h"
 
@@ -79,6 +80,8 @@ void restore(uint8_t* ram, R5900Context* ctx, PS2Runtime* runtime) {
 
     const uint32_t state = guest::read32(ram, instance);
     const uint32_t toggler = guest::read32(ram, instance + 4);
+    if (drakan_rift_crystal::restoreVisibility(ram, *ctx, *runtime, toggler, state))
+        return;
     if ((state != 1 && state != 2) || !guest::isHeapPtr(toggler, kLinkCount + 4)) {
         originalRestore(ram, ctx, runtime);
         return;

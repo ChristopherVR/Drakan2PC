@@ -871,6 +871,8 @@ Visibility, Depends on Message). The full table is `FIELD_ENUMS` in `logic.ts`.
 | `0x100c5` | Chest | | | links to the gold it spews |
 | `0x10006` | Looping / Triggered Sound, music | `Message To Send when Sound Ends` | On / Off | targets of detectors (285) and ambient transitions (255) |
 
+The PAL runtime handles the converted Rift Crystal combination lock (337) through its Message Relay. On and Off cycle the two dials, and the plate timer's Lock message tests the selected combination. An unlinked native counter keeps the dial and release state in the existing save format. During restore the initial hider gives way to the saved crystal swap. See [Rift Crystal final chamber quicksave review](../journal/2026-12-03/ootf-rift-crystal-quicksave-puzzle.md).
+
 ### 15.3 Trigger volumes and radii
 
 A detector's volume is its model box (15.2); `LogicClass.volume` marks the class and `volumesOf` returns the box (half extents =

@@ -379,6 +379,7 @@ add_library(ps2_runtime STATIC
     src/lib/drakan_alwarren_barriers.cpp
     src/lib/drakan_alwarren_flames.cpp
     src/lib/drakan_visibility_restore.cpp
+    src/lib/drakan_rift_crystal.cpp
     src/lib/drakan_levelchange.cpp
     src/lib/drakan_dragon_flight.cpp
     src/lib/drakan_ponytail.cpp
