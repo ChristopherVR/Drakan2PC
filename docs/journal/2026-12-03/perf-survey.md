@@ -69,12 +69,29 @@ composition traces one camera ray per pixel of the 2560x2560 target to find the 
 scenes contain water (`dry_compose=0`). That pass is the largest single GPU cost and the next target: finding the
 water from the raster instead of a ray, or composing at the half resolution the shadows use. Not changed today.
 
-## Not explained
+## Null release call at 0x10a45c
 
 One Wartok direct start under the host profiler stopped while loading with
-`[guest-branch:missing-target] JALR source=0x10a45c target=0x0`, the object teardown wild call already logged on
-2026-11-01, 2026-11-12 and 2026-11-14 (heap corruption, once in about a hundred runs). Two reruns of the same case
-passed. Not attributed to today's changes.
+`[guest-branch:missing-target] JALR source=0x10a45c target=0x0` (s0 `0x805b10`, a2 0). The same address stopped a
+Ravenshold load on 2026-11-14 (once in 135 runs); on 2026-11-01 and 2026-11-12 it was one of several addresses hit by
+converted-level heap corruption, which was fixed in the converter then.
+
+This time it is the game's own code. `0x10a340` resolves the handles at +0x50, +0x5c and +0x78 of a controller through
+`0x112118` into +0x44, +0x48 and +0x4c, and releases them (type pointer at +0x18, slot +0x64, `a1 = 0`) when a target
+has gone (null, or flags byte 8 with both low bits set). When +0x50 is empty it never fills +0x44, yet a gone +0x5c
+(call at `0x10a3e4`) or +0x78 target (call at `0x10a45c`) releases +0x44 without the null test the other two releases
+have. With +0x44 null the call reads the type pointer from address 0x18; the runtime's low memory is zero, so the
+target is 0. The code after either call clears +0x44 and releases +0x48 and +0x4c, which is what is wanted with no
++0x44 object, so both calls join the existing null-call recovery list (`drakan_null_call_recovery.h`, the same rule as
+`0x10aa6c` in 0x10a980). It logs `[recovered] call through a null vtable slot at 0x10a45c skipped`.
+
+Eight more Wartok starts on the installed build with the same profiler settings: no stop, no recovery (the case is
+rare). `null_call_recovery_policy_test` covers the two sites and the three checked releases that stay strict.
+
+Other stops in the logs since 2026-11-15: `0x433024` (a save index pointing at junk, `s0=0x2824b7a7`) in another
+session's Lair objectives baseline run, fixed since; and a host access violation reading `0x12e8` on guest thread 6 in
+two 2026-12-02 window-mode runs (`build/issue31/live-*`), from an executable that no longer exists, so its code cannot
+be located. Neither reproduced today.
 
 ## Before and after
 

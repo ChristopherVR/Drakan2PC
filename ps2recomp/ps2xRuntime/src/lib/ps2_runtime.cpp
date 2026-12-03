@@ -1668,8 +1668,8 @@ bool PS2Runtime::dispatchGuestBranch(uint8_t* rdram, R5900Context* ctx, uint32_t
             const uint32_t n = skipped.fetch_add(1) + 1;
             if (n <= 3 || (n & (n - 1)) == 0)
                 std::fprintf(stderr,
-                             "[recovered] call through a null vtable slot at 0x%x skipped: the resource behind the "
-                             "handle is not resident (%u so far)\n",
+                             "[recovered] call through a null vtable slot at 0x%x skipped: the object behind the "
+                             "handle is missing (%u so far)\n",
                              sourcePc, n);
             ctx->pc = fallthroughPc;
             return true;
