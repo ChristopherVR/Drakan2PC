@@ -2334,6 +2334,34 @@ void giantCanPickUp(uint8_t* ram, R5900Context* ctx, PS2Runtime* runtime) {
     canPickUp(ram, ctx, runtime);
 }
 
+constexpr uint32_t kStompSequenceActive = 0x1a33c0u;
+constexpr uint32_t kStopStompSequence = 0x1a3258u;
+PS2Runtime::RecompiledFunction g_stompSequenceActive = nullptr;
+
+void advanceLairGuide(uint8_t* ram, R5900Context* ctx, PS2Runtime* runtime) {
+    constexpr uint32_t kOrderTwoActiveCheckReturn = 0x4097d4u;
+    constexpr char kLair[] = "OotF 10 - Succubus Lair";
+    if (ctx->pc == kStompSequenceActive && GPR_U32(ctx, 31) == kOrderTwoActiveCheckReturn &&
+        drakan_game::current() == drakan_game::Game::Ootf) {
+        const uint32_t engine = guest::readHeap32(ram, drakan_layout::kEngineContextPtr);
+        const uint32_t player = GPR_U32(ctx, 18); // The Stomp Player handle held in s2 by the order-2 handler.
+        const uint32_t pos = player + world::handle::kPos;
+        if (guest::isHeapPtr(engine, world::ctx::kLevelName + sizeof(kLair)) &&
+            std::memcmp(ram + engine + world::ctx::kLevelName, kLair, sizeof(kLair)) == 0 &&
+            guest::isHeapPtr(player, world::handle::kPos + 12) && guest::readF(ram, pos) == 110955.f &&
+            guest::readF(ram, pos + 4) == 221962.f && guest::readF(ram, pos + 8) == 174934.f) {
+            // The guide's hover sequences loop until the next detector. The original OotF player stops the
+            // prior sequence on each advance. Remove that sequence so the native order-2 check can advance.
+            const uint32_t manager = GPR_U32(ctx, 4);
+            const uint32_t previous = GPR_U32(ctx, 5);
+            if (previous && previous != UINT32_MAX)
+                drakan_guest::callImmediate(ram, *ctx, *runtime,
+                                            drakan_input::GuestCall(kStopStompSequence).arg(manager).arg(previous));
+        }
+    }
+    g_stompSequenceActive(ram, ctx, runtime);
+}
+
 // Engine hooks that need no game data: the feature modules wrap the guest functions they change. Registration order
 // matters where two modules wrap the same function (see the comments).
 void installEngineModules(PS2Runtime& runtime) {
@@ -2353,6 +2381,8 @@ void installEngineModules(PS2Runtime& runtime) {
         drakan_controls_menu::install(runtime);
     if constexpr (drakan_region::build().identityAddresses) {
         drakan_ladder::install(runtime);
+        installHooks(runtime, {{kStopStompSequence, nullptr, nullptr},
+                               {kStompSequenceActive, &advanceLairGuide, &g_stompSequenceActive}});
         const auto variants = ps2FunctionVariants("giant_pickup_rigid_body");
         if (variants.size() == 1 && variants.front().start == 0x2e7708u) {
             g_giantCanPickUpRigidBody = variants.front().fn;

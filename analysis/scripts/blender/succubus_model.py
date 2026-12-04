@@ -470,6 +470,26 @@ SUCC_WING = {
 }
 
 
+def succubus_arm_weights(point, joints):
+    """Skin the arm along its own joint chain where it overlaps the folded wing."""
+    if abs(point.x) < 0.036 or point.z < 0.009:
+        return []
+    arm, forearm, hand_joint = ("RArm", "Rforearm", "RHand") if point.x > 0 else ("Larm", "LForearm", "LHand")
+    shoulder, elbow, wrist = (joints[name] for name in (arm, forearm, hand_joint))
+    upper = elbow - shoulder
+    lower = wrist - elbow
+    along_upper = max(0.0, min(1.0, (point - shoulder).dot(upper) / upper.length_squared))
+    along_lower = max(0.0, min(1.0, (point - elbow).dot(lower) / lower.length_squared))
+    if (point - shoulder.lerp(elbow, along_upper)).length_squared < (
+        point - elbow.lerp(wrist, along_lower)
+    ).length_squared:
+        bend = 0.5 * max(0.0, (along_upper - 0.7) / 0.3)
+        return [(arm, 1.0 - bend), (forearm, bend)]
+    bend = 0.5 * max(0.0, 1.0 - along_lower / 0.3)
+    cuff = max(0.0, (along_lower - 0.75) / 0.25)
+    return [(arm, bend), (forearm, 1.0 - bend - cuff), (hand_joint, cuff)]
+
+
 def succubus_body(mats):
     J = {k: V(v) for k, v in SUCC_JOINTS.items()}
     parts = [trunk("trunk", SUCC_TRUNK, sides=24, per=3, sq=0.92)]
@@ -522,6 +542,13 @@ def succubus_body(mats):
         parts.append(foot("foot", an, toe, sole, 0.0072, heel_up=0.0 if s == "R" else 0.006))
     body = remesh_decimate(join(parts, "succubus_body"), 0.0011, 1150)
     set_material(body, mats["Body"])
+    arm_groups = {
+        name: body.vertex_groups.new(name=name) for name in ("RArm", "Rforearm", "RHand", "Larm", "LForearm", "LHand")
+    }
+    for vertex in body.data.vertices:
+        for name, weight in succubus_arm_weights(vertex.co, J):
+            if weight > 0:
+                arm_groups[name].add([vertex.index], weight, "REPLACE")
     hands = []
     for s in "RL":
         sx = 1 if s == "R" else -1
@@ -533,6 +560,9 @@ def succubus_body(mats):
         # the hand points down and forward along the wing's leading finger, the palm toward the thigh
         tip = wr + (k - wr).normalized() * 0.04 + V((0, 0, -0.012))
         h = hand(f"hand{s}", wr, tip, V((-sx, 0, 0)), 0.0062, 0.0021, thumb_side=-1.0)
+        # The nearby wing and forearm joints move independently of the hand.
+        wrist = h.vertex_groups.new(name=f"{s}Hand")
+        wrist.add(list(range(len(h.data.vertices))), 1.0, "REPLACE")
         set_material(h, mats["Body"])
         hands.append(h)
     return [body, *hands]

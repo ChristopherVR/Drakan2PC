@@ -39,7 +39,8 @@ def export_authored(
     the default) or shows the model's own texture with the mesh's active UV map
     (`{"texture": "image", "image": "knight_armour.png"}`, a PNG saved beside the JSON, original art).
     `extra` adds top-level fields: `landmarks` (PC joint name -> Blender position, with fit="joints"), `keepPcJoints`,
-    `radialJoints`. Returns a summary (vertices, triangles)."""
+    `radialJoints`. Named vertex groups override transferred weights where assigned. Returns a summary (vertices,
+    triangles)."""
     dg = bpy.context.evaluated_depsgraph_get()
     me = bpy.data.meshes.new_from_object(obj.evaluated_get(dg), depsgraph=dg)
     me.transform(obj.matrix_world)
@@ -62,8 +63,17 @@ def export_authored(
             uv = loop[uv_layer].uv if uv_layer is not None else (0.0, 0.0)
             uvs += [round(uv[0], 5), round(uv[1], 5)]
     pos: list[float] = []
+    weights: list[list[str | float] | None] = []
+    deform = bm.verts.layers.deform.active
+    groups = {group.index: group.name for group in obj.vertex_groups}
     for v in bm.verts:
         pos += [round(c, digits) for c in v.co]
+        if deform is not None:
+            own_weights: list[str | float] = []
+            for index, weight in sorted(v[deform].items()):
+                if index in groups and weight > 0:
+                    own_weights.extend((groups[index], weight))
+            weights.append(own_weights or None)
     bm.free()
     bpy.data.meshes.remove(me)
     slot_extra = slots or {}
@@ -80,6 +90,7 @@ def export_authored(
         "positions": pos,
         "triangles": tris,
         **({"uvs": uvs} if own else {}),
+        **({"weights": weights} if any(weights) else {}),
     }
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
