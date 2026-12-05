@@ -1,0 +1,9 @@
+# Mourn Bringer in the Succubus Lair throne room
+
+The Slot 33 Succubus Lair quicksave (`21CAC7C0BA22`) loaded with the Ebon Knight at −1 HP and Mourn Bringer absent from Rynn’s inventory. The engine restored an invisible sword by his body, and a pickup attempt on a private copy left the inventory unchanged. The original PC encounter awards Mourn Bringer. [PC walkthrough](https://cdn.nivoli.com/the-spoiler/ACTION/Surreal/drakan.1.html)
+
+The converted encounter now sets `Drop Weapons When Dead?` to `Yes` on throne-room object 3246. The change keeps its authored extra death item and link to the death counter. A private direct-start fixture lowered the knight to one HP. Normal melee killed him and changed the existing sword entity to a world pickup. The tested installation differs from the previous one only in the Succubus Lair LVL entry.
+
+The current Slot 33 had since advanced to Volcanic (`BC17D9CCA578`). A one-time private recovery level placed a single Mourn Bringer within reach. Normal Use put it in inventory and F5 wrote a save. The recovered card loaded and saved again with the installed pack and without the temporary level. Comparison with the captured Volcanic save found one added inventory item, the same quest and progress rows, the same health and gold, and the same horizontal position. Rynn settled 67 world units vertically. The live quicksave was replaced after confirming it still matched the captured copy. The full original slot is in `dist/DrakanPC/save-backups/manual/ootf-slot33-before-mourn-bringer-bc17d9cca578`.
+
+The formats typecheck and puzzle tests passed. The fresh kill and Slot 33 verification traces are in `build/harness/live-drive/succubus-mourn-fresh-behind`, `build/harness/live-drive/succubus-mourn-slot33-pickup`, and `build/harness/live-drive/succubus-mourn-slot33-reload`.

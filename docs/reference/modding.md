@@ -1106,6 +1106,10 @@ floor layers. The renderer scrolls their converted lava tile at the source flow 
 where it shares a face with rock. The level keeps its authored terrain heights and collision.
 [Volcanic bridge investigation](../journal/2026-12-05/ootf-volcanic-queen-shilla.md)
 
+The Death Mage coffin pool uses the same floor tile. The converter gives it a copy of the native terrain material
+with the source Lava FX damage of 25 HP/s. The tile keeps its terrain reference and uses normal floor collision.
+[Coffin-room lava replay](../journal/2026-12-05/ootf-volcanic-lava-contact.md)
+
 The Volcanic Queen casts a fireball before diving. She recovers after impact, pursues Rynn on the bridge, and can
 belly-charge before taking off. She can take melee damage throughout the grounded phase. The flier's placed home
 identifies this Queen across save restores.
@@ -1153,6 +1157,15 @@ skeleton, clips and HD textures) instead of the converted PC one (formats `ootfp
 * Pipeline: `OotfPipelineOptions.ps2Models` (`{ enabled, categoriesOff, off, on, extra, enemyAnimations }`).
 
 See [the model survey](../journal/2026-11-08/ootf-ps2-model-substitution.md).
+
+### Rift World altar
+
+The converter keeps the four heads' models, animations, and positions around the altar. The native Giant
+controller runs the encounter. The heads start hidden and wake when the timer in Delon's defeat cinematic fires.
+
+The two Delon cinematics use Rift World object 512 as a Runeblade prop. In the confrontation cinematic, the
+converter detaches the prop from Rynn's hand before the scene hides it and returns it to storage.
+[Earlier Rift World quicksave replay](../journal/2026-12-05/ootf-delon-giants-and-runeblade.md)
 
 ## Authored models for converted OotF characters
 
