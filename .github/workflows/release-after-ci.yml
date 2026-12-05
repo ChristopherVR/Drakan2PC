@@ -11,6 +11,7 @@ on:
       - Commit policy and release notes
       - Documentation and browser player
       - Editor assets
+      - Release
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -29,11 +30,12 @@ jobs:
   release:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    # A failed workflow never releases. workflow_dispatch evaluates the head of main.
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # A finished release can free the slot for a newer commit whose CI already passed.
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.name == 'Release' || github.event.workflow_run.conclusion == 'success'
     env:
       GH_TOKEN: ${{ github.token }}
-      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      SHA: ${{ github.event.workflow_run.name == 'Release' && github.sha || github.event.workflow_run.head_sha || github.sha }}
+      COMPLETED_RELEASE_SHA: ${{ github.event.workflow_run.name == 'Release' && github.event.workflow_run.head_sha || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,13 +50,17 @@ jobs:
           if [ "$(git rev-parse origin/main)" != "$SHA" ]; then
             out false "Skip: $SHA is not the head of main any more."; exit 0
           fi
+          if [ "$COMPLETED_RELEASE_SHA" = "$SHA" ]; then
+            out false "Skip: a Release run already evaluated this commit."; exit 0
+          fi
 
           # Every check run of this commit must be finished and green (skipped and neutral are fine). The last
           # workflow to finish is the one that passes this gate. This job's own check run (named release) is excluded.
-          pending=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?per_page=100" \
-            --jq '[.check_runs[] | select(.name != "release" and .status != "completed")] | length')
-          bad=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?per_page=100" \
-            --jq '[.check_runs[] | select(.name != "release" and .status == "completed" and (.conclusion | IN("success","skipped","neutral") | not))] | length')
+          checks=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?per_page=100")
+          policy=$(jq '[.check_runs[] | select(.name == "Commit messages and release-notes preview" and .conclusion == "success")] | length' <<< "$checks")
+          if [ "$policy" = "0" ]; then out false "Skip: commit policy has not passed."; exit 0; fi
+          pending=$(jq '[.check_runs[] | select(.name != "release" and .status != "completed")] | length' <<< "$checks")
+          bad=$(jq '[.check_runs[] | select(.name != "release" and .status == "completed" and (.conclusion | IN("success","skipped","neutral") | not))] | length' <<< "$checks")
           if [ "$pending" != "0" ]; then out false "Skip: $pending check run(s) still running."; exit 0; fi
           if [ "$bad" != "0" ]; then out false "Skip: $bad check run(s) did not pass."; exit 0; fi
 

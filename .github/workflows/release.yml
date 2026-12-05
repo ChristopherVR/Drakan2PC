@@ -28,6 +28,8 @@ jobs:
     # An automatic dispatch can resolve main to a newer commit than Release after CI checked.
     if: ${{ !inputs.checked_sha || inputs.checked_sha == github.sha }}
     runs-on: windows-2022
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
     env:
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
     steps:
@@ -105,10 +107,21 @@ jobs:
           Set-Content -Encoding utf8NoBOM build/release-notes.md $notes
           Get-Content build/changes.md -Raw >> $env:GITHUB_STEP_SUMMARY
       - name: Publish the release
+        id: publish
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          CHECKED_SHA: ${{ inputs.checked_sha }}
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($env:CHECKED_SHA) {
+            $tip = gh api "repos/$env:GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha'
+            if ($tip -ne $env:GITHUB_SHA) {
+              Write-Host "Skip: main advanced to $tip while the release was building."
+              exit 0
+            }
+          }
           $files = (Get-ChildItem build/publish -File).FullName
           $PSNativeCommandUseErrorActionPreference = $false
           gh release view $env:TAG *> $null
@@ -124,12 +137,14 @@ jobs:
           # releases/latest/download/DrakanPC-Setup.exe (README, install guide) must resolve to a game release, never
           # to a newer site-media release.
           gh release edit $env:TAG --latest
+          'published=true' >> $env:GITHUB_OUTPUT
 
   # The Drakan Editor and Drakan Save Editor are part of the Drakan PC release, built from the same commit. They run
   # after the release exists; if this job fails the game release is still published, so re-run only this job.
   # Editor changes between game releases refresh the same assets on the newest release (editor-release.yml).
   editor:
     needs: installer
+    if: needs.installer.outputs.published == 'true'
     permissions:
       contents: write
     uses: ./.github/workflows/editor-release.yml
@@ -140,7 +155,7 @@ jobs:
   # the game files are still scanned.
   scan:
     needs: [installer, editor]
-    if: ${{ !cancelled() && needs.installer.result == 'success' }}
+    if: ${{ !cancelled() && needs.installer.outputs.published == 'true' }}
     permissions:
       contents: write
     uses: ./.github/workflows/release-scan.yml

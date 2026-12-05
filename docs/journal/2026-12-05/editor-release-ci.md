@@ -18,3 +18,9 @@ Release after CI approved `5afa04c2`, then GitHub resolved its dispatch of the R
 `a862f72f` after `main` advanced. The dispatcher now passes the SHA it checked. The installer job skips
 an automatic dispatch when GitHub resolves it to a different commit. The editor and scan jobs depend on
 the installer, so a superseded dispatch skips publication.
+
+The dispatched installer also reached release creation after `main` had changed the workflow files.
+GitHub returned HTTP 403 because the Actions token cannot tag that workflow revision. Automatic builds now
+check the tip of `main` again before publication. A finished release lets the coordinator evaluate a newer
+tip after its commit-policy check passes. The coordinator skips completion events for the current tip to
+avoid retrying the same build.
