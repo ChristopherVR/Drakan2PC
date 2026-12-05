@@ -18,7 +18,7 @@ cbuffer CB : register(b0)
     float4 cb_e;    // x=K (lod bias)
     float4 cb_src;  // source RT: xy=origin px, zw=1/dims (native px)
     float4 cb_f;    // x=texture upscale factor N (power of two; the bound texture is N times the logical size)  y=mip bias  z=max anisotropy taps  w=log2(N)
-    float4 cb_g;    // x=mip bias added to the footprint LOD of the anisotropic path (the internal-resolution part is already in the derivatives)
+    float4 cb_g;    // x=footprint mip bias  yz=NDC jitter  w=terrain texture V offset in logical texels
     float4 cb_h;    // xy = raster jitter in pixels; z = maximum accepted motion in pixels
     float4 cb_spriteBounds; // validated single-sprite native texel footprint
 };
@@ -192,6 +192,7 @@ float4 sampleTexture(float2 uv, float q, uint flags, float2 duvdx, float2 duvdy)
     if ((flags & F_PROJECTED_SHADOW) != 0u) return sampleProjectedShadow(uv, duvdx, duvdy);
     if ((flags & F_TEXRT) != 0u) return sampleRT(uv, lin);
 #endif
+    uv.y -= cb_g.w;
     // hd_texture_mips (cb_d.x bit 13, set for mip-mapped draws of an N times larger HD / upscaled copy): the mip level
     // is chosen on the copy's own texels, log2(N) = cb_f.w above the GS level, up to the copy's last level (mxl); the
     // filter (MMAG / MMIN) still follows the game's level. Without it level l of the copy has N times the texels the

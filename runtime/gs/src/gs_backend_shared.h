@@ -189,6 +189,7 @@ struct TexEntryOf {
     UpKey upKey{};
     bool upWanted = false;
     bool fontAtlas = false, menuArtwork = false;
+    bool volcanicLava = false;
     uint64_t previewVersion = 0, previewHash = 0;
     uint64_t paletteWait = 0; // index-plane hash whose HD index map was still building: decode again once it is ready
     float averageColor[3]{.35f, .35f, .35f};

@@ -78,6 +78,7 @@
 #include "drakan_lifecycle.h"
 #include "drakan_stomp_probe.h"
 #include "drakan_dragon_flight.h"
+#include "drakan_queen_shilla.h"
 #include "drakan_ponytail.h"
 #include "drakan_texture_budget.h"
 #include "drakan_save_reference_probe.h"
@@ -2426,6 +2427,7 @@ void installEngineModules(PS2Runtime& runtime) {
     drakan_item_overlay::install(runtime);     // depth clear under quick bar item parts (issue 22, PAL)
     // Arokh's flight look-ahead: objects he starts inside do not stop him (PAL; DRAKAN_DRAGON_RAY_TRACE).
     drakan_dragon_flight::install(runtime);
+    drakan_queen_shilla::install(runtime);
     // Rynn's ponytail cloth: walking no longer holds it out level (PAL; DRAKAN_PONYTAIL, DRAKAN_PONYTAIL_LOG).
     drakan_ponytail::install(runtime);
     if constexpr (supports(Feature::SoundDebug))

@@ -977,6 +977,10 @@ void GSR_IMPL::buildConstants(Draw& d) {
     // Bias only the water colour pass toward the far plane. The depth buffer and ray geometry keep their depths.
     if ((nativeWaterPass || lateWaterRipple) && d.abe && d.zmsk && d.zte && d.ztst >= 2)
         k.rt[2] *= 1.0f + 0x1p-11f;
+    const bool volcanicLava = haveTex && tb.volcanicLava;
+    // The converted lava and shore share terrain faces. Give the lava priority where their raster depths coincide.
+    if (volcanicLava && d.zte && d.ztst >= 2)
+        k.rt[2] *= 1.0f - 0x1p-9f;
     k.rt[3] = d.dsx;
     uint32_t fl = 0;
     if (d.tme && haveTex)
@@ -1066,6 +1070,12 @@ void GSR_IMPL::buildConstants(Draw& d) {
     // world draws: footprint LOD is measured in (fewer) render pixels; the bias is upscale::lodBias of the plan
     // (RT::wgeom, 0 on a backend whose world is drawn at full resolution)
     k.g[0] = userMipBias + (d.worldDraw ? rt->wgeom.lodBias : 0.0f);
+    if (volcanicLava) {
+        const auto now = std::chrono::steady_clock::now();
+        static const auto start = now;
+        const double seconds = std::chrono::duration<double>(now - start).count();
+        k.g[3] = static_cast<float>(std::fmod(seconds * 0.2, 1.0) * k.b[2]);
+    }
     if (d.worldDraw) // sub-pixel jitter in NDC (render pixels -> NDC; the viewport spans the whole target)
     {
         k.g[1] = 2.0f * rt->wjx / (float)(rt->w * d.dsx);

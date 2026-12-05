@@ -966,6 +966,7 @@ struct D3D11Backend::Impl {
         ID3D11ShaderResourceView* srv = nullptr;
         bool isRT = false;
         bool fontAtlas = false, menuArtwork = false, titleArtwork = false;
+        bool volcanicLava = false;
         RT* rt = nullptr;
         float ox = 0, oy = 0;
         uint32_t mxl = 0;

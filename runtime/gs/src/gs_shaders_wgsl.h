@@ -19,7 +19,7 @@ struct CB {
     e: vec4f,       // x=K  y=filter override  z=RT alpha mode  w=TA1
     src: vec4f,     // source RT: xy=origin px, zw=1/dims
     f: vec4f,       // x=upscale factor N  y=mip bias  z=max anisotropy  w=log2(N)
-    g: vec4f,       // x=footprint mip bias  yz=NDC jitter
+    g: vec4f,       // x=footprint mip bias  yz=NDC jitter  w=terrain texture V offset in logical texels
     h: vec4f,       // xy=raster jitter  z=max motion  w=motion valid
     spriteBounds: vec4f,
 }
@@ -224,7 +224,7 @@ fn sampleMip(uv: vec2f, l0in: f32, mag: bool, mxl: u32, mmag: u32, mmin: u32, li
     return c0;
 }
 
-fn sampleTexture(uv: vec2f, q: f32, flags: u32, duvdx: vec2f, duvdy: vec2f) -> vec4f {
+fn sampleTexture(uvNative: vec2f, q: f32, flags: u32, duvdx: vec2f, duvdy: vec2f) -> vec4f {
     let fst = (flags & F_FST) != 0u;
     let mxl = cb.d.x & 15u;
     let lcm = (cb.d.x >> 4u) & 1u;
@@ -237,8 +237,9 @@ fn sampleTexture(uv: vec2f, q: f32, flags: u32, duvdx: vec2f, duvdy: vec2f) -> v
     let mag = lodB < 0.0;
     var lin = select(mmin == 1u || mmin >= 4u, mmag == 1u, mag);
     if (cb.e.y > 0.5) { lin = cb.e.y > 1.5; }
-    if ((flags & F_PROJECTED_SHADOW) != 0u) { return sampleProjectedShadow(uv, duvdx, duvdy); }
-    if ((flags & F_TEXRT) != 0u) { return sampleRT(uv, lin); }
+    if ((flags & F_PROJECTED_SHADOW) != 0u) { return sampleProjectedShadow(uvNative, duvdx, duvdy); }
+    if ((flags & F_TEXRT) != 0u) { return sampleRT(uvNative, lin); }
+    let uv = uvNative - vec2f(0.0, cb.g.w);
     // hd_texture_mips: the level of an N times larger copy on its own texels (gs_shaders.h)
     let hdShift = select(0.0, cb.f.w, ((cb.d.x >> 13u) & 1u) != 0u);
 

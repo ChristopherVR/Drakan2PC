@@ -71,7 +71,7 @@ inline std::optional<uint32_t> callImmediate(uint8_t* ram, const R5900Context& c
 
 // Keep the callbacks on one guest thread so the next one runs only after its predecessor has completed.
 inline void runCurrentSequence(uint8_t* ram, R5900Context& current, PS2Runtime& runtime,
-                               const std::vector<drakan_input::GuestCall>& calls) {
+                               const std::vector<drakan_input::GuestCall>& calls, uint32_t stack = 0) {
     if (calls.empty())
         return;
     std::vector<GuestInvocation> invocations;
@@ -84,6 +84,8 @@ inline void runCurrentSequence(uint8_t* ram, R5900Context& current, PS2Runtime& 
         invocation.context = current;
         setArguments(invocation.context, call);
         auto* context = &invocation.context;
+        if (stack)
+            SET_GPR_U32(context, 29, stack);
         SET_GPR_U32(context, 31, 0u);
         context->pc = call.addr;
         context->in_delay_slot = false;

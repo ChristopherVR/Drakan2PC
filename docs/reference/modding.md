@@ -1101,6 +1101,16 @@ translucent overlay, it blends each tile with the nearest visible floor undernea
 liquids, mixed materials, and layers whose materials or underlay cannot be resolved.
 [Grotto ice investigation](../journal/2026-11-29/ootf-grotto-ice.md)
 
+Animated liquid texture substitution applies to type 2 water layers. The Volcanic bridge stores its lava on type 0
+floor layers. The renderer scrolls their converted lava tile at the source flow rate and gives it raster depth priority
+where it shares a face with rock. The level keeps its authored terrain heights and collision.
+[Volcanic bridge investigation](../journal/2026-12-05/ootf-volcanic-queen-shilla.md)
+
+The Volcanic Queen casts a fireball before diving. She recovers after impact, pursues Rynn on the bridge, and can
+belly-charge before taking off. She can take melee damage throughout the grounded phase. The flier's placed home
+identifies this Queen across save restores.
+[Queen Shilla fight](../journal/2026-12-05/ootf-volcanic-queen-shilla.md#fight-fix)
+
 ## Drakan 2 characters and weapons for converted OotF levels
 
 Where Drakan 2 has the same creature or the same kind of weapon, the converter uses the disc's own model (with its textures,

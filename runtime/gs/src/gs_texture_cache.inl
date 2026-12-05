@@ -1035,6 +1035,7 @@ void GSR_IMPL::bindCachedTexture(const GsDrawState& s, const ClutBuf& clut, cons
     out.fontAtlas = e.fontAtlas;
     out.menuArtwork = e.menuArtwork;
     out.titleArtwork = hud::titleArtwork(e.previewHash);
+    out.volcanicLava = e.volcanicLava;
     std::copy(e.averageColor, e.averageColor + 3, out.averageColor);
     out.minimumAlpha = e.minimumAlpha;
     out.reflectionTexture = e.reflectionTexture;
@@ -1137,6 +1138,9 @@ bool GSR_IMPL::decodeTexture(const GsDrawState& s, const ClutBuf& clut, const Te
     TexEntry e;
     e.w = W;
     e.h = H;
+    // Order of the Flame's converted Volcanic floor is a solid terrain layer. Identify the tile before HD replacement.
+    e.volcanicLava = W == 128 && H == 128 && !aliased &&
+                     texup::hashContentRgb(levels[0].data(), W, H) == 0x199a9a29d73f6afdull;
     if ((modernWater || rayShadows || rayReflections || rayGlobalIllumination) && !levels.empty() && !levels[0].empty())
         sampleRayMaterial(s, r, levels[0], e);
     std::copy(e.averageColor, e.averageColor + 3, out.averageColor);
@@ -1177,6 +1181,7 @@ bool GSR_IMPL::decodeTexture(const GsDrawState& s, const ClutBuf& clut, const Te
     out.fontAtlas = e.fontAtlas;
     out.menuArtwork = e.menuArtwork;
     out.titleArtwork = hud::titleArtwork(e.previewHash);
+    out.volcanicLava = e.volcanicLava;
     if (e.up) {
         e.up->lastFrame = frame;
         out.srv = e.up->tex.get();

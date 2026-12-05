@@ -596,6 +596,7 @@ struct WgpuBackend::Impl {
         rhi::Texture* srv = nullptr;
         bool isRT = false;
         bool fontAtlas = false, menuArtwork = false, titleArtwork = false;
+        bool volcanicLava = false;
         RT* rt = nullptr;
         float ox = 0, oy = 0;
         uint32_t mxl = 0;

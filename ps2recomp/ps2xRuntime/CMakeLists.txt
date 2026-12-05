@@ -382,6 +382,7 @@ add_library(ps2_runtime STATIC
     src/lib/drakan_rift_crystal.cpp
     src/lib/drakan_levelchange.cpp
     src/lib/drakan_dragon_flight.cpp
+    src/lib/drakan_queen_shilla.cpp
     src/lib/drakan_ponytail.cpp
     src/lib/drakan_foliage.cpp
     src/lib/drakan_model_detail.cpp
