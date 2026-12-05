@@ -34,9 +34,10 @@ constexpr uint32_t kActorCell = 0x7cu, kActorSphereCenter = 0xe8u, kNoCell = UIN
 constexpr uint32_t kRiftChamberCell = 73u;
 // The converted Chaos, Guided and Rapido projectiles. The spray source uses a PC-only launcher.
 constexpr std::array<uint32_t, 4> kProjectiles{0x34906u, 0x34906u, 0x34907u, 0x34908u};
-// The fight takes place below the altar slab, where Delon's defeat scene leaves Arokh.
-constexpr float kNeckBaseHeight = 83000.f;
-constexpr float kHeadScale = 0.27f; // Matches the placed Rift World heads in ootfpuzzle.ts.
+// The authored neck bases sit on the rift portal at the bottom of the chamber, unscaled like the original level.
+// Earlier packs moved them to 83000 at scale 0.27 (and before that 1.6); quicksaves keep that transform.
+constexpr float kNeckBaseHeight = 58320.53125f;
+constexpr float kHeadScale = 1.f;
 constexpr world::Vec3 kCounterPosition{349824.f, 97125.f, 162560.f};
 constexpr world::Vec3 kEndingTimerPosition{341504.f, 122875.f, 155989.328125f};
 constexpr std::array<world::Vec3, 4> kAnchors{{

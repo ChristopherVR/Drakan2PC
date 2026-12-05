@@ -1162,9 +1162,12 @@ See [the model survey](../journal/2026-11-08/ootf-ps2-model-substitution.md).
 
 The four Rift World bosses use the retail Order of the Flame head mesh, skeleton, textures, and animations.
 The native creature class handles damage and sends death messages to the encounter counter. The heads start
-hidden and wake when the timer in Delon's defeat cinematic fires. Their scaled necks anchor in the chamber
-below the altar slab, where the cinematic leaves Arokh. On a quickload the runtime repairs saved transforms
-and places the surviving heads in the chamber's collision layer. Arokh's lock-on follows the animated head joint. Ambient,
+hidden and wake when the timer in Delon's defeat cinematic fires. The converter keeps the authored transforms:
+the neck bases sit unscaled at height 58321 on the Inner and Outer Rift portal at the bottom of the chamber
+below the altar slab, and the necks rise about 19000 units out of it. The converted skinned head uses the PC
+model scale of 2048 world units per model unit, so no object scale is needed. On a quickload the runtime moves
+heads that earlier packs saved at height 83000 and scale 0.27 back onto the portal at full size and keeps them
+in the chamber's collision layer. Arokh's lock-on follows the animated head joint. Ambient,
 bite, hit, and death sounds use the Order of the Flame clips. The mounted fight uses the retail breath animation
 and the converted Chaos, Guided, and Rapido projectiles.
 
@@ -1177,6 +1180,7 @@ The two Delon cinematics use Rift World object 512 as a Runeblade prop. In the c
 converter detaches the prop from Rynn's hand before the scene hides it and returns it to storage.
 [Rift World quicksave replay](../journal/2026-12-05/ootf-delon-giants-and-runeblade.md)
 [Final boss combat and quicksave repair](../journal/2026-12-05/ootf-rift-final-boss-combat.md)
+[Heads anchored on the rift portal](../journal/2026-12-06/ootf-rift-heads-portal.md)
 
 ## Authored models for converted OotF characters
 
