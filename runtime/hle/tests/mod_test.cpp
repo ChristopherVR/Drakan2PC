@@ -1,5 +1,6 @@
 // mod_test: synthetic mod packs (folder and zip): manifest parsing, merge order, conflicts, profile mismatch,
 // dependencies, oversize rejection, text.ini, mods.ini handling, zip stored/deflate, zip-slip. No game data needed.
+#include "hle/GlyphMap.h"
 #include "hle/IsoFs.h"
 #include "hle/ModPack.h"
 #include "hle/Srsc.h"
@@ -1385,6 +1386,7 @@ int main() {
         writeZip(mods / "ru.zip", {stored("ru/mod.toml", toml("ru")),
                                    stored("ru/overrides/INTERFCE.XDB/text.ini",
                                           "encoding = utf-8\n156 = \xD0\x96\xD0\x94!\n"), // U+0416 U+0414 '!'
+                                   stored("ru/overrides/INTERFCE.TXD/0040_96_0.bin", "bitmap"),
                                    stored("ru/overrides/INTERFCE.TXD/glyphs.ini", "U+0416 = 125\n\xD0\x94 = 126\n")});
         writeZip(mods / "uk.zip",
                  {stored("uk/mod.toml", toml("uk")),
@@ -1403,6 +1405,10 @@ int main() {
         // glyph 125 = byte 0xc0, glyph 126 = byte 0xc1
         CHECK(t && t->apply(tid, d) && xdb::decode(d, sl) && sl[0] == "\xC0\xC1!");
         CHECK(logHas("glyph map with 2 entries"));
+        std::vector<u8> atlas = fill(8, 0);
+        const auto mapping = mm.applyInterfaceFont(96, 0, atlas);
+        CHECK(std::string(atlas.begin(), atlas.end()) == "bitmap");
+        CHECK(mapping && mapping->glyphFor(U'Ж') == 125);
     }
 
     // ---- mods.ini: unknown packs are appended as "new" (off, ModStatus::isNew); order and enabled flags honoured

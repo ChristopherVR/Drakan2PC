@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "settings/Types.h"
@@ -81,7 +82,8 @@ struct ApplyResult {
 // 4 bytes per pixel (R, G, B, A; straight alpha 0..255). Never stored on disk by the settings library.
 struct GameImage {
     int w = 0, h = 0;
-    std::vector<uint32_t> rgba; // little endian 0xAABBGGRR
+    std::vector<uint32_t> rgba;                       // little endian 0xAABBGGRR
+    std::vector<std::pair<uint32_t, int>> fontGlyphs; // Unicode code point and bitmap cell index, for font atlases
 };
 
 // The game's own menu sounds (played by the host through the game's sound manager, the same calls the game's menus

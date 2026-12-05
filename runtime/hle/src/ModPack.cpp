@@ -1025,6 +1025,7 @@ public:
         size_t modIndex;
         std::string modId;
         u64 size;
+        std::shared_ptr<const GlyphMap> fontGlyphs;
     };
     std::map<Key, Src> map;
     ModLimits limits;
@@ -1955,7 +1956,7 @@ void ModManager::mergeTextIni(PackCandidate& c, const ModArchive::Item& item, co
 // overrides/<FILE>/<type hex>_<id>_<sub|x>.bin: replaces one SRSC entry (x = every sub). A later pack wins a conflict,
 // also when a wildcard sub overlaps a specific one.
 void ModManager::mergeOverrideEntry(PackCandidate& c, const ModArchive::Item& item, const std::string& file,
-                                    const std::string& name, size_t modIndex) {
+                                    const std::string& name, size_t modIndex, const std::shared_ptr<GlyphMap>& glyphs) {
     const std::string& mid = c.st.manifest.id;
     if (name.size() < 5 || asciiLower(name.substr(name.size() - 4)) != ".bin")
         return;
@@ -1981,7 +1982,8 @@ void ModManager::mergeOverrideEntry(PackCandidate& c, const ModArchive::Item& it
                  m->second.modId.c_str(), mid.c_str());
         }
     }
-    merged_->map[k] = ModOverride::Src{c.archive, item.path, modIndex, mid, item.size};
+    const bool menuFont = k.file == "INTERFCE.TXD" && k.type == 0x40 && k.id == 96;
+    merged_->map[k] = ModOverride::Src{c.archive, item.path, modIndex, mid, item.size, menuFont ? glyphs : nullptr};
     ++c.st.entries;
 }
 
@@ -2010,7 +2012,7 @@ void ModManager::mergePack(PackCandidate& c, size_t modIndex, std::map<std::stri
         if (asciiLower(name) == "text.ini")
             mergeTextIni(c, item, file, glyphs.get(), textOwner);
         else
-            mergeOverrideEntry(c, item, file, name, modIndex);
+            mergeOverrideEntry(c, item, file, name, modIndex, glyphs);
     }
     computeBuildId(c);
     c.st.message = loadSummary(c.st);
@@ -2019,6 +2021,13 @@ void ModManager::mergePack(PackCandidate& c, size_t modIndex, std::map<std::stri
     if (c.st.content)
         logf("mods: '%s' build %s (%s)", mid.c_str(), c.st.build.c_str(),
              c.st.buildDeclared ? "from the manifest" : "content hash");
+}
+
+std::shared_ptr<const GlyphMap> ModManager::applyInterfaceFont(u16 id, u16 sub, std::vector<u8>& bytes) const {
+    const ResourceId font{"INTERFCE.TXD", R"(COMMON\INTERFCE\INTERFCE.TXD)", 0x40, id, sub};
+    if (!merged_ || !merged_->apply(font, bytes))
+        return {};
+    return merged_->find(font)->fontGlyphs;
 }
 
 size_t ModManager::load(const std::string& modsDir, const std::vector<std::pair<std::string, bool>>& order) {

@@ -1,4 +1,6 @@
 #include "settings/Menu.h"
+#include <fstream>
+#include <filesystem>
 #include "settings/Apply.h"
 #include "settings/Bindings.h"
 #include "settings/Schema.h"
@@ -394,8 +396,31 @@ void applyDrakanStyle(float scale) {
     ImGui::GetStyle() = st;
 }
 
+std::string resolveUiFontPath(const SettingsStore& store) {
+    const auto& name = store.loaded().general.uiFontPath;
+    if (name.empty())
+        return {};
+    auto path = std::filesystem::u8path(name);
+    if (path.is_relative())
+        path = std::filesystem::u8path(store.paths().drakanIni).parent_path() / path;
+    std::error_code ec;
+    const auto size = std::filesystem::file_size(path, ec);
+    if (ec || size < 12 || size > 16u * 1024u * 1024u)
+        return {};
+    std::ifstream file(path, std::ios::binary);
+    unsigned char header[12]{};
+    if (!file.read(reinterpret_cast<char*>(header), sizeof header) || header[0] != 0 || header[1] != 1 ||
+        header[2] != 0 || header[3] != 0)
+        return {};
+    const unsigned tables = (unsigned(header[4]) << 8) | header[5];
+    if (!tables || 12 + 16u * tables > size)
+        return {};
+    const auto utf8 = path.u8string();
+    return {utf8.begin(), utf8.end()};
+}
+
 UiFonts buildFonts(ImGuiIO& io, const std::string& headingTtf, const std::string& bodyTtf, const GameImage* gameFont,
-                   const ScreenFontSizes& screen) {
+                   const ScreenFontSizes& screen, UiFont choice, const std::string& customTtf) {
     UiFonts f;
     f.bakedPx = 28.0f;
     ImFontConfig cfg;
@@ -403,7 +428,11 @@ UiFonts buildFonts(ImGuiIO& io, const std::string& headingTtf, const std::string
     cfg.OversampleV = 2;
     cfg.PixelSnapH = false;
     // Latin-1 supplement + Latin Extended-A: covers English, French, German, Italian and Spanish language names.
-    static const ImWchar ranges[] = {0x0020, 0x017F, 0x2013, 0x2014, 0x2018, 0x201D, 0x2022, 0x2022, 0x2026, 0x2026, 0};
+    static const ImWchar ranges[] = {0x0020, 0x017F, 0x0400, 0x052F, 0x2013, 0x2014, 0x2018,
+                                     0x201D, 0x2022, 0x2022, 0x2026, 0x2026, 0};
+    const bool custom = choice == UiFont::Custom && !customTtf.empty();
+    const std::string& bodyFace = custom ? customTtf : bodyTtf;
+    const std::string& headingFace = custom ? customTtf : headingTtf;
     // Text: the vendored Gelasio (a serif metric-compatible with Georgia, OFL; third_party/fonts) unless the host
     // passes its own files. Body, numeric and small text use the regular face, headings and titles the bold one.
     const auto add = [&](const std::string& path, bool bold, float px, ImFontConfig* c, const ImWchar* r) -> ImFont* {
@@ -413,7 +442,7 @@ UiFonts buildFonts(ImGuiIO& io, const std::string& headingTtf, const std::string
                 bold ? GelasioBold_compressed_data_base85 : GelasioRegular_compressed_data_base85, px, c, r);
         return font;
     };
-    f.body = add(bodyTtf, false, f.bakedPx, &cfg, ranges);
+    f.body = add(bodyFace, false, f.bakedPx, &cfg, ranges);
     if (!f.body)
         f.body = io.Fonts->AddFontFromMemoryCompressedBase85TTF(RobotoMedium_compressed_data_base85, f.bakedPx, &cfg,
                                                                 ranges);
@@ -422,7 +451,7 @@ UiFonts buildFonts(ImGuiIO& io, const std::string& headingTtf, const std::string
         ImFontConfig hc;
         hc.OversampleH = 2;
         hc.OversampleV = 2;
-        if (ImFont* h = add(headingTtf, true, f.bakedPx * 1.45f, &hc, ranges))
+        if (ImFont* h = add(headingFace, true, f.bakedPx * 1.45f, &hc, ranges))
             f.heading = h;
     }
     io.FontDefault = f.body;
@@ -438,8 +467,8 @@ UiFonts buildFonts(ImGuiIO& io, const std::string& headingTtf, const std::string
             sc.OversampleH = 2;
             sc.OversampleV = 1;
             sc.PixelSnapH = true;
-            const bool headingFace = i == 1 || i == 2;
-            ImFont* font = add(headingFace ? headingTtf : bodyTtf, headingFace, px, &sc, sr);
+            const bool bold = i == 1 || i == 2;
+            ImFont* font = add(bold ? headingFace : bodyFace, bold, px, &sc, custom ? ranges : sr);
             if (!font)
                 font = io.Fonts->AddFontFromMemoryCompressedBase85TTF(RobotoMedium_compressed_data_base85, px, &sc, sr);
             f.screen[i] = font;
@@ -447,19 +476,32 @@ UiFonts buildFonts(ImGuiIO& io, const std::string& headingTtf, const std::string
         }
     }
     if (gameFont) {
-        // The game's decorative font for ASCII; the TTF keeps everything else (accents) so non ASCII text still shows.
+        // The native atlas can replace any mapped glyph. The TTF fills gaps, including slots a pack has repainted.
         ImFontConfig gc;
         gc.OversampleH = 1;
         gc.OversampleV = 1;
-        static const ImWchar gr[] = {0x00A1, 0x017F, 0};
-        ImFont* g =
-            io.Fonts->AddFontFromMemoryCompressedBase85TTF(RobotoMedium_compressed_data_base85, f.gameBakedPx, &gc, gr);
+        ImFont* g = io.Fonts->AddFontFromMemoryCompressedBase85TTF(RobotoMedium_compressed_data_base85, f.gameBakedPx,
+                                                                   &gc, ranges);
         GameFontJob job;
         if (g && prepareGameGlyphs(io, g, *gameFont, f.gameBakedPx, job)) {
             io.Fonts->Build();
             finishGameGlyphs(io, job);
             f.game = g;
         }
+    }
+    if (choice == UiFont::Game && f.game) {
+        f.body = f.heading = f.game;
+        f.bakedPx = f.gameBakedPx;
+        io.FontDefault = f.game;
+        for (int i = 0; i < UiFonts::kScreenFonts; ++i) {
+            f.screen[i] = f.game;
+            f.screenPx[i] = f.gameBakedPx;
+        }
+    } else if (custom) {
+        f.game = f.heading;
+        f.gameBakedPx = f.heading->FontSize;
+        if (!(f.gameBakedPx > 0.0f))
+            f.gameBakedPx = f.bakedPx * 1.45f;
     }
     return f;
 }

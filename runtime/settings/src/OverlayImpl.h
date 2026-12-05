@@ -73,6 +73,8 @@ struct SettingsOverlay::Impl {
     std::function<bool()> allowGate; // false = F1 / the gamepad combo are ignored (cut scenes, movies, loading)
     // the game's art (loaded when the menu first opens with the art available)
     std::string headingTtf, bodyTtf;
+    std::string customTtf;
+    UiFont appliedFont = UiFont::Builtin;
     bool artDone = false;
     uint64_t artRetryAtMs = 0;
     std::vector<ImTextureID> images; // the game art's textures

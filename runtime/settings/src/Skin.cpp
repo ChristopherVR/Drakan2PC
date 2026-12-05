@@ -406,24 +406,33 @@ bool GameSkin::parchment(ImDrawList* dl, ImVec2 a, ImVec2 b, float tilePx, ImU32
 
 // ---- the game's font
 // -------------------------------------------------------------------------------------------------------------------
-// Font 96 of INTERFCE.TXD (docs/reference/ui-prompts.md 1.1): 12 lines of 21 rows, the first row of a line holds marker
-// pixels (palette entry 01ffff00) at the left edge of every glyph (the last marker is the right edge of the last
-// glyph); the 20 rows below it are the glyph. Glyph 0 is the space, then the printable ASCII range in order (line 0 =
-// 22 glyphs, line 1 = 19, ...).
+// INTERFCE.TXD font 96 has 21-row lines, with a marker row followed by the glyph pixels. Skip the first marker pair
+// (the space advance). The remaining pairs are native glyph indices in order, independent of any pack's Unicode map.
 bool prepareGameGlyphs(ImGuiIO& io, ImFont* font, const GameImage& img, float bakedPx, GameFontJob& job) {
-    if (!font || img.w != 256 || img.h != 256)
+    if (!font || img.w != 256 || img.h != 256 || img.rgba.size() != 256 * 256)
         return false;
     constexpr int kScale = 3, kLine = 21, kRows = 20;
-    int code = 0x20;
-    for (int line = 0; line < 12 && code <= 0x7e; ++line) {
+    int glyph = 0;
+    for (int line = 0; line < 12; ++line) {
         const int my = line * kLine;
         std::vector<int> ms;
         for (int x = 2; x < img.w; ++x)
             if (isMarker(img.rgba[static_cast<size_t>(my) * img.w + x]))
                 ms.push_back(x);
-        for (size_t j = 0; j + 1 < ms.size() && code <= 0x7e; ++j, ++code) {
+        for (size_t j = line == 0 ? 1 : 0; j + 1 < ms.size(); ++j, ++glyph) {
             const int x0 = ms[j], x1 = ms[j + 1], sw = x1 - x0;
             if (sw < 2 || sw > 40)
+                continue;
+            std::vector<uint32_t> codepoints;
+            if (img.fontGlyphs.empty()) {
+                if (glyph < 94)
+                    codepoints.push_back(0x21u + glyph);
+            } else {
+                for (const auto& [code, index] : img.fontGlyphs)
+                    if (index == glyph && code <= IM_UNICODE_CODEPOINT_MAX)
+                        codepoints.push_back(code);
+            }
+            if (codepoints.empty())
                 continue;
             const int dw = sw * kScale, dh = kRows * kScale;
             std::vector<unsigned char> al(static_cast<size_t>(dw) * dh);
@@ -445,13 +454,14 @@ bool prepareGameGlyphs(ImGuiIO& io, ImFont* font, const GameImage& img, float ba
                     al[static_cast<size_t>(y) * dw + x] =
                         static_cast<unsigned char>(s * s * (3.0f - 2.0f * s) * 255.0f + 0.5f);
                 }
-            const int idx = io.Fonts->AddCustomRectFontGlyph(font, static_cast<ImWchar>(code), dw, dh,
-                                                             std::floor(dw * 0.90f), ImVec2(0.0f, 0.0f));
-            job.rects.push_back(idx);
-            job.codes.push_back(code);
-            job.alpha.push_back(std::move(al));
-            job.w.push_back(dw);
-            job.h.push_back(dh);
+            for (uint32_t code : codepoints) {
+                const int idx = io.Fonts->AddCustomRectFontGlyph(font, static_cast<ImWchar>(code), dw, dh,
+                                                                 std::floor(dw * 0.90f), ImVec2(0.0f, 0.0f));
+                job.rects.push_back(idx);
+                job.alpha.push_back(al);
+                job.w.push_back(dw);
+                job.h.push_back(dh);
+            }
         }
     }
     (void)bakedPx;

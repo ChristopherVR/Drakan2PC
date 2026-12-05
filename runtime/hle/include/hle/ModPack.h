@@ -266,6 +266,8 @@ public:
 
     // Register in this order (entries first, then texts) before the first resource request. Null when empty.
     std::shared_ptr<IResourceOverride> entries() const;
+    // Applies the winning menu atlas replacement and returns the glyph mapping from that same pack.
+    std::shared_ptr<const GlyphMap> applyInterfaceFont(u16 id, u16 sub, std::vector<u8>& bytes) const;
     std::shared_ptr<XdbTextOverride> texts() const { return textCount_ ? texts_ : nullptr; }
     // Convenience: registers both on a service. Returns false when nothing was loaded.
     template <class Service>
@@ -290,7 +292,7 @@ private:
     void mergeTextIni(PackCandidate& c, const ModArchive::Item& item, const std::string& file, const GlyphMap* glyphs,
                       std::map<std::string, std::string>& textOwner);
     void mergeOverrideEntry(PackCandidate& c, const ModArchive::Item& item, const std::string& file,
-                            const std::string& name, size_t modIndex);
+                            const std::string& name, size_t modIndex, const std::shared_ptr<GlyphMap>& glyphs);
     std::shared_ptr<Prefetch> prefetch_;
     bool e_nonEmpty() const { return entryCount() != 0 || textCount_ != 0; }
     DiscProfile profile_;

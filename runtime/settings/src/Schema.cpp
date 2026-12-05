@@ -1026,6 +1026,13 @@ void gameplayPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& 
                       "Text size in modern menus and the modern HUD. Menus use the new size the next time they open.",
                       g.modernTextScale,
                       {{0.75f, "75%"}, {1.0f, "100%"}, {1.15f, "115%"}, {1.25f, "125%"}, {1.4f, "140%"}});
+        b.choice("general.ui_font", "UI font",
+                 "Use the built-in typeface, the game's bitmap font, or a TrueType file set with "
+                 "ui_font_path in drakan.ini.",
+                 {{"builtin", "Built-in"}, {"game", "Game bitmap"}, {"custom", "Custom TrueType"}});
+        auto& fontPath = b.row("general.ui_font_path", SettingKind::Info, "Custom font file",
+                               "Set ui_font_path in drakan.ini and restart the game.", false, g.uiFont == "custom");
+        fontPath.text = g.uiFontPath.empty() ? "Set in drakan.ini" : g.uiFontPath;
         SettingRow& r = b.scaleChoice(
             "general.settings_ui_scale", "Menu size", "Size of this settings menu. Auto follows the window height.",
             g.uiScale,

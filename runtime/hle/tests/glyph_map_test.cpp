@@ -51,6 +51,8 @@ int main() {
     }
     CHECK(roundTrip);
     CHECK(codeForGlyph(6) == '\'' && codeForGlyph(-1) == -1 && codeForGlyph(kGlyphCount) == -1);
+    CHECK(unicodeForGlyph(0) == U'!' && unicodeForGlyph(94) == U'¡');
+    CHECK(unicodeForGlyph(189) == U'Œ' && unicodeForGlyph(215) == 0);
 
     // ---- glyph map parsing
     {

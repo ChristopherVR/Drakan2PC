@@ -93,12 +93,11 @@ private:
     static int slot(int id);
 };
 
-// Bakes the game's font (alpha mask glyphs, 3x smoothed) into the atlas as codepoints 0x20..0x7e of `font` (a font that
-// already exists in io.Fonts and keeps its own glyphs for everything else). Call before the atlas is built;
+// Bakes the game's bitmap cells into the mapped codepoints of `font` (which keeps its own glyphs for everything else).
+// Call before the atlas is built;
 // finishGameGlyphs() after io.Fonts->Build().
 struct GameFontJob {
     std::vector<int> rects;
-    std::vector<int> codes;
     std::vector<std::vector<unsigned char>> alpha;
     std::vector<int> w, h;
 };

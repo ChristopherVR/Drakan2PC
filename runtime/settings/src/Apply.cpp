@@ -108,7 +108,9 @@ bool resetPageDefaults(Settings& s, const Settings& d, const std::string& pageId
         return true;
     }
     if (pageId == "gameplay") {
+        const std::string fontPath = s.general.uiFontPath;
         s.general = d.general;
+        s.general.uiFontPath = fontPath;
         s.subtitles.dialogueScale = d.subtitles.dialogueScale;
         return true;
     }

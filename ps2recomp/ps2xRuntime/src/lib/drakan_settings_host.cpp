@@ -4,6 +4,7 @@
 // by the overlay's screen layer live in the drakan_settings_*.cpp files (see drakan_settings_host_internal.h).
 #if defined(PS2X_HAVE_DRAKAN_SETTINGS)
 #include "drakan_settings_host_internal.h"
+#include "drakan_settings_font.h"
 
 #if defined(__EMSCRIPTEN__)
 #include "drakan_web_events.h"
@@ -46,6 +47,8 @@ bool g_overlayFailed = false;
 std::mutex g_artM;
 std::map<int, std::vector<uint8_t>> g_art;
 hle::IsoFs* g_artFs = nullptr;
+const hle::mods::ModManager* g_artMods = nullptr;
+dsettings::GameImage g_artFont;
 bool g_artRead = false;
 // Menu skin (118 frame, 88 stone, 128 orb, 197 / 198 arrows, 103 check box, 28 fire, 61 cursor, 96 font) and the
 // modern screens' optional pieces (94 icon atlas, 129 gem, 86 parchment); dsettings::GameSkin.
@@ -69,14 +72,19 @@ void readArtFromDisc() {
     std::memcpy(&cnt, &f[10], 4);
     for (uint32_t i = 0; i < cnt && idx + (size_t)(i + 1) * 14 <= f.size(); ++i) {
         const size_t o = idx + (size_t)i * 14;
-        uint16_t t, id;
+        uint16_t t, id, sub;
         uint32_t off, sz;
         std::memcpy(&t, &f[o], 2);
         std::memcpy(&id, &f[o + 2], 2);
+        std::memcpy(&sub, &f[o + 4], 2);
         std::memcpy(&off, &f[o + 6], 4);
         std::memcpy(&sz, &f[o + 10], 4);
         if (t != 0x40 || (size_t)off + sz > f.size())
             continue;
+        if (id == dsettings::GameSkin::kFont) {
+            decodeInterfaceFont({f.data() + off, sz}, sub, g_artMods, g_artFont);
+            continue;
+        }
         for (int a : kArtIds)
             if (a == id)
                 g_art[a].assign(f.begin() + off, f.begin() + off + sz);
@@ -418,6 +426,10 @@ struct DrakanSettingsHost final : CommonSettingsHost {
     bool gameTexture(int id, dsettings::GameImage& out) const override {
         std::lock_guard<std::mutex> l(g_artM);
         readArtFromDisc();
+        if (id == dsettings::GameSkin::kFont && !g_artFont.rgba.empty()) {
+            out = g_artFont;
+            return true;
+        }
         auto it = g_art.find(id);
         return it != g_art.end() && dsettings::decodeTxdBlob(it->second.data(), it->second.size(), out);
     }
@@ -781,9 +793,10 @@ void harnessSetting(const std::string& key, const std::string& value) {
     std::lock_guard<std::mutex> l(g_harnessSettingsM);
     g_harnessSettings.emplace_back(key, value);
 }
-void setArtSource(hle::IsoFs* fs) {
+void setArtSource(hle::IsoFs* fs, const hle::mods::ModManager* mods) {
     std::lock_guard<std::mutex> l(g_artM);
     g_artFs = fs;
+    g_artMods = mods;
 }
 bool isOpen() {
     return g_open.load();

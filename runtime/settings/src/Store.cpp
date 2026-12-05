@@ -87,6 +87,20 @@ const char* toIni(PromptStyle p) {
 }
 namespace {
 std::atomic<int> g_activePromptStyle{static_cast<int>(PromptStyle::Keyboard)};
+std::atomic<UiFont> g_activeUiFont{UiFont::Builtin};
+} // namespace
+UiFont uiFontFromName(const std::string& name) {
+    if (name == "game")
+        return UiFont::Game;
+    if (name == "custom")
+        return UiFont::Custom;
+    return UiFont::Builtin;
+}
+void setActiveUiFont(UiFont font) {
+    g_activeUiFont.store(font);
+}
+UiFont activeUiFont() {
+    return g_activeUiFont.load();
 }
 void setActivePromptStyle(PromptStyle s) {
     g_activePromptStyle.store(static_cast<int>(s));
@@ -235,6 +249,15 @@ const std::vector<Field>& fields() {
                  s.general.modernTextScale = std::clamp(x, 0.75f, 1.4f);
          },
          "text size in modern menus and HUD: 0.75 .. 1.40"},
+        {"general", "ui_font", false, GETS(general.uiFont),
+         [](Settings& s, const std::string& v) {
+             const std::string name = lower(trim(v));
+             s.general.uiFont = name == "game" || name == "custom" ? name : "builtin";
+         },
+         "host UI font: builtin | game | custom"},
+        {"general", "ui_font_path", false, GETS(general.uiFontPath),
+         [](Settings& s, const std::string& v) { s.general.uiFontPath = trim(v); },
+         "TrueType file for ui_font = custom, relative to drakan.ini or an absolute path"},
         {"general", "inventory_screen", false,
          [](const Settings& s) { return std::string(toIni(s.general.inventoryScreen)); },
          [](Settings& s, const std::string& v) {

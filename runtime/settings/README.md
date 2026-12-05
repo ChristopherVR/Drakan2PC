@@ -91,6 +91,8 @@ set per build; `video.world_rate` always requires a restart because it is read a
 | `[general] language` | english | Language | restart | **new key**: `english\|french\|german\|italian\|spanish` |
 | `[general] settings_ui_scale` | auto | Menu size | live | **new key**, `auto` or 0.75..2.5 |
 | `[general] modern_text_scale` | 1.0 | Gameplay > Modern UI text size | next open | 0.75 to 1.40. Scales the modern UI font sizes after applying the active UI skin. |
+| `[general] ui_font` | builtin | Gameplay > UI font | live | `builtin`, `game`, or `custom`. The game font uses the installed bitmap atlas and the winning mod's glyph map. |
+| `[general] ui_font_path` | empty | INI only | restart | TrueType font for `ui_font = custom`. Absolute paths and paths relative to `drakan.ini` work. A missing file falls back to the built-in font. |
 | `[subtitles] dialogue_scale` | 1.0 | Gameplay > Subtitles > Dialogue subtitle size | live | 0.75 to 1.40. Scales the guest bitmap dialogue text and background. |
 | `[general] inventory_screen` | native | Gameplay > Inventory screen | next open | **new key**: `native` (original Tab screen) or `modern` (host-drawn screen, `runtime/gameui`) |
 | `[general] pause_menu` | native | Gameplay > Pause menu | next Esc | **new key**: `native` (the game's pause page) or `modern` (host-drawn `gameui::PauseScreen`, `docs/reference/mouse-menus.md` section 14) |

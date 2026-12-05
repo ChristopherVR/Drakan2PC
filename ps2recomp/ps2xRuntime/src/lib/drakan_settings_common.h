@@ -137,6 +137,7 @@ public:
                                         const dsettings::GeneralSettings& p) override {
         dsettings::setActivePromptStyle(n.prompts); // the menus follow at once; the game's own text after a restart
         gameui::setModernTextScale(n.modernTextScale);
+        dsettings::setActiveUiFont(dsettings::uiFontFromName(n.uiFont));
         drakan_tab::setEnabled(n.inventoryScreen == dsettings::InventoryScreen::Modern);
         if (n.pauseMenu != p.pauseMenu) // applies from the next Esc (an open pause falls back to the native page)
             drakan_pause_screen::setEnabled(n.pauseMenu == dsettings::PauseMenu::Modern);

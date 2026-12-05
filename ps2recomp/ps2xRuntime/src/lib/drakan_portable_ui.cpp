@@ -1,5 +1,6 @@
 #include "drakan_settings_host.h"
 #include "drakan_settings_common.h"
+#include "drakan_settings_font.h"
 #include "drakan_game.h"
 #include "drakan_subtitles.h"
 #include "drakan_software_frame_clock.h"
@@ -50,6 +51,7 @@ std::atomic<int> g_limit{0};
 std::atomic<spu2::AudioOutput*> g_audio{nullptr};
 std::mutex g_artMutex;
 hle::IsoFs* g_disc = nullptr;
+const hle::mods::ModManager* g_artMods = nullptr;
 std::map<int, dsettings::GameImage> g_art;
 bool g_artRead = false;
 PS2Runtime* g_runtime = nullptr; // Window thread only.
@@ -78,13 +80,18 @@ void readArt() {
     const auto index = u32(6), count = u32(10);
     for (uint32_t i = 0; i < count && uint64_t(index) + uint64_t(i + 1) * 14 <= file.size(); ++i) {
         const size_t entry = size_t(index) + size_t(i) * 14;
-        uint16_t type = 0, id = 0;
+        uint16_t type = 0, id = 0, sub = 0;
         std::memcpy(&type, file.data() + entry, 2);
         std::memcpy(&id, file.data() + entry + 2, 2);
+        std::memcpy(&sub, file.data() + entry + 4, 2);
         const auto offset = u32(entry + 6), size = u32(entry + 10);
         dsettings::GameImage image;
-        if (type == 0x40 && uint64_t(offset) + size <= file.size() &&
-            dsettings::decodeTxdBlob(file.data() + offset, size, image))
+        if (type != 0x40 || uint64_t(offset) + size > file.size())
+            continue;
+        const bool decoded = id == dsettings::GameSkin::kFont
+                                 ? decodeInterfaceFont({file.data() + offset, size}, sub, g_artMods, image)
+                                 : dsettings::decodeTxdBlob(file.data() + offset, size, image);
+        if (decoded)
             g_art.emplace(id, std::move(image));
     }
 }
@@ -183,6 +190,8 @@ struct Ui {
     dsettings::GameUiRenderer renderer;
     dsettings::GameSkin skin;
     dsettings::UiFonts fonts;
+    dsettings::UiFont appliedFont = dsettings::UiFont::Builtin;
+    std::string customTtf;
     ImGuiContext* context = nullptr;
     std::vector<Texture2D> textures;
     Texture2D fontTexture{};
@@ -227,7 +236,8 @@ void fonts(Ui& ui, int w, int h) {
     dsettings::ScreenFontSizes screen;
     for (int i = 0; i < dsettings::UiFonts::kScreenFonts; ++i)
         screen.px[i] = std::round(sizes[i] * layout.scale);
-    ui.fonts = dsettings::buildFonts(io, {}, {}, ui.skin.fontImage(), screen);
+    ui.appliedFont = dsettings::activeUiFont();
+    ui.fonts = dsettings::buildFonts(io, {}, {}, ui.skin.fontImage(), screen, ui.appliedFont, ui.customTtf);
     unsigned char* data = nullptr;
     int fw = 0, fh = 0;
     io.Fonts->GetTexDataAsRGBA32(&data, &fw, &fh);
@@ -434,6 +444,8 @@ void drawPortableUi(PS2Runtime& runtime, int w, int h, unsigned frameTexture) {
             ui.store.save(initial);
         dsettings::setActivePromptStyle(initial.general.prompts);
         gameui::setModernTextScale(initial.general.modernTextScale);
+        dsettings::setActiveUiFont(dsettings::uiFontFromName(initial.general.uiFont));
+        ui.customTtf = dsettings::resolveUiFontPath(ui.store);
         drakan_menu_screens::setTitleModern(initial.general.titleMenu == dsettings::TitleMenu::Modern);
         drakan_menu_screens::setSaveModern(initial.general.saveMenu == dsettings::SaveMenu::Modern);
         drakan_pause_screen::setEnabled(initial.general.pauseMenu == dsettings::PauseMenu::Modern);
@@ -455,7 +467,7 @@ void drawPortableUi(PS2Runtime& runtime, int w, int h, unsigned frameTexture) {
     }
     auto& ui = *g_ui;
     ImGui::SetCurrentContext(ui.context);
-    if (w != ui.width || h != ui.height)
+    if (w != ui.width || h != ui.height || ui.appliedFont != dsettings::activeUiFont())
         fonts(ui, w, h);
     auto& io = ImGui::GetIO();
     io.DisplaySize = ImVec2(float(w), float(h));
@@ -805,9 +817,10 @@ void detachRenderer() {}
 void setAudio(spu2::AudioOutput* audio) {
     g_audio.store(audio);
 }
-void setArtSource(hle::IsoFs* fs) {
+void setArtSource(hle::IsoFs* fs, const hle::mods::ModManager* mods) {
     std::lock_guard lock(g_artMutex);
     g_disc = fs;
+    g_artMods = mods;
 }
 bool isOpen() {
     return g_open.load();

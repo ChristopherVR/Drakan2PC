@@ -56,7 +56,9 @@ struct ScreenFontSizes {
 // Medium. gameFont: the game's own menu font (INTERFCE.TXD 96) -> UiFonts::game (headings, tabs, buttons); null -> not
 // built.
 UiFonts buildFonts(ImGuiIO& io, const std::string& headingTtfPath = {}, const std::string& bodyTtfPath = {},
-                   const GameImage* gameFont = nullptr, const ScreenFontSizes& screen = {});
+                   const GameImage* gameFont = nullptr, const ScreenFontSizes& screen = {},
+                   UiFont choice = UiFont::Builtin, const std::string& customTtf = {});
+std::string resolveUiFontPath(const SettingsStore& store);
 
 class SettingsMenu {
 public:

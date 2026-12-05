@@ -23,6 +23,7 @@ constexpr size_t kXdbTextMaxBytes = 255;
 int glyphIndexForCode(u8 code);
 // Inverse: the byte that draws `glyph`, or -1 when no byte reaches it (glyph 202: 0x92 is redirected to glyph 6).
 int codeForGlyph(int glyph);
+char32_t unicodeForGlyph(int glyph);
 
 class GlyphMap {
 public:
@@ -34,6 +35,7 @@ public:
     int glyphFor(char32_t cp) const;
     size_t size() const { return map_.size(); }
     bool empty() const { return map_.empty(); }
+    const std::map<char32_t, int>& entries() const { return map_; }
 
 private:
     std::map<char32_t, int> map_;

@@ -465,6 +465,22 @@ static void testAmbientOcclusion() {
     CHECK_EQ(store.loaded().video.ambientOcclusion, "hbao");
 }
 
+static void testUiFont() {
+    SettingsStore store;
+    store.loadFromText("[general]\nui_font = GAME\nui_font_path = fonts/My Font.ttf\n", "");
+    CHECK_EQ(store.loaded().general.uiFont, "game");
+    Settings edited = store.loaded();
+    edited.general.uiFont = "custom";
+    std::string game, input;
+    store.render(edited, game, input);
+    store.loadFromText(game, input);
+    CHECK(uiFontFromName(store.loaded().general.uiFont) == UiFont::Custom);
+    CHECK_EQ(store.loaded().general.uiFontPath, "fonts/My Font.ttf");
+    CHECK(resetPageDefaults(edited, store.defaults(), "gameplay"));
+    CHECK_EQ(edited.general.uiFont, "builtin");
+    CHECK_EQ(edited.general.uiFontPath, "fonts/My Font.ttf");
+}
+
 static void testBindings() {
     {
         SettingsStore debug;
@@ -1209,6 +1225,7 @@ int main(int argc, char** argv) {
     testSaveMinimalDiff();
     testTextSizes();
     testAmbientOcclusion();
+    testUiFont();
     testBindings();
     testControllerSchemes();
     testRebindConflicts();

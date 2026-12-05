@@ -35,7 +35,8 @@ void SettingsOverlay::Impl::rebuildFonts(const ScreenFontSizes& sizes) {
     io.Fonts->Clear();
     init.renderer->invalidateFonts();
     GameSkin& sk = menu->skin();
-    fonts = buildFonts(io, headingTtf, bodyTtf, sk.fetched() ? sk.fontImage() : nullptr, sizes);
+    appliedFont = activeUiFont();
+    fonts = buildFonts(io, headingTtf, bodyTtf, sk.fontImage(), sizes, appliedFont, customTtf);
     menu->setFonts(fonts);
     screenSizes = sizes;
 }
@@ -58,11 +59,7 @@ void SettingsOverlay::Impl::tryLoadArt() {
     GameSkin& sk = menu->skin();
     if (!sk.fetch(*init.host))
         return;
-    ImGuiIO& io = ImGui::GetIO();
-    io.Fonts->Clear();
-    init.renderer->invalidateFonts();
-    fonts = buildFonts(io, headingTtf, bodyTtf, sk.fontImage(), screenSizes);
-    menu->setFonts(fonts);
+    rebuildFonts(screenSizes);
     if (!fonts.game || !sk.upload([this](const GameImage& im) { return uploadTexture(im); })) {
         std::fprintf(stderr, "[settings] game art unavailable (%s): plain style\n",
                      fonts.game ? "texture upload failed" : "font build failed");
@@ -113,13 +110,16 @@ std::unique_ptr<SettingsOverlay> SettingsOverlay::create(const OverlayInit& init
     if (!heading.empty() && !fileExists(heading))
         heading.clear();
     m.headingTtf = heading;
-    m.fonts = buildFonts(io, heading, m.bodyTtf);
     applyDrakanStyle(1.0f);
 
     m.store = std::make_unique<SettingsStore>(init.paths, FileIO::native(), init.host->defaultInputIni());
     std::string warn;
     m.store->load(&warn);
     gameui::setModernTextScale(m.store->loaded().general.modernTextScale);
+    m.appliedFont = uiFontFromName(m.store->loaded().general.uiFont);
+    setActiveUiFont(m.appliedFont);
+    m.customTtf = resolveUiFontPath(*m.store);
+    m.fonts = buildFonts(io, heading, m.bodyTtf, nullptr, {}, m.appliedFont, m.customTtf);
     m.menu = std::make_unique<SettingsMenu>(*init.host, *m.store);
     m.menu->setFonts(m.fonts);
     Impl* mp = &m;
@@ -187,6 +187,8 @@ void SettingsOverlay::render(void* target, uint32_t w, uint32_t h, const HudView
 
     ImGuiIO& io = ImGui::GetIO();
     m_->tryLoadArt();
+    if (m_->appliedFont != activeUiFont())
+        m_->rebuildFonts(m_->screenSizes);
     SettingsOverlay::ScreenFrame sf;
     if (screen) {
         if (m_->screenLayer.fontSizes) {

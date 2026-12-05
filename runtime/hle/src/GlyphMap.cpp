@@ -126,6 +126,16 @@ int codeForGlyph(int glyph) {
     return code == 0x92 ? -1 : code;
 }
 
+char32_t unicodeForGlyph(int glyph) {
+    const int code = codeForGlyph(glyph);
+    if ((code >= 0x21 && code <= 0x7e) || (code >= 0xa1 && code <= 0xff))
+        return static_cast<char32_t>(code);
+    for (const auto& entry : kCp1252)
+        if (entry.byte == code)
+            return entry.cp;
+    return 0;
+}
+
 size_t GlyphMap::parse(const std::string& content, std::vector<std::string>* errors) {
     size_t n = 0, pos = 0, lineNo = 0;
     if (content.compare(0, 3, "\xEF\xBB\xBF") == 0)

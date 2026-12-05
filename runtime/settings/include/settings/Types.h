@@ -18,10 +18,14 @@ enum class Deinterlace { Weave, Bob, Blend };
 enum class TexFilter { Game, Point, Bilinear };
 enum class LookMode { Direct, Stick };
 enum class PromptStyle { Keyboard, Ps2, Xbox, Ps5 }; // ini [general] ui_prompts = keyboard | ps2 | xbox | ps5
-enum class InventoryScreen { Native, Modern };       // ini [general] inventory_screen = native | modern
-enum class PauseMenu { Native, Modern };             // ini [general] pause_menu = native | modern
-enum class SaveMenu { Native, Modern };              // ini [general] save_menu = native | modern
-enum class TitleMenu { Native, Modern };             // ini [general] title_menu = native | modern
+enum class UiFont { Builtin, Game, Custom };
+UiFont uiFontFromName(const std::string& name);
+void setActiveUiFont(UiFont font);
+UiFont activeUiFont();
+enum class InventoryScreen { Native, Modern }; // ini [general] inventory_screen = native | modern
+enum class PauseMenu { Native, Modern };       // ini [general] pause_menu = native | modern
+enum class SaveMenu { Native, Modern };        // ini [general] save_menu = native | modern
+enum class TitleMenu { Native, Modern };       // ini [general] title_menu = native | modern
 
 // [video] frame_limit = auto: VideoSettings::frameLimit holds this value.
 inline constexpr int kFrameLimitAuto = -1;
@@ -117,6 +121,8 @@ struct GeneralSettings {
     std::string language = "english";            // language: english | french | german | italian | spanish (restart)
     float uiScale = 0.0f;                        // settings_ui_scale: 0 = auto (by window height), else 0.75 .. 2.5
     float modernTextScale = 1.0f;                // modern UI font sizes, independent of the F1 layout scale
+    std::string uiFont = "builtin";
+    std::string uiFontPath;
     // inventory_screen: the Tab screen. native = the original screen; modern = the host-drawn full-screen menu
     // (runtime/gameui, drawn by the overlay; applied live through ISettingsHost::applyGeneral).
     InventoryScreen inventoryScreen = InventoryScreen::Native;

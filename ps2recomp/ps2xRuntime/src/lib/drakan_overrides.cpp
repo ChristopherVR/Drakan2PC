@@ -3090,8 +3090,7 @@ void installInterfaceText([[maybe_unused]] HleHost& host) {
         host.iop.res.addOverride(noSpells);
     }
 #if defined(PS2X_HAVE_DRAKAN_SETTINGS) || defined(PS2X_HAVE_PORTABLE_UI)
-    drakan_settings_host::setArtSource(
-        &host.fs); // the F1 menu draws in the game's own style (UI textures decoded from the disc)
+    drakan_settings_host::setArtSource(&host.fs, g_mods.get());
 #if defined(PS2X_HAVE_GSR)
     drakan_dlss::setAssetSource(&host.fs);
 #endif

@@ -121,7 +121,24 @@ static void testRendererChoice() {
     menu.close();
 }
 
+static void testBitmapFontChoice() {
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    GameImage image;
+    image.w = image.h = 256;
+    image.rgba.resize(256 * 256);
+    for (const int marker : {3, 13, 23})
+        image.rgba[marker] = 0x0001ffff;
+    image.fontGlyphs = {{0x0416, 0}};
+    const UiFonts fonts = buildFonts(io, {}, {}, &image, {}, UiFont::Game);
+    CHECK(fonts.game && fonts.body == fonts.game && fonts.screen[1] == fonts.game && io.FontDefault == fonts.game);
+    const ImFontGlyph* glyph = fonts.game ? fonts.game->FindGlyphNoFallback(0x0416) : nullptr;
+    CHECK(glyph && glyph->AdvanceX == 27.0f);
+    ImGui::DestroyContext();
+}
+
 int main() {
+    testBitmapFontChoice();
     testRendererChoice();
     for (int initial : {30, 60, 0}) {
         for (int next : {30, 60, 0}) {

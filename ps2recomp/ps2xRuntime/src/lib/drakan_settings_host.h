@@ -56,7 +56,7 @@ void syncTitleBackdropNow();
 // The disc the game runs from: the overlay decodes the game's own UI textures (INTERFCE.TXD 0x40: frame, stone, font
 // ...) from it at run time to draw in the game's style (nothing is stored). Called once after the file system is open
 // (drakan_overrides.cpp).
-void setArtSource(hle::IsoFs* fs);
+void setArtSource(hle::IsoFs* fs, const hle::mods::ModManager* mods = nullptr);
 // The mod manager that loaded the packs at start-up (null when the mods folder does not exist) and the mods folder:
 // the Mods page of the PC settings lists them and edits mods/mods.ini (drakan_overrides.cpp, once).
 void setModManager(const hle::mods::ModManager* mods, const std::string& modsDir);
@@ -83,7 +83,7 @@ inline void requestOpenControls() {}
 inline int frameLimit() {
     return 0;
 }
-inline void setArtSource(hle::IsoFs*) {}
+inline void setArtSource(hle::IsoFs*, const hle::mods::ModManager* = nullptr) {}
 inline void setModManager(const hle::mods::ModManager*, const std::string&) {}
 inline void setGameChoice(const std::string&, bool, bool, const std::vector<std::string>&,
                           const std::vector<std::pair<std::string, std::string>>&) {}
