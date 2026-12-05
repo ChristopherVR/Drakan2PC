@@ -80,14 +80,13 @@ int main(int argc, char** argv) {
         if (odd.size() != 1 || odd[0].text != "Keep [[this]] text" || odd[0].endMs != 2000)
             return 23;
         StartedHandles handles;
-        if (handles.seen(0x80000007u))
+        if (!handles.start(1, 0x80000007u))
             return 24;
-        handles.add(0x80000007u);
-        if (!handles.seen(0x80000007u) || handles.seen(0x80000008u))
+        if (handles.start(1, 0x80000007u))
             return 25;
-        for (uint32_t i = 0; i < 64; ++i)
-            handles.add(0x80001000u + i);
-        if (handles.seen(0x80000007u) || !handles.seen(0x8000103fu))
+        for (uint32_t i = 0; i < 128; ++i)
+            handles.start(2 + i, 0x80001000u + i);
+        if (handles.start(1, 0x80000007u) || !handles.start(1, 0x80000008u) || handles.start(1, 0x80000008u))
             return 26;
         // a clip replaces what the band shows and runs on the same media clock
         clock = 0;
@@ -150,9 +149,9 @@ int main(int argc, char** argv) {
         drakan_subtitles::stop();
         // the sound system starts its play handles over after a load: handles seen before it start pages again
         StartedHandles handles;
-        handles.add(0x80000011u);
+        handles.start(1, 0x80000011u);
         handles.clear();
-        if (handles.seen(0x80000011u))
+        if (!handles.start(1, 0x80000011u))
             return 48;
         std::puts("PASS pack voice clips: pages end with a stopped sound and at a load; handles are forgotten");
     }

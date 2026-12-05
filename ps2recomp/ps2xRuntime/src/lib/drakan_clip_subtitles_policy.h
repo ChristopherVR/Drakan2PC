@@ -1,40 +1,35 @@
 // Host-only parts of drakan_clip_subtitles (no guest or runtime dependency; unit tested).
 #pragma once
 
-#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <settings/Subtitles.h>
 
 namespace drakan_clip_subtitles::detail {
 
-// The sound instances whose pages were already started, by play handle. A handle is unique per play and the gain
-// update that reports it runs every tick, so a small ring of the newest handles is enough.
+// Gain updates run every tick, and a voice can outlast many other sounds. Remember its play handle until the
+// sound instance is reused so the same dialogue cannot start its pages over.
 class StartedHandles {
 public:
-    bool seen(uint32_t handle) const {
-        for (const uint32_t h : ring_)
-            if (h == handle)
-                return true;
-        return false;
-    }
-    void add(uint32_t handle) {
-        ring_[next_] = handle;
-        next_ = (next_ + 1) % ring_.size();
+    bool start(uint32_t instance, uint32_t handle) {
+        auto [entry, inserted] = handles_.try_emplace(instance, handle);
+        if (inserted)
+            return true;
+        if (entry->second == handle)
+            return false;
+        entry->second = handle;
+        return true;
     }
     // A level load or a save restore: the sound system starts over and may hand out the same handles again.
-    void clear() {
-        ring_.fill(0);
-        next_ = 0;
-    }
+    void clear() { handles_.clear(); }
 
 private:
-    std::array<uint32_t, 64> ring_{}; // handles are never 0 (bit 31 is set)
-    size_t next_ = 0;
+    std::unordered_map<uint32_t, uint32_t> handles_;
 };
 
 // Whether the pages of a clip still have a voice to follow. The pages run on the audio clock from the clip's start;

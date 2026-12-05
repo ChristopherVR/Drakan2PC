@@ -44,7 +44,7 @@ void setGainHook(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     if (ok(inst, 0x80)) {
         const uint32_t handle = u32(rdram, inst + kInstHandle), record = u32(rdram, inst + kInstRecord);
         if (static_cast<int32_t>(u32(rdram, inst + kInstVoice)) >= 0 && ok(record, 0x58) &&
-            u32(rdram, record + kRecordId) == u32(rdram, inst + kInstId) && !g_started.seen(handle)) {
+            u32(rdram, record + kRecordId) == u32(rdram, inst + kInstId) && g_started.start(inst, handle)) {
             const uint32_t text = u32(rdram, record + kRecordText);
             if (ok(text, 8)) {
                 const char* p = reinterpret_cast<const char*>(rdram + (text & 0x1fffffffu));
@@ -67,8 +67,6 @@ void setGainHook(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
                         });
                 }
             }
-            // Text or not, this play has been looked at: the gain update runs every tick.
-            g_started.add(handle);
         }
     }
     g_setGain(rdram, c, rt);
