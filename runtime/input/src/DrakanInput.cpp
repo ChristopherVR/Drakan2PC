@@ -1293,6 +1293,7 @@ bool InputModule::sceneBlocksControl(IGuest& g, bool dragon) const {
 // world up axis and pitch it about his own right axis (input/DragonSteer.h), before the game's controller integrates
 // its own rates for this tick. Keys and a pad keep the game's flight model; nothing else is written.
 void InputModule::steerDragon(IGuest& g, bool dragon) {
+    dragonPitchTransform_.store(0);
     static const bool traceFromEnv = [] {
         const char* e = std::getenv("DRAKAN_DRAGON_TRACE");
         return e && e[0] && e[0] != '0';
@@ -1349,7 +1350,7 @@ void InputModule::steerDragon(IGuest& g, bool dragon) {
         c.invertX = cfg_.invertX;
         c.invertY = cfg_.invertY;
         c.smoothingMs = cfg_.dragonSmoothingMs;
-        c.pitchMin = cfg_.dragonPitchMin;
+        c.pitchMin = std::max(cfg_.dragonPitchMin, -1.55f);
         c.pitchMax = cfg_.dragonPitchMax;
         s = dragonSteer_.step(c, frame_.frameSeconds);
         if (s.yaw != 0.0f)
@@ -1363,6 +1364,10 @@ void InputModule::steerDragon(IGuest& g, bool dragon) {
             pitchApplied = clampPitchDelta(dragonPitch(m), s.pitch, c.pitchMin, c.pitchMax);
         if (pitchApplied != 0.0f)
             rotateLocalPitch(m, pitchApplied);
+        constexpr uint32_t kTargetLocked = 0x4000;
+        if (actorOk && !grounded && !(flags2 & 8u) && !(g.read32(actor + l.playerFlags) & kTargetLocked) &&
+            dragonPitch(m) < -0.5f)
+            dragonPitchTransform_.store(h + l.transformPosition);
         if (s.yaw != 0.0f || pitchApplied != 0.0f) {
             for (int i = 0; i < 9; ++i)
                 g.writeF(mAddr + 4u * static_cast<uint32_t>(i), m[i]);

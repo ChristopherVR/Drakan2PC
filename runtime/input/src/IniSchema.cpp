@@ -244,8 +244,8 @@ std::vector<KeySpec> buildKeys() {
         floatKey("mouse", "dragon_sensitivity", "1.0"),
         boolKey("mouse", "dragon_camera_carry", "1"),
         floatKey("mouse", "dragon_smoothing", "0"),
-        floatKey("mouse", "dragon_pitch_up", "0.75"),  // magnitude (the sign is ignored)
-        floatKey("mouse", "dragon_pitch_down", "1.0"), // magnitude (the sign is ignored)
+        floatKey("mouse", "dragon_pitch_up", "0.75"),   // magnitude (the sign is ignored)
+        floatKey("mouse", "dragon_pitch_down", "1.53"), // magnitude (the sign is ignored)
         floatKey("mouse", "yaw_sign", "-1"),
         floatKey("mouse", "pitch_sign", "-1"),
         floatKey("mouse", "stick_full_counts", "40"),
@@ -453,8 +453,8 @@ dragon_mode = mouse        ; Arokh: mouse = the mouse turns and pitches him dire
 dragon_sensitivity = 1.0   ; dragon_mode = mouse: multiplies sensitivity_x / sensitivity_y while you steer Arokh
 dragon_camera_carry = 1    ; dragon_mode = mouse: the view behind Arokh turns with each mouse turn at once (0 = the game's flight camera swings round him about half a second later)
 dragon_smoothing = 0       ; dragon_mode = mouse: ease the mouse steering over this many ms (0 = raw, every count turns him at once)
-dragon_pitch_up = 0.75     ; dragon_mode = mouse: highest nose-up angle the mouse sets (radians; the game's own hard limit while slow)
-dragon_pitch_down = 1.0    ; dragon_mode = mouse: steepest nose-down angle the mouse sets (radians; the game's own hard limit while slow)
+dragon_pitch_up = 0.75     ; dragon_mode = mouse: highest nose-up angle the mouse sets (radians)
+dragon_pitch_down = 1.53   ; dragon_mode = mouse: steepest nose-down angle the mouse sets (radians)
 yaw_sign = -1              ; verified in the running game: mouse right turns right
 pitch_sign = -1            ; negative camera pitch looks DOWN; mouse up raises it. Explicit legacy signs are preserved.
 stick_full_counts = 40     ; stick mode: counts per 1/30 s for full deflection (independent of the frame rate)

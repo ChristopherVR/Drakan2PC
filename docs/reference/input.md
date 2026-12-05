@@ -54,7 +54,7 @@ he flies where the nose points (W while nose up climbs, nose down dives).
 | `[mouse] dragon_sensitivity` | 1.0 | Multiplier of `sensitivity_x` / `_y` while steering Arokh. |
 | `[mouse] dragon_smoothing` | 0 | Exponential ease of the counts (ms); every count still arrives. |
 | `[mouse] dragon_camera_carry` | 1 | Turns the view with the mouse in the same tick. In flight it also swings the camera position around Arokh. On the ground the native camera controls the eye position, which keeps it from swinging through low ceilings on a mouse turn. |
-| `[mouse] dragon_pitch_up` / `_down` | 0.75 / 1.0 rad | Nose limits of the mouse pitch, the hard limits of controller A (`0x271e18`) while he is slow. Both are held exactly while he flies forward. At hover the game's correction eases anything beyond about +-0.5 back to there. |
+| `[mouse] dragon_pitch_up` / `_down` | 0.75 / 1.53 rad | Nose limits for mouse pitch. On PAL, an airborne Arokh holds steep downward mouse aim while hovering. This gives him the angle for the Volcanic sanctum roof shot. |
 | `[keyboard] dragon_strafe` | 1 | A / D slide him sideways (left stick X on axis 3, the flight model's lateral input) while the mouse turns him, in flight and on the ground while mounted, with `dragon_mode = mouse` and `stick` and either `look_mode` (issue #11; before 2026-11-16 `stick` kept the PS2 mapping). 0, or `[keyboard] strafe = 0`, keeps the PS2 mapping (A / D turn). |
 
 The keys were already right: W / S = forward / back (axis 2), Space (Triangle) climbs, Ctrl / C (Cross) dives. Mouse
@@ -72,7 +72,9 @@ pitch. Both bits are [M] and were not seen set in flight. Bit 3 is set during a 
 walks, so the mouse pitch is also held while his instance data `+0x9c` is 1 (on the ground: Ready, Walk, strafe; 0 in
 the air; layout field `dragon_grounded`, RAM dumps of Rift World and Wartok Canyons; before 2026-11-16 a 400-count flick
 on the ground bobbed his nose by 40 degrees for about a second, [journal](../journal/2026-11-16/save-state-fix.md)). Counts are discarded on mount and dismount. Camera_UpdateLook and its after-hook leave Arokh alone in both modes: controllers A / B call it only in
-camera mode 6, and the camera look pitch is not his attitude. The old `direct` path therefore never steered the
+camera mode 6, and the camera look pitch is not his attitude. On PAL, two native pitch corrections yield while the
+mouse owns a steep downward aim. Native movement and collision still run, and the controller resumes pitch correction
+when mouse ownership ends. The old `direct` path therefore never steered the
 flight. `DRAKAN_DRAGON_MODE` / `_SENS` / `_SMOOTHING` / `_STRAFE` override the file for one run, and
 `DRAKAN_DRAGON_TRACE=1` logs one `[dragon]` line per tick ([env flags](env-flags.md)). Older files are upgraded in
 place: `dragon_mode = stick` (the default every earlier file was written with) becomes `mouse`, and

@@ -172,6 +172,7 @@ public:
     void setDirectLookAvailable(bool available);
     void setCameraProfile(const CameraProfile& profile);
     bool controlledDragon(IGuest& guest) const;
+    bool holdsDragonPitch(uint32_t transform) const { return transform && dragonPitchTransform_.load() == transform; }
     bool suspended() const { return suspended_.load(); }
     // Host screen mode (the modern Tab screen, runtime/gameui): a host UI drawn over a native screen that keeps
     // running. Like suspension for the guest (neutral pad, no bindings, no menu mouse, injected taps still apply),
@@ -332,6 +333,7 @@ private:
     bool dragon_ = false; // controlled-actor role reported through beforePadMgrUpdate
     bool dragonTrace_ = false;
     DragonSteer dragonSteer_; // dragon_mode = mouse: counts not yet turned into Arokh's heading / pitch
+    std::atomic<uint32_t> dragonPitchTransform_{0};
     // While a scene has control, block mounted gameplay input and mask the on-foot Attack button.
     bool sceneHeld_ = false;
     uint16_t sceneHeldButtons_ = 0;

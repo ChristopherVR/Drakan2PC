@@ -1291,6 +1291,21 @@ uint32_t cameraObject(RecompGuest& g) {
     return inner ? g.read32(inner + layout.innerData) : 0;
 }
 
+constexpr uint32_t kRotateLocal = 0x13edd8u;
+PS2Runtime::RecompiledFunction g_origRotateLocal = nullptr;
+
+void hookDragonPitchCorrection(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
+    // Controller A's hover levelling and steep-dive correction both undo mouse aim.
+    constexpr uint32_t kHoverLevel = 0x273778u, kSteepDiveCorrection = 0x273998u;
+    const uint32_t caller = getRegU32(c, 31);
+    if (c->pc == kRotateLocal && (caller == kHoverLevel || caller == kSteepDiveCorrection) &&
+        module().holdsDragonPitch(getRegU32(c, 4))) {
+        c->pc = caller;
+        return;
+    }
+    g_origRotateLocal(rdram, c, rt);
+}
+
 void hookCameraUpdateLook(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     const uint32_t player = getRegU32(c, 4), limits = getRegU32(c, 5);
     const bool dragon = getRegU32(c, 6) != 0;
@@ -1701,6 +1716,11 @@ void drakanInstallDirectMouse(PS2Runtime& rt) {
         rt.replaceFunction(guestAddress(kCameraUpdateLook), &hookCameraUpdateLook);
     if (!(skip & 32))
         rt.replaceFunction(guestAddress(kCameraFollowTick), &hookCameraFollow);
+    if (build().identityAddresses) {
+        g_origRotateLocal = rt.lookupFunction(kRotateLocal);
+        if (g_origRotateLocal)
+            rt.replaceFunction(kRotateLocal, &hookDragonPitchCorrection);
+    }
     if (!(skip & 32) && build().identityAddresses && rt.hasFunction(kCameraRays) && rt.hasFunction(kCameraObjects)) {
         g_origCameraRays = rt.lookupFunction(kCameraRays);
         g_origCameraObjects = rt.lookupFunction(kCameraObjects);

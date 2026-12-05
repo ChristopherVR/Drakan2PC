@@ -60,7 +60,7 @@ struct Config {
     float dragonScale = 1.0f;       // [mouse] dragon_sensitivity: multiplies sensitivity_x / _y while Arokh is steered
     float dragonSmoothingMs = 0.0f; // [mouse] dragon_smoothing: optional ease of the mouse steering (ms, 0 = raw)
     bool dragonCameraCarry = true;  // [mouse] dragon_camera_carry: the view turns with Arokh's mouse turns at once
-    float dragonPitchMin = -1.0f;   // [mouse] dragon_pitch_down / dragon_pitch_up: nose limits of the mouse pitch (rad)
+    float dragonPitchMin = -1.53f;  // [mouse] dragon_pitch_down / dragon_pitch_up: nose limits of the mouse pitch (rad)
     float dragonPitchMax = 0.75f;
     bool pitchPersist = true; // direct mode: the game's pitch re-centring is switched off while the mouse look is
                               // active, so the pitch stays where the mouse left it
