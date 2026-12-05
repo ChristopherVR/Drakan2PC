@@ -721,6 +721,8 @@ void overlayCallback(const gsr::OverlayContext& oc) {
     }
     publishMenuView(oc);
     g_overlayView = oc;
+    if (pictureLoad(campaignTitleBackdrop().index) == drakan_title_picture::Load::Pending)
+        updateMapPreviews();
     dsettings::HudView image;
     image.viewX = oc.viewX;
     image.viewY = oc.viewY;

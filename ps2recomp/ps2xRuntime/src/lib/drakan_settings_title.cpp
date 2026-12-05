@@ -393,17 +393,16 @@ void switchButtonDraw(const dsettings::SettingsOverlay::ScreenFrame& f) {
 }
 
 namespace {
-// The title and the loading screen after it show the chosen game's own picture (previews/background-<id>.png, else its
-// cover campaign-<id> / game-<id>, the same files as the game card) instead of the disc's title art, which names The
-// Ancients' Gates. The disc game keeps its art. Both menu styles: the renderer swaps the art under the menus.
-// The picture of one game card entry ("" for the disc game or when the game has none).
-std::string titlePictureOf(const drakan_game::GameInfo& g) {
+std::atomic<uint64_t> g_campaignTitleBackdrop{0};
+
+// The campaign title uses its background first, then the same cover files as the game card.
+uint32_t titlePictureId(const drakan_game::GameInfo& g) {
     if (g.kind == drakan_game::Game::Drakan)
-        return {};
+        return 0;
     for (const char* kind : {"background-", "campaign-", "game-"})
         if (const uint32_t id = mapPreviewId(kind + g.id); id != 0)
-            return previewPath(id);
-    return {};
+            return id;
+    return 0;
 }
 
 // The overlay thread closes the classic chooser in the frame of the choice, but the EE applies the choice
@@ -414,6 +413,10 @@ std::mutex g_backdropM;
 int g_backdropPending = -1;
 std::chrono::steady_clock::time_point g_backdropPendingUntil;
 } // namespace
+
+gameui::ImageRef campaignTitleBackdrop() {
+    return gameui::ImageRef::fromHandle(g_campaignTitleBackdrop.load());
+}
 
 void syncTitleBackdrop() {
     // The overlay (every present) and the game thread (the choice, syncTitleBackdropNow) both call this.
@@ -426,8 +429,8 @@ void syncTitleBackdrop() {
     if (!s_preloaded) { // decode every campaign's picture now, so choosing one on the game card swaps the art at once
         s_preloaded = true;
         for (const drakan_game::GameInfo& g : games)
-            if (const std::string p = titlePictureOf(g); !p.empty())
-                gsr::preloadTitleBackdropImage(p);
+            if (const uint32_t picture = titlePictureId(g); picture != 0)
+                gsr::preloadTitleBackdropImage(previewPath(picture));
     }
     const auto now = std::chrono::steady_clock::now();
     int game = drakan_game::currentIndex();
@@ -441,8 +444,13 @@ void syncTitleBackdrop() {
         return; // no picture yet: look again every 3 s (mapPreviewId's own retry)
     s_game = game;
     s_checked = now;
-    const std::string path =
-        game >= 0 && game < static_cast<int>(games.size()) ? titlePictureOf(games[static_cast<size_t>(game)]) : "";
+    const auto* selected =
+        game >= 0 && game < static_cast<int>(games.size()) ? &games[static_cast<size_t>(game)] : nullptr;
+    const bool campaign = selected && selected->kind != drakan_game::Game::Drakan;
+    const uint32_t picture = selected ? titlePictureId(*selected) : 0;
+    const auto backdrop = campaign ? gameui::ImageRef{gameui::ImageKind::LevelPreview, picture} : gameui::ImageRef{};
+    g_campaignTitleBackdrop.store(backdrop.handle());
+    const std::string path = picture != 0 ? previewPath(picture) : std::string{};
     if (path == s_path)
         return;
     s_path = path;

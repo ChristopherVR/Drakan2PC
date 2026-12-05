@@ -176,6 +176,7 @@ void titleDraw(const dsettings::SettingsOverlay::ScreenFrame& f, bool background
 bool switchButtonShown();
 void switchButtonDraw(const dsettings::SettingsOverlay::ScreenFrame& f);
 void syncTitleBackdrop();
+gameui::ImageRef campaignTitleBackdrop();
 void previewTitleBackdrop(int game); // bind a chosen game's title art at the choice
 
 // ---- drakan_settings_slots.cpp: the modern Save / Load screen ----

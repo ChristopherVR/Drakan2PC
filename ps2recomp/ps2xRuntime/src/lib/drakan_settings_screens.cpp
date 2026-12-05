@@ -109,7 +109,18 @@ void hostScreenDraw(const dsettings::SettingsOverlay::ScreenFrame& f) {
         st.quickOperation = quick;
         st.busy = true;
         const auto out = progress.frame(st, {}, {0, 0, f.w, f.h});
-        drawHostList(f, out.draw, ImGui::GetTime(), 1.0f, {});
+        const double now = ImGui::GetTime();
+        auto frame = f;
+        const gameui::ImageRef backdrop = campaignTitleBackdrop();
+        if (backdrop.kind != gameui::ImageKind::None) {
+            gameui::DrawList background;
+            background.rect({0, 0, f.w, f.h}, gameui::rgba(0, 0, 0, 255));
+            const auto& view = g_overlayView;
+            background.image({view.viewX, view.viewY, view.viewW, view.viewH}, backdrop);
+            drawHostList(f, background, now, 1.0f, &previewCrop);
+            frame.frame = 0; // Dim the campaign art without sampling the captured game frame.
+        }
+        drawHostList(frame, out.draw, now, 1.0f, {});
         drakan_menu_screens::shared().slotsDrawn.fetch_add(1);
         drakan_pause_screen::shared().hostDrawn.fetch_add(1);
         return;
