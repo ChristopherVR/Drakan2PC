@@ -982,6 +982,13 @@ The runtime suppresses the template loop that earlier saves can carry on the emi
 The fountain's saved Land Morph clock drives the native water layer from the authored start height to
 the end height. The converter also resolves the fountain spray's original texture reference.
 
+### Volcanic bridge particles
+
+On PAL, the runtime restores the eight guide effects on the invisible bridge in `OotF 11 - Volcanic`, including
+after quickload. Each effect uses the authored emitter pad and compares its squared radius with the squared distance
+to the pad's triangle centroids. The native white FX sprite supplies the texture when the converted class has no
+texture list. See [the Volcanic quicksave replay](../journal/2026-12-05/ootf-volcanic-invisible-bridge.md).
+
 ### Special-arrow flight effects
 
 The campaign pack supplies the projectile model, the flight effect classes, and their references. Flaming

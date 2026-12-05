@@ -4,6 +4,7 @@
 // returns. The hook itself fires "before" only on a real entry (c->pc == the function), never on a resume.
 #include "drakan_config.h"
 #include "runtime/ee_no_preempt.h"
+#include "drakan_guest_call.h"
 #include "drakan_guest_layout.h"
 #include "drakan_game.h"
 #include "drakan_lifecycle.h"
@@ -266,6 +267,106 @@ void restoreSuccubusLairGhostVulnerability(const Event& event) {
     }
 }
 
+uint64_t g_bridgeParticlesAfterFlush = 0;
+
+void queueVolcanicBridgeParticles(const Event& event) {
+    if (event.ok && !event.fromSave && event.level == "OotF 11 - Volcanic" &&
+        drakan_game::current() == drakan_game::Game::Ootf && drakan_region::build().identityAddresses) {
+        // Save construction leaves transient effects in the registry. Let the engine retire them first.
+        g_bridgeParticlesAfterFlush = g_flushCalls + 8;
+    }
+}
+
+void restoreVolcanicBridgeParticles(const Event& event) {
+    const Ram ram{event.rdram};
+    const uint32_t engine = engineOf(ram);
+    if (!engine)
+        return;
+    const uint32_t table = ram.u32(engine + world::ctx::kRegistryTable);
+    const uint32_t high = ram.u32(engine + world::ctx::kRegistryHighWater);
+    if (high >= ram.u32(engine + world::ctx::kRegistryCapacity) || high >= UINT16_MAX ||
+        !Ram::ok(table, (high + 1) * 8u))
+        return;
+
+    constexpr uint32_t kMover = 0x10023u, kMovingParticles = 0x10053u, kSpecialEffect = 14;
+    constexpr uint32_t kEffectParentRef = 4, kSampleCount = 0x2c, kEmitterRadius = 0x40;
+    constexpr uint32_t kFxHandle = 0x58, kFxInstanceOffset = 0x88, kFxTexture = 0xd4;
+    constexpr uint32_t kWhiteFxSprite = (4u << 16) | 6021u;
+    const uint32_t resources = ram.u32(engine + world::ctx::kResourceDb);
+    const uint32_t records = ram.u32(resources + world::resdb::kRecordTable);
+    const uint32_t lastResource = ram.u32(resources + world::resdb::kRecordCount);
+    const uint32_t extra = (GPR_U32(event.ctx, 29) - 0x20u) & ~0xfu;
+    if (!Ram::ok(extra, 0x10))
+        return;
+
+    std::vector<uint32_t> attached;
+    for (uint32_t slot = 0; slot <= high; ++slot) {
+        const uint32_t actor = ram.u32(table + slot * 8u);
+        if (classOf(ram, engine, actor) == kMovingParticles && actorAlive(event, actor)) {
+            const uint32_t data = ram.u32(ram.u32(actor + world::handle::kInner) + world::handle::kInnerData);
+            if (ram.u32(data + kSampleCount))
+                attached.push_back(ram.u16(data + kEffectParentRef));
+        }
+    }
+
+    unsigned restored = 0;
+    for (uint32_t slot = 0; slot <= high; ++slot) {
+        const uint32_t actor = ram.u32(table + slot * 8u);
+        if (classOf(ram, engine, actor) != kMover || !actorAlive(event, actor))
+            continue;
+        const uint32_t transform = actor + world::handle::kPos;
+        const float x = guest::readF(event.rdram, transform), y = guest::readF(event.rdram, transform + 4),
+                    z = guest::readF(event.rdram, transform + 8);
+        if (!(x >= 49000 && x <= 68000 && y >= 124000 && y <= 129000 && z >= 52000 && z <= 61000))
+            continue;
+
+        const uint32_t block = ram.u32(actor + world::handle::kProps), vtable = ram.u32(block + 8);
+        const uint32_t getter = ram.u32(vtable + 0x1c);
+        if (getter != 0x192e48 && getter != 0x193230)
+            continue;
+        const auto offset = static_cast<int16_t>(ram.u16(vtable + 0x18));
+        const uint32_t property = callGuest(event, getter, block + offset, kSpecialEffect, UINT32_MAX);
+        const uint32_t effect = ram.u32(property);
+        constexpr uint32_t kRecordSize = world::resdb::kRecordSize;
+        if (!Ram::ok(property) || effect >= UINT16_MAX || effect > lastResource ||
+            !Ram::ok(records, (effect + 1) * kRecordSize) ||
+            ram.u32(records + effect * kRecordSize + world::resdb::kRecClass) != kMovingParticles)
+            continue;
+
+        // The particle update tests this bit on its owner. Keep the invisible marker model hidden.
+        constexpr uint32_t kOwnerState = 0x104, kEmitParticles = 4;
+        guest::writeHeap32(event.rdram, actor + kOwnerState, ram.u32(actor + kOwnerState) | kEmitParticles);
+        if (std::find(attached.begin(), attached.end(), slot + 1) != attached.end())
+            continue;
+
+        // The mover constructor passes a type-2 spawn context with its registry reference at +0xc.
+        const std::array<uint32_t, 4> context{2, 0, 0, slot + 1};
+        guest::write(event.rdram, extra, context);
+        drakan_input::GuestCall spawn{drakan_layout::fn::kSpawnActor};
+        spawn.arg(engine).arg(actor).arg(transform).arg(extra).arg(sizeof(context)).arg(effect);
+        const uint32_t child =
+            drakan_guest::callImmediate(event.rdram, *event.ctx, *event.runtime, spawn, {.stack = extra}).value_or(0);
+        if (!child)
+            continue;
+        const uint32_t data = ram.u32(ram.u32(child + world::handle::kInner) + world::handle::kInnerData);
+        if (!Ram::ok(data, kEmitterRadius + 4))
+            continue;
+        // The PS2 selector measures squared distance to the authored mesh's triangle centroids.
+        const float radius = guest::readF(event.rdram, data + kEmitterRadius);
+        guest::writeF(event.rdram, data + kEmitterRadius, radius * radius);
+
+        // The converted class has no PS2 texture list. Use a neutral sprite from the native FX bank.
+        const uint32_t fx = ram.u32(child + kFxHandle) - kFxInstanceOffset;
+        if (Ram::ok(fx, kFxTexture + 4) && !ram.u32(fx + kFxTexture))
+            guest::writeHeap32(event.rdram, fx + kFxTexture, kWhiteFxSprite);
+        if (g_log)
+            std::fprintf(stderr, "[lifecycle] Volcanic bridge particle emitter: marker=%u actor=%x\n", slot + 1, child);
+        ++restored;
+    }
+    if (g_log && restored)
+        std::fprintf(stderr, "[lifecycle] Volcanic bridge particle emitters restored: %u\n", restored);
+}
+
 void fixSuccubusLairFlight(const Event& event) {
     if (!event.ok || event.fromSave || drakan_game::current() != drakan_game::Game::Ootf)
         return;
@@ -520,6 +621,10 @@ bool exitTestDue(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 void hookTick(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     if (c->pc == addr(kPadMgrUpdate)) {
         pollMount(rdram, c, rt);
+        if (g_bridgeParticlesAfterFlush && g_flushCalls >= g_bridgeParticlesAfterFlush && !transitionActive()) {
+            g_bridgeParticlesAfterFlush = 0;
+            restoreVolcanicBridgeParticles({.rdram = rdram, .runtime = rt, .ctx = c});
+        }
         exitTestDue(rdram, c, rt);
     }
     g_origTick(rdram, c, rt);
@@ -826,11 +931,14 @@ void install(PS2Runtime& runtime) {
     if (level) {
         subscribe(Kind::AfterLevelLoad, hideAirCurrentMarkers);
         subscribe(Kind::AfterLevelLoad, fixSuccubusLairFlight);
+        subscribe(Kind::BeforeLevelLoad, [](const Event&) { g_bridgeParticlesAfterFlush = 0; });
+        subscribe(Kind::AfterLevelLoad, queueVolcanicBridgeParticles);
     }
     if (restore) {
         subscribe(Kind::AfterSaveRestore, hideAirCurrentMarkers);
         subscribe(Kind::AfterSaveRestore, fixSuccubusLairFlight);
         subscribe(Kind::AfterSaveRestore, restoreSuccubusLairGhostVulnerability);
+        subscribe(Kind::AfterSaveRestore, queueVolcanicBridgeParticles);
     }
     bool mount = false;
     if (runtime.hasFunction(addr(kPadMgrUpdate))) {
