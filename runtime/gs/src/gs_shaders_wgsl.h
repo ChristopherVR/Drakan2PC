@@ -498,6 +498,7 @@ inline const char* kWgslPresent = R"WGSL(
 struct CBP {
     a: vec4f, // xy = source size (px), zw = viewport size (px)
     m: vec4u, // x = deinterlace (0 weave, 1 bob, 2 blend)  y = field  z = sharp  w = internal scale
+    color: vec4f,
 }
 @group(0) @binding(0) var<uniform> p: CBP;
 @group(0) @binding(8) var BlitSrc: texture_2d<f32>;
@@ -555,9 +556,13 @@ fn presentFetch(xin: i32, yin: i32, dim: vec2i) -> vec3f {
     return c;
 }
 
+fn presentColor(rgb: vec3f) -> vec4f {
+    return vec4f(saturate(rgb * (p.color.x * p.color.y) + vec3f(0.5 * (1.0 - p.color.y))), 1.0);
+}
+
 @fragment fn fs(i: FSOut) -> @location(0) vec4f {
     let linear = textureSampleLevel(BlitSrc, SmpLin, i.uv, 0.0).rgb;
-    if (p.m.z == 0u && p.m.x == 0u) { return vec4f(linear, 1.0); }
+    if (p.m.z == 0u && p.m.x == 0u) { return presentColor(linear); }
     let src = p.a.xy;
     var s = p.a.zw / src;
     let pos = i.uv * src;
@@ -571,7 +576,7 @@ fn presentFetch(xin: i32, yin: i32, dim: vec2i) -> vec3f {
             acc += presentFetch(tx.i0 + x, ty.i0 + y, dim) * (tx.w[x] * ty.w[y]);
         }
     }
-    return vec4f(acc, 1.0);
+    return presentColor(acc);
 }
 )WGSL";
 

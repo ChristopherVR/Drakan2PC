@@ -194,19 +194,15 @@ inline bool drawWindowImage(D3D11Backend::Impl& s, ID3D11RenderTargetView* windo
                           s.cfg.deinterlace == 0 && !s.compareReady;
     if (!showView || vx != 0 || vy != 0 || vw != static_cast<float>(s.swapW) || vh != static_cast<float>(s.swapH))
         ctx->ClearRenderTargetView(window, black);
-    if (!showView) {
-        struct PC {
-            float a[4];
-            uint32_t m[4];
-        } pc{{static_cast<float>(s.dispW), static_cast<float>(s.dispH), vw, vh},
-             {s.cfg.deinterlace, s.latchedField, s.cfg.sharpPresent ? 1u : 0u, s.latchedScale}};
-        D3D11_MAPPED_SUBRESOURCE ms{};
-        if (FAILED(s.map(s.cbPresent.Get(), D3D11_MAP_WRITE_DISCARD, ms, "present constants")))
-            return false;
-        std::memcpy(ms.pData, &pc, sizeof(pc));
-        ctx->Unmap(s.cbPresent.Get(), 0);
-        ctx->PSSetConstantBuffers(2, 1, s.cbPresent.GetAddressOf());
-    }
+    const PresentConsts pc{{static_cast<float>(s.dispW), static_cast<float>(s.dispH), vw, vh},
+                           {s.cfg.deinterlace, s.latchedField, s.cfg.sharpPresent ? 1u : 0u, s.latchedScale},
+                           {s.cfg.brightness, s.cfg.contrast, showView ? 1.0f : 0.0f, 0.0f}};
+    D3D11_MAPPED_SUBRESOURCE ms{};
+    if (FAILED(s.map(s.cbPresent.Get(), D3D11_MAP_WRITE_DISCARD, ms, "present constants")))
+        return false;
+    std::memcpy(ms.pData, &pc, sizeof(pc));
+    ctx->Unmap(s.cbPresent.Get(), 0);
+    ctx->PSSetConstantBuffers(2, 1, s.cbPresent.GetAddressOf());
     ctx->OMSetRenderTargets(1, &window, nullptr);
     D3D11_VIEWPORT vp{vx, vy, vw, vh, 0, 1};
     ctx->RSSetViewports(1, &vp);
@@ -216,8 +212,7 @@ inline bool drawWindowImage(D3D11Backend::Impl& s, ID3D11RenderTargetView* windo
     ctx->IASetInputLayout(nullptr);
     ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     ctx->VSSetShader(s.vsFull.Get(), nullptr, 0);
-    // renderViewImage wrote opaque pixels at the destination size, so each pixel uses one point sample.
-    ctx->PSSetShader(showView ? s.psCopyRGBA.Get() : s.psPresent.Get(), nullptr, 0);
+    ctx->PSSetShader(s.psPresent.Get(), nullptr, 0);
     ID3D11ShaderResourceView* sv = showView ? s.viewSrv.Get() : s.dispSrv.Get();
     ctx->PSSetShaderResources(0, 1, &sv);
     ID3D11SamplerState* smps[2] = {s.smpPt.Get(), s.smpLin.Get()};

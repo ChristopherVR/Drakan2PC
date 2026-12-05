@@ -255,7 +255,7 @@ bool D3D11Backend::Impl::init() {
     cbPSValid = false;
     bd.ByteWidth = sizeof(DispConsts);
     dev->CreateBuffer(&bd, nullptr, &cbDisp);
-    bd.ByteWidth = 32;
+    bd.ByteWidth = sizeof(PresentConsts);
     dev->CreateBuffer(&bd, nullptr, &cbPresent);
 
     D3D11_SAMPLER_DESC sd{};

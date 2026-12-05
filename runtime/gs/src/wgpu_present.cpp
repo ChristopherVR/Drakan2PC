@@ -68,18 +68,9 @@ inline bool drawWindowImage(WgpuBackend::Impl& s, const rhi::TexturePtr& back, f
     gpu->clearColor(*back, black);
     if (blank)
         return true;
-    struct PC {
-        float a[4];
-        uint32_t m[4];
-    } pc{};
-    pc.a[0] = (float)s.dispW;
-    pc.a[1] = (float)s.dispH;
-    pc.a[2] = vw;
-    pc.a[3] = vh;
-    pc.m[0] = s.cfg.deinterlace;
-    pc.m[1] = s.latchedField;
-    pc.m[2] = s.cfg.sharpPresent ? 1u : 0u;
-    pc.m[3] = s.latchedScale;
+    const PresentConsts pc{{static_cast<float>(s.dispW), static_cast<float>(s.dispH), vw, vh},
+                           {s.cfg.deinterlace, s.latchedField, s.cfg.sharpPresent ? 1u : 0u, s.latchedScale},
+                           {s.cfg.brightness, s.cfg.contrast, 0.0f, 0.0f}};
     gpu->setTargets(back.get(), nullptr, 0);
     gpu->setProgram(s.progPresent.get());
     gpu->setBlend({});

@@ -381,6 +381,11 @@ one of two hardware backends chosen at start-up from `[video] renderer` in `drak
 `gsr/renderer_choice.h` maps the names; `[gpu] device: <adapter> via <API>, ..., driver <text>` in the log is what the
 adapter itself reported. There is no hand-written Vulkan backend: Vulkan is reached through wgpu-native.
 
+In `drakan.ini`, `[video] brightness` and `contrast` both default to `1.0` and accept `0.5` to `1.5`.
+Restart the game after changing them. D3D11 and WebGPU apply the adjustments to the game picture during the final
+window blit, before the host interface is drawn. Brightness multiplies the RGB values and contrast expands or
+compresses them around mid-gray.
+
 **One copy of the GS emulation.** What the GS decides exists once and is compiled into both backends
 (`gs_backend_shared.h` describes the arrangement):
 

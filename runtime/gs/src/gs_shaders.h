@@ -610,6 +610,7 @@ cbuffer CBP : register(b2)
 {
     float4 p_a;  // xy = source size (px), zw = viewport size (px)
     uint4  p_m;  // x = deinterlace (0 weave, 1 bob, 2 blend)  y = field  z = sharp  w = internal scale
+    float4 p_color;
 };
 
 // Color and depth must use the same coordinates across reduced world draws.
@@ -671,9 +672,15 @@ float3 presentFetch(int x, int y, int2 dim)
     return c;
 }
 
+float4 presentColor(float3 rgb)
+{
+    return float4(saturate(rgb * (p_color.x * p_color.y) + 0.5 * (1.0 - p_color.y)), 1.0);
+}
+
 float4 PSPresent(FSOut i) : SV_Target
 {
-    if (p_m.z == 0u && p_m.x == 0u) return float4(BlitSrc.SampleLevel(SmpLin, i.uv, 0).rgb, 1.0);
+    if (p_color.z != 0.0) return presentColor(BlitSrc.SampleLevel(SmpPt, i.uv, 0).rgb);
+    if (p_m.z == 0u && p_m.x == 0u) return presentColor(BlitSrc.SampleLevel(SmpLin, i.uv, 0).rgb);
     float2 src = p_a.xy;
     float2 s = p_a.zw / src;
     float2 p = i.uv * src;
@@ -687,7 +694,7 @@ float4 PSPresent(FSOut i) : SV_Target
     for (int y = 0; y < ny; ++y)
         for (int x = 0; x < nx; ++x)
             acc += presentFetch(ix0 + x, iy0 + y, dim) * (wx[x] * wy[y]);
-    return float4(acc, 1.0);
+    return presentColor(acc);
 }
 
 // The display image at window size for a frame whose world came from a window-sized upscaler output (ViewSrc, one

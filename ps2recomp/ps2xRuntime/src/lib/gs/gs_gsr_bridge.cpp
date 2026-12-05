@@ -847,6 +847,12 @@ std::unique_ptr<GsrBridge> GsrBridge::create(void* parentHwnd, GSRegisters* priv
         s.vblankHandoff.configure(cfg.deinterlace == 0 && !cfg.flickerFilter);
         s.presentationFieldMode.update(cfg.deinterlace, cfg.flickerFilter);
         cfg.sharpPresent = drakan_cfg::getBool("video", "sharp_present", "DRAKAN_SHARP_PRESENT", true);
+        const auto displayFactor = [](const char* key) {
+            const double value = drakan_cfg::getFloat("video", key, nullptr, 1.0);
+            return std::isfinite(value) && value > 0.0 ? static_cast<float>(std::clamp(value, 0.5, 1.5)) : 1.0f;
+        };
+        cfg.brightness = displayFactor("brightness");
+        cfg.contrast = displayFactor("contrast");
     }
     {
         // texture quality (drakan.ini [video]); the GSR_* environment variables are applied by gsr itself and win over

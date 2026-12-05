@@ -102,6 +102,12 @@ struct PSConsts {
 };
 static_assert(sizeof(PSConsts) % 16 == 0 && sizeof(PSConsts) <= 256, "constant buffer / uniform layout");
 
+struct PresentConsts {
+    float sizes[4];
+    uint32_t modes[4];
+    float color[4]; // brightness, contrast, point sample of an already scaled image, reserved
+};
+
 struct DispConsts {
     float r1[4], r2[4], bg[4];
     uint32_t m[4];

@@ -84,6 +84,8 @@ struct Config {
     uint32_t textureFilter = 0; // 0 per-draw TEX1 (MMAG/MMIN), 1 force point sampling, 2 force bilinear
     bool sharpPresent =
         true; // area-average downscale / sharp-bilinear upscale in the final blit (false: plain bilinear)
+    float brightness = 1.0f;
+    float contrast = 1.0f;
     bool fixSpriteSeams = true; // close <=2 px gaps between adjacent textured sprites (not GS behaviour; see README).
                                 // Env GSR_SEAMFIX=0 disables
     // ---- texture quality (drakan.ini [video]; every field can also be overridden by the GSR_* environment variable
