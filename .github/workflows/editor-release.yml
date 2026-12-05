@@ -88,11 +88,12 @@ jobs:
       - name: Install editor dependencies
         working-directory: editor
         run: npm ci
-      - name: Test and type-check the editor
+      - name: Test the editor
         working-directory: editor
-        run: |
-          npm test
-          npm run build
+        run: npm test
+      - name: Type-check and build the editor
+        working-directory: editor
+        run: npm run build
       - name: Stamp the build version
         working-directory: editor/packages/desktop/src-tauri
         run: |

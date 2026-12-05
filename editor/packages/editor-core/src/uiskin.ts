@@ -105,6 +105,7 @@ export const PAGES: readonly PageDef[] = [
             r('options', 'Options'),
             r('credits', 'Credits'),
             r('pc_settings', 'PC Settings'),
+            r('report_issue', 'Report an Issue', true),
             r('quit', 'Quit'),
         ],
     },
@@ -116,6 +117,7 @@ export const PAGES: readonly PageDef[] = [
             r('save', 'Save Game'),
             r('load', 'Load Game'),
             r('options', 'Options'),
+            r('report_issue', 'Report an Issue', true),
             r('quit', 'Quit'),
         ],
     },
@@ -165,6 +167,7 @@ export const TITLE_DESCRIPTIONS: Record<string, string> = {
     options: 'Controller and audio options.',
     credits: 'The people who made the game.',
     pc_settings: 'Display, graphics, controls and more.',
+    report_issue: 'Save a log and open the bug report form.',
     quit: 'Close the game.',
     multiplayer: 'Host or join a match over the network.',
 };

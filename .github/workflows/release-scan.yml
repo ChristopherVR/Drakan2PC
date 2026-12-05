@@ -51,7 +51,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Test the verdict reporting
-        run: python3 -m unittest scripts/tests/test_virustotal_scan.py -v
+        run: python3 -m unittest scripts/tests/test_virustotal_scan.py -v --buffer
       - name: Check for the VirusTotal API key
         id: gate
         run: |

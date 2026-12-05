@@ -51,7 +51,7 @@ describe('ui skin', () => {
         s.rows['pause.root'] = ['options', 'resume'];
         const rows = pageRows(s, PAGES[1]!);
         expect(rows.filter((x) => x.shown).map((x) => x.row.id)).toEqual(['options', 'resume']);
-        expect(rows.filter((x) => !x.shown).map((x) => x.row.id)).toEqual(['save', 'load', 'quit']);
+        expect(rows.filter((x) => !x.shown).map((x) => x.row.id)).toEqual(['save', 'load', 'report_issue', 'quit']);
         expect(validateUiSkin(s)).toEqual([]);
         s.rows['title.main'] = ['new_game'];
         expect(validateUiSkin(s)[0]).toMatch(/Quit is hidden/);

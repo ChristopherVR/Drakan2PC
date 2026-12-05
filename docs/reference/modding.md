@@ -1247,6 +1247,9 @@ no known id falls back to the default order; entries cannot be added, only reord
 engine code). Hiding Quit / Back is allowed; the editor warns. The Back hint on the pause menu ("Resume") and the page
 titles are not skinnable yet. Screens read the skin when built, so it applies from the next launch.
 
+Use `report_issue` in `title.main` and `pause.root` to place **Report an Issue**. The game shows that row when
+issue reporting is enabled. Use `title.desc.report_issue` to customize the title menu description.
+
 The Menus tab edits all of this with a 2D mock preview (layout and colours; fonts and art are the game's), stores the
 work in the browser, exports `ui/menus.ini` as a zip or into the mods folder, and the project export includes it when it
 changes anything.
