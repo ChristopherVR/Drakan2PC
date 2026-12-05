@@ -1162,14 +1162,14 @@ See [the model survey](../journal/2026-11-08/ootf-ps2-model-substitution.md).
 
 The four Rift World bosses use the retail Order of the Flame head mesh, skeleton, textures, and animations.
 The native creature class handles damage and sends death messages to the encounter counter. The heads start
-hidden and wake when the timer in Delon's defeat cinematic fires. Their scaled necks anchor on the altar's
-collision layer. On a quickload the runtime repairs the saved transforms and registers any heads that
-previous builds left outside the arena's collision layers. Arokh's lock-on aims at the upper neck. Ambient,
+hidden and wake when the timer in Delon's defeat cinematic fires. Their scaled necks anchor in the chamber
+below the altar slab, where the cinematic leaves Arokh. On a quickload the runtime repairs saved transforms
+and places the surviving heads in the chamber's collision layer. Arokh's lock-on follows the animated head joint. Ambient,
 bite, hit, and death sounds use the Order of the Flame clips. The mounted fight uses the retail breath animation
 and the converted Chaos, Guided, and Rapido projectiles.
 
-Above the altar, a visible head can extend above the terrain layer that contains its base. The Rift World
-targeting fallback selects the exposed head by Arokh's heading and retains its active registry reference.
+The Rift World targeting fallback checks the terrain sight ray before it selects a head by Arokh's heading
+and retains its active registry reference.
 If the encounter counter disappears, the runtime waits for all four deaths before starting the same
 ending timer the counter normally starts.
 

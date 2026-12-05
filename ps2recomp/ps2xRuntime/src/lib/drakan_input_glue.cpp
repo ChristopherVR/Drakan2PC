@@ -855,23 +855,11 @@ int rayVisible(RecompGuest& g, uint32_t ctx, uint32_t target) {
     return clear ? (*clear ? 1 : 0) : -1;
 }
 
-bool aboveRiftAltar(const world::Vec3& p) {
-    return p.y >= 100500.f && p.y <= 119000.f && std::hypot(p.x - 342200.f, p.z - 183800.f) <= 17500.f;
-}
-
 int targetVisible(RecompGuest& g, const uint8_t* ram, uint32_t ctx, uint32_t target) {
     const int layer = layerVisible(g, ctx, target);
     const auto heads = drakan_rift_boss::targetableHeads(ram);
-    const bool riftHead = std::ranges::find(heads, target) != heads.end();
-    if (riftHead) {
-        // The visibility lists describe the neck base's layer. Across the open altar,
-        // the upper neck remains exposed above that layer and its divider.
-        const uint32_t dragon = g.read32(ctx + drakan_layout::engine::kControlledActor);
-        if (aboveRiftAltar(guest::read<world::Vec3>(ram, dragon + world::handle::kPos)))
-            return 1;
-    } else if (layer == 0) {
+    if (layer == 0 && std::ranges::find(heads, target) == heads.end())
         return 0;
-    }
     const int ray = rayVisible(g, ctx, target);
     return ray >= 0 ? ray : layer;
 }
@@ -904,7 +892,7 @@ void setTargetLock(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
                 if (distance < 1.f || distance > 24000.f || std::abs(aim.y - from.y) > 12000.f || forwardLength < 0.01f)
                     continue;
                 const float alignment = (forwardX * dx + forwardZ * dz) / (forwardLength * distance);
-                if (alignment > bestAlignment && (aboveRiftAltar(from) || rayVisible(g, ctx, head) == 1)) {
+                if (alignment > bestAlignment && rayVisible(g, ctx, head) == 1) {
                     bestAlignment = alignment;
                     best = head;
                 }

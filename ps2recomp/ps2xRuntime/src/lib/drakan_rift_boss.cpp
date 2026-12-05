@@ -31,11 +31,11 @@ constexpr uint32_t kMessageManager = 0x33cu, kOnPayload = 0x4fbc48u, kTimerRunni
 constexpr uint32_t kConstrainToGround = 85u;
 constexpr uint32_t kVisible = 1u, kPendingRemoval = 0x80000000u;
 constexpr uint32_t kActorCell = 0x7cu, kActorSphereCenter = 0xe8u, kNoCell = UINT32_MAX;
+constexpr uint32_t kRiftChamberCell = 73u;
 // The converted Chaos, Guided and Rapido projectiles. The spray source uses a PC-only launcher.
 constexpr std::array<uint32_t, 4> kProjectiles{0x34906u, 0x34906u, 0x34907u, 0x34908u};
-// The ground NPC controller registers these actors on the altar layer, where they can
-// see players, update their poses and take hits. Older saves stored their pit positions.
-constexpr float kNeckBaseHeight = 100500.f;
+// The fight takes place below the altar slab, where Delon's defeat scene leaves Arokh.
+constexpr float kNeckBaseHeight = 83000.f;
 constexpr float kHeadScale = 0.27f; // Matches the placed Rift World heads in ootfpuzzle.ts.
 constexpr world::Vec3 kCounterPosition{349824.f, 97125.f, 162560.f};
 constexpr world::Vec3 kEndingTimerPosition{341504.f, 122875.f, 155989.328125f};
@@ -157,6 +157,24 @@ world::Vec3 correction(const uint8_t* ram, const Head& head) {
     return {head.anchor.x - position.x, head.anchor.y - position.y, head.anchor.z - position.z};
 }
 
+world::Vec3 headAim(const uint8_t* ram, const Head& head, const std::array<float, 9>& rotation) {
+    constexpr uint32_t kSkeleton = 0x50u, kPoseFlags = 0x8u, kPoseFinal = 0x100000u;
+    constexpr uint32_t kPose = 0x10cu, kPoseCount = 0x114u, kPoseStride = 0x6cu;
+    constexpr uint32_t kHeadJoint = 11u, kHeadSkeletonJoints = 16u;
+    const uint32_t skeleton = guest::readHeap32(ram, head.handle + kSkeleton);
+    const uint32_t pose = guest::readHeap32(ram, skeleton + kPose);
+    // Use the animated head joint. The standing pose supplies the aim point until a pose is available.
+    world::Vec3 local{1500.f, 19000.f, -5000.f};
+    if ((guest::readHeap32(ram, skeleton + kPoseFlags) & kPoseFinal) &&
+        guest::readHeap32(ram, skeleton + kPoseCount) == kHeadSkeletonJoints &&
+        guest::isHeapPtr(pose, kHeadSkeletonJoints * kPoseStride))
+        local = guest::read<world::Vec3>(ram, pose + kHeadJoint * kPoseStride);
+
+    return {head.anchor.x + rotation[0] * local.x + rotation[1] * local.y + rotation[2] * local.z,
+            head.anchor.y + rotation[3] * local.x + rotation[4] * local.y + rotation[5] * local.z,
+            head.anchor.z + rotation[6] * local.x + rotation[7] * local.y + rotation[8] * local.z};
+}
+
 void moveHead(uint8_t* ram, R5900Context* ctx, PS2Runtime* runtime) {
     if (ctx->pc == kMoveActor) {
         const uint32_t actor = getRegU32(ctx, 4);
@@ -180,8 +198,7 @@ void restoreCell(uint8_t* ram, R5900Context& ctx, PS2Runtime& runtime, const Hea
     const auto adjusted = [&](uint32_t offset) {
         return world + static_cast<int16_t>(guest::readHeap16(ram, vtable + offset));
     };
-    // The native move can only refile an actor that already has a cell. A quicksave in the
-    // original fight can contain visible heads whose bases were outside every active layer.
+    // Older saves can have visible heads whose bases were outside every active layer.
     const auto cell = drakan_guest::callImmediate(ram, ctx, runtime,
                                                   drakan_input::GuestCall(guest::readHeap32(ram, vtable + kLookup))
                                                       .arg(adjusted(kLookupThis))
@@ -291,8 +308,7 @@ void finishActorUpdates(uint8_t* ram, R5900Context* ctx, PS2Runtime* runtime) {
         const bool ownsFight = true;
 #endif
         const bool fight = ownsFight && player && !guest::read32(ram, drakan_input::quickslot::kScriptedFlag) &&
-                           playerPos.x >= 328000.f && playerPos.x <= 359000.f && playerPos.z >= 168000.f &&
-                           playerPos.z <= 198000.f && playerPos.y >= 95000.f && playerPos.y <= 123000.f;
+                           guest::readHeap32(ram, player + kActorCell) == kRiftChamberCell;
         const float dt = std::clamp(guest::readF(ram, drakan_layout::kWorldDt), 0.f, 0.05f);
         Head* attacker = nullptr;
         uint32_t attackerData = 0;
@@ -328,15 +344,11 @@ void finishActorUpdates(uint8_t* ram, R5900Context* ctx, PS2Runtime* runtime) {
                 if (guest::readHeap32(ram, head.handle + kActorCell) == kNoCell)
                     restoreCell(ram, *ctx, *runtime, head, stack);
             }
-            // The model's bind pose lies along -Z. During combat the neck stands upright.
-            // Aim the native target search and line-of-sight ray at the upper neck.
             if (data && !head.defeated) {
-                const world::Vec3 aim = {head.anchor.x - rotation[2] * 6144.f, head.anchor.y + 7500.f,
-                                         head.anchor.z - rotation[8] * 6144.f};
+                const auto aim = headAim(ram, head, rotation);
                 guest::write(ram, head.handle + kActorSphereCenter, aim);
                 if (fight && head.breathClip && head.projectile != UINT32_MAX && (flags & kVisible) &&
-                    guest::readHeap16(ram, data + kNpcTarget) &&
-                    std::hypot(playerPos.x - aim.x, playerPos.z - aim.z) <= 15000.f) {
+                    guest::readHeap16(ram, data + kNpcTarget) && world::distance(playerPos, aim) <= 15000.f) {
                     head.untilAttack -= dt;
                     if (!attacker && head.untilAttack <= 0.f) {
                         attacker = &head;

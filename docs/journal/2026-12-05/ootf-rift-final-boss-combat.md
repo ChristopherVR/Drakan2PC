@@ -28,3 +28,26 @@ onto each of the three surviving heads at 250 HP and killed all three. The timer
 death. The game reached credits screen 19 and exited cleanly. The pack kept save build
 `493b53de681b8791`, revision 10. The original Slot 33 save SHA-256 remained
 `AEDBBDB25E7F65876704B5F36807EF4DF650AB3C8D8A45AAA9E21B3A83F326C6`.
+
+## Restore the fight below the altar
+
+The 22:03 Slot 33 quicksave loaded Arokh at `(354379, 89414, 166868)` in the Rift chamber, layer 73.
+All four heads were awake at full health, but the earlier repair put them above the solid altar slab on
+layers 140 and 144. The authored positions surround the central Rift, and timer 474 wakes all four heads
+after Delon's defeat cinematic. The cinematic leaves Arokh in the chamber below the slab.
+
+The converter and runtime now anchor the heads at height 83000 in that chamber and keep their original
+horizontal positions. The runtime moves the heads to layer 73 when it restores a save with the earlier
+placement. Lock-on follows the animated head joint and checks the terrain sight ray. The heads can launch
+breath attacks while Arokh is in range in the same chamber.
+The regenerated pack changed only the Rift World level and kept the save build and revision.
+
+The `rift-boss-chamber-installed-wake` replay defeated Delon with the playtest health option on and let
+his scene end on its own. It returned control at `(341748, 91681, 191069)`. All four heads stayed hidden
+through the scene and surfaced with 250 HP each when the timer fired.
+
+The final build's `rift-boss-chamber-final-flight` replay loaded the 22:03 quicksave through F8, flew
+forward, and locked onto a head using normal input. A head wound up and hit Arokh in layer 73. The
+`rift-boss-chamber-final-ending-held` run used scripted firing positions and reduced a head from 250
+to 150 HP with attack input. That run did not reach the credits. The original quicksave retained
+SHA-256 `54E91E24C77AC229C8E5BABF57FF94FE506DC86B0B15A02AA9848DA5A5063DF7`.
