@@ -427,6 +427,13 @@ hle::mods::OotfBellProgress ootfBellProgress(std::string_view level) {
                : Progress::Unchecked;
 }
 
+hle::mods::OotfRiftCrystalProgress ootfRiftCrystalProgress(std::string_view level) {
+    using Progress = hle::mods::OotfRiftCrystalProgress;
+    return level == "OotF 11 - Volcanic"     ? Progress::IfRunebladeCarried
+           : level == "OotF 12 - Rift World" ? Progress::PastRunebladePickup
+                                             : Progress::Unchecked;
+}
+
 UpgradeState upgradeFile(const fs::path& host, std::vector<uint8_t>* data, std::optional<SaveSnapshot> snapshot = {}) {
     const std::string ext = host.extension().string();
     if (ext != ".rsg" && ext != ".rlt")
@@ -447,6 +454,8 @@ UpgradeState upgradeFile(const fs::path& host, std::vector<uint8_t>* data, std::
     const hle::mods::SaveVisibilityRepair* visibility = nullptr;
     using BellProgress = hle::mods::OotfBellProgress;
     BellProgress bell = BellProgress::Unchecked;
+    using CrystalProgress = hle::mods::OotfRiftCrystalProgress;
+    CrystalProgress crystal = CrystalProgress::Unchecked;
     std::string about;
     using Kind = hle::mods::SaveRevisionRule::Kind;
     const hle::mods::SaveRevisionRule statue{Kind::AddObjects, 1, "OotF 01 - Ruined Village", {3353}, {2855}};
@@ -467,8 +476,10 @@ UpgradeState upgradeFile(const fs::path& host, std::vector<uint8_t>* data, std::
             visibility = &kVillageSpit;
         // The exact class and detector IDs are pinned in these compatible layouts. Check even at the current revision.
         if (ext == ".rsg" && pr.migrateOotfCreatures &&
-            (saved.build == kOotfCreatureSwapBuild || saved.build == kOotfPreviousBuild))
+            (saved.build == kOotfCreatureSwapBuild || saved.build == kOotfPreviousBuild)) {
             bell = ootfBellProgress(level);
+            crystal = ootfRiftCrystalProgress(level);
+        }
         if (rev >= pr.revision)
             continue;
         for (const Kind kind : {Kind::AddObjects, Kind::ReplaceEffects, Kind::RelinkPowerUps, Kind::ResetTogglers,
@@ -484,12 +495,14 @@ UpgradeState upgradeFile(const fs::path& host, std::vector<uint8_t>* data, std::
                  std::to_string(pr.revision);
     }
     if (rules.empty() && remaps.empty() && !visibility && bell == BellProgress::Unchecked &&
-        !(snapshot && snapshot->fromCatalog))
+        crystal == CrystalProgress::Unchecked && !(snapshot && snapshot->fromCatalog))
         return UpgradeState::Unchanged;
     if (visibility && about.empty())
         about = "Order of the Flame village scenery";
     if (bell != BellProgress::Unchecked && about.empty())
         about = "Order of the Flame spent Bell Hammer";
+    if (crystal != CrystalProgress::Unchecked && about.empty())
+        about = "Order of the Flame spent Rift Crystal";
     if (!snapshot) {
         std::lock_guard<std::mutex> lock(g_mutex);
         const auto it = g_upgraded.find(key);
@@ -507,8 +520,8 @@ UpgradeState upgradeFile(const fs::path& host, std::vector<uint8_t>* data, std::
     }
     hle::mods::SaveUpgradeReport report;
     std::string err;
-    if (!hle::mods::upgradeSave(snapshot ? snapshot->bytes : in, rules, u.data, report, err, remaps, visibility,
-                                bell)) {
+    if (!hle::mods::upgradeSave(snapshot ? snapshot->bytes : in, rules, u.data, report, err, remaps, visibility, bell,
+                                crystal)) {
         std::fprintf(stderr, "[saves] %s (%s): upgrade failed (%s)\n", name.c_str(), about.c_str(), err.c_str());
         const bool optionalOnly = rules.empty() && remaps.empty() && !(snapshot && snapshot->fromCatalog);
         u.state = optionalOnly ? UpgradeState::Unchanged : UpgradeState::Failed;
@@ -523,10 +536,11 @@ UpgradeState upgradeFile(const fs::path& host, std::vector<uint8_t>* data, std::
             "[saves] %s (%s): upgraded on load: level objects added [%s], %zu spawned record(s) made inert, "
             "%zu dragon(s) given their power-ups again, %zu toggler(s) reset, %zu object(s) reclassed, %zu creature "
             "class(es) mapped, %zu NPC weapon(s) restored, charges restored to %zu weapon(s), %zu spent Bell Hammer(s) "
-            "removed%s\n",
+            "removed, %zu spent Rift Crystal(s) removed%s\n",
             name.c_str(), about.c_str(), list.c_str(), report.replaced, report.relinked, report.togglers,
             report.reclassed, report.reclassified, report.weaponsRestored, report.weaponChargesRestored,
-            report.bellHammersRemoved, report.visibilityRestored ? ", scenery visibility restored" : "");
+            report.bellHammersRemoved, report.riftCrystalsRemoved,
+            report.visibilityRestored ? ", scenery visibility restored" : "");
         u.state = UpgradeState::Replaced;
     }
     if (u.state != UpgradeState::Replaced)

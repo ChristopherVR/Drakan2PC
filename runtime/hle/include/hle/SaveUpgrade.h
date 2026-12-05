@@ -94,6 +94,8 @@ struct SaveVisibilityRepair {
 
 // The caller selects this only for a compatible Order of the Flame save layout.
 enum class OotfBellProgress { Unchecked, Islands, PastRiftEntrance };
+// The same for the Rift Crystal, which the Runeblade pickup consumes (Volcanic: only once Rynn carries the blade).
+enum class OotfRiftCrystalProgress { Unchecked, IfRunebladeCarried, PastRunebladePickup };
 
 struct SaveUpgradeReport {
     std::vector<u32> added; // level object ids appended
@@ -105,10 +107,11 @@ struct SaveUpgradeReport {
     size_t weaponChargesRestored = 0;
     size_t reclassified = 0;
     size_t bellHammersRemoved = 0;
+    size_t riftCrystalsRemoved = 0;
     bool visibilityRestored = false;
     bool changed() const {
         return !added.empty() || replaced || relinked || togglers || reclassed || weaponsRestored ||
-               weaponChargesRestored || reclassified || bellHammersRemoved || visibilityRestored;
+               weaponChargesRestored || reclassified || bellHammersRemoved || riftCrystalsRemoved || visibilityRestored;
     }
 };
 
@@ -128,11 +131,14 @@ struct SaveUpgradeReport {
 //  * ResetTogglers: a saved toggler record with exactly one (state << 16) | kTogglerEngine word of a state 1..255 after
 //    the common header gets state 0.
 //  * For OotF, remove the spent Bell Hammer from Rynn's carried-item list. In Islands, require the consumed detector.
+//  * For OotF, remove the Rift Crystal the same way once the Runeblade is taken. In Volcanic, require the carried
+//  blade.
 // The container keeps every other entry; bytes after the index (an old, longer save the game overwrote in place) are
 // dropped. False with `err` when the save does not have the expected tables (`out` is then empty). Nothing to change:
 // `out` == `in`. Journal: docs/journal/2026-11-16/save-state-fix.md.
 bool upgradeSave(const std::vector<u8>& in, const std::vector<const SaveRevisionRule*>& rules, std::vector<u8>& out,
                  SaveUpgradeReport& report, std::string& err, std::span<const SaveClassRemap> remaps = {},
-                 const SaveVisibilityRepair* visibility = nullptr, OotfBellProgress bell = OotfBellProgress::Unchecked);
+                 const SaveVisibilityRepair* visibility = nullptr, OotfBellProgress bell = OotfBellProgress::Unchecked,
+                 OotfRiftCrystalProgress crystal = OotfRiftCrystalProgress::Unchecked);
 
 } // namespace hle::mods

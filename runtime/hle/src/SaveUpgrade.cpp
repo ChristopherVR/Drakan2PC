@@ -116,14 +116,27 @@ bool readDatabases(const std::vector<u8>& data, std::vector<std::string>& databa
 constexpr size_t kInventoryColumns = 8, kInventoryRows = 3, kInventoryCells = kInventoryColumns * kInventoryRows;
 constexpr size_t kInventoryCellSize = 16, kInventoryHandle = 8, kItemSelfGap = 0xe0;
 constexpr u32 kEmptyCell = 0xffffffffu, kBellHammerClass = 0x425f, kBellDetector = 6167;
-constexpr u32 kRynnResource = 0xa50, kRynnRecordTag = 0x1069;
+constexpr u32 kRiftCrystalClass = 0x4397, kVolcanicRunebladeClass = 0x46b4;
+constexpr u32 kRynnResource = 0xa50;
 
-// A Rynn record has both a raw grid (row-major, with continuation markers) and a column-major stream of save slots.
-// The native loader rebuilds the grid from the latter. Keep every saved actor slot in place when removing an item.
-bool clearBellHammer(std::vector<u8>& rynn, const std::vector<u8>& hammer, u32 hammerSlot, size_t records) {
+// True when the item record names `handle` as itself (two copies, kItemSelfGap apart).
+bool namesSelf(const std::vector<u8>& item, u32 handle) {
+    for (size_t p = 0; p + kItemSelfGap + 4 <= item.size(); ++p)
+        if (rd32(&item[p]) == handle && rd32(&item[p + kItemSelfGap]) == handle)
+            return true;
+    return false;
+}
+
+struct GridHit {
+    size_t grid = 0, origin = 0; // grid 0: the item is not in a recognised grid
+    bool equipped = false;
+    std::array<u32, kInventoryCells> handles{};
+};
+
+// The raw inventory grid of a Rynn record that holds `item`. An item found in two cells is not trusted.
+GridHit findInGrid(const std::vector<u8>& rynn, const std::vector<u8>& item) {
     constexpr size_t gridSize = kInventoryCells * kInventoryCellSize;
-    std::array<u32, kInventoryCells> handles;
-    size_t grid = 0, origin = 0;
+    GridHit hit;
     for (size_t at = 0x40; at + gridSize <= rynn.size(); at += 2) {
         const u32 selected = rd32(&rynn[at - 0x10]);
         if (rd32(&rynn[at - 4]) != kEmptyCell || rd32(&rynn[at - 0x14]) != kEmptyCell ||
@@ -134,31 +147,37 @@ bool clearBellHammer(std::vector<u8>& rynn, const std::vector<u8>& hammer, u32 h
         for (size_t i = 0; i < kInventoryCells; ++i) {
             const u8* cell = &rynn[at + i * kInventoryCellSize];
             const u32 handle = rd32(cell + kInventoryHandle);
-            handles[i] = handle;
+            hit.handles[i] = handle;
             if (rd32(cell) > 1 || rd32(cell + 4) > 1 ||
                 (handle > 0x53 && (handle <= 0x600000 || handle >= 0x10000000 || handle % 16))) {
                 valid = false;
                 break;
             }
-            if (handle <= 0x53)
+            if (handle <= 0x53 || !namesSelf(item, handle))
                 continue;
-            for (size_t p = 0; p + kItemSelfGap + 4 <= hammer.size(); ++p) {
-                if (rd32(&hammer[p]) != handle || rd32(&hammer[p + kItemSelfGap]) != handle)
-                    continue;
-                if (target != kInventoryCells || rd32(cell) || rd32(cell + 4))
-                    return false;
-                target = i;
-                break;
-            }
+            if (target != kInventoryCells)
+                return {};
+            target = i;
+            hit.equipped = rd32(cell) || rd32(cell + 4);
         }
         if (valid && target < kInventoryCells) {
-            grid = at;
-            origin = target;
-            break;
+            hit.grid = at;
+            hit.origin = target;
+            return hit;
         }
     }
-    if (!grid)
+    return {};
+}
+
+// A Rynn record has both a raw grid (row-major, with continuation markers) and a column-major stream of save slots.
+// The native loader rebuilds the grid from the latter. Keep every saved actor slot in place when removing an item.
+bool clearCarriedKey(std::vector<u8>& rynn, const std::vector<u8>& key, u32 keySlot, size_t records) {
+    constexpr size_t gridSize = kInventoryCells * kInventoryCellSize;
+    const GridHit hit = findInGrid(rynn, key);
+    if (!hit.grid || hit.equipped)
         return false;
+    const size_t grid = hit.grid, origin = hit.origin;
+    const auto& handles = hit.handles;
     // A quest key has only its raw inventory reference. Decline an unfamiliar layout with extra references.
     for (size_t at = 0; at + 4 <= rynn.size(); at += 2)
         if (rd32(&rynn[at]) == handles[origin] && at != grid + origin * kInventoryCellSize + kInventoryHandle)
@@ -178,7 +197,7 @@ bool clearBellHammer(std::vector<u8>& rynn, const std::vector<u8>& hammer, u32 h
                 valid = slot == kEmptyCell;
                 cursor += 4;
             } else {
-                valid = slot < records && (slot == hammerSlot) == (cell == origin) && cursor + 8 <= rynn.size() &&
+                valid = slot < records && (slot == keySlot) == (cell == origin) && cursor + 8 <= rynn.size() &&
                         rd32(&rynn[cursor + 4]) > 0 && rd32(&rynn[cursor + 4]) <= 0x23;
                 if (cell == origin)
                     target = cursor;
@@ -319,7 +338,7 @@ std::vector<const SaveRevisionRule*> rulesFor(const std::vector<SaveRevisionRule
 
 bool upgradeSave(const std::vector<u8>& in, const std::vector<const SaveRevisionRule*>& rules, std::vector<u8>& out,
                  SaveUpgradeReport& report, std::string& err, std::span<const SaveClassRemap> remaps,
-                 const SaveVisibilityRepair* visibility, OotfBellProgress bell) {
+                 const SaveVisibilityRepair* visibility, OotfBellProgress bell, OotfRiftCrystalProgress crystal) {
     out.clear();
     report = {};
     std::vector<std::pair<u32, u32>> ids; // (id, required id or 0)
@@ -422,37 +441,51 @@ bool upgradeSave(const std::vector<u8>& in, const std::vector<const SaveRevision
     const bool bellRang = bell == OotfBellProgress::PastRiftEntrance ||
                           (bell == OotfBellProgress::Islands &&
                            std::find(list.begin(), list.end(), std::pair{kBellDetector, kEmptyCell}) != list.end());
-    if (bellRang && dbs >= 0) {
+    if ((bellRang || crystal != OotfRiftCrystalProgress::Unchecked) && dbs >= 0) {
         const Ent& databases = ents[static_cast<size_t>(dbs)];
         std::vector<std::string> names;
         std::vector<u8> bytes;
         if (unzlib(&in[databases.off], databases.size, bytes) && readDatabases(bytes, names)) {
             const Ent* player = nullptr;
             std::vector<u8> rynn;
-            std::vector<std::pair<u32, std::vector<u8>>> hammers;
+            std::vector<std::pair<u32, std::vector<u8>>> hammers, crystals;
+            std::vector<std::vector<u8>> blades;
             for (const Ent& e : ents) {
                 if (e.type != 0x102 || !e.id || e.id > records || !unzlib(&in[e.off], e.size, bytes) ||
                     bytes.size() < 12)
                     continue;
-                const u32 resource = rd32(bytes.data()), db = resource >> 16;
-                // The upper half of Rynn's record tag changes with her pose and object state.
-                if (resource == kRynnResource && rd16(&bytes[8]) == kRynnRecordTag) {
+                const u32 resource = rd32(bytes.data()), db = resource >> 16, cls = resource & 0xffffu;
+                const bool resources = db < names.size() && names[db].ends_with("/resources/resources");
+                // Only the 0x1000 bit of the low half of Rynn's record tag is fixed; the rest are her object flags.
+                if (resource == kRynnResource && (rd16(&bytes[8]) & 0xff00) == 0x1000) {
                     if (player) {
                         player = nullptr;
                         break;
                     }
                     player = &e;
                     rynn = std::move(bytes);
-                } else if ((resource & 0xffffu) == kBellHammerClass && db < names.size() &&
-                           names[db].ends_with("/resources/resources") && bytes.size() > kSavedItemType + 1 &&
+                } else if (bellRang && cls == kBellHammerClass && resources && bytes.size() > kSavedItemType + 1 &&
                            rd16(&bytes[kSavedItemType]) == 0xa) {
                     hammers.emplace_back(e.id - 1u, std::move(bytes));
+                } else if (crystal != OotfRiftCrystalProgress::Unchecked && resources && cls == kRiftCrystalClass) {
+                    crystals.emplace_back(e.id - 1u, std::move(bytes));
+                } else if (crystal == OotfRiftCrystalProgress::IfRunebladeCarried && resources &&
+                           cls == kVolcanicRunebladeClass) {
+                    blades.push_back(std::move(bytes));
                 }
             }
             if (player) {
                 for (const auto& [slot, hammer] : hammers)
-                    report.bellHammersRemoved += clearBellHammer(rynn, hammer, slot, records);
-                if (report.bellHammersRemoved)
+                    report.bellHammersRemoved += clearCarriedKey(rynn, hammer, slot, records);
+                // The Rift Crystal becomes part of the Runeblade when Rynn takes the blade (a story change).
+                const bool spent = crystal == OotfRiftCrystalProgress::PastRunebladePickup ||
+                                   std::any_of(blades.begin(), blades.end(), [&](const std::vector<u8>& blade) {
+                                       return findInGrid(rynn, blade).grid != 0;
+                                   });
+                if (spent)
+                    for (const auto& [slot, item] : crystals)
+                        report.riftCrystalsRemoved += clearCarriedKey(rynn, item, slot, records);
+                if (report.bellHammersRemoved || report.riftCrystalsRemoved)
                     patches.push_back({player->type, player->id, player->sub, zlibStored(rynn), false});
             }
         }

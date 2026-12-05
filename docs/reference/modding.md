@@ -487,6 +487,16 @@ was made with, and the game refuses a save it cannot vouch for.
   bell. In the daytime Islands, the save must record that the one-shot bell detector was consumed. Rift Crystal and
   the chapters after it are already past that gate. The load uses the repaired inventory after backing up the original
   slot. Saving again records the repaired inventory.
+* **Rift Crystal and the Runeblade (story change).** The Rift Crystal is "a part of the Runeblade": the story combines
+  the two, and the blade's blue pommel gem is the crystal. The PC game never removes the crystal; no lock uses its
+  code. In the converted Volcanic level, picking up the Runeblade takes the crystal from Rynn's inventory. The
+  converter adds a disabled, carry-gated Trigger Detector box around each Runeblade pickup with `Remove Item If
+  Triggered?` set. The pickup's Timer enables it, because a save keeps the links of a taken pickup's record. Its id
+  is 1000 above the PC level's highest object id, because the game numbers carried items from the level's highest
+  id up and older saves already use those uids. The game also repairs
+  compatible saves: in Volcanic when Rynn carries the Runeblade, and in Rift World always. A save that has the crystal
+  selected as the current inventory item, with a second reference to it, is left unchanged. The load uses the
+  repaired inventory after backing up the original slot, as for the Bell Hammer.
 * **`save_scope = "levels"`** (top-level manifest key; the OotF converter writes it): the pack's saved classes and objects
   only concern its own `levels` (it adds classes and levels and changes no disc class or level). A save of another level
   does not record it, and an older record of it is not checked for such a save (`ActivePacks::levelScoped`), so Drakan 2

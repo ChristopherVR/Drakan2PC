@@ -229,6 +229,86 @@ int main() {
     }
 
     {
+        // The Rift Crystal in cell 0 and the equipped Runeblade in cell 1, with the Rynn tag of a mounted Rift World
+        // save.
+        constexpr size_t grid = 0x40, stream = grid + 24 * 16;
+        constexpr u32 crystalHandle = 0xa433d0, bladeHandle = 0xa42e30;
+        const auto put = [](std::vector<u8>& bytes, size_t offset, u32 value) {
+            for (size_t i = 0; i < 4; ++i)
+                bytes[offset + i] = static_cast<u8>(value >> (8 * i));
+        };
+        std::vector<u8> rynn(stream);
+        put(rynn, 0, 0xa50);
+        put(rynn, 8, 0x1b0810e9);
+        put(rynn, grid - 4, 0xffffffff);
+        put(rynn, grid - 0x14, 0xffffffff);
+        put(rynn, grid + 8, crystalHandle);
+        put(rynn, grid + 16, 1);
+        put(rynn, grid + 16 + 8, bladeHandle);
+        for (u32 value : {1u, 0x11u, 0xffffffffu, 0xffffffffu, 2u, 0x12u})
+            p32(rynn, value);
+        for (int i = 0; i < 20; ++i)
+            p32(rynn, 0xffffffff);
+        std::vector<u8> crystal(0x216), blade(0x256), databases, pairs;
+        put(crystal, 0, 0x14397);
+        put(crystal, 0x56, 0x2);
+        put(crystal, 0x86, crystalHandle);
+        put(crystal, 0x166, crystalHandle);
+        put(blade, 0, 0x146b4);
+        put(blade, 0x92, bladeHandle);
+        put(blade, 0x172, bladeHandle);
+        p32(databases, 2);
+        for (const std::string path :
+             {"cdrom0:/English/Common/System/System", "cdrom0:/English/Common/Resources/Resources"}) {
+            p16(databases, static_cast<u32>(path.size() + 1));
+            databases.insert(databases.end(), path.begin(), path.end());
+            databases.push_back(0);
+        }
+        for (u32 value : {3u, 0u, 0u, 1u, 2239u, 2u})
+            p32(pairs, value);
+        std::vector<Entry> fixture = {{0x102, 1, 0, rynn},        {0x102, 2, 0, crystal},  {0x102, 3, 0, blade},
+                                      {0x24, 0, 0, {0, 0, 0, 0}}, {0x22, 0, 0, databases}, {0x21, 0, 0, pairs}};
+        std::vector<u8> out;
+        SaveUpgradeReport report;
+        std::string error;
+        const auto carried = container(fixture);
+        using Crystal = OotfRiftCrystalProgress;
+        CHECK(
+            upgradeSave(carried, {}, out, report, error, {}, nullptr, OotfBellProgress::Unchecked, Crystal::Unchecked));
+        CHECK(!report.changed() && out == carried);
+        for (const auto progress : {Crystal::IfRunebladeCarried, Crystal::PastRunebladePickup}) {
+            CHECK(upgradeSave(carried, {}, out, report, error, {}, nullptr, OotfBellProgress::Unchecked, progress));
+            CHECK(report.riftCrystalsRemoved == 1 && report.bellHammersRemoved == 0);
+            std::vector<Entry> rebuilt;
+            if (!entries(out, rebuilt) || rebuilt.size() != fixture.size()) {
+                CHECK(false);
+                continue;
+            }
+            const auto& player = rebuilt[0].data;
+            CHECK(player.size() + 4 == rynn.size());
+            CHECK(r32(player, grid + 8) == 0 && r32(player, grid + 16 + 8) == bladeHandle &&
+                  r32(player, grid + 16) == 1);
+            CHECK(r32(player, stream) == 0xffffffff && r32(player, stream + 12) == 2 &&
+                  r32(player, stream + 16) == 0x12);
+            for (size_t i = 1; i < rebuilt.size(); ++i)
+                CHECK(rebuilt[i].data == fixture[i].data);
+            const auto repaired = out;
+            CHECK(upgradeSave(repaired, {}, out, report, error, {}, nullptr, OotfBellProgress::Unchecked, progress));
+            CHECK(!report.changed() && out == repaired);
+        }
+        // Before the pickup the blade on its pillar is a world object: Volcanic keeps the crystal, Rift World does not.
+        put(fixture[2].data, 0x92, 0xa50000);
+        put(fixture[2].data, 0x172, 0xa50000);
+        const auto onPillar = container(fixture);
+        CHECK(upgradeSave(onPillar, {}, out, report, error, {}, nullptr, OotfBellProgress::Unchecked,
+                          Crystal::IfRunebladeCarried));
+        CHECK(!report.changed() && out == onPillar);
+        CHECK(upgradeSave(onPillar, {}, out, report, error, {}, nullptr, OotfBellProgress::Unchecked,
+                          Crystal::PastRunebladePickup));
+        CHECK(report.riftCrystalsRemoved == 1);
+    }
+
+    {
         auto fixture = levelSave();
         std::vector<u8> databases;
         p32(databases, 3);
