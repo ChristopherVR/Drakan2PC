@@ -284,14 +284,16 @@ screen after the intro movie (screen 29 in between) has no title art and is unch
 
 ### A campaign's own title art (2026-11-08)
 
-While a campaign other than the disc game is chosen (Order of the Flame, a custom campaign), the host
-(`syncTitleBackdrop`, `drakan_settings_host.cpp`) hands the renderer that game's picture with
-`gsr::setTitleBackdropImage`: `previews/background-<id>.png`, else `campaign-<id>.png` / `game-<id>.png` (the same files
-the game card shows). Both renderers then look up the `screen8` set under the picture's own key (`title_backdrop.h`), so
-the title and the loading screen after it draw that picture instead of the disc art, in both menu styles. Any aspect is
-accepted: it fills the output and the long side is cropped (`title_backdrop::cover`); pictures wider than 3840 pixels are
-box-shrunk by a whole factor on load. The disc game keeps its art. Only the wide path is covered: a 4:3 output (no wide
-backdrop at all) still shows the native title tiles.
+The game thread publishes the campaign's backdrop when it applies the selection. Both renderers use
+`previews/background-<id>.png`, falling back to `campaign-<id>.png` or `game-<id>.png`. The picture fills the title and
+the loading screen immediately after it in either menu style, including 4:3. The renderer crops the long side to fit
+and decodes and shrinks large pictures on a worker. A campaign whose picture is missing or unreadable gets black.
+Choosing The Ancients' Gates restores its disc art.
+
+The chooser covers the viewport and locks input during the handoff. The Modern menu waits for the game thread to
+publish the selected campaign's menu state and for the renderer to latch a title frame for the same backdrop revision.
+The Original menu also waits for a matching rendered frame before it becomes visible. Repeated presents of an older
+title frame stay covered even if the game thread or image worker takes several seconds.
 
 A reported 4:3 title flash "when a game loads" was not reproduced on the title Continue / Load Game, in-game quick load
 and Quit to Title paths (2026-11-08); `GSR_BACKDROP_LOG=1` now logs any title tile drawn without its wide replacement.

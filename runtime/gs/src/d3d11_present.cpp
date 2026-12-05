@@ -180,10 +180,15 @@ inline void writeComparePicture(D3D11Backend::Impl& s, ID3D11RenderTargetView* w
     }
 }
 inline bool drawWindowImage(D3D11Backend::Impl& s, ID3D11RenderTargetView* window, float vx, float vy, float vw,
-                            float vh) {
+                            float vh, bool blank) {
     auto& ctx = s.ctx;
     const float black[4] = {0, 0, 0, 1};
     s.gpuPasses.mark(gpupass::Pass::PresentBlit);
+    if (blank) {
+        ctx->ClearRenderTargetView(window, black);
+        s.gpuPasses.mark(gpupass::Pass::Overlay);
+        return true;
+    }
     // A latched window-sized image (renderViewImage) is shown one to one; a window resized since is scaled again.
     const bool showView = s.latchedView && s.viewSrv && s.viewTexW == (uint32_t)vw && s.viewTexH == (uint32_t)vh &&
                           s.cfg.deinterlace == 0 && !s.compareReady;

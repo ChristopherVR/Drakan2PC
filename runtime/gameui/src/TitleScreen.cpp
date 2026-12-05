@@ -393,6 +393,7 @@ void TitleScreen::open() {
     focus_ = hover_ = mainFocus_ = {};
     suspendLeft_ = 0;
     loading_ = false;
+    pendingChoice_.reset();
     options_.close();
     pcPages_.close();
     mpScreen_.close();
@@ -564,15 +565,8 @@ void TitleScreen::buildHints(const TitleState& st) {
 void TitleScreen::activate(TitleRow r, const TitleState& st, TitleFrameOutput& out) {
     if (!rowEnabled(r, st))
         return;
-    if (isGameRow(r)) { // the game card: the menu runs for that game from now on (the host switches at once)
-        out.actions.push_back({0, TitleActionKind::SelectGame, gameOf(r)});
-        if (classic_ && page_ == TitlePage::GameChoice) {
-            holdGame_ = gameOf(r);
-            holdUntil_ = now_ + 0.25;
-        }
-        page_ = TitlePage::Main;
-        focus_ = {};
-        out.sound = UiSound::Confirm;
+    if (isGameRow(r)) {
+        selectGame(gameOf(r), st, out);
         return;
     }
     auto emit = [&](TitleActionKind k, int32_t v = 0) {
@@ -682,16 +676,22 @@ void TitleScreen::activate(TitleRow r, const TitleState& st, TitleFrameOutput& o
             out.sound = UiSound::Confirm;
             break;
         case TitleRow::Cancel:
-            back(out);
+            back(st, out);
             break;
     }
 }
 
-void TitleScreen::back(TitleFrameOutput& out) {
+void TitleScreen::selectGame(int game, const TitleState& st, TitleFrameOutput& out) {
+    pendingChoice_ = st.gameChoiceResult;
+    out.actions.push_back({0, TitleActionKind::SelectGame, game});
+    out.sound = UiSound::Confirm;
+    page_ = TitlePage::Main;
+    focus_ = {};
+}
+
+void TitleScreen::back(const TitleState& st, TitleFrameOutput& out) {
     if (classic_ && page_ == TitlePage::GameChoice) { // the original menus' Back: keep the game the menu runs for
-        out.actions.push_back({0, TitleActionKind::SelectGame, classicGame_});
-        page_ = TitlePage::Main;
-        focus_ = {};
+        selectGame(classicGame_, st, out);
         out.sound = UiSound::Back;
         return;
     }
@@ -723,7 +723,7 @@ void TitleScreen::applyInput(const TitleState& st, const UiInput& in, TitleFrame
             }
     }
     if (in.rightClick) {
-        back(out);
+        back(st, out);
         return;
     }
     const auto select = [&](const TargetId& id) {
@@ -739,14 +739,14 @@ void TitleScreen::applyInput(const TitleState& st, const UiInput& in, TitleFrame
         if (t && t->enabled) {
             if (hover_.kind == TargetKind::Hint) {
                 if (static_cast<Prompt>(hover_.index) == Prompt::Back)
-                    back(out);
+                    back(st, out);
                 else
                     select(focus_);
             } else {
                 focus_ = hover_;
                 select(focus_);
             }
-            if (out.updateAction)
+            if (out.updateAction || pendingChoice_)
                 return;
         }
     }
@@ -754,7 +754,7 @@ void TitleScreen::applyInput(const TitleState& st, const UiInput& in, TitleFrame
     if (in.wheel != 0)
         keys.push_back(in.wheel > 0 ? UiKey::Up : UiKey::Down);
     for (UiKey k : keys) {
-        if (suspendLeft_ > 0 || page_ == TitlePage::Options || page_ == TitlePage::PcSettings ||
+        if (pendingChoice_ || suspendLeft_ > 0 || page_ == TitlePage::Options || page_ == TitlePage::PcSettings ||
             page_ == TitlePage::Multiplayer)
             break;
         const TitlePage before = page_;
@@ -778,7 +778,7 @@ void TitleScreen::applyInput(const TitleState& st, const UiInput& in, TitleFrame
                 break;
             case UiKey::Back:
             case UiKey::Close:
-                back(out);
+                back(st, out);
                 break;
             default:
                 break;
@@ -828,7 +828,15 @@ TitleFrameOutput TitleScreen::frame(const TitleState& st, const UiInput& in, con
     lf_ = computeFrame(vp);
     offerGames_ = st.offerGames;
     classic_ = st.classicGameChoice;
-    now_ = st.now;
+    if (pendingChoice_ && !gameChoicePending(st)) {
+        pendingChoice_.reset();
+        if (!st.gameChoiceAccepted)
+            page_ = TitlePage::GameChoice;
+    }
+    if (pendingChoice_) {
+        draw(st, out.draw);
+        return out;
+    }
     classicGame_ = std::clamp(st.game, 0, gameCount(st) - 1);
     if (!st.newMods.empty() && !modsAsked_ && page_ == TitlePage::Main && !loading_) {
         modsAsked_ = true; // first: enabling restarts the game, so the game card would be asked for nothing
@@ -953,9 +961,14 @@ TitleFrameOutput TitleScreen::frame(const TitleState& st, const UiInput& in, con
     if (out.sound == UiSound::None && page_ == pageBefore && !(focus_ == focusBefore) &&
         focusBefore.kind != TargetKind::None)
         out.sound = UiSound::Move;
-    buildTargets(st);
-    ensureFocus(st);
-    buildHints(st);
+    if (pendingChoice_) {
+        targets_.clear();
+        hints_.clear();
+    } else {
+        buildTargets(st);
+        ensureFocus(st);
+        buildHints(st);
+    }
     draw(st, out.draw);
     return out;
 }
@@ -1106,19 +1119,15 @@ void TitleScreen::draw(const TitleState& st, DrawList& d) const {
     const detail::Paint p(lf_, cfg_.screen);
     const Theme& th = cfg_.screen.theme;
     const Rect view{lf_.view.x, lf_.view.y, lf_.view.w, lf_.view.h};
+    if (pendingChoice_) {
+        d.rect(view, rgba(0, 0, 0, 255));
+        return;
+    }
     // The native title art names The Ancients' Gates, so the game list does not sit on it (as the original menu):
     // drawGameCard paints black; the classic game choice paints the focused game's own background.
     if (st.backdrop.kind != ImageKind::None && !(page_ == TitlePage::GameChoice && !st.classicGameChoice))
         d.image(view, st.backdrop);
     if (st.classicGameChoice) { // the native title is the menu: only its game list is ours
-        if (page_ != TitlePage::GameChoice && holdGame_ >= 0 && st.now < holdUntil_ &&
-            holdGame_ < static_cast<int>(st.games.size()) &&
-            st.games[static_cast<size_t>(holdGame_)].background.kind != ImageKind::None) {
-            // Just chosen: keep that game's picture up until the title shows it. No black under it: the picture fills
-            // the view, and while the host fades this list out a black layer would darken the title art below for a
-            // moment (the same picture for The Ancients' Gates), a dip of a quarter of the brightness.
-            d.image(view, st.games[static_cast<size_t>(holdGame_)].background);
-        }
         if (page_ == TitlePage::GameChoice) {
             drawClassicGameChoice(st, d);
             for (const Hint& h : hints_) {

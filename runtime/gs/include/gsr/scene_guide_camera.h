@@ -14,7 +14,7 @@ struct SceneGuideCamera {
     uint32_t flags = 0, sourcePc = 0, sourceAddress = 0, rendererAddress = 0;
     int32_t guiScreen = -1;
     uint32_t frameWidth = 0, frameHeight = 0;
-    uint32_t reserved = 0; // phase payload, or the snow profile ID on a TerrainSnow world camera
+    uint32_t reserved = 0; // phase payload (including the title's campaign revision), or the snow profile ID
     float worldToView[16]{};
     float viewToClipVU[16]{};
     float worldToClipVU[16]{};
@@ -28,6 +28,9 @@ static_assert(sizeof(SceneGuideCamera) == 352);
 
 // The loading screen's GUI packet (its draw handler at EE 0x43d340, screen 14). While it is the scene camera the
 // presenter covers the top of the frame with the last menu frame (the loading bar lives in the band below it).
+inline bool isTitleScreenPacket(const SceneGuideCamera& c) {
+    return c.sourcePc == 0x43e4c8u && c.guiScreen == 8;
+}
 inline bool isLoadingScreenPacket(const SceneGuideCamera& c) {
     return c.sourcePc == 0x43d340u && c.guiScreen == 14;
 }

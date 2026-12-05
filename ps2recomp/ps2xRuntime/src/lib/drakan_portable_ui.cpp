@@ -555,6 +555,8 @@ void drawPortableUi(PS2Runtime& runtime, int w, int h, unsigned frameTexture) {
                 drakan_issue::report("Title menu", drakan_game::currentName());
                 sound(out.sound);
             } else {
+                if (action.kind == gameui::TitleActionKind::SelectGame)
+                    ms.titleChoosing.store(true);
                 ms.titleActions.push(action);
             }
         }
@@ -566,6 +568,8 @@ void drawPortableUi(PS2Runtime& runtime, int w, int h, unsigned frameTexture) {
         draw = std::move(out.draw);
         pagesOpen = ui.title.pcSettingsOpen();
         ms.titleDrawn.fetch_add(1);
+        if (!ui.title.gameChoicePending() && ms.titleChoosing.load())
+            ms.titleChoosing.store(false);
     } else if (top == 2 && !ps.childUp.load() && !ps.resuming.load()) {
         if (ui.pauseSession != ps.session.load()) {
             ui.pauseSession = ps.session.load();

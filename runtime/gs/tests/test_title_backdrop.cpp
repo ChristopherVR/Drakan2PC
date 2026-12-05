@@ -18,6 +18,13 @@ void check(bool ok, const char* what) {
 bool near(float a, float b) {
     return std::fabs(a - b) < 1e-4f;
 }
+
+std::promise<void> finishDecode;
+bool decodeDelayed(const std::string&, gsr::title_backdrop::Picture& out) {
+    finishDecode.get_future().wait();
+    out = {{0xff000000u}, 1, 1};
+    return true;
+}
 } // namespace
 
 int main() {
@@ -29,10 +36,21 @@ int main() {
     const std::string key = tb::setName("screen8", "p/background-ootf.png");
     check(tb::isPicture(key) && !tb::isPicture("screen8"), "picture key is recognised");
     check(tb::picturePath(key) == "p/background-ootf.png", "picture path round trip");
-    tb::set("x.png");
-    check(tb::get() == "x.png", "set / get");
-    tb::set("");
-    check(tb::get().empty(), "cleared");
+    tb::set(true, "x.png");
+    const auto chosen = tb::get();
+    check(chosen.campaign && chosen.path == "x.png", "campaign picture selected");
+    tb::preload(chosen.path, decodeDelayed);
+    check(tb::pending(chosen.path, decodeDelayed), "a stalled decoder leaves the selected title pending");
+    finishDecode.set_value();
+    check(tb::picture(chosen.path, decodeDelayed) != nullptr, "the selected image is ready after decoding");
+    tb::set(true, "");
+    const auto noArt = tb::get();
+    check(noArt.campaign && noArt.path.empty() && noArt.revision != chosen.revision,
+          "a campaign without artwork is distinct from the previous selection");
+    check(!tb::pending(noArt.path, decodeDelayed), "black fallback requires no decode");
+    tb::set(false, "");
+    const auto disc = tb::get();
+    check(!disc.campaign && disc.revision != noArt.revision, "disc art requires an explicit disc selection");
 
     // 16:9 output: aspectScale = (4/3) / (16/9) = 0.75.
     const float s169 = (4.0f / 3) / (16.0f / 9);

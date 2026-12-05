@@ -65,7 +65,7 @@ enum class TitleActionKind : uint8_t {
     Credits,        // tap 0x2306
     OpenPcSettings, // drakan_settings_host::requestOpen() (only without the modern PC Settings pages)
     QuitToDesktop,  // drakan_win::requestClose()
-    SelectGame, // value = index in TitleState::games (0 Drakan, then the campaigns); applied at once (no native press)
+    SelectGame,     // value = index in TitleState::games
     // The new mod packs card (host only, no native press): enable the new packs and restart / keep them off / the Mods
     // page (value 1: the title opened its own PC Settings pages on it, 0: the host opens the F1 overlay's Mods page).
     ModsEnable,
@@ -137,6 +137,8 @@ struct TitleState {
     // style (a heading and a list of names over the native art, no panels or covers) and picking a game, or Back, hands
     // the screen to the native title (the host glue restores it after the SelectGame action).
     bool classicGameChoice = false;
+    uint32_t gameChoiceResult = 0; // published with the campaign's menu state after a selection
+    bool gameChoiceAccepted = true;
     int game = 0; // the game the menu is running for (index in `games`)
     std::vector<Game> games = {{"d2", "Drakan", "", {}}, {"ootf", "Drakan: Order of the Flame", "", {}}};
     // Mod packs found at start-up without a decision (settings/ModDiscovery.h): display names. Non-empty opens the
@@ -224,6 +226,8 @@ public:
     static DrawList drawSwitchButton(const Viewport& vp, bool hover, const ScreenConfig& cfg);
 
     TitlePage page() const { return page_; }
+    bool gameChoicePending() const { return pendingChoice_.has_value(); }
+    bool gameChoicePending(const TitleState& st) const { return pendingChoice_ == st.gameChoiceResult; }
     // Do not open the game card by itself on this visit (the host rebuilt the screen after a game switch).
     void skipGameChoice() { gameAsked_ = true; }
     // Do not open the new mod packs card by itself on this visit (it was answered or shown already).
@@ -266,11 +270,7 @@ private:
     bool offerGames_ = false; // TitleState::offerGames of the last frame
     bool classic_ = false;    // TitleState::classicGameChoice of the last frame
     int classicGame_ = 0;     // TitleState::game of the last frame (Back keeps it)
-    // Classic game choice: the chosen game's background stays up for a moment after the choice, until the native title
-    // has drawn a frame with that game's art (the last frame it drew still shows the previous game's art).
-    int holdGame_ = -1;
-    double holdUntil_ = 0;
-    double now_ = 0; // TitleState::now of the last frame
+    std::optional<uint32_t> pendingChoice_;
     std::vector<HitTarget> targets_;
     std::vector<Hint> hints_;
     LayoutFrame lf_;
@@ -282,7 +282,8 @@ private:
     void ensureFocus(const TitleState& st);
     void buildHints(const TitleState& st);
     void activate(TitleRow r, const TitleState& st, TitleFrameOutput& out);
-    void back(TitleFrameOutput& out);
+    void selectGame(int game, const TitleState& st, TitleFrameOutput& out);
+    void back(const TitleState& st, TitleFrameOutput& out);
     void applyInput(const TitleState& st, const UiInput& in, TitleFrameOutput& out);
     void draw(const TitleState& st, DrawList& d) const;
     void drawGameCard(const TitleState& st, DrawList& d) const;

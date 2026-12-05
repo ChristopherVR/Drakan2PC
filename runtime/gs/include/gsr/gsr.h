@@ -229,6 +229,7 @@ struct OverlayContext {
     float viewX = 0, viewY = 0, viewW = 0, viewH = 0;
     float hudScaleX = 1.0f;  // x scale applied to UI sprites (hud_aspect_correct); 1 = none
     float hudAnchorX = 0.5f; // normalized origin actually used for this presented page, including modal widgets
+    uint32_t titleBackdropRevision = 0; // campaign selection used for the latched title image
     // Off-screen capture of a host screen's native item grid (marker sourcePc 0x437170): the grid's draws are kept in
     // `gridSrv` (an ID3D11ShaderResourceView*, gridTexW x gridTexH pixels for a gridFrameW x gridFrameH native target;
     // native x maps through the inventory page map: centred about gridFrameW / 2 by gridHudScale when gridCentred) and
@@ -447,10 +448,10 @@ uint64_t textureContentHash(const uint32_t* rgba, uint32_t w, uint32_t h);
 // exists). Used for textures the runtime generates itself (keyboard prompts), whose pixels depend on the user's key
 // bindings. Automatic scaling of those current pixels remains allowed; this only blocks file dumps/replacements.
 void excludeTextureHash(uint64_t hash);
-// A picture (image file path) drawn in place of the disc's title art on the title and on the loading screen after it,
-// filling the wide output (cropped to fit). For a campaign with its own art (Order of the Flame); empty = the disc's
-// art. Process wide, thread safe; used where wide menu backdrops are drawn (docs/reference/widescreen.md).
-void setTitleBackdropImage(const std::string& path);
+// Select the title and initial loading screen backdrop. Campaigns use their image (cropped to fit) or black.
+// The disc game uses its own art. Process wide and thread safe.
+void setTitleBackdropImage(bool campaign, const std::string& path);
+uint32_t titleBackdropRevision();
 // Decode (and shrink) such a picture on a worker thread now, so a later setTitleBackdropImage shows it at once.
 void preloadTitleBackdropImage(const std::string& path);
 // Photographic UI images (save thumbnails) use bicubic sharpening rather than

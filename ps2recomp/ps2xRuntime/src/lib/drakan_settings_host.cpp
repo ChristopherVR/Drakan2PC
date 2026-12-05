@@ -701,7 +701,6 @@ void publishMenuView(const gsr::OverlayContext& oc) {
 // The renderer's overlay callback: runs at the end of every present, on the present thread.
 void overlayCallback(const gsr::OverlayContext& oc) {
     drakan_fpsmeter::onPresent();
-    syncTitleBackdrop();
     if (g_pcs)
         drainHarnessSettings();
     if (!g_overlay && (g_overlayFailed || !createOverlay(oc)))

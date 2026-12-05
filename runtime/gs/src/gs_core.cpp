@@ -2402,9 +2402,12 @@ void excludeTextureHash(uint64_t hash) {
 bool title_backdrop::readPicture(const std::string& path, Picture& out) {
     return texup::readImageFile(path, out.px, out.w, out.h);
 }
-void setTitleBackdropImage(const std::string& path) {
+void setTitleBackdropImage(bool campaign, const std::string& path) {
     title_backdrop::preload(path, &title_backdrop::readPicture);
-    title_backdrop::set(path);
+    title_backdrop::set(campaign, path);
+}
+uint32_t titleBackdropRevision() {
+    return title_backdrop::revision.load();
 }
 void preloadTitleBackdropImage(const std::string& path) {
     title_backdrop::preload(path, &title_backdrop::readPicture);

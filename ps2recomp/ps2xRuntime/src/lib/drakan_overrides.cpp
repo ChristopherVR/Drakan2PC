@@ -2814,6 +2814,9 @@ void installCampaignTitleMusic(HleHost& host) {
 void configureCampaigns(PS2Runtime& runtime, HleHost& host) {
     std::vector<std::pair<std::string, std::string>> refused; // pack id -> why its campaign is not on the card
     configureGameChoice(host, collectCampaigns(refused));
+#ifdef PS2X_HAVE_DRAKAN_SETTINGS
+    drakan_settings_host::syncTitleBackdropNow();
+#endif
     installCampaignCredits(runtime, host);
     installSceneMusicHooks(runtime);
     if (g_mods)

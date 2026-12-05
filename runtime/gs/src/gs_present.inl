@@ -14,7 +14,7 @@
 //   deviceGone(s)                           a removed device was found mid-frame (Direct3D 11, d3d11_device_loss.cpp)
 //   latchCompare(s, d), displayLatched(s, d, w, h)   before and after the latch's display image (upscaler view)
 //   acquireWindowImage(s)                   the window image to present into, or null; skipPresent(s) when none
-//   drawWindowImage(s, window, x, y, w, h)  the display image scaled into the window image; false: device gone
+//   drawWindowImage(s, window, x, y, w, h, blank)  scale the display image or clear to black while the title changes
 //   overlayDevice(s, oc, window), gridCaptureView(s)   the API half of the overlay's context
 //   afterOverlay(s, window)                 debug output after the overlay (matched compare, world shot)
 //   readWindowImage(s, window, image)       the finished window image on the CPU (screenshots)
@@ -44,12 +44,16 @@ bool GSR_IMPL::renderDisplay(const DisplayState& d, uint32_t& outW, uint32_t& ou
         // change from gameplay never shows a stale menu.
         if (sceneCamera.guiScreen < 0)
             menuHoldValid = false;
+        else if (latchedTitle && latchedTitleBackdropRevision != titleBackdropRevision())
+            menuHoldValid = false;
         else if (sceneCamera.guiScreen != 14 && dispTex && !latchedGameWorld) {
             if (backend_hook::keepMenuHold(*this))
                 menuHoldValid = true;
         }
         latchedGameWorld = latchedNeuralWorld = latchedWaterWorld = latchedRayWorld = false;
         latchedWorldEpoch = 0;
+        latchedTitle = sceneCamera.guiScreen == hud::kTitleScreen || nativeMenuScreen == hud::kTitleScreen;
+        latchedTitleBackdropRevision = 0;
     }
     uint32_t w = 0, h = 0;
     for (int i = 0; i < 2; ++i)
@@ -90,6 +94,8 @@ bool GSR_IMPL::renderDisplay(const DisplayState& d, uint32_t& outW, uint32_t& ou
         if (recordLatch && !recorded) {
             recorded = true;
             latchedWorldEpoch = rt->worldEpoch;
+            if (latchedTitle)
+                latchedTitleBackdropRevision = rt->titleBackdropRevision;
             latchedGameWorld = (rt->worldPhaseSeen != 0 || rt->worldEpoch != 0) && sceneCamera.guiScreen < 0;
             if (latchedGameWorld)
                 gameplayAspect = cfg.forcedAspect > 0 ? cfg.forcedAspect : 4.0f / 3.0f;
@@ -189,7 +195,8 @@ void GSR_IMPL::presentLatched() {
     vpH = (uint32_t)vh;
     vpX = vx;
     vpY = vy;
-    if (!backend_hook::drawWindowImage(*this, window, vx, vy, vw, vh))
+    const bool staleTitle = latchedTitle && latchedTitleBackdropRevision != titleBackdropRevision();
+    if (!backend_hook::drawWindowImage(*this, window, vx, vy, vw, vh, staleTitle))
         return; // the device is gone: no overlay, no screenshot, no present
     if (overlayCb) {
         OverlayContext oc;
@@ -205,6 +212,7 @@ void GSR_IMPL::presentLatched() {
         // although the active input screen is the message box (id 1).
         // Publish the rendered origin instead of inferring it from input.
         oc.hudAnchorX = latchedHudAnchorX;
+        oc.titleBackdropRevision = latchedTitleBackdropRevision;
         oc.gridCapture = true;
         if (void* grid = backend_hook::gridCaptureView(*this);
             grid && gridCapture.serial && frame - gridCapture.frame <= 30) {

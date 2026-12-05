@@ -201,9 +201,10 @@ struct SlotPicture {
 struct Shared {
     std::atomic<int> quickOperation{0}; // 1 save, 2 load: progress across the entire native pause/slot transaction
     // ---- title (screen 8) ----
-    std::atomic<bool> titleActive{false};  // bound to the open title, its panel and rows hidden (EE writes)
-    std::atomic<bool> titleChild{false};   // a native child (credits, a native box or load screen) is on top
-    std::atomic<bool> titleCovered{false}; // the modern Save / Load screen is on top (it draws instead)
+    std::atomic<bool> titleActive{false};   // bound to the open title, its panel and rows hidden (EE writes)
+    std::atomic<bool> titleChild{false};    // a native child (credits, a native box or load screen) is on top
+    std::atomic<bool> titleCovered{false};  // the modern Save / Load screen is on top (it draws instead)
+    std::atomic<bool> titleChoosing{false}; // the host submitted a campaign choice and is covering the handoff
     std::atomic<uint32_t> titleSession{0}, titleReactivated{0};
     std::atomic<uint64_t> titleDrawn{0};
     // Original title menu with more than one game installed: the native title is up and the host draws a Switch

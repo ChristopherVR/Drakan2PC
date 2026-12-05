@@ -10,6 +10,7 @@
 #include "ps2_runtime_macros.h"
 #include "runtime/ee_scheduler.h"
 #include "ui/SubtitleText.h"
+#include <gsr/gsr.h>
 #include <gsr/terrain_snow.h>
 #include <algorithm>
 #include <cmath>
@@ -388,6 +389,7 @@ void titleDraw(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
         p.sourcePc = 0x43e4c8u;
         p.sourceAddress = self;
         p.guiScreen = 8;
+        p.reserved = gsr::titleBackdropRevision();
         p.flags = 0;
         sink(*rt, p, sinkUser);
         havePublished = false;

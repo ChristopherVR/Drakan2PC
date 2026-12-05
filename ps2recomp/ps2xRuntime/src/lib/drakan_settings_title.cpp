@@ -155,7 +155,7 @@ void dispatchTitleActions(const gameui::TitleFrameOutput& out, gameui::TitleScre
             titleModsAction(a); // host only: no native press
         else {
             if (a.kind == gameui::TitleActionKind::SelectGame)
-                previewTitleBackdrop(a.value); // this thread closes the chooser now; the EE applies the choice later
+                sh.titleChoosing.store(true);
             sh.titleActions.push(a);
         }
     }
@@ -205,7 +205,23 @@ void titleDraw(const dsettings::SettingsOverlay::ScreenFrame& f, bool background
     const bool active = sh.titleActive.load();
     const bool show = active && !debugHide;
     const bool visible = show && !sh.titleChild.load() && !sh.titleCovered.load();
+    gameui::TitleState st = visible ? sh.titleState() : gameui::TitleState{};
     ui.fade = visible ? std::min(1.0f, ui.fade + dt * 8.0f) : std::max(0.0f, ui.fade - dt * 10.0f);
+    if (ui.screen.gameChoicePending()) {
+        if (g_overlayView.titleBackdropRevision != gsr::titleBackdropRevision()) {
+            // The EE can finish between the window blit and this overlay. Cover that older blit as well.
+            ImGui::GetForegroundDrawList()->AddRectFilled({0, 0}, {f.w, f.h}, IM_COL32(0, 0, 0, 255));
+            if (!background)
+                (void)hostScreenInput(false, false, f.w, f.h);
+            if (visible)
+                sh.titleDrawn.fetch_add(1);
+            return;
+        }
+        if (!active) { // The Original title's first composed frame takes over from the chooser.
+            ui.last = {};
+            ui.fade = 0.0f;
+        }
+    }
     tu.renderer.setFonts(*f.fonts);
     tu.renderer.setSkin(f.skin);
     // DRAKAN_DEBUG_TITLE_PC_PAGES=0 (test aid): the title behaves as if the modern PC Settings pages were missing, so
@@ -223,8 +239,8 @@ void titleDraw(const dsettings::SettingsOverlay::ScreenFrame& f, bool background
         cfg.showCoop = cfg.showMultiplayer; // New Game asks Solo / Co-op (Co-op is not in the Multiplayer menu)
         return cfg;
     };
-    if (show && sh.titleSession.load() == ui.session && ui.skin != &gameui::activeUiSkin() &&
-        ui.screen.page() == gameui::TitlePage::Main) {
+    if (visible && sh.titleSession.load() == ui.session && ui.skin != &gameui::activeUiSkin() &&
+        !ui.screen.gameChoicePending(st) && ui.screen.page() == gameui::TitlePage::Main) {
         // The game card switched to a campaign with its own menu skin (or back): the theme colours are read when the
         // screen is built, so build it again, on the main page (the choice was just made).
         ui.skin = &gameui::activeUiSkin();
@@ -285,8 +301,8 @@ void titleDraw(const dsettings::SettingsOverlay::ScreenFrame& f, bool background
     }
     tu.renderer.setGamepadPrompts(tu.device == gameui::InputDevice::Gamepad);
     if (visible && ui.screen.isOpen()) {
-        gameui::TitleState st = sh.titleState();
-        if (!background && !st.classicGameChoice && ui.screen.page() == gameui::TitlePage::Main && pollTitleUpdate(st))
+        if (!background && !st.classicGameChoice && !ui.screen.gameChoicePending() &&
+            ui.screen.page() == gameui::TitlePage::Main && pollTitleUpdate(st))
             return; // the game closes for the update: nothing more to draw
         setGamePictures(st, f.w, f.h);
         st.multiplayer = mpState(ui.screen.page() == gameui::TitlePage::Multiplayer &&
@@ -322,9 +338,13 @@ void titleDraw(const dsettings::SettingsOverlay::ScreenFrame& f, bool background
         ui.last = std::move(out.draw);
     }
     updateMapPreviews(); // the Multiplayer pages' map pictures (ImageKind::LevelPreview)
-    drawHostList(f, ui.last, now, ui.fade, &previewCrop);
-    if (visible && ui.last.size() > 0)
+    const bool opaque = ui.screen.gameChoicePending() || ui.screen.page() == gameui::TitlePage::GameChoice;
+    drawHostList(f, ui.last, now, opaque ? 1.0f : ui.fade, &previewCrop);
+    if (visible && ui.last.size() > 0) {
         sh.titleDrawn.fetch_add(1); // the EE watchdog (drakan_menu_screens.inl titleTick)
+        if (!ui.screen.gameChoicePending() && sh.titleChoosing.load())
+            sh.titleChoosing.store(false);
+    }
     if (in.pointerValid && tu.device == gameui::InputDevice::KeyboardMouse && f.input && visible)
         dsettings::drawMenuCursor(in.pointerX, in.pointerY, std::clamp(f.h / 1080.0f, 0.62f, 3.0f));
 }
@@ -336,6 +356,8 @@ bool switchButtonShown() {
     return drakan_menu_screens::shared().switchShown.load();
 }
 void switchButtonDraw(const dsettings::SettingsOverlay::ScreenFrame& f) {
+    if (g_overlayView.titleBackdropRevision != gsr::titleBackdropRevision())
+        return;
     auto& sh = drakan_menu_screens::shared();
     TabUi& tu = g_tabUi;
     tu.renderer.setFonts(*f.fonts);
@@ -405,13 +427,6 @@ uint32_t titlePictureId(const drakan_game::GameInfo& g) {
     return 0;
 }
 
-// The overlay thread closes the classic chooser in the frame of the choice, but the EE applies the choice
-// (drakan_game::select) a frame or two later. Until then the native title would draw the disc art, so the choice binds
-// its picture first and syncTitleBackdrop follows the chosen index until the game index catches up (or a second passes:
-// a refused choice).
-std::mutex g_backdropM;
-int g_backdropPending = -1;
-std::chrono::steady_clock::time_point g_backdropPendingUntil;
 } // namespace
 
 gameui::ImageRef campaignTitleBackdrop() {
@@ -419,11 +434,6 @@ gameui::ImageRef campaignTitleBackdrop() {
 }
 
 void syncTitleBackdrop() {
-    // The overlay (every present) and the game thread (the choice, syncTitleBackdropNow) both call this.
-    std::lock_guard<std::mutex> lock(g_backdropM);
-    static int s_game = -2;
-    static std::string s_path;
-    static std::chrono::steady_clock::time_point s_checked;
     static bool s_preloaded = false;
     const std::vector<drakan_game::GameInfo> games = drakan_game::games();
     if (!s_preloaded) { // decode every campaign's picture now, so choosing one on the game card swaps the art at once
@@ -432,39 +442,15 @@ void syncTitleBackdrop() {
             if (const uint32_t picture = titlePictureId(g); picture != 0)
                 gsr::preloadTitleBackdropImage(previewPath(picture));
     }
-    const auto now = std::chrono::steady_clock::now();
-    int game = drakan_game::currentIndex();
-    if (g_backdropPending >= 0) {
-        if (g_backdropPending == game || now >= g_backdropPendingUntil)
-            g_backdropPending = -1;
-        else
-            game = g_backdropPending; // chosen, not yet applied by the EE
-    }
-    if (game == s_game && (!s_path.empty() || now - s_checked < std::chrono::seconds(3)))
-        return; // no picture yet: look again every 3 s (mapPreviewId's own retry)
-    s_game = game;
-    s_checked = now;
-    const auto* selected =
-        game >= 0 && game < static_cast<int>(games.size()) ? &games[static_cast<size_t>(game)] : nullptr;
-    const bool campaign = selected && selected->kind != drakan_game::Game::Drakan;
-    const uint32_t picture = selected ? titlePictureId(*selected) : 0;
+    const auto& game = games[static_cast<size_t>(drakan_game::currentIndex())];
+    const bool campaign = game.kind != drakan_game::Game::Drakan;
+    const uint32_t picture = titlePictureId(game);
+    const std::string path = picture != 0 ? previewPath(picture) : std::string{};
+    gsr::setTitleBackdropImage(campaign, path);
     const auto backdrop = campaign ? gameui::ImageRef{gameui::ImageKind::LevelPreview, picture} : gameui::ImageRef{};
     g_campaignTitleBackdrop.store(backdrop.handle());
-    const std::string path = picture != 0 ? previewPath(picture) : std::string{};
-    if (path == s_path)
-        return;
-    s_path = path;
-    gsr::setTitleBackdropImage(path);
-    std::fprintf(stderr, "[menu-screens] title art: %s\n", path.empty() ? "the disc's" : path.c_str());
-}
-
-void previewTitleBackdrop(int game) {
-    {
-        std::lock_guard<std::mutex> lock(g_backdropM);
-        g_backdropPending = game;
-        g_backdropPendingUntil = std::chrono::steady_clock::now() + std::chrono::seconds(1);
-    }
-    syncTitleBackdrop();
+    const char* fallback = campaign ? "black" : "the disc's";
+    std::fprintf(stderr, "[menu-screens] title art: %s\n", path.empty() ? fallback : path.c_str());
 }
 } // namespace drakan_settings_host::detail
 #endif // PS2X_HAVE_DRAKAN_SETTINGS

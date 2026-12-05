@@ -706,9 +706,9 @@ What the runtime does with it (`drakan_game.cpp`):
   pad's Back button; it works even when `game` is pinned (`TitleState::forceGameChoice`; `Shared::switchShown` /
   `switchRequest`, `drakan_menu_screens.inl` titleTick). The label and its tooltip are in the `MenuText` tables (five
   languages). Test aid: `DRAKAN_DEBUG_SWITCH_CLICK=<seconds>` presses the Original button once.
-* Campaign title artwork uses `background-<id>.png`, then `campaign-<id>.png` or `game-<id>.png` if the background
-  is absent. Quick save and quick load use the same artwork behind their progress card, with black as the fallback
-  when the campaign picture is unavailable.
+* The main menu and the quick save and quick load progress screens use the selected campaign's **title art** from
+  `background-<id>.png`, then `campaign-<id>.png` or `game-<id>.png` if the background is absent. When the chosen
+  picture is unavailable, the campaign uses a black background. The Ancients' Gates uses its original art.
 * **New Game** redirects the disc's opening cut scene level (`Level 0 - Intro`, which New Game opens first, then Level 1A)
   to the campaign start level at the file layer, so the Drakan 2 movie / cut scene never plays and the campaign's own
   first level comes first. The level chain after that is the pack's own exits; exits out of a copy arrive at the source's

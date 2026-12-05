@@ -789,6 +789,8 @@ struct TitleGlue {
     Watchdog watch;
     gameui::TitleState saves; // the newest save (the card scan), refreshed on bind and on return
     bool scanned = false;
+    uint32_t gameChoiceResult = 0;
+    bool gameChoiceAccepted = true;
 };
 TitleGlue g_title;
 
@@ -856,9 +858,9 @@ void titleBegin(RecompGuest& g, uint32_t screen, bool classic = false) {
     sh.titleOptionActions.clear();
     sh.titleChild.store(false);
     sh.titleCovered.store(false);
+    sh.titleChoosing.store(false);
     g_title.watch.reset(sh.titleDrawn.load());
     sh.titleSession.fetch_add(1);
-    sh.titleActive.store(true);
     module().setHostScreen(true);
     (void)g;
     menuLog(classic ? "classic game choice bound to %x" : "modern title bound to %x", screen);
@@ -874,6 +876,7 @@ void titleEnd(const char* why) {
     sh.titleActive.store(false);
     sh.titleChild.store(false);
     sh.titleCovered.store(false);
+    sh.titleChoosing.store(false);
     sh.titleActions.clear();
     sh.titleOptionActions.clear();
     if (!g_slots.screen)
@@ -888,6 +891,7 @@ void titleFallBack(const char* why) {
     g_title.options.action.reset();
     auto& sh = drakan_menu_screens::shared();
     sh.titleActive.store(false);
+    sh.titleChoosing.store(false);
     sh.titleActions.clear();
     sh.titleOptionActions.clear();
     module().setHostScreen(false);
@@ -1014,10 +1018,14 @@ void titleExecute(RecompGuest& g, uint32_t active, int id) {
                 titleFinish(gameui::Outcome::Confirmed, true);
             return;
         case K::SelectGame: { // the game card (drakan_game.h): the card folder and the New Game redirect follow at once
-            if (!drakan_game::select(a.value)) // the card index: the campaigns, then Drakan
+            ++g_title.gameChoiceResult;
+            g_title.gameChoiceAccepted = drakan_game::select(a.value);
+            if (!g_title.gameChoiceAccepted)
                 return refuse("that game is not installed");
             menuLog("game: %s", drakan_game::currentName().c_str());
-            drakan_settings_host::syncTitleBackdropNow(); // the new game's title art before the native title draws
+#ifdef PS2X_HAVE_DRAKAN_SETTINGS
+            drakan_settings_host::syncTitleBackdropNow();
+#endif
             g_title.scanned = false; // the other game's saves: Continue / Load Game
             // Load Game's native enable state came from the old card: the title's own refresh (message 4) from 37e810.
             if (id == static_cast<int>(titleui::kScreenTitle))
@@ -1138,6 +1146,8 @@ void titleTick(const uint8_t* ram, RecompGuest& g) {
         st.skipInitialGameChoice = !offerInitialChoice;
         st.forceGameChoice = g_title.forceCard;
         st.classicGameChoice = g_title.classic;
+        st.gameChoiceResult = g_title.gameChoiceResult;
+        st.gameChoiceAccepted = g_title.gameChoiceAccepted;
         st.game = drakan_game::currentIndex();
         st.games.clear();
         for (const drakan_game::GameInfo& gi : drakan_game::games())
@@ -1149,10 +1159,13 @@ void titleTick(const uint8_t* ram, RecompGuest& g) {
             menuLog("title rows: load %d continue %d quit %d", st.canLoad ? 1 : 0, st.continueSlot, st.canQuit ? 1 : 0);
         std::lock_guard<std::mutex> l(sh.m);
         sh.title = st;
+        if (g_title.frames == 1)
+            sh.titleActive.store(true);
     }
     titleExecute(g, active, id);
     char why[128];
-    if (g_title.watch.expired(sh.titleDrawn.load(), child || covered, why, sizeof why))
+    // A slow campaign handoff must keep the host in charge, even if presents stall during the texture upload.
+    if (g_title.watch.expired(sh.titleDrawn.load(), child || covered || sh.titleChoosing.load(), why, sizeof why))
         titleFallBack(why);
 }
 
@@ -1169,9 +1182,8 @@ bool menuScreenDraw(uint8_t* ram, R5900Context* c, PS2Runtime* rt, uint32_t scre
     if (!titleHosted())
         return false;
     if (screen == g_title.screen) {
-        // The classic game choice hides the native art too (it is the Ancients' Gates picture: it must not show
-        // before a game is picked); the host draws black or the game's own background.
-        HiddenDraw hidden(g, c, screen, g_title.classic ? uint16_t(0) : static_cast<uint16_t>(titleui::kWidgetArt), true);
+        // The opaque chooser covers the art. Keep submitting the backdrop so the renderer can compose the chosen title.
+        HiddenDraw hidden(g, c, screen, static_cast<uint16_t>(titleui::kWidgetArt), true);
         g_origScreenDraw(ram, c, rt);
         return true;
     }

@@ -815,27 +815,29 @@ void GSR_IMPL::allocRT(RT& rt, uint32_t newH) {
     rt.copyValid = false;
     ++rt.writes;
     rt.inventoryCanvasFrame = {};
+    rt.campaignCanvasFrame = {};
     rt.h = newH;
     rt.rowStamp.resize(newH / rt.pageH(), 0);
     rt.rowFromMemory.resize(rt.rowStamp.size(), 1);
     rt.seen = 0; // force a stamp scan for the new rows
 }
 
-void GSR_IMPL::clearInventoryCanvas(RT& rt, bool artwork) {
+void GSR_IMPL::clearInventoryCanvas(RT& rt, bool artwork, const std::string* campaignPicture) {
     const bool displayTarget =
         rt.displaySeenFrame != ~0ull && frame >= rt.displaySeenFrame && frame - rt.displaySeenFrame <= 4;
     auto margins =
         hud::inventoryCanvasMargins(rt.w, std::min(rt.h, rt.displayHeight), scale, hudScale, true, displayTarget);
-    if (artwork && hudScale > 0 && hudScale < 1) {
+    if (campaignPicture || (artwork && hudScale > 0 && hudScale < 1)) {
         const unsigned height = std::min(rt.h, 512u) * scale;
         margins.count = 1;
         margins.rect[0] = {0, 0, rt.w * scale, height};
     }
-    if (!margins.count || !rt.inventoryCanvasFrame.begin(frame))
+    auto& canvas = campaignPicture ? rt.campaignCanvasFrame : rt.inventoryCanvasFrame;
+    if (!margins.count || !canvas.begin(frame))
         return;
     const char* method = backend_hook::clearCanvasMargins(*this, rt, margins);
     if (artwork)
-        drawWideBackdrop(rt, sceneCamera.guiScreen);
+        drawWideBackdrop(rt, sceneCamera.guiScreen, campaignPicture);
     rt.copyValid = false;
     const uint32_t height = std::min(rt.h, rt.displayHeight);
     ++rt.writes;

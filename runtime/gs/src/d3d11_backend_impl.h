@@ -178,6 +178,8 @@ struct RT {
     uint64_t readbackFrame = ~0ull;
     uint64_t cleanWrites = ~0ull;
     hud::CanvasFrame inventoryCanvasFrame;
+    hud::CanvasFrame campaignCanvasFrame;
+    uint32_t titleBackdropRevision = 0;
     uint64_t displaySeenFrame = ~0ull;
     uint32_t displayHeight = 0;
     // temporal upscaler (temporal.h): 0 = full resolution, 1 = the 3D world of this frame is being drawn into the
@@ -573,6 +575,8 @@ struct D3D11Backend::Impl {
     uint32_t latchedW = 0, latchedH = 0, latchedField = 0,
              latchedScale = 1; // native size of the latched display image, scale it was rendered at
     float latchedHudAnchorX = 0.5f;
+    uint32_t latchedTitleBackdropRevision = 0;
+    bool latchedTitle = false;
     uint64_t worldShotEpoch = 0;
     ComPtr<ID3D11Texture2D> compareDisplayTex;
     ComPtr<ID3D11ShaderResourceView> compareDisplaySrv;
@@ -903,9 +907,9 @@ struct D3D11Backend::Impl {
     ComPtr<ID3D11Texture2D> makeTex(uint32_t w, uint32_t h, UINT bind, DXGI_FORMAT fmt = DXGI_FORMAT_R8G8B8A8_UNORM);
     void allocRT(RT& rt, uint32_t newH);
     RT* getRT(uint32_t fbp, uint32_t fbw, uint32_t psm, uint32_t needH);
-    void clearInventoryCanvas(RT& rt, bool artwork = false);
+    void clearInventoryCanvas(RT& rt, bool artwork = false, const std::string* campaignPicture = nullptr);
     const std::vector<WideBackdrop>& wideBackdropSet(const std::string& name);
-    bool drawWideBackdrop(RT& rt, int guiScreen);
+    void drawWideBackdrop(RT& rt, int guiScreen, const std::string* campaignPicture);
     void rowSpan(const RT& rt, uint32_t y0, uint32_t y1, uint32_t& lo, uint32_t& hi) const;
     static uint32_t packPixel(uint32_t psm, const uint8_t* p);
     static uint32_t unpackPixel(uint32_t psm, uint32_t v);

@@ -137,12 +137,12 @@ const std::vector<GSR_IMPL::WideBackdrop>& GSR_IMPL::wideBackdropSet(const std::
 }
 
 // Draws the best-fitting wide image for this GUI screen (falling back to "default") over the whole canvas.
-// The caller has already cleared the target; false leaves it black.
+// The caller has already cleared the target. A campaign uses its own image or the cleared canvas.
 // The screen's first frames can draw its art before its own GUI packet (the title's handler tick) reaches the renderer,
 // so `guiScreen` may still name the previous screen (the logo); the screen the host saw when it switched the native
 // menu canvas on is tried next, so the title gets its own image from its first frame instead of one "default" frame.
-bool GSR_IMPL::drawWideBackdrop(RT& rt, int guiScreen) {
-    if (!(hudScale > 0 && hudScale < 1)) {
+void GSR_IMPL::drawWideBackdrop(RT& rt, int guiScreen, const std::string* campaignPicture) {
+    if (!campaignPicture && !(hudScale > 0 && hudScale < 1)) {
         if (static const bool log = std::getenv("GSR_BACKDROP_LOG") != nullptr; log) {
             static int lastGui = -2;
             if (guiScreen != lastGui) {
@@ -151,19 +151,22 @@ bool GSR_IMPL::drawWideBackdrop(RT& rt, int guiScreen) {
                              (unsigned long long)frame, (double)hudScale, guiScreen, nativeMenuScreen);
             }
         }
-        return false;
+        return;
     }
+    if (campaignPicture &&
+        (campaignPicture->empty() || title_backdrop::pending(*campaignPicture, &title_backdrop::readPicture)))
+        return;
     const float target = (4.0f / 3) / hudScale;
     auto screenName = [](int id) { return id >= 0 ? "screen" + std::to_string(id) : std::string(); };
     // Loading (screen 14) after the title: the art on screen is the title's, so its wide image comes first.
-    const std::string names[4] = {
-        guiScreen == 14 && titleBackdropRecent() ? std::string("screen8") : std::string(), screenName(guiScreen),
-        nativeMenuScreen != guiScreen ? screenName(nativeMenuScreen) : std::string(), "default"};
-    const std::string picture = title_backdrop::get();
+    const std::string names[4] = {campaignPicture || (guiScreen == 14 && titleBackdropRecent()) ? "screen8" : "",
+                                  campaignPicture ? "" : screenName(guiScreen),
+                                  !campaignPicture && nativeMenuScreen != guiScreen ? screenName(nativeMenuScreen) : "",
+                                  campaignPicture ? "" : "default"};
     for (const std::string& name : names) {
         if (name.empty())
             continue;
-        const std::string setKey = title_backdrop::setName(name, picture);
+        const std::string setKey = campaignPicture ? title_backdrop::setName(name, *campaignPicture) : name;
         const auto& set = wideBackdropSet(setKey);
         std::vector<float> aspects;
         for (const auto& bd : set)
@@ -172,7 +175,7 @@ bool GSR_IMPL::drawWideBackdrop(RT& rt, int guiScreen) {
         if (pick < 0)
             continue;
         if (!backend_hook::backdropProgramReady(*this))
-            return false;
+            return;
         const float W = (float)(rt.w * scale), H = (float)(std::min(rt.h, 512u) * scale);
         auto place = hud::widePlacement(set[pick].aspect, hudScale);
         float top = 0, height = 1;
@@ -200,9 +203,8 @@ bool GSR_IMPL::drawWideBackdrop(RT& rt, int guiScreen) {
             wideReplaceFrame = frame;
             wideReplaceRT = &rt;
         }
-        return true;
+        return;
     }
-    return false;
 }
 
 } // namespace gsr

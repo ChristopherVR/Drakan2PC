@@ -1,7 +1,9 @@
 #pragma once
 // A picture that stands in for the disc's title art (the wide `screen8` set) on the title (GUI screen 8) and on the
 // loading screen after it, so a campaign such as Order of the Flame shows its own art instead of The Ancients' Gates.
-// Set by the host with gsr::setTitleBackdropImage (process wide); both renderers' drawWideBackdrop look it up.
+// Set by the host with gsr::setTitleBackdropImage (process wide).
+#include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <future>
 #include <map>
@@ -16,15 +18,22 @@ inline std::mutex& lock() {
     static std::mutex m;
     return m;
 }
-inline std::string& current() {
-    static std::string path;
-    return path;
+struct Selection {
+    bool campaign = false;
+    std::string path;
+    uint32_t revision = 0;
+};
+inline Selection& current() {
+    static Selection selection;
+    return selection;
 }
-inline void set(const std::string& path) {
+inline std::atomic<uint32_t> revision{0};
+inline void set(bool campaign, const std::string& path) {
     std::lock_guard<std::mutex> l(lock());
-    current() = path;
+    current() = {campaign, path, current().revision + 1};
+    revision.store(current().revision);
 }
-inline std::string get() {
+inline Selection get() {
     std::lock_guard<std::mutex> l(lock());
     return current();
 }
@@ -81,7 +90,7 @@ inline std::map<std::string, std::shared_future<PicturePtr>>& pictures() {
     static std::map<std::string, std::shared_future<PicturePtr>> m;
     return m;
 }
-inline std::shared_future<PicturePtr> startDecode(const std::string& path, Decode decode, bool worker) {
+inline std::shared_future<PicturePtr> startDecode(const std::string& path, Decode decode) {
     std::lock_guard<std::mutex> l(lock());
     auto it = pictures().find(path);
     if (it != pictures().end())
@@ -93,8 +102,7 @@ inline std::shared_future<PicturePtr> startDecode(const std::string& path, Decod
         shrink(p->px, p->w, p->h);
         return p;
     };
-    std::shared_future<PicturePtr> f =
-        std::async(worker ? std::launch::async : std::launch::deferred, std::move(job)).share();
+    auto f = std::async(std::launch::async, std::move(job)).share();
     pictures()[path] = f;
     return f;
 }
@@ -103,11 +111,14 @@ bool readPicture(const std::string& path, Picture& out);
 // Start decoding on a worker (no-op when already started).
 inline void preload(const std::string& path, Decode decode) {
     if (!path.empty())
-        (void)startDecode(path, decode, true);
+        (void)startDecode(path, decode);
 }
-// The decoded picture: waits for a preload still running, decodes now when none was asked for; null = unreadable.
+inline bool pending(const std::string& path, Decode decode) {
+    return !path.empty() && startDecode(path, decode).wait_for(std::chrono::seconds(0)) != std::future_status::ready;
+}
+// The caller checked pending before looking up the GPU texture. A null picture is unreadable.
 inline PicturePtr picture(const std::string& path, Decode decode) {
-    return startDecode(path, decode, false).get();
+    return startDecode(path, decode).get();
 }
 
 // Where an image of `imageAspect` goes so it fills the whole wide output (cropping the long side), as fractions of the

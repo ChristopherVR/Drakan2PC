@@ -61,10 +61,13 @@ inline rhi::TexturePtr acquireWindowImage(WgpuBackend::Impl& s) {
 inline void skipPresent(WgpuBackend::Impl& s) {
     s.gpu->flush();
 }
-inline bool drawWindowImage(WgpuBackend::Impl& s, const rhi::TexturePtr& back, float vx, float vy, float vw, float vh) {
+inline bool drawWindowImage(WgpuBackend::Impl& s, const rhi::TexturePtr& back, float vx, float vy, float vw, float vh,
+                            bool blank) {
     auto& gpu = s.gpu;
     const float black[4] = {0, 0, 0, 1};
     gpu->clearColor(*back, black);
+    if (blank)
+        return true;
     struct PC {
         float a[4];
         uint32_t m[4];

@@ -891,9 +891,10 @@ void testTitleClassicGameChoice() {
     o = scr.frame(st, keys({UiKey::Confirm}), kVp);
     CHECK(o.actions.size() == 1 && o.actions[0].kind == TitleActionKind::SelectGame && o.actions[0].value == 2);
     CHECK(o.sound == UiSound::Confirm && scr.page() == TitlePage::Main);
-    // Afterwards the screen draws nothing and ignores input (no hidden main-menu rows to press).
+    // Until the selection completes the screen is opaque and ignores input.
     o = scr.frame(st, keys({UiKey::Confirm, UiKey::Back}), kVp);
-    CHECK(o.actions.empty() && o.draw.size() == 0);
+    CHECK(o.actions.empty() && o.draw.size() == 1 && scr.targets().empty());
+    CHECK(o.draw.commands().front().kind == DrawKind::Rect && o.draw.commands().front().color == rgba(0, 0, 0, 255));
     // Back keeps the game the menu runs for.
     TitleScreen bk;
     bk.open();
@@ -901,8 +902,7 @@ void testTitleClassicGameChoice() {
     o = bk.frame(st, keys({UiKey::Back}), kVp);
     CHECK(o.actions.size() == 1 && o.actions[0].kind == TitleActionKind::SelectGame && o.actions[0].value == 1);
     CHECK(o.sound == UiSound::Back);
-    // A chosen game's background stays up for a quarter of a second, alone: nothing black under it (the host fades
-    // this layer out over the title art, which is the same picture for the disc game) and no list text over it.
+    // Elapsed time alone cannot expose the underlying title while the choice is in flight.
     {
         TitleState hs = st;
         hs.games[0].background = {ImageKind::LevelPreview, 90};
@@ -918,11 +918,12 @@ void testTitleClassicGameChoice() {
         CHECK(hasText(o.draw, "Choose your game"));
         o = hold.frame(hs, keys({UiKey::Confirm}), kVp);
         CHECK(o.actions.size() == 1 && o.actions[0].kind == TitleActionKind::SelectGame && o.actions[0].value == 0);
-        hs.now = 10.1;
+        hs.now = 50.0;
         o = hold.frame(hs, {}, kVp);
-        CHECK(o.draw.size() == 1 && findImage(o.draw, ImageKind::LevelPreview, 90) != nullptr);
+        CHECK(o.draw.size() == 1 && findImage(o.draw, ImageKind::LevelPreview, 90) == nullptr);
         CHECK(!hasText(o.draw, "Choose your game"));
-        hs.now = 10.3; // the title has drawn its own frame by now
+        ++hs.gameChoiceResult;
+        hs.game = 0;
         o = hold.frame(hs, {}, kVp);
         CHECK(o.draw.size() == 0);
     }
@@ -976,6 +977,8 @@ void testTitleSwitchCampaigns() {
     o = scr.frame(st, keys({UiKey::Up, UiKey::Confirm}), kVp);
     CHECK(scr.page() == TitlePage::Main && o.actions.size() == 1);
     CHECK(o.actions[0].kind == TitleActionKind::SelectGame && o.actions[0].value == 0);
+    ++st.gameChoiceResult;
+    st.game = 0;
     // Esc on the card keeps the game and returns to the main page.
     while (!titleFocused(scr, TitleRow::SwitchCampaigns))
         scr.frame(st, keys({UiKey::Down}), kVp);
@@ -1012,11 +1015,16 @@ void testTitleGameChoice() {
     CHECK(scr.page() == TitlePage::GameChoice && hasText(o.draw, "Choose your game"));
     CHECK(hasText(o.draw, "Drakan: Order of the Flame"));
     CHECK(scr.focus() == (TargetId{TargetKind::CardButton, static_cast<int>(TitleRow::GameDrakan)}));
-    o = scr.frame(st, keys({UiKey::Down, UiKey::Confirm}), kVp);
+    o = scr.frame(st, keys({UiKey::Down, UiKey::Confirm, UiKey::Confirm}), kVp);
     CHECK(scr.page() == TitlePage::Main && o.actions.size() == 1);
     CHECK(o.actions[0].kind == TitleActionKind::SelectGame && o.actions[0].value == 1);
     CHECK(!scr.suspended()); // choosing a game does not leave the menu
+    st.now += 60;
+    o = scr.frame(st, keys({UiKey::Confirm, UiKey::Back}), kVp);
+    CHECK(o.actions.empty() && o.draw.size() == 1 && scr.targets().empty());
+    CHECK(o.draw.commands().front().kind == DrawKind::Rect && o.draw.commands().front().color == rgba(0, 0, 0, 255));
     st.game = 1;
+    ++st.gameChoiceResult;
     o = scr.frame(st, {}, kVp);
     CHECK(scr.page() == TitlePage::Main && hasText(o.draw, "Drakan: Order of the Flame"));
     // No text plaque over the art: a campaign's own picture replaces the title art in the renderer.
@@ -1051,6 +1059,14 @@ void testTitleGameChoice() {
     o = cc.frame(cs, keys({UiKey::Confirm}), kVp);
     CHECK(cc.page() == TitlePage::Main && o.actions.size() == 1);
     CHECK(o.actions[0].kind == TitleActionKind::SelectGame && o.actions[0].value == 2);
+    ++cs.gameChoiceResult;
+    cs.gameChoiceAccepted = false;
+    o = cc.frame(cs, {}, kVp);
+    CHECK(cc.page() == TitlePage::GameChoice && hasText(o.draw, "Choose your game"));
+    o = cc.frame(cs, keys({UiKey::Down, UiKey::Down, UiKey::Confirm}), kVp);
+    CHECK(o.actions.size() == 1 && o.actions[0].value == 2);
+    ++cs.gameChoiceResult;
+    cs.gameChoiceAccepted = true;
     cs.game = 2;
     o = cc.frame(cs, {}, kVp);
     CHECK(hasText(o.draw, "The Test Valley")); // the footer names the game the menu runs for

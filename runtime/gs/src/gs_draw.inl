@@ -25,6 +25,7 @@
 //   kCaps.readbackPrefetch   prefetchReadback
 //   kCaps.readbackVerify     verifyRTBlocks
 #include "gs_solid_mirror.h"
+#include "title_backdrop.h"
 
 #include <chrono>
 #include <cstdlib>
@@ -884,6 +885,22 @@ bool GSR_IMPL::applyGuiRules(Draw& d) {
     // canvas path for layouts with margins; never clear the live preview.
     if (d.inventoryPageDraw && (writeMask & 0x7))
         clearInventoryCanvas(*d.rt);
+    if (haveTex && d.tb.titleArtwork && rt->w >= 480 && (writeMask & 7)) {
+        const auto title = title_backdrop::get();
+        if (title.revision && isTitleScreenPacket(sceneCamera) && sceneCamera.reserved != title.revision)
+            return false; // the draw was queued for the previous selection
+        if (title.campaign) {
+            if (!title_backdrop::pending(title.path, &title_backdrop::readPicture)) {
+                if (d.rt->titleBackdropRevision != title.revision)
+                    d.rt->campaignCanvasFrame = {};
+                clearInventoryCanvas(*d.rt, true, &title.path);
+                d.rt->titleBackdropRevision = title.revision;
+                titleBackdropAt = std::chrono::steady_clock::now();
+            }
+            return false; // the disc art is never a campaign's fallback
+        }
+        d.rt->titleBackdropRevision = title.revision;
+    }
     if (!engineWorldOpen && nativeMenu && haveTex && d.tb.menuArtwork && rt->w >= 480 && (writeMask & 7)) {
         clearInventoryCanvas(*d.rt, true);
         if (wideReplaceFrame == frame && wideReplaceRT == rt)
@@ -911,8 +928,9 @@ bool GSR_IMPL::applyGuiRules(Draw& d) {
     if (!engineWorldOpen && nativeMenu && sceneCamera.guiScreen == hud::kLoadingScreen && haveTex &&
         titleBackdropRecent() && (writeMask & 7) && rt->w >= 480 && d.maxx - d.minx >= 120.0f &&
         d.maxy - d.miny >= 120.0f) {
-        clearInventoryCanvas(*d.rt, true);
-        if (wideReplaceFrame == frame && wideReplaceRT == rt)
+        const auto title = title_backdrop::get();
+        clearInventoryCanvas(*d.rt, true, title.campaign ? &title.path : nullptr);
+        if (title.campaign || (wideReplaceFrame == frame && wideReplaceRT == rt))
             return false;
     }
     return true;

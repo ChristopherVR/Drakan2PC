@@ -96,6 +96,8 @@ struct RT {
     std::unordered_map<uint32_t, uint32_t> cleanWords; // kCaps.partialUploads: never filled here
     uint64_t cleanWrites = ~0ull;
     hud::CanvasFrame inventoryCanvasFrame;
+    hud::CanvasFrame campaignCanvasFrame;
+    uint32_t titleBackdropRevision = 0;
     uint64_t displaySeenFrame = ~0ull;
     uint32_t displayHeight = 0;
     // World / temporal phase bookkeeping kept by the shared draw policy; the temporal AA world (wgpu_temporal.cpp).
@@ -369,6 +371,8 @@ struct WgpuBackend::Impl {
     std::function<void(const OverlayContext&)> overlayCb; // after the present pass, onto the surface image
     uint32_t latchedW = 0, latchedH = 0, latchedField = 0, latchedScale = 1;
     float latchedHudAnchorX = 0.5f;
+    uint32_t latchedTitleBackdropRevision = 0;
+    bool latchedTitle = false;
     bool latchedWaterWorld = false, lastPresentedWater = false, latchedRayWorld = false, lastPresentedRay = false;
     bool haveLatch = false;
     uint32_t vpW = 0, vpH = 0;
@@ -535,9 +539,9 @@ struct WgpuBackend::Impl {
     // render targets
     void allocRT(RT& rt, uint32_t newH);
     RT* getRT(uint32_t fbp, uint32_t fbw, uint32_t psm, uint32_t needH);
-    void clearInventoryCanvas(RT& rt, bool artwork = false);
+    void clearInventoryCanvas(RT& rt, bool artwork = false, const std::string* campaignPicture = nullptr);
     const std::vector<WideBackdrop>& wideBackdropSet(const std::string& name);
-    bool drawWideBackdrop(RT& rt, int guiScreen);
+    void drawWideBackdrop(RT& rt, int guiScreen, const std::string* campaignPicture);
     void rowSpan(const RT& rt, uint32_t y0, uint32_t y1, uint32_t& lo, uint32_t& hi) const;
     static uint32_t packPixel(uint32_t psm, const uint8_t* p);
     static uint32_t unpackPixel(uint32_t psm, uint32_t v);
