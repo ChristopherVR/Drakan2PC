@@ -11,3 +11,10 @@ errors do not create GitHub warnings. All 1,593 editor tests and nine scanner te
 
 The compiler workflow also runs the scanner tests. The two retry tests now capture and check their mock
 diagnostics before either workflow can interpret the text as a live scan warning.
+
+## Release dispatch while main advances
+
+Release after CI approved `5afa04c2`, then GitHub resolved its dispatch of the Release workflow to
+`a862f72f` after `main` advanced. The dispatcher now passes the SHA it checked. The installer job skips
+an automatic dispatch when GitHub resolves it to a different commit. The editor and scan jobs depend on
+the installer, so a superseded dispatch skips publication.

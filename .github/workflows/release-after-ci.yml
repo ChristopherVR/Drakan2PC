@@ -89,4 +89,4 @@ jobs:
           out true "Releasing $next from $SHA (last release ${lasttag:-none})."
       - name: Start the Release workflow
         if: steps.decide.outputs.release == 'true'
-        run: gh workflow run release.yml --ref main -f tag="${{ steps.decide.outputs.tag }}"
+        run: gh workflow run release.yml --ref main -f tag="${{ steps.decide.outputs.tag }}" -f checked_sha="$SHA"
