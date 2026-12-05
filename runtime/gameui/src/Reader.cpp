@@ -547,8 +547,9 @@ ReadStatus readSnapshot(const IGuestMemory& m, ReaderState& state, Snapshot& out
     }
     if (std::any_of(out.authored.begin(), out.authored.end(), [](const AuthoredObjective& o) { return o.keyCode > 0; }))
         readHeldKeys(m, r, out);
-    if (std::any_of(out.authored.begin(), out.authored.end(),
-                    [](const AuthoredObjective& o) { return o.milestone == OotfMilestone::ReleaseArokh; })) {
+    if (std::any_of(out.authored.begin(), out.authored.end(), [](const AuthoredObjective& o) {
+            return o.milestone == OotfMilestone::ReleaseArokh || o.afterMilestone == OotfMilestone::ReleaseArokh;
+        })) {
         const uint32_t dragon = riderDragonPartner(m, r, r.player);
         out.linkedDragonRunning =
             r.onDragon || (dragon && (m.read32(dragon + a::actor::kFlags) & a::actor::kRunning) &&

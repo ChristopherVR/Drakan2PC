@@ -935,6 +935,9 @@ void testOotfLairAndRescueMilestones() {
     };
     constexpr std::string_view findLair = "Find the way to the Succubus Lair.";
     constexpr std::string_view rescue = "Rescue Arokh.";
+    constexpr std::string_view cageKey = "Get the Rune Cage Key.";
+    constexpr std::string_view findBlade = "Find the Rune Blade.";
+    constexpr std::string_view enterRift = "Enter the Rift.";
     Snapshot s;
     s.regions = {{7, night->level}, {8, lair->level}, {9, volcanic->level}};
     s.quests = {record(0, true, "Find Way to the Succubus Lair"), record(1, true, "Get Arokh"),
@@ -960,7 +963,10 @@ void testOotfLairAndRescueMilestones() {
     gameui::test::FakeGame g;
     s.authored = volcanic->objectives;
     g.addString(0x21000, "Get Arokh");
-    g.setQuests({{2, false, 0x21000}});
+    g.addString(0x21001, "Get Rune Cage Key");
+    g.addString(0x21002, "Find Rune Blade");
+    g.addString(0x21003, "Enter the Rift");
+    g.setQuests({{2, false, 0x21000}, {2, false, 0x21001}});
     const uint32_t dragon = g.alloc(0x100);
     const uint32_t registry = g.alloc(8);
     g.w16(dragon + addr::actor::kResIndex, static_cast<uint16_t>(g.resource(addr::cls::kDragon, g.props())));
@@ -974,11 +980,22 @@ void testOotfLairAndRescueMilestones() {
     ReaderState reader;
     CHECK(readSnapshot(g.mem(), reader, s) == ReadStatus::Ok);
     applyOotfObjectiveRules(s, volcanic->level);
-    CHECK(objectiveDone(s, rescue, false));
+    CHECK(objectiveDone(s, rescue, false) && objectiveDone(s, cageKey, false));
+    CHECK(!objectiveDone(s, findBlade, false));
     g.w32(dragon + addr::actor::kFlags, addr::actor::kRunning);
     CHECK(readSnapshot(g.mem(), reader, s) == ReadStatus::Ok);
     applyOotfObjectiveRules(s, volcanic->level);
-    CHECK(objectiveDone(s, rescue, true));
+    CHECK(objectiveDone(s, rescue, true) && objectiveDone(s, cageKey, true));
+    const auto afterRelease = gatherObjectives(s, "");
+    CHECK(afterRelease.currentItem() && afterRelease.currentItem()->text == findBlade);
+
+    g.setQuests({{2, false, 0x21000}, {2, false, 0x21001}, {2, false, 0x21002}, {2, false, 0x21003}});
+    CHECK(readSnapshot(g.mem(), reader, s) == ReadStatus::Ok);
+    applyOotfObjectiveRules(s, volcanic->level);
+    CHECK(objectiveDone(s, findBlade, true));
+    const auto afterBlade = gatherObjectives(s, "");
+    CHECK(afterBlade.currentItem() && afterBlade.currentItem()->text == enterRift);
+
     g.w32(gameui::test::FakeGame::kCtx + addr::ctx::kPlayerActor, dragon);
     g.w32(addr::kTopScreenPtr, 0);
     CHECK(readSnapshot(g.mem(), reader, s) == ReadStatus::Dragon);

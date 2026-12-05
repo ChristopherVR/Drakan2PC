@@ -40,6 +40,18 @@ const QuestEntry* findRecord(const Snapshot& s, const std::string& name) {
     return nullptr;
 }
 
+bool milestoneReached(const Snapshot& s, OotfMilestone milestone) {
+    switch (milestone) {
+        case OotfMilestone::EnterLair:
+            return s.ootfLairEntered;
+        case OotfMilestone::ReleaseArokh:
+            return s.ootfArokhReleased;
+        case OotfMilestone::None:
+            return true;
+    }
+    return false;
+}
+
 } // namespace
 
 std::vector<LevelObjectives> parseObjectivesIni(std::string_view text, std::vector<std::string>* problems) {
@@ -114,11 +126,12 @@ std::vector<LevelObjectives> parseObjectivesIni(std::string_view text, std::vect
                 o.reached = v;
             else if (k == "after_seen")
                 o.afterSeen = v;
-            else if (k == "milestone") {
+            else if (k == "milestone" || k == "after_milestone") {
+                auto& milestone = k == "milestone" ? o.milestone : o.afterMilestone;
                 if (iequals(v, "enter_lair"))
-                    o.milestone = OotfMilestone::EnterLair;
+                    milestone = OotfMilestone::EnterLair;
                 else if (iequals(v, "release_arokh"))
-                    o.milestone = OotfMilestone::ReleaseArokh;
+                    milestone = OotfMilestone::ReleaseArokh;
                 else
                     problem("unknown milestone '" + v + "'");
             } else if (k == "key") {
@@ -210,7 +223,7 @@ ObjectiveList gatherObjectives(const Snapshot& s, const std::string& fallback) {
             if (!gate || !gate->completed)
                 continue; // not reached yet
         }
-        if (!a.afterSeen.empty() && !findRecord(s, a.afterSeen))
+        if ((!a.afterSeen.empty() && !findRecord(s, a.afterSeen)) || !milestoneReached(s, a.afterMilestone))
             continue;
         ObjectiveItem it;
         it.text = a.text;
@@ -223,10 +236,8 @@ ObjectiveList gatherObjectives(const Snapshot& s, const std::string& fallback) {
         }
         if (a.keyCode && std::find(s.heldKeyCodes.begin(), s.heldKeyCodes.end(), a.keyCode) != s.heldKeyCodes.end())
             it.done = true;
-        if (a.milestone == OotfMilestone::EnterLair)
-            it.done = s.ootfLairEntered;
-        else if (a.milestone == OotfMilestone::ReleaseArokh)
-            it.done = s.ootfArokhReleased;
+        if (a.milestone != OotfMilestone::None)
+            it.done = milestoneReached(s, a.milestone);
         authored.push_back(std::move(it));
     }
     for (const QuestEntry& q : s.quests) {

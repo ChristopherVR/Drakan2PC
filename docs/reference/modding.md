@@ -763,6 +763,7 @@ optional = Free the slaves held in the prisons.
   combined with `done` to recognize a completed record after the key has left her inventory.
 * `milestone = enter_lair` and `milestone = release_arokh` follow the built-in Order of the Flame progression. A
   linked journal or map record supplies the marker. The campaign milestone determines the check mark.
+  `after_milestone` uses the same values to control when an objective appears.
 * The level title is the level's name in the pack's `levels` (the folder and file stem). Lookup order: the current
   campaign's pack, the other enabled packs in load order, then the built-in table of Order of the Flame
   (`runtime/gameui/data/ootf-objectives.ini`, compiled into the game). Mistakes are logged (`[objectives] mod <id>:

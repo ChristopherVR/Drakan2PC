@@ -30,6 +30,7 @@ struct AuthoredObjective {
     std::string afterSeen; // enabled marker that reveals an objective
     uint32_t keyCode = 0;  // lock code of the key that completes an acquisition objective while carried
     OotfMilestone milestone = OotfMilestone::None;
+    OotfMilestone afterMilestone = OotfMilestone::None;
 };
 
 struct LevelObjectives {
@@ -47,6 +48,7 @@ struct LevelObjectives {
 // a record by its journal text or map caption (case and a final '.' do not matter). `reached` and `after_seen` use
 // an enabled marker in place of a completed quest. `key` is the decimal lock code of an item Rynn must carry.
 // `milestone` uses Order of the Flame campaign progress for completion (enter_lair or release_arokh).
+// `after_milestone` reveals an objective when that milestone is reached.
 // Unknown keys and lines outside a
 // section are reported in `problems` and skipped. A later section with the same title replaces an earlier one.
 std::vector<LevelObjectives> parseObjectivesIni(std::string_view text, std::vector<std::string>* problems = nullptr);
