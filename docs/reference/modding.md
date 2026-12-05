@@ -1160,12 +1160,23 @@ See [the model survey](../journal/2026-11-08/ootf-ps2-model-substitution.md).
 
 ### Rift World altar
 
-The converter keeps the four heads' models, animations, and positions around the altar. The native Giant
-controller runs the encounter. The heads start hidden and wake when the timer in Delon's defeat cinematic fires.
+The four Rift World bosses use the retail Order of the Flame head mesh, skeleton, textures, and animations.
+The native creature class handles damage and sends death messages to the encounter counter. The heads start
+hidden and wake when the timer in Delon's defeat cinematic fires. Their scaled necks anchor on the altar's
+collision layer. On a quickload the runtime repairs the saved transforms and registers any heads that
+previous builds left outside the arena's collision layers. Arokh's lock-on aims at the upper neck. Ambient,
+bite, hit, and death sounds use the Order of the Flame clips. The mounted fight uses the retail breath animation
+and the converted Chaos, Guided, and Rapido projectiles.
+
+Above the altar, a visible head can extend above the terrain layer that contains its base. The Rift World
+targeting fallback selects the exposed head by Arokh's heading and retains its active registry reference.
+If the encounter counter disappears, the runtime waits for all four deaths before starting the same
+ending timer the counter normally starts.
 
 The two Delon cinematics use Rift World object 512 as a Runeblade prop. In the confrontation cinematic, the
 converter detaches the prop from Rynn's hand before the scene hides it and returns it to storage.
-[Earlier Rift World quicksave replay](../journal/2026-12-05/ootf-delon-giants-and-runeblade.md)
+[Rift World quicksave replay](../journal/2026-12-05/ootf-delon-giants-and-runeblade.md)
+[Final boss combat and quicksave repair](../journal/2026-12-05/ootf-rift-final-boss-combat.md)
 
 ## Authored models for converted OotF characters
 
@@ -1185,9 +1196,9 @@ channels and the synthetic jaw keep working:
 * **Weights** are the barycentric mix of the closest PC surface point, capped at 4 joints, unless the file carries its own.
 * `keepPcJoints`: the PC part of those joints stays (smoothed once) in place of the authored triangles: Delon keeps his
   1999 head and face texture on the new body.
-* `kit/models` holds the models the build uses (the Boss Blade and Ebon Dragons, the goblin, tick and drone, and with
-  their own baked textures the Crimson and Ebon Knights, the Succubus, Queen Shillah and the Death Mages, and Dr. Evil as a
-  faithful remake wearing the 1999 skin); `kit/models-draft` is for models that do not yet beat the 1999 ones and is not
+* `kit/models` supplies the Boss Blade and Ebon Dragons, the goblin, tick, and drone. The Crimson and Ebon Knights,
+  Succubus, Queen Shillah, and Death Mages use authored models with baked textures. The Rift World boss uses the
+  retail head model. `kit/models-draft` is for models that do not yet beat the 1999 ones and is not
   loaded. Every authored human is a draft: the owner kept the 1999 Delon, Julian, villagers, slaves, farmer, Rimril,
   wounded, rack victim and Tuiri, because the remodels read blockier than the 1999 ones up close (necks, hands, shoulders). See the 2026-11-17 journal.
 * A slot can carry the model's own texture (`texture: "image"`, `image: <PNG beside the file>`, the file's own `uvs`):

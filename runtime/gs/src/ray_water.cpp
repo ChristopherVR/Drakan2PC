@@ -213,7 +213,7 @@ struct RayWater::Impl {
     // Renderer thread state.
     std::vector<uint64_t> textureFingerprints;
     std::shared_ptr<const std::vector<Triangle>> staticPublished;
-    uint64_t staticPublishedGeometry = 0, staticPublishedAttributes = 0;
+    uint64_t staticPublishedGeometry = 0, staticPublishedAttributes = 0, staticPublishedTopology = 0;
     uint32_t staticPublishedWater = 0;
     bool staticPublishedGlossy = false;
     bool staticPublishedValid = false;
@@ -224,7 +224,7 @@ struct RayWater::Impl {
     // GSR_RAY_WARM_START: the first pass of a new static world builds its acceleration structures, normals and
     // material textures (about 200 ms) without D3D11 waiting for it; the frames bypass the pass until the completion
     // fence passes warmSerial (written by the pass thread when the warm job is submitted, 0 until then).
-    uint64_t lastJobGeometry = ~0ull;
+    uint64_t lastJobTopology = ~0ull;
     bool warming = false;
     bool synchronous = false; // render(): the caller waits for the pass, so it is never a warm start
     std::atomic<uint64_t> warmSerial{0};
@@ -906,15 +906,16 @@ void RayWater::setStaticWorld(std::span<const Triangle> triangles, uint64_t geom
         s.staticPublishedAttributes == attributeVersion)
         return;
     shareStaticWorld(std::make_shared<const std::vector<Triangle>>(triangles.begin(), triangles.end()), geometryVersion,
-                     attributeVersion);
+                     attributeVersion, geometryVersion);
 }
 void RayWater::shareStaticWorld(std::shared_ptr<const std::vector<Triangle>> triangles, uint64_t geometryVersion,
-                                uint64_t attributeVersion, const std::vector<uint32_t>* changed) {
+                                uint64_t attributeVersion, uint64_t topologyVersion,
+                                const std::vector<uint32_t>* changed) {
     auto& s = *impl;
     if (!triangles)
         triangles = std::make_shared<const std::vector<Triangle>>();
     if (!s.staticPublishedValid || s.staticPublishedGeometry != geometryVersion) {
-        s.pendingKnown = false; // a new level: the pass rebuilds the static world whole
+        s.pendingKnown = false; // Changed triangle positions require a full static world rebuild.
     } else if (s.staticPublishedAttributes != attributeVersion) {
         if (changed && s.pendingKnown)
             s.pendingChanged.insert(s.pendingChanged.end(), changed->begin(), changed->end());
@@ -931,6 +932,7 @@ void RayWater::shareStaticWorld(std::shared_ptr<const std::vector<Triangle>> tri
     s.staticPublished = std::move(triangles);
     s.staticPublishedGeometry = geometryVersion;
     s.staticPublishedAttributes = attributeVersion;
+    s.staticPublishedTopology = topologyVersion;
     s.staticPublishedValid = true;
 }
 // An R32_UINT texture of at least `rows` rows of GpuSurfaceLayout::kRowWords, created on the renderer's D3D11 device
@@ -1032,7 +1034,7 @@ bool RayWater::submit(ID3D11Texture2D* color, ID3D11Texture2D* depth, ID3D11Text
         validate(output, DXGI_FORMAT_R16G16B16A16_FLOAT);
         validate(depth, DXGI_FORMAT_R32_FLOAT);
         if (!s.staticPublishedValid)
-            RayWater::shareStaticWorld(std::shared_ptr<const std::vector<Triangle>>(), 0, 0);
+            RayWater::shareStaticWorld(std::shared_ptr<const std::vector<Triangle>>(), 0, 0, 0);
         const auto& staticTriangles = *s.staticPublished;
         if (!output || !depth || triangles.size() + staticTriangles.size() > Impl::kTriangleBudget)
             throw std::runtime_error("DXR world input is incomplete or exceeds triangle budget");
@@ -1194,16 +1196,16 @@ bool RayWater::submit(ID3D11Texture2D* color, ID3D11Texture2D* depth, ID3D11Text
         // The pass thread owns the job (and so the signal) before D3D11 waits on it: a driver that waits on the
         // CPU for a shared fence would otherwise block the only thread that can let the signal happen.
         stage.emplace(s.cpuProfile, CpuProfile::RayEnqueue);
-        // The first pass of a new static world builds everything at once (about 200 ms): D3D11 does not wait for it
-        // and draws the plain raster until it has completed on the GPU, instead of stopping the frame.
+        // Present plain raster while a new resident mesh warms up. Animated heights still rebuild the ray geometry,
+        // and their passes follow the normal wait so the level keeps its ray lighting.
         const bool warm = runtimeFlags().rayWarmStart && !s.synchronous && !staticTriangles.empty() &&
-                          job->staticGeometry != s.lastJobGeometry;
-        s.lastJobGeometry = job->staticGeometry;
+                          s.staticPublishedTopology != s.lastJobTopology;
         job->warm = warm;
         if (warm)
             s.warmSerial.store(0, std::memory_order_release);
         if (!s.enqueue(std::move(job), triangles))
             return false; // abandoned by the watchdog: nothing will signal this value, so D3D11 must not wait for it
+        s.lastJobTopology = s.staticPublishedTopology;
         if (warm) {
             s.warming = true;
             s.setStatus("DXR water: preparing the level's ray scene");
@@ -2561,7 +2563,7 @@ std::string RayWater::status() const {
 }
 void RayWater::finish() {}
 void RayWater::setStaticWorld(std::span<const Triangle>, uint64_t, uint64_t) {}
-void RayWater::shareStaticWorld(std::shared_ptr<const std::vector<Triangle>>, uint64_t, uint64_t,
+void RayWater::shareStaticWorld(std::shared_ptr<const std::vector<Triangle>>, uint64_t, uint64_t, uint64_t,
                                 const std::vector<uint32_t>*) {}
 bool RayWater::submit(ID3D11Texture2D*, ID3D11Texture2D*, ID3D11Texture2D*, const nr::guides::FrameConstants&,
                       std::vector<Triangle>&, float, bool, std::span<const Texture>, std::shared_ptr<const SceneModels>,

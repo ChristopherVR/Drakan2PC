@@ -191,6 +191,7 @@ public:
     std::vector<Triangle> triangles;
     uint32_t waterCount = 0, layerCount = 0;
     uint64_t geometryVersion = 0;
+    uint64_t topologyVersion = 0;
     bool updateHeights(const SceneGeometry& input) {
         if (!input.topology || topology != input.topology || input.triangles.size() != triangles.size())
             return false;
@@ -237,6 +238,7 @@ public:
         identity = input.identity;
         topology = input.topology;
         ++geometryVersion;
+        ++topologyVersion;
         layerCount = input.layers;
         waterCount = 0;
         triangles.clear();

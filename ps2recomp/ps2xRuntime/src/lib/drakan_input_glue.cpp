@@ -63,6 +63,8 @@
 #include "drakan_save_previews.h"
 #include "drakan_save_guard.h"
 #include "drakan_region.h"
+#include "drakan_rift_boss.h"
+#include "world/Snapshot.h"
 #include "drakan_input_flow.h"
 #include "drakan_widescreen.h"
 #include "gameui/Addresses.h"
@@ -76,6 +78,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <algorithm>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -742,8 +745,11 @@ void quickSlotsTick(RecompGuest& g, int scr, bool gameplay) {
 // semaphore.
 namespace dragon_lock {
 constexpr uint32_t kSetTargetLock = 0x45ef50u, kSightRay = 0x372b70u;
+constexpr uint32_t kAcquireTarget = 0x45f2f8u, kSearchFailedReturn = 0x4601a0u, kNoCandidateReturn = 0x27efacu;
+constexpr uint32_t kRetainTargetRef = 0x168388u, kReleaseTargetRef = 0x168040u;
 constexpr uint32_t kCheckTarget = 0x460238u, kGroundObject = 0x10011u, kGroundObjectHp = 4;
 PS2Runtime::RecompiledFunction originalCheckTarget = nullptr;
+PS2Runtime::RecompiledFunction originalSetTargetLock = nullptr;
 constexpr uint32_t kFilterBegin = 0x127988u, kFilterFlag = 0x1278a8u, kFilterClass = 0x127a48u, kFilterEnd = 0x1277f8u;
 constexpr uint32_t kCtxCollision = 0x348u, kCollisionFilter = 0x578u, kCtxRegistry = 0x7cu, kCtxRegistryCount = 0x84u;
 constexpr uint32_t kFlags = 0x90u, kLocked = 0x4000u, kTargetSlot = 0x4dau, kHandleProps = 0x54u;
@@ -752,6 +758,7 @@ constexpr uint32_t kObjectCell = 0x7cu, kObjectSphere = 0xe8u; // the target's c
 drakan_input::DragonLockWatch g_watch;
 std::atomic<bool> g_loaded{false}; // a level load or save restore finished: the next sample starts the mount window
 uint32_t g_dragonHandle = 0, g_dragonData = 0; // the dragon last controlled (watched after a dismount)
+uint32_t g_riftLockData = 0;
 bool g_trace = [] {
     const char* e = drakan_cfg::diagnosticValue("DRAKAN_DRAGON_LOCK_TRACE");
     return e && *e && *e != '0';
@@ -848,15 +855,100 @@ int rayVisible(RecompGuest& g, uint32_t ctx, uint32_t target) {
     return clear ? (*clear ? 1 : 0) : -1;
 }
 
-int targetVisible(RecompGuest& g, uint32_t ctx, uint32_t target) {
+bool aboveRiftAltar(const world::Vec3& p) {
+    return p.y >= 100500.f && p.y <= 119000.f && std::hypot(p.x - 342200.f, p.z - 183800.f) <= 17500.f;
+}
+
+int targetVisible(RecompGuest& g, const uint8_t* ram, uint32_t ctx, uint32_t target) {
     const int layer = layerVisible(g, ctx, target);
-    if (layer == 0)
+    const auto heads = drakan_rift_boss::targetableHeads(ram);
+    const bool riftHead = std::ranges::find(heads, target) != heads.end();
+    if (riftHead) {
+        // The visibility lists describe the neck base's layer. Across the open altar,
+        // the upper neck remains exposed above that layer and its divider.
+        const uint32_t dragon = g.read32(ctx + drakan_layout::engine::kControlledActor);
+        if (aboveRiftAltar(guest::read<world::Vec3>(ram, dragon + world::handle::kPos)))
+            return 1;
+    } else if (layer == 0) {
         return 0;
+    }
     const int ray = rayVisible(g, ctx, target);
     return ray >= 0 ? ray : layer;
 }
 
-void tick(RecompGuest& g, bool dragon, bool play) {
+void setTargetLock(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
+    if (c->pc != kSetTargetLock) {
+        originalSetTargetLock(ram, c, rt);
+        return;
+    }
+    const uint32_t caller = getRegU32(c, 31), data = getRegU32(c, 4);
+    const bool retry = caller == kSearchFailedReturn || caller == kNoCandidateReturn;
+    const bool requested = getRegU32(c, 5) != 0;
+    if (requested || (retry && data == g_riftLockData)) {
+        const auto heads = drakan_rift_boss::targetableHeads(ram);
+        if (std::ranges::any_of(heads, [](uint32_t head) { return head != 0; })) {
+            RecompGuest g(ram, c, rt);
+            const uint32_t ctx = g.read32(drakan_layout::kEngineContextPtr);
+            const uint32_t dragon = g.read32(ctx + drakan_layout::engine::kControlledActor);
+            const auto from = guest::read<world::Vec3>(ram, dragon + world::handle::kPos);
+            const float forwardX = -g.readF(dragon + 0x28), forwardZ = -g.readF(dragon + 0x40);
+            const float forwardLength = std::hypot(forwardX, forwardZ);
+            uint32_t best = 0;
+            float bestAlignment = 0.6f;
+            for (const uint32_t head : heads) {
+                if (!head)
+                    continue;
+                const auto aim = guest::read<world::Vec3>(ram, head + kObjectSphere);
+                const float dx = aim.x - from.x, dz = aim.z - from.z;
+                const float distance = std::hypot(dx, dz);
+                if (distance < 1.f || distance > 24000.f || std::abs(aim.y - from.y) > 12000.f || forwardLength < 0.01f)
+                    continue;
+                const float alignment = (forwardX * dx + forwardZ * dz) / (forwardLength * distance);
+                if (alignment > bestAlignment && (aboveRiftAltar(from) || rayVisible(g, ctx, head) == 1)) {
+                    bestAlignment = alignment;
+                    best = head;
+                }
+            }
+            const uint16_t oldTarget = g.read16(data + kTargetSlot);
+            const uint16_t bestRef = best ? g.read16(best + world::handle::kSelfRef) : 0;
+            if (bestRef && oldTarget != bestRef) {
+                const auto ref = g.tryCall(GuestCall(kRetainTargetRef).arg(ctx + kCtxRegistry).arg(best));
+                if (!ref || *ref != bestRef)
+                    best = 0;
+                else {
+                    if (oldTarget)
+                        g.tryCall(GuestCall(kReleaseTargetRef).arg(ctx + kCtxRegistry).arg(oldTarget));
+                    guest::write16(ram, data + kTargetSlot, bestRef);
+                }
+            }
+            if (best && bestRef) {
+                // The normal search sets the active ref before queuing the selected actor for the reticle.
+                g.write32(data + kFlags, (g.read32(data + kFlags) | kLocked) & ~0x10000u);
+                const uint32_t camera = g.read32(ctx + drakan_layout::engine::kCameraActor);
+                const uint32_t inner = guest::readHeap32(ram, camera + world::handle::kInner);
+                const uint32_t cameraData = guest::readHeap32(ram, inner + world::handle::kInnerData);
+                if (guestPtr(cameraData, 0x4c))
+                    g.write32(cameraData + 0x48, g.read32(cameraData + 0x48) | 0x10000u);
+                g_riftLockData = data;
+                if (g_trace && oldTarget != bestRef)
+                    ilog("[dragon-lock] Rift head acquired: %x\n", best);
+                if (oldTarget == bestRef) {
+                    c->pc = caller;
+                    return;
+                }
+                SET_GPR_U32(c, 5, best);
+                SET_GPR_U32(c, 6, 0);
+                c->pc = kAcquireTarget;
+                return;
+            }
+        }
+    }
+    if (data == g_riftLockData)
+        g_riftLockData = 0;
+    originalSetTargetLock(ram, c, rt);
+}
+
+void tick(RecompGuest& g, const uint8_t* ram, bool dragon, bool play) {
     if constexpr (!drakan_region::build().identityAddresses)
         return;
     const uint32_t ctx = g.read32(drakan_layout::kEngineContextPtr);
@@ -899,7 +991,7 @@ void tick(RecompGuest& g, bool dragon, bool play) {
                 const float r = g.readF(values + kRangeProperty * 4) * 2048.0f;
                 s.range = std::isfinite(r) ? r : 0.0f;
             }
-            s.visible = targetVisible(g, ctx, target);
+            s.visible = targetVisible(g, ram, ctx, target);
         }
     }
     const auto release = g_watch.step(s);
@@ -919,8 +1011,14 @@ void install(PS2Runtime& rt) {
         originalCheckTarget = rt.lookupFunction(kCheckTarget);
         if (originalCheckTarget)
             rt.replaceFunction(kCheckTarget, &checkTarget);
+        originalSetTargetLock = rt.lookupFunction(kSetTargetLock);
+        if (originalSetTargetLock && rt.hasFunction(kAcquireTarget))
+            rt.replaceFunction(kSetTargetLock, &setTargetLock);
     }
-    const auto loaded = [](const drakan_lifecycle::Event&) { g_loaded = true; };
+    const auto loaded = [](const drakan_lifecycle::Event&) {
+        g_loaded = true;
+        g_riftLockData = 0;
+    };
     drakan_lifecycle::subscribe(drakan_lifecycle::Kind::AfterLevelLoad, loaded);
     drakan_lifecycle::subscribe(drakan_lifecycle::Kind::AfterSaveRestore, loaded);
 }
@@ -1073,7 +1171,7 @@ void hookPadMgrUpdate(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     menuScreensTick(rdram, c, rt, g); // the modern title / Save / Load screens (after the pause: input mode)
     quickSaveTick(rdram, c, rt, g, scr, gameplay);
     if (!(g_skipBits & 8)) {
-        dragon_lock::tick(g, g_dragon.load(), gameplay);
+        dragon_lock::tick(g, rdram, g_dragon.load(), gameplay);
         beforePadMgrUpdate(g, g_dragon.load(), drakan_game::current() == drakan_game::Game::Ootf);
         updateBowAim(g);
     }

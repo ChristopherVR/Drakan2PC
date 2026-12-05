@@ -74,6 +74,7 @@
 #include "drakan_alwarren_flames.h"
 #include "drakan_visibility_restore.h"
 #include "drakan_rift_crystal.h"
+#include "drakan_rift_boss.h"
 #include "drakan_alwarren_barriers.h"
 #include "drakan_lifecycle.h"
 #include "drakan_stomp_probe.h"
@@ -2414,6 +2415,7 @@ void installEngineModules(PS2Runtime& runtime) {
     drakan_alwarren_flames::install(runtime);
     drakan_visibility_restore::install(runtime);
     drakan_rift_crystal::install(runtime);
+    drakan_rift_boss::install(runtime);
     drakan_levelchange::install(runtime);  // host-triggered level change through the exit triggers (PAL)
     drakan_polyclip::install(runtime);     // near-plane clip for projected polygons (ribbons crossing the camera)
     drakan_view_layer::install(runtime);   // the view keeps to the player's layer behind interior walls (issue #6, PAL)

@@ -17,3 +17,25 @@ in her hand. The prop remained at the same position in both captures after contr
 
 The replay log, images, and memory captures are in `build/harness/live-drive/rift-delon-trigger-20261205`. The
 original quicksave, the copied quicksave, and the installed campaign pack retained their starting hashes.
+
+## Fixed encounter
+
+The converter imports the retail `drevil(h)` mesh, rig, textures, and clips for all four heads. It clears the placed
+visibility flags and keeps timer 474 as the wake trigger. The PAL runtime holds the neck bases at their original
+horizontal positions. The bases sit higher inside the pit so the idle pose can reach the converted arena floor.
+The controller still sends its native death message to counter 162.
+
+The confrontation scene attached prop 512 to Rynn's hand and omitted the corresponding detach. The attachment
+overrode the storage transform. The converter now inserts the release on the mapped hand channel before the
+original hide and storage keys. Delon's defeat scene already includes its own detach.
+
+The final replay loaded a copy of the 20:21 quicksave through F8. Placement skipped part of the approach and set
+up melee range. Rynn defeated Delon with her carried Runeblade and invincibility disabled. The prop was hidden in
+storage when the confrontation returned control. All four heads stayed hidden throughout the fight and defeat
+scene, then the wake timer exposed them. Synchronized memory captures confirmed four live heads at their arena
+positions. A separate quicksave reload confirmed the four visible heads survived a round trip. The full second
+fight remains unverified.
+
+The installed pack keeps save build `493b53de681b8791` and revision 10. The original quicksave retained its hash.
+Evidence is under `build/harness/live-drive/rift-delon-slot33-final` and
+`build/harness/live-drive/rift-delon-heads-final-roundtrip`.

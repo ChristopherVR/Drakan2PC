@@ -850,7 +850,7 @@ void D3D11Backend::Impl::traceRayScene(RT& rt, RaySceneRun& run, const nr::guide
         const bool known = sharedGeometry == residentScene.geometryVersion &&
                            residentScene.changedSince(sharedAttributes, sharedChanged);
         waterRenderer->shareStaticWorld(std::move(shared), residentScene.geometryVersion, attributes,
-                                        known ? &sharedChanged : nullptr);
+                                        residentScene.topologyVersion, known ? &sharedChanged : nullptr);
         residentScene.forgetChangesUpTo(attributes);
         sharedGeometry = residentScene.geometryVersion;
         sharedAttributes = attributes;

@@ -349,11 +349,13 @@ int main(int argc, char** argv) {
     assert(reused.identity == scene.identity && reused.topology == scene.topology && reused.triangles.empty());
     const auto held = resident.projectedShared();
     const auto geometryVersion = resident.geometryVersion;
+    const auto topologyVersion = resident.topologyVersion;
     assert(resident.match(ground, false) == 0); // build the lookup before changing the heights
     put(0x720000, uint16_t(32800));
     const auto raised = drakan_scene_geometry::capture(ram.data(), uint32_t(ram.size()), scene.identity);
     assert(raised.identity != scene.identity && raised.topology == scene.topology);
     assert(resident.updateHeights(raised) && resident.geometryVersion == geometryVersion + 1);
+    assert(resident.topologyVersion == topologyVersion);
     const auto raisedProjection = resident.projectedShared();
     assert(held->at(0).p[0].y == 1000 && raisedProjection->at(0).p[0].y == 1064);
     assert(raisedProjection->at(0).texture == held->at(0).texture);
@@ -365,6 +367,8 @@ int main(int argc, char** argv) {
     auto hole = drakan_scene_geometry::capture(ram.data(), uint32_t(ram.size()), scene.identity);
     assert(hole.identity != scene.identity && hole.topology != scene.topology && hole.triangles.size() == 2);
     assert(!resident.updateHeights(hole));
+    resident.replace(hole);
+    assert(resident.topologyVersion == topologyVersion + 1);
     put(0x710010, uint16_t(0x41)); // partially flagged native water strip still owns both halves
     assert(drakan_scene_geometry::capture(ram.data(), uint32_t(ram.size())).triangles.size() == 2);
     put(0x700028, 0xfffffff0u); // malformed pointers fail closed
