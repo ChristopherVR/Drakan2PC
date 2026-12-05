@@ -277,6 +277,8 @@ restores mode `0x28` when melee reattaches the weapon. This also runs after the 
 drawing finishes later. The separate model visibility bit (`item+4 & 1`) is cleared with `0x17e418(model,0)`;
 without this, the equipped-model draw still displays the displaced weapon even after scene-list removal.
 Native skeleton attach restores model visibility from Rynn on melee return.
+When a spell takes over the bone and the off-hand returns to inventory, the stow hook also clears the old model's
+attachment and visibility. It checks that the weapon is still in Rynn's inventory before changing the model.
 The bow harness checks attachment and visibility modes before/after firing and on return;
 inspect its screenshots as well to catch scene-list errors that flags alone cannot establish.
 Dropping the primary weapon puts the remaining off-hand

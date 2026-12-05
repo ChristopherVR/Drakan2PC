@@ -50,6 +50,7 @@ constexpr uint32_t kCtl = 0x584u, kRightHolder = 0xeb4u;
 constexpr uint32_t kCtlShopMode = 0xcu, kCtlSelection = 0x20u, kCtlSlots = 0x30u, kCtlRangeLine = 0x384u;
 constexpr uint32_t kCtlLineSize = 0x40u;
 constexpr int32_t kGridCells = 24;
+constexpr uint32_t kModelFlags = 4u, kModelVisible = 1u, kModelAttached = 0x400000u;
 constexpr uint32_t kHolderRef = 0x1cu;    // u16 registry ref of the holder's weapon
 constexpr uint32_t kPropLeftHand = 0x46u; // bone index property of Rynn's model
 constexpr uint32_t kWeaponFlags = 0x1cu, kWeaponOwner = 0x60u, kWeaponHitCount = 0x1a0u; // weapon data
@@ -91,6 +92,7 @@ struct Return {
     __m128i v0{};
     uint32_t stowPlayer = 0; // stow the off-hand after losing the primary weapon
     uint32_t detachModel = 0, detachBone = 0;
+    uint32_t stowedItem = 0;
 } g_return; // EE game thread only
 
 class Ram {
@@ -441,6 +443,7 @@ void stowOffhand(Ram& r, R5900Context* c, uint32_t player, uint32_t model, uint3
     g_return.stowPlayer = player;
     g_return.detachModel = model;
     g_return.detachBone = bone;
+    g_return.stowedItem = offhand.handle;
     SET_GPR_U32(c, 4, weapon);
     SET_GPR_U32(c, 5, 0);
     SET_GPR_U32(c, 31, g_trampoline);
@@ -530,6 +533,29 @@ void trampoline(uint8_t* rdram, R5900Context* c, PS2Runtime*) {
             SET_GPR_U32(c, 31, g_trampoline);
             c->pc = kFnBoneDetach;
             return;
+        }
+    }
+    if (const uint32_t item = g_return.stowedItem) {
+        g_return.stowedItem = 0;
+        Ram r(rdram);
+        const uint32_t player = r.rynn();
+        if (player && r.slot(player, kSlotOffhand) != item) {
+            for (int32_t cell = 0; cell < kGridCells; ++cell) {
+                if (r.u32(player + kCtl + kCtlSlots + uint32_t(cell) * kSlotStride + 8) != item)
+                    continue;
+                // A spell can replace the bone entry before the off-hand is stowed. Remove the old model's
+                // attachment and visibility even when the spell now owns the bone.
+                const uint32_t flags = r.u32(item + kModelFlags);
+                r.put32(item + kModelFlags, flags & ~kModelAttached);
+                if (flags & kModelVisible) {
+                    SET_GPR_U32(c, 4, item);
+                    SET_GPR_U32(c, 5, 0);
+                    SET_GPR_U32(c, 31, g_trampoline);
+                    c->pc = kFnModelVisible;
+                    return;
+                }
+                break;
+            }
         }
     }
     c->r[2] = g_return.v0;
@@ -712,7 +738,7 @@ void install(PS2Runtime& runtime) {
     g_log = log != nullptr;
     g_trace = log && std::atoi(log) >= 2;
     for (uint32_t a : {kFnSlotForItem, kFnAttachEquipped, kFnHolderSwing, kFnWeaponSwing, kFnBoneAttach, kFnBoneDetach,
-                       kFnItemDetails, kFnSkin, kFnMoveActor})
+                       kFnItemDetails, kFnSkin, kFnMoveActor, kFnModelVisible})
         if (!runtime.hasFunction(a)) {
             std::fprintf(stderr, "[dual-wield] native function %x missing: not installed\n", a);
             return;
