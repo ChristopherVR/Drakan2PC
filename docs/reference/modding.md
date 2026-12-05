@@ -997,6 +997,14 @@ A valid projectile model and a successful shot can coexist with missing flight e
 The save build ID tracks save compatibility, so it can be the same on packs with different effect records.
 See [the Rift Crystal arrow replay](../journal/2026-12-02/ootf-arrow-flight-review.md).
 
+### Particle trails and weapon glows
+
+PAL draws a particle trail (engine 83) with the sprites of its class `Textures` list. The class model draws no sprite.
+A PC trail has no such list, because its model (for example FX `sparkle01`) carries the textures. The converter
+therefore fills an empty `Textures` list of each converted trail with the converted textures of its PC model. Weapon
+glows such as `RuneBlade Glow` and `Atimars Blade Glow` use these trails as their `Special Effect`; with an empty
+list, they spawn invisible particles. See [the Runeblade glow](../journal/2026-12-06/ootf-runeblade-glow.md).
+
 ### Melee weapon secondary attacks
 
 Drakan 2's melee weapons use a generator in `Secondary Attack Object`. The Order of the Flame converter selects the
