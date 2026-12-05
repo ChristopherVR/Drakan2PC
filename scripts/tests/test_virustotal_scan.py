@@ -1,7 +1,9 @@
 import importlib.util
+import io
 import tempfile
 import unittest
 import urllib.error
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -95,16 +97,18 @@ class VirusTotalScanTests(unittest.TestCase):
 
     def test_refused_upload_is_named_not_dropped(self):
         client = FakeClient({"/files/": None}, upload_error=OSError("refused"))
-        with patch.object(vt.time, "sleep"):
+        with patch.object(vt.time, "sleep"), redirect_stdout(io.StringIO()) as output:
             rows, _ = vt.scan([self.file], client)
         self.assertEqual(len(client.uploads), 4)
         self.assertIn("could not be sent", rows[0][2])
+        self.assertEqual(output.getvalue().count(f"::warning::VirusTotal could not take {self.file.name}"), 4)
 
     def test_timed_out_lookup_is_retried(self):
         client = FakeClient({"/files/": [TimeoutError("read timed out"), report({"undetected": 60})]})
-        with patch.object(vt.time, "sleep"):
+        with patch.object(vt.time, "sleep"), redirect_stdout(io.StringIO()) as output:
             rows, _ = vt.scan([self.file], client)
         self.assertIn("none of the 60 engines", rows[0][2])
+        self.assertIn("(attempt 1 of 4): read timed out", output.getvalue())
 
     def test_gate_counts_only_the_files_this_run_owns(self):
         rows = [
