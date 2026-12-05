@@ -19,18 +19,23 @@ constexpr uint32_t kDirectShadowMask = 8; // separate from land (1), water cover
 constexpr uint32_t kValidatedGeometryMask = 16;
 uint32_t rayDiagnosticEffects(std::string_view mode);
 struct Triangle {
+    // The ray caches compare entire records. Store the alignment bytes explicitly so memberwise copies and
+    // independently constructed records compare the same when their geometry and materials match.
     Point p[3];
     float color[3]{};
     bool water = false;
+    uint8_t waterPadding[3]{};
     float lighting[3][3]{};
     float uv[3][2]{};
     uint32_t texture = ~0u;
     bool vertexLit = false;
+    uint8_t vertexLitPadding[3]{};
     float opacity[3]{1, 1, 1};
     uint32_t alphaTest = 1, textureFunction = 0;
     float alphaReference = 0;
     bool textureAlpha = false, transparent = false;
     bool shadowGeometry = true; // native topology; reconstructed GS draws are reflection fallback only
+    uint8_t shadowGeometryPadding = 0;
     // Native diffuse assets have no authored PBR parameters: use a rough dielectric unless explicitly supplied.
     float roughness = .75f, reflectance = .04f;
 };

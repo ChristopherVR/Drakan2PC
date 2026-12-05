@@ -7,6 +7,7 @@
 #include <iostream>
 #include <cstring>
 #include <cfenv>
+#include <new>
 #include <random>
 #include <cmath>
 #include <tuple>
@@ -516,6 +517,16 @@ int main(int argc, char** argv) {
         std::cout << "Live native snapshot: " << live.layers << " layers, " << live.waterLayers << " water layers, "
                   << live.triangles.size() << " triangles, " << differentTint
                   << " water triangles beyond the old tint\n";
+    }
+    {
+        // The cache compares the object representation even when records came from different storage.
+        using gsr::surface::Triangle;
+        alignas(Triangle) unsigned char first[sizeof(Triangle)], second[sizeof(Triangle)];
+        std::memset(first, 0x5a, sizeof(first));
+        std::memset(second, 0xa5, sizeof(second));
+        const auto* firstTriangle = ::new (static_cast<void*>(first)) Triangle;
+        const auto* secondTriangle = ::new (static_cast<void*>(second)) Triangle;
+        assert(std::memcmp(firstTriangle, secondTriangle, sizeof(Triangle)) == 0);
     }
     {
         // One terrain layer stores a texture per cell (grass beside a path). Every observed cell keeps its own
