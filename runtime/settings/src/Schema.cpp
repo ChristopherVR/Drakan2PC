@@ -1010,6 +1010,10 @@ void gameplayPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& 
                   {{0.0f, "Auto"}, {0.75f, "75%"}, {1.0f, "100%"}, {1.25f, "125%"}, {1.5f, "150%"}, {2.0f, "200%"}},
                   st.subtitles.narration)
         .needs = "Needs narration subtitles.";
+    b.scaleChoice("subtitles.dialogue_scale", "Dialogue subtitle size",
+                  "Size of the in-game dialogue subtitles. Uses the game's bitmap font, including font packs.",
+                  st.subtitles.dialogueScale,
+                  {{0.75f, "75%"}, {1.0f, "100%"}, {1.15f, "115%"}, {1.25f, "125%"}, {1.4f, "140%"}});
 
     pg.sections.push_back({"This menu", {}});
     b.sec = &pg.sections.back();

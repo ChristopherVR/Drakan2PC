@@ -109,6 +109,7 @@ bool resetPageDefaults(Settings& s, const Settings& d, const std::string& pageId
     }
     if (pageId == "gameplay") {
         s.general = d.general;
+        s.subtitles.dialogueScale = d.subtitles.dialogueScale;
         return true;
     }
     if (pageId == "controls") {

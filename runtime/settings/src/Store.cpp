@@ -595,6 +595,13 @@ const std::vector<Field>& fields() {
                  s.subtitles.size = x;
          },
          "size of the narration subtitles: auto (by window height) or 0.5 .. 3.0"},
+        {"subtitles", "dialogue_scale", false, GETF(subtitles.dialogueScale, "%.2f"),
+         [](Settings& s, const std::string& v) {
+             float x;
+             if (s2f(v, x))
+                 s.subtitles.dialogueScale = std::clamp(x, 0.75f, 1.4f);
+         },
+         "size of in-game dialogue subtitles: 0.75 .. 1.40"},
 
         {"audio", "enabled", false, GETB(audio.enabled), SETB(audio.enabled), nullptr},
         {"audio", "volume", false, GETI(audio.volume), SETI(audio.volume), nullptr},
@@ -974,6 +981,7 @@ std::string settingLabel(const std::string& key) {
         {"video.smooth_menu_highlight", "Smooth menu highlight"},
         {"subtitles.narration", "Narration subtitles"},
         {"subtitles.size", "Subtitle size"},
+        {"subtitles.dialogue_scale", "Dialogue subtitle size"},
         {"audio.enabled", "Sound"},
         {"audio.volume", "Master volume"},
         {"audio.voice_volume", "Voice volume"},

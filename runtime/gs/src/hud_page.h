@@ -249,9 +249,11 @@ struct CornerMap {
 };
 struct SubtitleBounds {
     float top = 1e30f, bottom = -1e30f;
-    void reset() {
+    float scale = 1.0f;
+    void reset(float nextScale = 1.0f) {
         top = 1e30f;
         bottom = -1e30f;
+        scale = nextScale;
     }
     void set(float y0, float y1) {
         top = y0;
@@ -313,8 +315,16 @@ constexpr bool splitCornerBatch(float x0, float y0, float x1, float y1, float wi
 constexpr CornerMap tutorialMap(float width, float aspectScale, float size) {
     return {width * 0.5f, 0, aspectScale * size, size};
 }
-constexpr CornerMap subtitleMap(float width, float height, float aspectScale, float size) {
-    return {width * 0.5f, height, aspectScale * size, size};
+constexpr CornerMap subtitleMap(float width, float height, float aspectScale, float size, float textScale = 1.0f) {
+    const float originalX = aspectScale * size;
+    float x = originalX * textScale;
+    if (textScale > 1.0f) {
+        // The guest wraps at 350 units on a 512-wide canvas. Leave a margin for shadows.
+        const float limit = originalX > 1.4f ? originalX : 1.4f;
+        if (x > limit)
+            x = limit;
+    }
+    return {width * 0.5f, height, x, size * textScale};
 }
 constexpr CornerMap cornerMap(Corner side, float width, float height, float aspectScale, float size) {
     return {side == Corner::Right ? width : 0, height, aspectScale * size, size};

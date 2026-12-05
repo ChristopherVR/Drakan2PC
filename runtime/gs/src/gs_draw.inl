@@ -250,8 +250,9 @@ void GSR_IMPL::drawSegments(const DrawSegment* segments, uint32_t segmentCount, 
     // the vertices of a draw: only when none of them can apply (no HUD resize, not the loading screen, no world
     // resolve pending). What else differs outside the world phase is decided by the state or by the texture (menu
     // and font artwork, refused in resolveJoined) or happens once a frame (the canvas clears).
-    const bool phaseFree = engineWorldOpen || (!pendingTemporalEnd && sceneCamera.guiScreen != 14 &&
-                                               hudScale >= 0.999f && std::fabs(hudSize - 1.0f) <= 0.001f);
+    const bool phaseFree =
+        engineWorldOpen || (!pendingTemporalEnd && !nativeSubtitleOpen && sceneCamera.guiScreen != 14 &&
+                            hudScale >= 0.999f && std::fabs(hudSize - 1.0f) <= 0.001f);
     bool join = segmentCount > 1 && phaseFree && fixedFunctionBlend() && (s.frame >> 32) == 0 &&
                 !((s.test >> 14) & 1) && !failPass && ((s.test >> 16) & 1) && bitsOf(s.test, 17, 2) >= 2 &&
                 (!(s.flags & DF_ABE) || draw_blend::fixedForm(s, bop, sf, df)) && !modernWater && !rayShadows &&
@@ -1302,6 +1303,7 @@ void GSR_IMPL::mapHudVertices(Draw& d, DrawVertex* dv) {
     const float cornerFrameH = (float)std::min(rt->h, 512u); // the native display is at most 512 lines high
     if (!(!engineWorldOpen &&
           (hudScale < 0.999f || std::fabs(hudSize - 1.0f) > 0.001f || d.inventoryFontShadow ||
+           (nativeSubtitleOpen && nativeSubtitleBounds.scale != 1.0f) ||
            sceneCamera.guiScreen == hud::kLoadingScreen) &&
           ((d.writeMask & 0x7) || d.inventoryPageDraw) &&
           (d.inventoryPageDraw || d.menuPageDraw || d.cornerHudDraw || d.legacyHudDraw)))
@@ -1359,7 +1361,7 @@ void GSR_IMPL::mapHudRange(Draw& d, const HudFrame& f, uint32_t b, uint32_t e) {
         return t < 0.4f ? f0 : (t > 0.6f ? f0 + F : f0 + 0.5f * F);
     };
     if (nativeSubtitleOpen) {
-        const auto map = hud::subtitleMap(cornerFrameW, cornerFrameH, hudScale, hudSize);
+        const auto map = hud::subtitleMap(cornerFrameW, cornerFrameH, hudScale, hudSize, nativeSubtitleBounds.scale);
         float lo = 1e30f, hi = -1e30f, top = 1e30f, bottom = -1e30f;
         for (uint32_t i = b; i < e; ++i) {
             lo = std::min(lo, v[i].x);

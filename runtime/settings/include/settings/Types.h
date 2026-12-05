@@ -201,6 +201,7 @@ struct ControlSettings {
 struct SubtitleSettings {
     bool narration = true; // [subtitles] narration: intro / outro narration subtitles (SRT files in subtitles/)
     float size = 0.0f;     // [subtitles] size: 0 = auto (by window height), else 0.5 .. 3.0
+    float dialogueScale = 1.0f;
     bool operator==(const SubtitleSettings&) const = default;
 };
 

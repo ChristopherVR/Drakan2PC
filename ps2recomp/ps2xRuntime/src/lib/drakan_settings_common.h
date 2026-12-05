@@ -10,6 +10,7 @@
 #include "drakan_polyclip.h"
 #include "drakan_region.h"
 #include "drakan_save_guard.h"
+#include "drakan_scene_camera.h"
 #include "drakan_foliage.h"
 #include "drakan_model_detail.h"
 #include "drakan_terrain_distance.h"
@@ -88,6 +89,7 @@ public:
             c.unavailableSettings.insert("input.gamepad.debug_menu_combo");
         }
         require(Feature::Subtitles, {"subtitles.narration", "subtitles.size"});
+        require(Feature::SceneHooks, {"subtitles.dialogue_scale"});
         require(Feature::SceneHooks, {"video.dlss", "video.dlss_neural", "video.dlss_neural_resolution",
                                       "video.dlss_preset", "video.dlss_sharpness", "video.ray_shadows", "video.ray_gi",
                                       "video.ray_reflections", "video.modern_water"});
@@ -117,6 +119,7 @@ public:
                                           const dsettings::SubtitleSettings&) override {
         drakan_subtitles::setEnabled(n.narration);
         drakan_subtitles::setSize(n.size);
+        drakan_scene_camera::setDialogueScale(n.dialogueScale);
         return {};
     }
 

@@ -1,5 +1,9 @@
 # Subtitles: what the game has, how it works, what to add
 
+## In-game dialogue size
+
+In PC Settings > Gameplay > Subtitles, **Dialogue subtitle size** scales the game's in-level dialogue and its background together. The setting uses the native bitmap font, including replacement glyphs supplied by mods. The `[subtitles] dialogue_scale` key in `drakan.ini` accepts `0.75` to `1.40` and defaults to `1.0`. **Subtitle size** (`[subtitles] size`) controls the intro and ending narration from SRT files.
+
 ## Native font and spacing corrections (2026-11-04)
 
 Gameplay dialogue uses the guest subtitle renderer; intro/outro narration uses

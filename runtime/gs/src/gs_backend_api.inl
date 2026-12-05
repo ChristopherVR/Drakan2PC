@@ -203,10 +203,12 @@ void GSR_BACKEND::noteSceneCamera(const SceneGuideCamera& camera) {
         // next explicit world/UI phase; the return marker alone is too early.
         if (camera.reserved == 1) {
             s.nativeSubtitleOpen = true;
-            s.nativeSubtitleBounds.reset();
+            const float scale = camera.viewportOffset[0];
+            s.nativeSubtitleBounds.reset(scale > 0.0f ? scale : 1.0f);
         }
         if (runtimeFlags().subtitleLog)
-            std::fprintf(stderr, "[subtitle-phase] f=%llu active=%u\n", (unsigned long long)s.frame, camera.reserved);
+            std::fprintf(stderr, "[subtitle-phase] f=%llu active=%u scale=%.2f\n", (unsigned long long)s.frame,
+                         camera.reserved, s.nativeSubtitleBounds.scale);
         return;
     }
     // Private runtime phase markers preserve the public packet layout. They

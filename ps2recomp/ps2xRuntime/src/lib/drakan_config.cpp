@@ -308,6 +308,7 @@ constexpr Entry kEntries[] = {
      "1 = subtitles for the intro / ending narration from subtitles/intro_<language>.srt, outro_<language>.srt; the "
      "game's own Options > Audio > Show Subtitles also switches them (env DRAKAN_SUBTITLES)"},
     {"subtitles", "size", "auto", "size of the narration subtitles: auto (by window height) or 0.5 .. 3.0"},
+    {"subtitles", "dialogue_scale", "1.0", "size of in-game dialogue subtitles: 0.75 .. 1.40"},
 
     {"audio", "enabled", "1", "0 = no sound output (the SPU2 is still emulated silently) (env DRAKAN_AUDIO)"},
     {"audio", "volume", "100", "master volume in percent, 0..200 (env DRAKAN_VOLUME)"},

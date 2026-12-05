@@ -1,4 +1,5 @@
 #include "drakan_scene_camera.h"
+#include "drakan_config.h"
 #include "drakan_guest_layout.h"
 #include "drakan_scene_camera_policy.h"
 #include "drakan_game.h"
@@ -47,6 +48,7 @@ bool havePublished = false;
 uint32_t snowProfile = 0; // EE executor only, set by the level lifecycle
 PS2Runtime* installed = nullptr;
 std::atomic<bool> captureEnabled{false}, captureReset{true};
+std::atomic<float> dialogueScale{1.0f};
 struct Pending {
     Packet p;
     bool sourceMatchesWorld = false;
@@ -422,6 +424,7 @@ void subtitleDraw(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
         Packet p;
         p.sourcePc = 0x3afd18u;
         p.reserved = active ? 1u : 0u;
+        p.viewportOffset[0] = dialogueScale.load(std::memory_order_relaxed);
         p.captureTick = ticks ? ticks->load(std::memory_order_relaxed) : 0;
         // The sink drains earlier VIF/GIF work before publishing the marker.
         if (sink)
@@ -498,6 +501,9 @@ void setEnabled(bool on) {
     if (captureEnabled.exchange(on) != on)
         captureReset.store(true);
 }
+void setDialogueScale(float scale) {
+    dialogueScale.store(std::isfinite(scale) ? std::clamp(scale, 0.75f, 1.4f) : 1.0f, std::memory_order_relaxed);
+}
 void beginWorldPhase(PS2Runtime& rt) {
     if (installed != &rt || !enabled() || !sink)
         return;
@@ -561,6 +567,7 @@ bool install(PS2Runtime& rt, const std::atomic<uint64_t>* tick, Sink cb, void* o
     origSubtitleDraw = rt.lookupFunction(0x3afd18u);
     if (!origSubtitleDraw)
         return false;
+    setDialogueScale(static_cast<float>(drakan_cfg::getFloat("subtitles", "dialogue_scale", nullptr, 1.0)));
     for (uint32_t pc :
          {0x3afd18u, 0x3afdccu, 0x3afe20u, 0x3afe44u, 0x3afe64u, 0x3afe88u, 0x3afeb0u, 0x3afeccu, 0x3aff00u, 0x3aff08u})
         rt.replaceFunction(pc, &subtitleDraw);

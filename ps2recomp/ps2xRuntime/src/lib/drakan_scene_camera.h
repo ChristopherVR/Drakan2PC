@@ -23,7 +23,8 @@ void endWorldPhase(PS2Runtime&); // early-return cleanup only
 // viewportOffset = the grid's box in GUI frame units. The renderer keeps those draws in an off-screen copy for the
 // host's icon crops and restores the frame under them (gsr::OverlayContext::gridSrv). False when nothing was sent.
 bool gridCapture(PS2Runtime&, bool begin, float x0, float y0, float x1, float y1);
-// Subtitle_Draw uses sourcePc=0x3afd18, reserved=1/0 for entry/return.
+void setDialogueScale(float scale);
+// Subtitle_Draw uses sourcePc=0x3afd18, reserved=1/0 for entry/return and viewportOffset[0] for the scale.
 // Its last font DMA can follow the return; the renderer retains only cells
 // inside the observed subtitle band through the display-frame tail.
 } // namespace drakan_scene_camera
