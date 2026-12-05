@@ -18,6 +18,7 @@ namespace gameui {
 namespace {
 
 std::atomic<const UiSkin*> g_skin{nullptr};
+std::atomic<float> g_modernTextScale{1.0f};
 thread_local bool g_noSkin = false; // themeColorNames(): read the compiled-in defaults
 
 const UiSkin& emptySkin() {
@@ -376,9 +377,17 @@ void applyUiSkin(Theme& t, const UiSkin& s) {
             t.*(f.member) = it->second;
 }
 
+void setModernTextScale(float scale) {
+    g_modernTextScale.store(scale, std::memory_order_relaxed);
+}
+
 Theme::Theme() {
-    if (!g_noSkin)
-        applyUiSkin(*this, activeUiSkin());
+    if (g_noSkin)
+        return;
+    applyUiSkin(*this, activeUiSkin());
+    const float scale = g_modernTextScale.load(std::memory_order_relaxed);
+    for (const SizeField& field : kSizes)
+        this->*(field.member) *= scale;
 }
 
 std::vector<SkinKeyInfo> themeColorNames() {

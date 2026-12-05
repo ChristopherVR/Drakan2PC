@@ -127,6 +127,12 @@ void testTheme() {
     CHECK(t.gilt == rgba(226, 182, 92)); // untouched
     ScreenConfig cfg;                    // the screens' config picks it up
     CHECK(cfg.theme.hudAccent == rgba(255, 0, 255));
+    const float original = cfg.theme.sizeBody;
+    setModernTextScale(1.25f);
+    const Theme larger;
+    CHECK(larger.sizeBody == original * 1.25f);
+    CHECK(larger.hudAccent == cfg.theme.hudAccent);
+    setModernTextScale(1.0f);
     setUiSkin({});
 }
 

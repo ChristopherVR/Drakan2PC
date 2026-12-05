@@ -1018,6 +1018,10 @@ void gameplayPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& 
     pg.sections.push_back({"This menu", {}});
     b.sec = &pg.sections.back();
     {
+        b.scaleChoice("general.modern_text_scale", "Modern UI text size",
+                      "Text size in modern menus and the modern HUD. Menus use the new size the next time they open.",
+                      g.modernTextScale,
+                      {{0.75f, "75%"}, {1.0f, "100%"}, {1.15f, "115%"}, {1.25f, "125%"}, {1.4f, "140%"}});
         SettingRow& r = b.scaleChoice(
             "general.settings_ui_scale", "Menu size", "Size of this settings menu. Auto follows the window height.",
             g.uiScale,

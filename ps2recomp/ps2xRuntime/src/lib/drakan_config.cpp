@@ -107,6 +107,7 @@ constexpr Entry kEntries[] = {
      "1 = the modern Windows and Linux title menus check GitHub for a newer Drakan PC release; 0 = off "
      "(env DRAKAN_CHECK_FOR_UPDATES)"},
     {"general", "settings_ui_scale", "auto", "size of the F1 settings menu: auto (by window height) or 0.75 .. 2.5"},
+    {"general", "modern_text_scale", "1.0", "text size in modern menus and HUD: 0.75 .. 1.40"},
     {"general", "show_issue_reporting", "1", "Show Report an Issue in the PC menus"},
     {"general", "deep_logging", "0",
      "1 = record detailed diagnostics for Report an Issue after restarting. Set back to 0 after reproducing the "

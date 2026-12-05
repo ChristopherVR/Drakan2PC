@@ -1,6 +1,7 @@
 // SettingsOverlay: the platform-free core. The window half is an OverlayPlatform (OverlayWin32.cpp / OverlayGlfw.cpp),
 // the graphics half an OverlayRenderer (OverlayD3D11.cpp / OverlayWebGpu.cpp).
 #include "OverlayImpl.h"
+#include "gameui/UiSkin.h"
 
 #include <algorithm>
 #include <chrono>
@@ -118,6 +119,7 @@ std::unique_ptr<SettingsOverlay> SettingsOverlay::create(const OverlayInit& init
     m.store = std::make_unique<SettingsStore>(init.paths, FileIO::native(), init.host->defaultInputIni());
     std::string warn;
     m.store->load(&warn);
+    gameui::setModernTextScale(m.store->loaded().general.modernTextScale);
     m.menu = std::make_unique<SettingsMenu>(*init.host, *m.store);
     m.menu->setFonts(m.fonts);
     Impl* mp = &m;

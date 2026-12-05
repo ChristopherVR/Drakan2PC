@@ -115,6 +115,7 @@ struct GeneralSettings {
     PromptStyle prompts = PromptStyle::Keyboard; // ui_prompts
     std::string language = "english";            // language: english | french | german | italian | spanish (restart)
     float uiScale = 0.0f;                        // settings_ui_scale: 0 = auto (by window height), else 0.75 .. 2.5
+    float modernTextScale = 1.0f;                // modern UI font sizes, independent of the F1 layout scale
     // inventory_screen: the Tab screen. native = the original screen; modern = the host-drawn full-screen menu
     // (runtime/gameui, drawn by the overlay; applied live through ISettingsHost::applyGeneral).
     InventoryScreen inventoryScreen = InventoryScreen::Native;

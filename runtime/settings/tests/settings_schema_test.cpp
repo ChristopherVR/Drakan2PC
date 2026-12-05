@@ -143,6 +143,8 @@ void testCoverage() {
     CHECK(keys.count("input.keyboard.directional_attack"));
     // Scopes: the overlay's own size and free size field are overlay only; the link switch is modern only.
     CHECK(sc.find("general.settings_ui_scale")->scope == gameui::SettingScope::OverlayOnly);
+    CHECK(sc.find("general.modern_text_scale"));
+    CHECK(sc.find("subtitles.dialogue_scale"));
     CHECK(sc.find(kKeyWindowCustom)->scope == gameui::SettingScope::OverlayOnly);
     CHECK(sc.find(kKeyLinkSensitivity)->scope == gameui::SettingScope::ModernOnly);
     // Restart marks and risky rows.

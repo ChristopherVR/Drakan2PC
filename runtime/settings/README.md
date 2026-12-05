@@ -90,6 +90,8 @@ set per build; `video.world_rate` always requires a restart because it is read a
 | `[general] ui_prompts` | keyboard | Button prompts | restart | **new key**: `keyboard`, `xbox`, `ps5` or `ps2` (Xbox / PS5 name that pad's buttons in the game's text and in the PC menus; the existing switch is env `DRAKAN_UI_PROMPTS=0`) |
 | `[general] language` | english | Language | restart | **new key**: `english\|french\|german\|italian\|spanish` |
 | `[general] settings_ui_scale` | auto | Menu size | live | **new key**, `auto` or 0.75..2.5 |
+| `[general] modern_text_scale` | 1.0 | Gameplay > Modern UI text size | next open | 0.75 to 1.40. Scales the modern UI font sizes after applying the active UI skin. |
+| `[subtitles] dialogue_scale` | 1.0 | Gameplay > Subtitles > Dialogue subtitle size | live | 0.75 to 1.40. Scales the guest bitmap dialogue text and background. |
 | `[general] inventory_screen` | native | Gameplay > Inventory screen | next open | **new key**: `native` (original Tab screen) or `modern` (host-drawn screen, `runtime/gameui`) |
 | `[general] pause_menu` | native | Gameplay > Pause menu | next Esc | **new key**: `native` (the game's pause page) or `modern` (host-drawn `gameui::PauseScreen`, `docs/reference/mouse-menus.md` section 14) |
 | `[general] dual_wield` | 0 | Gameplay > Combat > Dual wielding | next weapon used | **new key**: a second one-handed weapon goes to Rynn's left hand (`drakan_dual_wield`, `docs/reference/combat-controls.md` "Dual wielding") |

@@ -435,6 +435,24 @@ static void testSaveMinimalDiff() {
     CHECK(!contains(b, "\r")); // LF file stays LF
 }
 
+static void testTextSizes() {
+    SettingsStore store;
+    store.loadFromText("[general]\nmodern_text_scale = 1.25\n[subtitles]\nsize = 2\ndialogue_scale = 1.15\n", "");
+    Settings edited = store.loaded();
+    CHECK_EQ(edited.general.modernTextScale, 1.25f);
+    CHECK_EQ(edited.subtitles.dialogueScale, 1.15f);
+    CHECK_EQ(edited.subtitles.size, 2.0f);
+    edited.subtitles.dialogueScale = 1.4f;
+    std::string game, input;
+    store.render(edited, game, input);
+    store.loadFromText(game, input);
+    CHECK_EQ(store.loaded().subtitles.dialogueScale, 1.4f);
+    CHECK_EQ(store.loaded().general.modernTextScale, 1.25f);
+    CHECK(resetPageDefaults(edited, store.defaults(), "gameplay"));
+    CHECK_EQ(edited.subtitles.dialogueScale, 1.0f);
+    CHECK_EQ(edited.general.modernTextScale, 1.0f);
+}
+
 static void testBindings() {
     {
         SettingsStore debug;
@@ -1177,6 +1195,7 @@ int main(int argc, char** argv) {
     testLoad();
     testWorldRate();
     testSaveMinimalDiff();
+    testTextSizes();
     testBindings();
     testControllerSchemes();
     testRebindConflicts();

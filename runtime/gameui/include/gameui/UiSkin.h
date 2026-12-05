@@ -52,6 +52,9 @@ std::string formatSkinColor(Color c);
 void setUiSkin(UiSkin skin);
 const UiSkin& activeUiSkin();
 
+// Scales the font sizes of newly constructed themes, after applying the active skin.
+void setModernTextScale(float scale);
+
 // Skin string for `key`, else `def`. The pointer lives as long as the process.
 const char* skinText(const std::string& key, const char* def);
 float skinNumber(const char* key, float def);

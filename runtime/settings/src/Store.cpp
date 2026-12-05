@@ -228,6 +228,13 @@ const std::vector<Field>& fields() {
                  s.general.uiScale = x;
          },
          "size of the F1 settings menu: auto (by window height) or 0.75 .. 2.5"},
+        {"general", "modern_text_scale", false, GETF(general.modernTextScale, "%.2f"),
+         [](Settings& s, const std::string& v) {
+             float x;
+             if (s2f(v, x))
+                 s.general.modernTextScale = std::clamp(x, 0.75f, 1.4f);
+         },
+         "text size in modern menus and HUD: 0.75 .. 1.40"},
         {"general", "inventory_screen", false,
          [](const Settings& s) { return std::string(toIni(s.general.inventoryScreen)); },
          [](Settings& s, const std::string& v) {
@@ -993,6 +1000,7 @@ std::string settingLabel(const std::string& key) {
         {"general.language", "Language"},
         {"general.cpu_affinity", "CPU cores"},
         {"general.settings_ui_scale", "Settings menu size"},
+        {"general.modern_text_scale", "Modern UI text size"},
         {"general.inventory_screen", "Inventory screen"},
         {"general.pause_menu", "Pause menu"},
         {"general.show_issue_reporting", "Show Report an Issue"},
