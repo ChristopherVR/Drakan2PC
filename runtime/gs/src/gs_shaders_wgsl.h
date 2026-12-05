@@ -43,6 +43,7 @@ const F_CCLAMP = 131072u;
 const F_FBA = 262144u;
 const F_FB16 = 524288u;
 const F_TEXRT = 4194304u;
+const F_PROJECTED_SHADOW = 33554432u;
 
 struct VSIn {
     @location(0) pf: vec4f,
@@ -194,6 +195,20 @@ fn sampleRT(uv: vec2f, lin: bool) -> vec4f {
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
+fn projectedShadowTap(uv: vec2f) -> vec4f {
+    let size = vec2f(f32(cb.b.y), f32(cb.b.z));
+    let edge = min(uv, size - uv);
+    let coverage = clamp(min(edge.x, edge.y) + 0.5, 0.0, 1.0);
+    return textureSampleLevel(TexA, SmpLin, (cb.src.xy + clamp(uv, vec2f(0.5), size - 0.5)) * cb.src.zw, 0.0) * coverage;
+}
+
+fn sampleProjectedShadow(uv: vec2f, duvdx: vec2f, duvdy: vec2f) -> vec4f {
+    let radius = clamp(0.25 * (abs(duvdx) + abs(duvdy)), vec2f(1.0), vec2f(6.0));
+    return 0.25 * (projectedShadowTap(uv - radius) + projectedShadowTap(uv + radius) +
+                   projectedShadowTap(uv + vec2f(radius.x, -radius.y)) +
+                   projectedShadowTap(uv + vec2f(-radius.x, radius.y)));
+}
+
 fn sampleMip(uv: vec2f, l0in: f32, mag: bool, mxl: u32, mmag: u32, mmin: u32, lin: bool) -> vec4f {
     let useMip = (!mag) && mmin >= 2u && mxl > 0u;
     let mipLin = (!mag) && (mmin == 3u || mmin == 5u) && mxl > 0u;
@@ -222,6 +237,7 @@ fn sampleTexture(uv: vec2f, q: f32, flags: u32, duvdx: vec2f, duvdy: vec2f) -> v
     let mag = lodB < 0.0;
     var lin = select(mmin == 1u || mmin >= 4u, mmag == 1u, mag);
     if (cb.e.y > 0.5) { lin = cb.e.y > 1.5; }
+    if ((flags & F_PROJECTED_SHADOW) != 0u) { return sampleProjectedShadow(uv, duvdx, duvdy); }
     if ((flags & F_TEXRT) != 0u) { return sampleRT(uv, lin); }
     // hd_texture_mips: the level of an N times larger copy on its own texels (gs_shaders.h)
     let hdShift = select(0.0, cb.f.w, ((cb.d.x >> 13u) & 1u) != 0u);

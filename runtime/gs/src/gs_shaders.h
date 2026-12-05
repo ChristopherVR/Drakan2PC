@@ -37,6 +37,7 @@ cbuffer CB : register(b0)
 #define F_FBA   (1u<<18)
 #define F_FB16  (1u<<19)
 #define F_TEXRT (1u<<22)
+#define F_PROJECTED_SHADOW (1u<<25)
 #define F_BILIN (1u<<23)
 
 Texture2D<float4> TexA : register(t0);
@@ -188,6 +189,7 @@ float4 sampleTexture(float2 uv, float q, uint flags, float2 duvdx, float2 duvdy)
     bool lin = mag ? (mmag == 1u) : (mmin == 1u || mmin >= 4u);
     if (cb_e.y > 0.5) lin = cb_e.y > 1.5; // user override: 1 = point, 2 = bilinear
 #if !defined(TERRAIN_REPEAT_FILTER)
+    if ((flags & F_PROJECTED_SHADOW) != 0u) return sampleProjectedShadow(uv, duvdx, duvdy);
     if ((flags & F_TEXRT) != 0u) return sampleRT(uv, lin);
 #endif
     // hd_texture_mips (cb_d.x bit 13, set for mip-mapped draws of an N times larger HD / upscaled copy): the mip level

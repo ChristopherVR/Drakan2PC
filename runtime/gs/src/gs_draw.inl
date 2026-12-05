@@ -1011,8 +1011,15 @@ void GSR_IMPL::buildConstants(Draw& d) {
         fl |= PF_FBA;
     if (d.is16)
         fl |= PF_FB16;
-    if (haveTex && tb.isRT)
+    if (haveTex && tb.isRT) {
         fl |= PF_TEXRT;
+        // The native character projector samples a 128 x 128 CT32 silhouette onto the scene with depth writes masked.
+        constexpr uint64_t kShadowMask = 2 | (7 << 12) | (7 << 16) | (1 << 20); // TBW, PSM, TW, TH, TCC, TFX
+        if (engineWorldOpen && rt->w >= 480 && d.zmsk && s.test == 0x5002d && s.alpha == 0x44 && s.clamp == 5 &&
+            (s.flags & (DF_TME | DF_ABE | DF_FST | DF_SPRITE)) == (DF_TME | DF_ABE) &&
+            bitsOf(s.tex0, 14, 23) == kShadowMask)
+            fl |= PF_PROJECTED_SHADOW;
+    }
     k.a[0] = fl;
     k.a[1] = (uint32_t)bitsOf(s.test, 4, 8);
     k.a[2] = d.A | (d.B << 2) | (d.C << 4) | (d.D << 6);

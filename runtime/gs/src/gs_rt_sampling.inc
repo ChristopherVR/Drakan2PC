@@ -77,4 +77,23 @@ float4 sampleRT(float2 uv, bool lin)
     // TEXA/AEM is nonlinear: expand individual texels before interpolation.
     return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
 }
+
+float4 projectedShadowTap(float2 uv)
+{
+    // A projected receiver can extend outside the silhouette's view. The mask has no coverage there.
+    float2 size = float2(cb_b.y, cb_b.z);
+    float2 edge = min(uv, size - uv);
+    float coverage = saturate(min(edge.x, edge.y) + 0.5);
+    return TexA.SampleLevel(SmpLin, (cb_src.xy + clamp(uv, 0.5, size - 0.5)) * cb_src.zw, 0) * coverage;
+}
+
+float4 sampleProjectedShadow(float2 uv, float2 duvdx, float2 duvdy)
+{
+    // A grazing receiver can compress many mask texels into one pixel. Integrate a bounded footprint so thin
+    // silhouette details stay visible across subpixel changes in the receiver's projection.
+    float2 radius = clamp(0.25 * (abs(duvdx) + abs(duvdy)), 1.0, 6.0);
+    return 0.25 * (projectedShadowTap(uv - radius) + projectedShadowTap(uv + radius) +
+                   projectedShadowTap(uv + float2(radius.x, -radius.y)) +
+                   projectedShadowTap(uv + float2(-radius.x, radius.y)));
+}
 )HLSL"
