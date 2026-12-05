@@ -1,5 +1,7 @@
 // Temporal/neural world passes: world entry and resolve, depth stretch, object motion, upscaler setup.
 #include "d3d11_backend_impl.h"
+#include "ambient_occlusion.h"
+#include "shader_cache.h"
 #include <cstddef>
 
 namespace gsr {
@@ -562,6 +564,63 @@ bool D3D11Backend::Impl::prepareObjectMotion(RT& rt, const GsDrawState& s, const
     return true;
 }
 
+void D3D11Backend::Impl::drawAmbientOcclusion(RT& rt) {
+    const auto& cam = rt.neuralCamera;
+    const uint32_t w = rt.wgeom.renderW, h = rt.wgeom.renderH;
+    ambient_occlusion::Constants k{};
+    if (cam.frameWidth > rt.w || cam.frameHeight > rt.h ||
+        !ambient_occlusion::setup(k, cfg.ambientOcclusion, cam, rt.neuralXY, rt.neuralZmax, w, h, rt.wjx, rt.wjy))
+        return;
+    DepthBuf* depth = getDepth(rt.neuralDepth, rt.w, rt.h);
+    if (!depth || !depth->srv)
+        return;
+    if (!ambientOcclusionTried) {
+        ambientOcclusionTried = true;
+        ComPtr<ID3DBlob> bytecode, error;
+        const auto& source = ambient_occlusion::hlsl;
+        if (SUCCEEDED(shader_compile::compile(source, sizeof(source) - 1, "ambient_occlusion", nullptr, "main",
+                                              "ps_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, &bytecode, &error))) {
+            dev->CreatePixelShader(bytecode->GetBufferPointer(), bytecode->GetBufferSize(), nullptr,
+                                   &psAmbientOcclusion);
+        }
+        if (!psAmbientOcclusion)
+            std::fprintf(stderr, "[ambient-occlusion] D3D11 shader unavailable: %s\n",
+                         error ? static_cast<const char*>(error->GetBufferPointer()) : "could not create pixel shader");
+    }
+    if (!psAmbientOcclusion)
+        return;
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (FAILED(map(cbPresent.Get(), D3D11_MAP_WRITE_DISCARD, mapped, "ambient occlusion constants")))
+        return;
+    std::memcpy(mapped.pData, &k, sizeof(k));
+    ctx->Unmap(cbPresent.Get(), 0);
+    ctx->OMSetRenderTargets(1, rt.rtv.GetAddressOf(), nullptr);
+    ctx->OMSetDepthStencilState(nullptr, 0);
+    ctx->OMSetBlendState(getBlendState(true, D3D11_BLEND_OP_ADD, D3D11_BLEND_ONE, D3D11_BLEND_INV_SRC_ALPHA, 0x7),
+                         nullptr, 0xffffffffu);
+    const D3D11_VIEWPORT vp{0, 0, static_cast<float>(w), static_cast<float>(h), 0, 1};
+    const D3D11_RECT clip{0, 0, static_cast<LONG>(w), static_cast<LONG>(h)};
+    ctx->RSSetViewports(1, &vp);
+    ctx->RSSetScissorRects(1, &clip);
+    ctx->RSSetState(rast.Get());
+    ctx->IASetInputLayout(nullptr);
+    ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    ctx->VSSetShader(vsFull.Get(), nullptr, 0);
+    ctx->PSSetShader(psAmbientOcclusion.Get(), nullptr, 0);
+    ctx->PSSetConstantBuffers(0, 1, cbPresent.GetAddressOf());
+    ctx->PSSetShaderResources(0, 1, depth->srv.GetAddressOf());
+    ctx->Draw(3, 0);
+    ambient_occlusion::noteApplied(lastAppliedOcclusion, cfg.ambientOcclusion, k);
+    ID3D11ShaderResourceView* none = nullptr;
+    ctx->PSSetShaderResources(0, 1, &none);
+    ctx->OMSetRenderTargets(0, nullptr, nullptr);
+    rt.dirty = true;
+    ++rt.writes;
+    rt.dy0 = 0;
+    rt.dy1 = std::max(rt.dy1, cam.frameHeight);
+    rt.copyValid = false;
+}
+
 void D3D11Backend::Impl::finalizeNeuralWorld(RT& rt) {
     foreignContext(); // its passes and the upscaler use the context, partly through their own pointers
     CpuProfile::Scope profile(cpuProfile, CpuProfile::TemporalResolve);
@@ -569,6 +628,8 @@ void D3D11Backend::Impl::finalizeNeuralWorld(RT& rt) {
         return;
     GpuPassTimer::Scope gpuPass(gpuPasses, gpupass::Pass::Guides);
     rt.neuralState = 2;
+    if (cfg.ambientOcclusion != AmbientOcclusion::Off)
+        drawAmbientOcclusion(rt);
     bool wantNR = neuralEnabled;
     // Pose correspondence has independent immutable inputs. Do it here while the builder
     // finishes reconstructing the current world's surfaces.

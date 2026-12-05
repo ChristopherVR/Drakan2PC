@@ -275,6 +275,7 @@ constexpr Entry kEntries[] = {
      "1 = steep mountain faces take their ground texture from the side instead of from above, so it is not stretched "
      "into streaks; patches of grass and rock on such faces then sit elsewhere than in the original picture "
      "(Direct3D 11 renderer); 0 = as before (env GSR_TERRAIN_CLIFFS)"},
+    {"video", "ambient_occlusion", "off", "screen-space ambient occlusion: off | ssao | hbao"},
     {"video", "material_detail", "off",
      "relief shading inside HD textures from the material maps in texture_dir/materials (Direct3D 11 renderer): off = "
      "the picture exactly as before | hard = terrain, stone, wood, metal | all = also characters and foliage (env "

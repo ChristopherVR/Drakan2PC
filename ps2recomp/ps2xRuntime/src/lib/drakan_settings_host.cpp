@@ -367,6 +367,8 @@ struct DrakanSettingsHost final : CommonSettingsHost {
             drakan_dlss::setNeuralResolution(n.dlssNeuralResolution);
         if (n.dlssNeural != p.dlssNeural)
             drakan_dlss::setNeural(n.dlssNeural);
+        if (n.ambientOcclusion != p.ambientOcclusion)
+            g_gs->setAmbientOcclusion(gsr::ambientOcclusionFromName(n.ambientOcclusion));
         if (n.modernWater != p.modernWater || n.rayReflections != p.rayReflections || n.rayShadows != p.rayShadows ||
             n.rayGlobalIllumination != p.rayGlobalIllumination) {
             // One setter carries all four: a set environment variable keeps deciding its own effect (as at start,

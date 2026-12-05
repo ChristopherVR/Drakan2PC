@@ -417,6 +417,10 @@ void displayPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& e
         .needs = "Needs material detail.";
     b.toggle("video.texture_dump", "Texture dump",
              "Write every decoded texture to disk. For texture artists; costs performance.", false, caps.textureDump);
+    b.choice("video.ambient_occlusion", "Ambient occlusion",
+             "Darkens contact areas and corners using visible scene depth. HBAO samples the horizon in several "
+             "directions and costs more than SSAO.",
+             {{"off", "Off"}, {"ssao", "SSAO"}, {"hbao", "HBAO"}});
 
     pg.sections.push_back({"Ray tracing", {}});
     b.sec = &pg.sections.back();

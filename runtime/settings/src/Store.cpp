@@ -540,6 +540,12 @@ const std::vector<Field>& fields() {
          "DLSS 5)"},
         {"video", "dlss_sharpness", false, GETF(video.dlssSharpness, "%.2f"), SETF(video.dlssSharpness),
          "optional extra sharpening of the DLSS image, 0 .. 1"},
+        {"video", "ambient_occlusion", false, GETS(video.ambientOcclusion),
+         [](Settings& s, const std::string& v) {
+             const std::string mode = lower(trim(v));
+             s.video.ambientOcclusion = mode == "ssao" || mode == "hbao" ? mode : "off";
+         },
+         "screen-space ambient occlusion: off | ssao | hbao"},
         {"video", "modern_water", false, GETB(video.modernWater), SETB(video.modernWater),
          "water shading on native water layers; requires DXR 1.1"},
         {"video", "ray_reflections", false, GETB(video.rayReflections), SETB(video.rayReflections),

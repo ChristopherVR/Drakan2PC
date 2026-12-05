@@ -72,6 +72,7 @@ struct VideoSettings {
     float dlssSharpness = 0.0f;      // dlss_sharpness: 0 .. 1 optional post sharpen of the upscaled 3D image
     bool modernWater = false;
     bool rayReflections = false;
+    std::string ambientOcclusion = "off";
     bool rayShadows = false;
     bool rayGlobalIllumination = false;
     bool polyNearClip = true; // poly_near_clip: clip effect polygons at the camera (fixes streaks and flashes)

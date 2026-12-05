@@ -545,6 +545,10 @@ struct D3D11Backend::Impl {
     ComPtr<ID3D11Buffer> motionVb;
     uint32_t motionVbCapacity = 0, motionVbOffset = 0, motionVbDrawOffset = 0; // ring: NO_OVERWRITE appends
     ComPtr<ID3D11PixelShader> psHw, psSb, psDisplay, psBlit, psBlitPt, psPresent, psCopyRGBA, psStretchDepth;
+    ComPtr<ID3D11PixelShader> psAmbientOcclusion;
+    bool ambientOcclusionTried = false;
+    AmbientOcclusion lastAppliedOcclusion = AmbientOcclusion::Off;
+    void drawAmbientOcclusion(RT& rt);
     ComPtr<ID3D11PixelShader> psHwSimple, psSbSimple, psHwSnow, psSbSnow;
     ComPtr<ID3D11PixelShader> psHwTerrainRepeat, psSbTerrainRepeat;
     static constexpr uint32_t kTerrainRepeatFilter = 1u << 30;

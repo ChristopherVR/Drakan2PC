@@ -94,9 +94,9 @@ public:
         }
         require(Feature::Subtitles, {"subtitles.narration", "subtitles.size"});
 #if defined(PS2X_HAVE_GSR)
-        require(Feature::SceneHooks, {"subtitles.dialogue_scale"});
+        require(Feature::SceneHooks, {"subtitles.dialogue_scale", "video.ambient_occlusion"});
 #else
-        c.unavailableSettings.insert("subtitles.dialogue_scale");
+        c.unavailableSettings.insert({"subtitles.dialogue_scale", "video.ambient_occlusion"});
 #endif
         require(Feature::SceneHooks, {"video.dlss", "video.dlss_neural", "video.dlss_neural_resolution",
                                       "video.dlss_preset", "video.dlss_sharpness", "video.ray_shadows", "video.ray_gi",

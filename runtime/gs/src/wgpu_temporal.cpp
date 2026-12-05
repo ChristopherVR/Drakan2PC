@@ -7,6 +7,7 @@
 // previous clip), clamps it to the current 3x3 neighbourhood in YCoCg and blends it with the current pixel; the result
 // is written back into the target and becomes the next history.
 #include "guide_camera.h"
+#include "ambient_occlusion.h"
 #include "wgpu_backend_impl.h"
 
 #include <algorithm>
@@ -112,7 +113,8 @@ void WgpuBackend::Impl::enterTemporalWorld(RT& rt, uint32_t zbp, float zmax, uin
     rt.wjx = rt.wjy = 0;
     rt.wgeom = {rt.w, rt.h, rt.w * scale, rt.h * scale}; // full resolution: a world draw is scaled like any other
     // One history (and one ray-traced world): the first full world target of an epoch owns it.
-    if ((!upMode && !modernWater && !rayShadows && !rayReflections && !rayGlobalIllumination) ||
+    if ((!upMode && !modernWater && !rayShadows && !rayReflections && !rayGlobalIllumination &&
+         cfg.ambientOcclusion == AmbientOcclusion::Off) ||
         (taaOwnerEpoch == motionEpoch && taaOwner != &rt)) {
         rt.neuralState = 2;
         return;
@@ -147,12 +149,60 @@ void WgpuBackend::Impl::enterTemporalWorld(RT& rt, uint32_t zbp, float zmax, uin
     rt.temporalSR = true;    // world draws carry the jitter
 }
 
+void WgpuBackend::Impl::drawAmbientOcclusion(RT& rt) {
+    const auto& cam = rt.neuralCamera;
+    const uint32_t w = cam.frameWidth * scale, h = cam.frameHeight * scale;
+    ambient_occlusion::Constants k{};
+    if (cam.frameWidth > rt.w || cam.frameHeight > rt.h ||
+        !ambient_occlusion::setup(k, cfg.ambientOcclusion, cam, rt.neuralXY, rt.neuralZmax, w, h, rt.wjx, rt.wjy))
+        return;
+    DepthBuf* depth = getDepth(rt.neuralDepth, rt.w, rt.h);
+    if (!depth || !depth->tex)
+        return;
+    if (!ambientOcclusionTried) {
+        ambientOcclusionTried = true;
+        rhi::ProgramDesc desc;
+        desc.wgsl = ambient_occlusion::wgsl;
+        desc.uniformSlots = desc.textureSlots = desc.unfilterableMask = 1;
+        desc.vertexInput = false;
+        desc.label = "ambient occlusion";
+        std::string error;
+        progAmbientOcclusion = gpu->createProgram(desc, &error);
+        if (!progAmbientOcclusion)
+            std::fprintf(stderr, "[ambient-occlusion] WebGPU shader unavailable: %s\n", error.c_str());
+    }
+    if (!progAmbientOcclusion)
+        return;
+    rhi::BlendState blend;
+    blend.enable = true;
+    blend.dst = rhi::BlendFactor::OneMinusSrcAlpha;
+    blend.writeMask = 0x7;
+    gpu->setTargets(rt.tex.get(), nullptr, 0);
+    gpu->setProgram(progAmbientOcclusion.get());
+    gpu->setBlend(blend);
+    gpu->setDepth({});
+    gpu->setTopology(rhi::Topology::TriangleList);
+    gpu->setViewport(0, 0, static_cast<float>(w), static_cast<float>(h));
+    gpu->setScissor({0, 0, w, h});
+    gpu->setUniforms(0, &k, sizeof(k));
+    gpu->setTexture(0, depth->tex.get());
+    gpu->drawNoInput(3);
+    ambient_occlusion::noteApplied(lastAppliedOcclusion, cfg.ambientOcclusion, k);
+    rt.dirty = true;
+    ++rt.writes;
+    rt.dy0 = 0;
+    rt.dy1 = std::max(rt.dy1, cam.frameHeight);
+    rt.copyValid = false;
+}
+
 void WgpuBackend::Impl::finalizeNeuralWorld(RT& rt) {
     if (rt.neuralState != 1)
         return;
     rt.neuralState = 2;
     const bool jittered = rt.temporalSR;
     rt.temporalSR = false;
+    if (cfg.ambientOcclusion != AmbientOcclusion::Off)
+        drawAmbientOcclusion(rt);
     // The ray pass works on this frame's (jittered) world; the temporal AA then accumulates its result.
     if (modernWater || rayShadows || rayReflections || rayGlobalIllumination)
         traceWorld(rt, jittered);

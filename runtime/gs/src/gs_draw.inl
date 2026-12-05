@@ -788,7 +788,8 @@ void GSR_IMPL::worldPhase(Draw& d) {
         rt->w >= sceneCamera.frameWidth && rt->h >= sceneCamera.frameHeight && zte && ztst >= 2 &&
         !(s.flags & DF_SPRITE))
         rt->worldEpoch = motionEpoch;
-    if (neuralEnabled || upMode || modernWater || rayShadows || rayReflections || rayGlobalIllumination) {
+    if (neuralEnabled || upMode || modernWater || rayShadows || rayReflections || rayGlobalIllumination ||
+        cfg.ambientOcclusion != AmbientOcclusion::Off) {
         const bool worldCamera =
             !neuralWorldClosed &&
             (sceneCamera.flags &

@@ -330,6 +330,10 @@ void WgpuBackend::Impl::applyLive(const LiveSettings& ls) {
         changeScale(ls.scale);
     if (ls.mask & L::F_UPSCALE)
         setUpscale(ls.upMode, ls.upPreset, ls.upSharp);
+    if (ls.mask & L::F_AMBIENT_OCCLUSION) {
+        cfg.ambientOcclusion = ls.ambientOcclusion;
+        taaReset = true;
+    }
     if (ls.mask & L::F_WATER) {
         if (ls.modernWater || ls.rayShadows || ls.rayReflections || ls.rayGlobalIllumination)
             startRayPrewarm(); // compile the ray programs now, not inside the first world frame

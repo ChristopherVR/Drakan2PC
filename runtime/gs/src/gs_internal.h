@@ -170,6 +170,7 @@ struct LiveSettings {
         F_MATERIAL = 1u << 23,
         F_PAUSE_HUD = 1u << 24,
         F_HWFILTER = 1u << 25,
+        F_AMBIENT_OCCLUSION = 1u << 26,
     };
     uint32_t mask = 0;
     bool terrainDetail = false, terrainCliffs = false;
@@ -193,6 +194,7 @@ struct LiveSettings {
     bool neural = false;
     bool neuralRender = false; // F_NEURAL_RES: NR on the reduced raster before SR
     bool modernWater = false, rayReflections = false, rayShadows = false, rayGlobalIllumination = false;
+    AmbientOcclusion ambientOcclusion = AmbientOcclusion::Off;
 };
 
 // process wide texture hash exclusion list (gsr::excludeTextureHash)

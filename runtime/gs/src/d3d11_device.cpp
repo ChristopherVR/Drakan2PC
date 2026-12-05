@@ -793,6 +793,16 @@ void D3D11Backend::Impl::applyLive(const LiveSettings& ls) {
         changeScale(ls.scale);
     if (ls.mask & L::F_UPSCALE)
         setUpscale(ls.upMode, ls.upPreset, ls.upSharp);
+    if (ls.mask & L::F_AMBIENT_OCCLUSION) {
+        if (cfg.ambientOcclusion == AmbientOcclusion::Off && ls.ambientOcclusion != AmbientOcclusion::Off) {
+            discardTemporalWorlds();
+            depths.clear(); // recreate cached depth targets with shader-readable views
+        }
+        cfg.ambientOcclusion = ls.ambientOcclusion;
+        neuralReset = true;
+        if (combinedSr)
+            combinedSr->reset();
+    }
     if (ls.mask & L::F_WATER) {
         if (ls.modernWater || ls.rayShadows || ls.rayReflections || ls.rayGlobalIllumination)
             startRayPrewarm(); // build the ray tracing device now, not inside the first world frame

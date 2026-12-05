@@ -188,7 +188,7 @@ struct Renderer::Impl {
         if (ls.mask & LiveSettings::F_FLICKER)
             cfg.flickerFilter = ls.flicker;
         if (ls.mask & (LiveSettings::F_SCALE | LiveSettings::F_UPSCALE | LiveSettings::F_NEURAL |
-                       LiveSettings::F_WATER | LiveSettings::F_NEURAL_RES))
+                       LiveSettings::F_WATER | LiveSettings::F_NEURAL_RES | LiveSettings::F_AMBIENT_OCCLUSION))
             flushBatch();
         backend->applyLive(ls);
         stats.liveApplied++;
@@ -2883,6 +2883,12 @@ void Renderer::setWaterRendering(bool water, bool reflections, bool shadows, boo
 bool Renderer::waterRenderingAvailable(std::string& status) const {
     std::lock_guard<std::recursive_mutex> lock(m_impl->mtx);
     return m_impl->backend->waterRenderingAvailable(status);
+}
+void Renderer::setAmbientOcclusion(AmbientOcclusion mode) {
+    m_impl->queue([&](LiveSettings& settings) {
+        settings.mask |= LiveSettings::F_AMBIENT_OCCLUSION;
+        settings.ambientOcclusion = mode;
+    });
 }
 std::string Renderer::waterRenderingStatus() const {
     std::lock_guard<std::recursive_mutex> lock(m_impl->mtx);

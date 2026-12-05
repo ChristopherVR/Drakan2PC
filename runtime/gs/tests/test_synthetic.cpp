@@ -2826,6 +2826,63 @@ static void mipChainLimitTest(Config cfg, uint32_t upscale) {
         expectTrue(gs->stats().texUpscaled > 0, "upscaled copies built for the clamped chains");
 }
 
+static void ambientOcclusionTest(Config cfg) {
+    cfg.scale = 1;
+    for (const auto mode : {AmbientOcclusion::Off, AmbientOcclusion::Ssao, AmbientOcclusion::Hbao}) {
+        cfg.ambientOcclusion = mode;
+        auto gs = Renderer::create(cfg);
+        expectTrue(gs != nullptr, "ambient occlusion renderer");
+        if (!gs)
+            return;
+        SceneGuideCamera camera{};
+        camera.flags = SceneGuideCamera::Valid | SceneGuideCamera::World | SceneGuideCamera::HaveViewport |
+                       SceneGuideCamera::InfiniteFar;
+        camera.frameWidth = camera.frameHeight = 512;
+        camera.projectionScale[0] = camera.projectionScale[1] = 1;
+        camera.viewportScale[0] = camera.viewportScale[1] = 16.0f * 400;
+        camera.viewportScale[2] = 268435456.0f;
+        camera.viewportOffset[0] = camera.viewportOffset[1] = 16.0f * (2048 + 256);
+        gs->noteSceneCamera(camera);
+
+        Gif world;
+        world.ad({{FRAME_1, 8ull << 16},
+                  {ZBUF_1, 140ull},
+                  {XYOFFSET_1, kOfs},
+                  {SCISSOR_1, 511ull << 16 | 511ull << 48},
+                  {PRMODECONT, 1},
+                  {COLCLAMP, 1},
+                  {TEST_1, mkTest(0, 1, 0, 0, 0, 0, 1, 2)}});
+        auto plane = [&](int left, int right, uint32_t z) {
+            world.tag(4, true, true, mkPrim(4, 0, 0, 0, 0, 0), 0, 2, 0x51);
+            for (unsigned i = 0; i < 4; ++i) {
+                world.qw(180 | (180ull << 32), 180 | (128ull << 32));
+                world.qw(xy(i & 1 ? right : left, i & 2 ? 512 : 0), z);
+            }
+        };
+        plane(0, 256, 34359738);
+        plane(256, 512, 37145663);
+        gs->submitGifPacket(GifPath::Path3, world.d.data(), static_cast<uint32_t>(world.d.size()));
+        camera = {};
+        camera.flags = SceneGuideCamera::EndWorld;
+        gs->noteSceneCamera(camera);
+
+        Gif hud;
+        hud.ad({{ZBUF_1, 140ull | (1ull << 32)}, {TEST_1, mkTest(0, 1, 0, 0, 0, 0, 0, 1)}});
+        sprite(hud, 238, 290, 255, 307, 240, 40, 50, 128, 0, static_cast<int>(mkPrim(6, 0, 0, 0, 0, 0)));
+        gs->submitGifPacket(GifPath::Path3, hud.d.data(), static_cast<uint32_t>(hud.d.size()));
+        Image image;
+        if (!gs->captureFramebuffer(0, 8, 0, 512, 512, image)) {
+            expectTrue(false, "ambient occlusion readback");
+            continue;
+        }
+        expectPixel(image, 80, 248, 180, 180, 180, 1, "open surface keeps its colour");
+        expectPixel(image, 247, 298, 240, 40, 50, 1, "post-world HUD keeps its colour");
+        const uint8_t contact = image.rgba[(248 * image.width + 248) * 4];
+        expectTrue(mode == AmbientOcclusion::Off ? contact == 180 : contact < 175 && contact > 100,
+                   "ambient occlusion darkens the depth step");
+    }
+}
+
 int main(int argc, char** argv) {
     // --device-loss-only [--device-loss-site <site>]: the forced-loss case alone (deviceLossTest). The switches are
     // set before the first renderer reads them.
@@ -2913,6 +2970,11 @@ int main(int argc, char** argv) {
         std::printf("%d checks, %d failed\n", g_checks, g_fail);
         return g_fail ? 1 : 0;
     }
+    for (int i = 1; i < argc; ++i)
+        if (!std::strcmp(argv[i], "--ambient-occlusion-only")) {
+            ambientOcclusionTest(cfg);
+            return g_fail ? 1 : 0;
+        }
     for (int i = 1; i < argc; ++i)
         if (!std::strcmp(argv[i], "--save-preview-only")) {
             std::filesystem::create_directories(outDir);
@@ -3166,6 +3228,7 @@ int main(int argc, char** argv) {
     hudClusterTest(cfg);
     hudAtlasBilinearTest(cfg);
     loadingCanvasTest(cfg);
+    ambientOcclusionTest(cfg);
     mipChainLimitTest(cfg, 1);
     mipChainLimitTest(cfg, 4);
 

@@ -792,6 +792,8 @@ std::unique_ptr<GsrBridge> GsrBridge::create(void* parentHwnd, GSRegisters* priv
 
     // ---- settings (drakan.ini [video], environment variables override) ----
     gsr::Config cfg;
+    cfg.ambientOcclusion =
+        gsr::ambientOcclusionFromName(drakan_cfg::getString("video", "ambient_occlusion", nullptr, "off"));
     {
         const drakan_win::Surface surf = drakan_win::surface();
         cfg.hwnd = surf.window;

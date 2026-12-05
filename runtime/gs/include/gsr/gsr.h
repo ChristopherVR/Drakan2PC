@@ -10,9 +10,20 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace gsr {
+
+enum class AmbientOcclusion : uint32_t { Off, Ssao, Hbao };
+
+constexpr AmbientOcclusion ambientOcclusionFromName(std::string_view name) {
+    if (name == "ssao")
+        return AmbientOcclusion::Ssao;
+    if (name == "hbao")
+        return AmbientOcclusion::Hbao;
+    return AmbientOcclusion::Off;
+}
 
 enum class GifPath : uint32_t {
     Path1 = 0, // VU1 XGKICK
@@ -46,6 +57,7 @@ struct ClutEvent // a CLUT was loaded into the CLUT buffer
 };
 
 struct Config {
+    AmbientOcclusion ambientOcclusion = AmbientOcclusion::Off;
     // The GS backend: Auto = WebGPU when the build has it (every platform), else Direct3D 11 (Windows builds have
     // both).
     enum class Api : uint8_t { Auto, D3D11, WebGpu } api = Api::Auto;
@@ -380,6 +392,7 @@ public:
     void setNeuralResolution(bool renderResolution);
     void setWaterRendering(bool modernWater, bool rayReflections, bool rayShadows = false,
                            bool rayGlobalIllumination = false);
+    void setAmbientOcclusion(AmbientOcclusion mode);
     bool waterRenderingRequested() const;
     bool sceneModelsRequested() const;
     // The requested snapshot only feeds object motion: the capture may leave out instances that stand still

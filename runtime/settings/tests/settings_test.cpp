@@ -453,6 +453,18 @@ static void testTextSizes() {
     CHECK_EQ(edited.general.modernTextScale, 1.0f);
 }
 
+static void testAmbientOcclusion() {
+    SettingsStore store;
+    store.loadFromText("[video]\nambient_occlusion = SSAO\n", "");
+    CHECK_EQ(store.loaded().video.ambientOcclusion, "ssao");
+    Settings edited = store.loaded();
+    edited.video.ambientOcclusion = "hbao";
+    std::string game, input;
+    store.render(edited, game, input);
+    store.loadFromText(game, input);
+    CHECK_EQ(store.loaded().video.ambientOcclusion, "hbao");
+}
+
 static void testBindings() {
     {
         SettingsStore debug;
@@ -1196,6 +1208,7 @@ int main(int argc, char** argv) {
     testWorldRate();
     testSaveMinimalDiff();
     testTextSizes();
+    testAmbientOcclusion();
     testBindings();
     testControllerSchemes();
     testRebindConflicts();

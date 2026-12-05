@@ -386,6 +386,12 @@ Restart the game after changing them. D3D11 and WebGPU apply the adjustments to 
 window blit, before the host interface is drawn. Brightness multiplies the RGB values and contrast expands or
 compresses them around mid-gray.
 
+**PC Settings > Display > Ambient occlusion** offers Off, SSAO, and HBAO on D3D11 and WebGPU. Both modes use the scene
+depth to shade close surfaces before the HUD draws. SSAO averages nearby depth samples. HBAO follows the highest
+occluding horizon in each sampled direction. The setting takes effect live and stores `[video] ambient_occlusion =
+off | ssao | hbao` in `drakan.ini`. Ray-traced shadows already include ambient occlusion. Enabling both effects can
+darken the same contacts twice. [HBAO reference](https://developer.download.nvidia.com/presentations/2008/SIGGRAPH/HBAO_SIG08b.pdf)
+
 **One copy of the GS emulation.** What the GS decides exists once and is compiled into both backends
 (`gs_backend_shared.h` describes the arrangement):
 
