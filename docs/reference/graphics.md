@@ -387,7 +387,11 @@ window blit, before the host interface is drawn. Brightness multiplies the RGB v
 compresses them around mid-gray.
 
 **PC Settings > Display > Ambient occlusion** offers Off, SSAO, and HBAO on D3D11 and WebGPU. Both modes use the scene
-depth to shade close surfaces before the HUD draws. SSAO averages nearby depth samples. HBAO follows the highest
+depth to shade close surfaces before the HUD draws. A plane fit in reciprocal depth gives the surface slope.
+On a continuous surface the fit spans four render pixels. At an edge it uses the side whose depth extrapolates
+most closely to the centre pixel. Occlusion samples are measured above that plane in world units. The sampling
+radius scales with the render target and the taps cluster nearer each pixel to pick up small contact shadows.
+SSAO averages nearby depth samples. HBAO follows the highest
 occluding horizon in each sampled direction. The setting takes effect live and stores `[video] ambient_occlusion =
 off | ssao | hbao` in `drakan.ini`. Ray-traced shadows already include ambient occlusion. Enabling both effects can
 darken the same contacts twice. [HBAO reference](https://developer.download.nvidia.com/presentations/2008/SIGGRAPH/HBAO_SIG08b.pdf)

@@ -2883,6 +2883,74 @@ static void ambientOcclusionTest(Config cfg) {
     }
 }
 
+static void ambientOcclusionGrazingTest(Config cfg) {
+    cfg.scale = 3;
+    for (const auto mode : {AmbientOcclusion::Ssao, AmbientOcclusion::Hbao}) {
+        cfg.ambientOcclusion = mode;
+        auto gs = Renderer::create(cfg);
+        expectTrue(gs != nullptr, "grazing ambient occlusion renderer");
+        if (!gs)
+            return;
+        SceneGuideCamera camera{};
+        camera.flags = SceneGuideCamera::Valid | SceneGuideCamera::World | SceneGuideCamera::HaveViewport |
+                       SceneGuideCamera::InfiniteFar;
+        camera.frameWidth = camera.frameHeight = 512;
+        camera.projectionScale[0] = camera.projectionScale[1] = 1;
+        camera.viewportScale[0] = camera.viewportScale[1] = 16.0f * 400;
+        camera.viewportScale[2] = 8388608.0f;
+        camera.viewportOffset[0] = camera.viewportOffset[1] = 16.0f * (2048 + 256);
+        camera.viewportOffset[2] = 134217728.0f;
+        gs->noteSceneCamera(camera);
+
+        Gif world;
+        world.ad({{FRAME_1, 8ull << 16},
+                  {ZBUF_1, 140ull},
+                  {XYOFFSET_1, kOfs},
+                  {SCISSOR_1, 511ull << 16 | 511ull << 48},
+                  {PRMODECONT, 1},
+                  {COLCLAMP, 1},
+                  {TEST_1, mkTest(0, 1, 0, 0, 0, 0, 1, 2)}});
+        auto quad = [&](int left, int right, int top, int bottom, uint32_t topZ, uint32_t bottomZ) {
+            world.tag(4, true, true, mkPrim(4, 0, 0, 0, 0, 0), 0, 2, 0x51);
+            for (unsigned i = 0; i < 4; ++i) {
+                world.qw(180 | (180ull << 32), 180 | (128ull << 32));
+                world.qw(xy(i & 1 ? right : left, i & 2 ? bottom : top), i & 2 ? bottomZ : topZ);
+            }
+        };
+        // On the left, the plane's slope is one quarter of a D32 float step per render pixel.
+        // The quantized depths repeat across rows even though the surface is flat and slopes away.
+        constexpr uint32_t farDepth = 0x80000000u;
+        constexpr uint32_t topZ = farDepth + 380297u;
+        quad(0, 256, 0, 512, topZ, topZ + 512 * 192u);
+        // The steeper floor on the right recedes toward y = 128 and meets a wall at y = 304.
+        auto floorZ = [](int y) { return farDepth + static_cast<uint32_t>(y - 128) * 4096u; };
+        quad(256, 512, 132, 512, floorZ(132), floorZ(512));
+        quad(256, 512, 0, 304, floorZ(304), floorZ(304));
+        gs->submitGifPacket(GifPath::Path3, world.d.data(), static_cast<uint32_t>(world.d.size()));
+        camera = {};
+        camera.flags = SceneGuideCamera::EndWorld;
+        gs->noteSceneCamera(camera);
+
+        Gif hud;
+        hud.ad({{ZBUF_1, 140ull | (1ull << 32)}, {TEST_1, mkTest(0, 1, 0, 0, 0, 0, 0, 1)}});
+        sprite(hud, 0, 0, 16, 16, 240, 40, 50, 128, 0, static_cast<int>(mkPrim(6, 0, 0, 0, 0, 0)));
+        gs->submitGifPacket(GifPath::Path3, hud.d.data(), static_cast<uint32_t>(hud.d.size()));
+        Image image;
+        if (!gs->captureFramebuffer(0, 8, 0, 512, 512, image)) {
+            expectTrue(false, "grazing ambient occlusion readback");
+            continue;
+        }
+        auto red = [&](unsigned x, unsigned y) { return image.rgba[(y * image.width + x) * 4]; };
+        unsigned shadedFloor = 0;
+        for (unsigned y = 160 * cfg.scale; y < 490 * cfg.scale; ++y)
+            for (unsigned x = 48 * cfg.scale; x < 200 * cfg.scale; ++x)
+                shadedFloor += red(x, y) < 179 || red(x, y) > 181;
+        expectTrue(shadedFloor == 0, "grazing floor stays evenly lit at 3x");
+        const uint8_t contact = red(384 * cfg.scale, 310 * cfg.scale);
+        expectTrue(contact < 175 && contact > 100, "wall-floor contact darkens at 3x");
+    }
+}
+
 int main(int argc, char** argv) {
     // --device-loss-only [--device-loss-site <site>]: the forced-loss case alone (deviceLossTest). The switches are
     // set before the first renderer reads them.
@@ -2973,6 +3041,7 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i)
         if (!std::strcmp(argv[i], "--ambient-occlusion-only")) {
             ambientOcclusionTest(cfg);
+            ambientOcclusionGrazingTest(cfg);
             return g_fail ? 1 : 0;
         }
     for (int i = 1; i < argc; ++i)
@@ -3229,6 +3298,7 @@ int main(int argc, char** argv) {
     hudAtlasBilinearTest(cfg);
     loadingCanvasTest(cfg);
     ambientOcclusionTest(cfg);
+    ambientOcclusionGrazingTest(cfg);
     mipChainLimitTest(cfg, 1);
     mipChainLimitTest(cfg, 4);
 

@@ -10,7 +10,7 @@ namespace gsr::ambient_occlusion {
 struct Constants {
     uint32_t width, height, mode, pad;
     float centreX, centreY, focalX, focalY;
-    float farDepth, nearSpan, padZ[2];
+    float farDepth, nearSpan, maxRadiusX, maxRadiusY;
 };
 
 inline void noteApplied(AmbientOcclusion& previous, AmbientOcclusion mode, const Constants& k) {
@@ -38,35 +38,48 @@ inline bool setup(Constants& k, AmbientOcclusion mode, const SceneGuideCamera& c
          std::fabs(camera.viewportScale[1] * camera.projectionScale[1] * sy),
          16.0f * camera.viewportOffset[2] / zmax,
          16.0f * camera.viewportScale[2] * camera.nearPlane / zmax,
-         {}};
+         72.0f * 16.0f * sx,
+         72.0f * 16.0f * sy};
     return std::isfinite(k.centreX) && std::isfinite(k.centreY) && std::isfinite(k.focalX) && std::isfinite(k.focalY) &&
            std::isfinite(k.farDepth) && std::isfinite(k.nearSpan) && k.focalX > 0 && k.focalY > 0 && k.nearSpan > 0;
 }
 
-// Estimate the surface tangent from the nearer depth derivative on each axis. SSAO averages nearby occluders;
-// HBAO keeps the highest weighted horizon above the tangent on each ray. Both fade at discontinuities outside the
-// world-space radius and leave pixels with no geometry untouched.
+// A plane is affine in screen-space reciprocal depth. Fit each axis over four pixels on a continuous surface,
+// falling back to the side whose depth extrapolates to the centre at an edge. Recover the view-space normal
+// directly from that plane so small depth errors do not get amplified by subtracting distant positions.
 inline constexpr char hlsl[] = R"HLSL(
 cbuffer Ao : register(b0) { uint4 dims; float4 camera; float4 zmap; };
 Texture2D<float> Depth : register(t0);
 static const float reach = 900.0;
-float3 positionAt(int2 p) {
-    p = clamp(p, int2(0,0), int2(dims.xy) - 1);
-    float z = zmap.y / max(1e-8, Depth.Load(int3(p, 0)) - zmap.x);
-    return float3((float2(p) + 0.5 - camera.xy) * z / camera.zw, z);
+float depthAt(int2 p) {
+    if (any(p < 0) || any(p >= int2(dims.xy))) return 0;
+    return Depth.Load(int3(p, 0)) - zmap.x;
+}
+float depthSlope(int2 p, int2 axis, float depth) {
+    float l1 = depthAt(p - axis), l2 = depthAt(p - 2 * axis);
+    float r1 = depthAt(p + axis), r2 = depthAt(p + 2 * axis);
+    bool left = min(l1, l2) > 0, right = min(r1, r2) > 0;
+    if (!left) return right ? (r2 - depth) * 0.5 : 0;
+    if (!right) return (depth - l2) * 0.5;
+    float errL = abs((l1 - l2) - (depth - l1));
+    float errR = abs((r1 - depth) - (r2 - r1));
+    float tolerance = 4.8e-7 * max(abs(zmap.x), depth);
+    if (max(errL, errR) <= tolerance) return (r2 - l2) * 0.25;
+    return errL <= errR ? (depth - l2) * 0.5 : (r2 - depth) * 0.5;
+}
+float3 positionAt(int2 p, float z) {
+    return float3((float2(p) + 0.5 - camera.xy) * (z / camera.zw), z);
 }
 float4 main(float4 pixel : SV_Position) : SV_Target {
     int2 p = int2(pixel.xy);
-    float3 center = positionAt(p);
-    float2 radius = min(72.0, reach * camera.zw / center.z);
+    float depth = depthAt(p);
+    if (depth <= 0) return 0;
+    float3 center = positionAt(p, zmap.y / depth);
+    float2 radius = min(zmap.zw, reach * camera.zw / center.z);
     if (min(radius.x, radius.y) < 2.0) return 0;
-    float3 l = center - positionAt(p - int2(1,0));
-    float3 r = positionAt(p + int2(1,0)) - center;
-    float3 u = center - positionAt(p - int2(0,1));
-    float3 d = positionAt(p + int2(0,1)) - center;
-    float3 n = cross(abs(u.z) < abs(d.z) ? u : d, abs(l.z) < abs(r.z) ? l : r);
-    if (dot(n,n) < 1e-12) return 0;
-    n = normalize(n);
+    float2 slope = float2(depthSlope(p, int2(1,0), depth), depthSlope(p, int2(0,1), depth));
+    float3 plane = float3(slope * camera.zw, depth - dot(pixel.xy - camera.xy, slope));
+    float inverseNormalLength = rsqrt(dot(plane, plane));
     int steps = dims.z == 2 ? 4 : 2;
     float occ = 0;
     [unroll] for (int i = 0; i < 8; ++i) {
@@ -74,11 +87,15 @@ float4 main(float4 pixel : SV_Position) : SV_Target {
         float2 dir = float2(cos(angle), sin(angle));
         float horizon = 0;
         for (int j = 1; j <= steps; ++j) {
-            int2 q = p + int2(round(dir * radius * (float(j) / steps)));
-            if (any(q < 0) || any(q >= int2(dims.xy))) continue;
-            float3 delta = positionAt(q) - center;
+            float fraction = float(j) / steps;
+            int2 q = p + int2(round(dir * radius * (fraction * fraction)));
+            float sampleDepth = depthAt(q);
+            if (sampleDepth <= 0) continue;
+            float sampleZ = zmap.y / sampleDepth;
+            float3 delta = positionAt(q, sampleZ) - center;
             float dist = length(delta);
-            float sine = saturate((dot(n, delta) - 8.0) / max(1.0, dist));
+            float height = ((sampleDepth - depth) - dot(float2(q - p), slope)) * sampleZ * inverseNormalLength;
+            float sine = saturate((height - 8.0) / max(1.0, dist));
             float weight = saturate(1.0 - dist / reach);
             float sampleOcclusion = sine * weight;
             if (dims.z == 2) horizon = max(horizon, sampleOcclusion);
@@ -99,23 +116,38 @@ const reach = 900.0;
     let p = array(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
     return vec4f(p[i], 0.0, 1.0);
 }
-fn positionAt(pixel: vec2i) -> vec3f {
-    let p = clamp(pixel, vec2i(0), vec2i(ao.dims.xy) - 1);
-    let z = ao.zmap.y / max(1e-8, textureLoad(Depth, p, 0).x - ao.zmap.x);
-    return vec3f((vec2f(p) + 0.5 - ao.camera.xy) * z / ao.camera.zw, z);
+fn depthAt(p: vec2i) -> f32 {
+    if (any(p < vec2i(0)) || any(p >= vec2i(ao.dims.xy))) { return 0.0; }
+    return textureLoad(Depth, p, 0).x - ao.zmap.x;
+}
+fn depthSlope(p: vec2i, axis: vec2i, depth: f32) -> f32 {
+    let l1 = depthAt(p - axis);
+    let l2 = depthAt(p - 2 * axis);
+    let r1 = depthAt(p + axis);
+    let r2 = depthAt(p + 2 * axis);
+    let left = min(l1, l2) > 0.0;
+    let right = min(r1, r2) > 0.0;
+    if (!left) { return select(0.0, (r2 - depth) * 0.5, right); }
+    if (!right) { return (depth - l2) * 0.5; }
+    let errL = abs((l1 - l2) - (depth - l1));
+    let errR = abs((r1 - depth) - (r2 - r1));
+    let tolerance = 4.8e-7 * max(abs(ao.zmap.x), depth);
+    if (max(errL, errR) <= tolerance) { return (r2 - l2) * 0.25; }
+    return select((r2 - depth) * 0.5, (depth - l2) * 0.5, errL <= errR);
+}
+fn positionAt(p: vec2i, z: f32) -> vec3f {
+    return vec3f((vec2f(p) + 0.5 - ao.camera.xy) * (z / ao.camera.zw), z);
 }
 @fragment fn fs(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
     let p = vec2i(pixel.xy);
-    let center = positionAt(p);
-    let radius = min(vec2f(72.0), reach * ao.camera.zw / center.z);
+    let depth = depthAt(p);
+    if (depth <= 0.0) { return vec4f(0); }
+    let center = positionAt(p, ao.zmap.y / depth);
+    let radius = min(ao.zmap.zw, reach * ao.camera.zw / center.z);
     if (min(radius.x, radius.y) < 2.0) { return vec4f(0); }
-    let l = center - positionAt(p - vec2i(1,0));
-    let r = positionAt(p + vec2i(1,0)) - center;
-    let u = center - positionAt(p - vec2i(0,1));
-    let d = positionAt(p + vec2i(0,1)) - center;
-    let normal = cross(select(d, u, abs(u.z) < abs(d.z)), select(r, l, abs(l.z) < abs(r.z)));
-    if (dot(normal, normal) < 1e-12) { return vec4f(0); }
-    let n = normalize(normal);
+    let slope = vec2f(depthSlope(p, vec2i(1,0), depth), depthSlope(p, vec2i(0,1), depth));
+    let plane = vec3f(slope * ao.camera.zw, depth - dot(pixel.xy - ao.camera.xy, slope));
+    let inverseNormalLength = inverseSqrt(dot(plane, plane));
     let hbao = ao.dims.z == 2;
     let steps = select(2, 4, hbao);
     var occ = 0.0;
@@ -124,11 +156,15 @@ fn positionAt(pixel: vec2i) -> vec3f {
         let dir = vec2f(cos(angle), sin(angle));
         var horizon = 0.0;
         for (var j = 1; j <= steps; j++) {
-            let q = p + vec2i(round(dir * radius * (f32(j) / f32(steps))));
-            if (any(q < vec2i(0)) || any(q >= vec2i(ao.dims.xy))) { continue; }
-            let delta = positionAt(q) - center;
+            let fraction = f32(j) / f32(steps);
+            let q = p + vec2i(round(dir * radius * (fraction * fraction)));
+            let sampleDepth = depthAt(q);
+            if (sampleDepth <= 0.0) { continue; }
+            let sampleZ = ao.zmap.y / sampleDepth;
+            let delta = positionAt(q, sampleZ) - center;
             let dist = length(delta);
-            let sine = saturate((dot(n, delta) - 8.0) / max(1.0, dist));
+            let height = ((sampleDepth - depth) - dot(vec2f(q - p), slope)) * sampleZ * inverseNormalLength;
+            let sine = saturate((height - 8.0) / max(1.0, dist));
             let weight = saturate(1.0 - dist / reach);
             let sampleOcclusion = sine * weight;
             if (hbao) { horizon = max(horizon, sampleOcclusion); }
