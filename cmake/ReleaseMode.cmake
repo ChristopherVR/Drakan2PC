@@ -1,6 +1,10 @@
 include(CheckIPOSupported)
 
 function(EnableFastReleaseMode TargetName)
+    if(ANDROID)
+        # CMake 3.22's Clang IPO probe requests gold, which the NDK does not ship.
+        return()
+    endif()
     # Portable library/test-only configurations do not use this function and
     # should not compile/link an unrelated IPO probe (especially across WSL I/O).
     get_property(ipo_checked GLOBAL PROPERTY DRAKAN_IPO_SUPPORTED SET)

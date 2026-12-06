@@ -7,7 +7,7 @@
 #endif
 #include "drakan_controlled_actor.h"
 #include "drakan_region.h"
-#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
 #include "host_mouse_capture.h"
 #include <atomic>
 #ifndef GLFW_INCLUDE_NONE
@@ -51,7 +51,7 @@ constexpr uint16_t PAD_L2 = 0x0100u;
 
 namespace {
 HostPadState g_hostPad;
-#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
 std::atomic<bool> g_hostGameplay{false};
 HostMouseCapture g_hostCapture;
 std::atomic<unsigned> g_nativeMousePresses{0};
@@ -109,7 +109,7 @@ void ps2BeginHostPadFrame(const uint8_t* memory, bool directMouse, bool captureM
         }
     } guest{memory};
     const auto actor = drakan_controlled_actor::read(guest);
-#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
     g_hostGameplay.store(captureMouse && context == 0 && guest.read32(0x4fb730u) != 0 && guest.read32(0x4fbafcu) == 0,
                          std::memory_order_release);
 #endif
@@ -141,7 +141,7 @@ void ps2PollHostPad() {
 
 #if !defined(__EMSCRIPTEN__)
     unsigned nativeMousePresses = 0;
-#if !defined(_WIN32)
+#if !defined(_WIN32) && !defined(__ANDROID__)
     if (GLFWwindow* window = glfwGetCurrentContext(); window && window != g_hostMouseWindow) {
         g_hostMouseWindow = window;
         g_previousMouseButton = glfwSetMouseButtonCallback(window, &hostMouseButton);
@@ -328,7 +328,7 @@ void ps2PollHostPad() {
     const bool toggleCapture = IsKeyPressed(KEY_F10) || tappedKeys[KEY_F10];
 #endif
     bool suppressLeft = false;
-#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
     const auto capture =
         g_hostCapture.update(IsWindowFocused(), g_hostGameplay.load(std::memory_order_acquire), captured, toggleCapture,
                              IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || (nativeMousePresses & 1u) != 0,

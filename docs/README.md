@@ -8,7 +8,7 @@ The [GitHub Pages site](https://christophervr.github.io/Drakan2PC/) presents the
 The canonical Markdown remains in this repository:
 
 - [PC enhancements compared with PS2](guides/enhancements.md)
-- [Install on Windows](guides/install.md), [install on Linux](guides/linux.md) and [play in your browser](guides/browser.md)
+- [Install on Windows](guides/install.md), [install on Linux](guides/linux.md), [build the Android preview](guides/android.md) and [play in your browser](guides/browser.md)
 - [Controls & combat](guides/controls.md) and [graphics & PC settings](guides/settings.md)
 - [HD textures, video & subtitles](guides/extras.md)
 - [Saves & updates](guides/saves.md) and [troubleshooting](guides/troubleshooting.md)

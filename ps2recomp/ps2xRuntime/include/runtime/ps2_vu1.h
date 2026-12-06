@@ -4,7 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
-#include <emmintrin.h>
+#include "ps2_simd.h"
 #include <vector>
 
 class GS;

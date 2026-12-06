@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <locale>
 
 namespace drakan_input {
 
@@ -817,8 +818,10 @@ size_t InputModule::setBowAimFiles(const std::vector<std::pair<std::string, std:
                 continue;
             }
             float value = 0;
-            const auto parsed = std::from_chars(text.data(), text.data() + text.size(), value);
-            if (parsed.ec != std::errc{} || parsed.ptr != text.data() + text.size() || !std::isfinite(value)) {
+            std::istringstream number(text);
+            number.imbue(std::locale::classic());
+            if (text.starts_with('+') || !(number >> std::noskipws >> value) || !number.eof() ||
+                !std::isfinite(value)) {
                 bad = true;
             } else if (key == "cone_degrees" && !cone && value >= 0 && value <= 180) {
                 pending.cone = value;

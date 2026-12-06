@@ -660,10 +660,14 @@ void touchEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 bool fire(uint8_t* rdram, PS2Runtime* rt, uint32_t handle, bool following = false);
 
 bool localExitBlocked() {
+#if defined(PS2X_HAVE_GSR)
     if (g_discCutscene)
         return false; // Each instance finishes its own opening movie before play.
     const auto link = drakan_netplay::coopLink();
     return link.active && !link.host;
+#else
+    return false;
+#endif
 }
 std::atomic<bool> g_traceHandlers{false};
 // The exit class handler (0x365138). Message 0x20 is the exit's "touched" message. In the Order of the Flame campaign

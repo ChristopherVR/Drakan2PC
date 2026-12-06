@@ -587,11 +587,13 @@ elseif(EXISTS "${ROOT_MAIN_CPP}")
 endif()
 
 if(PS2X_IS_ANDROID)
+    list(APPEND RUNNER_SRC_FILES src/lib/ps2_android_runtime.cpp)
     add_library(ps2EntryRunner SHARED
         ${RUNNER_SRC_FILES}
     )
 
     target_link_options(ps2EntryRunner PRIVATE "-Wl,--undefined=ANativeActivity_onCreate")
+    target_include_directories(ps2EntryRunner PRIVATE "${CMAKE_ANDROID_NDK}/sources/android/native_app_glue")
 else()
     add_executable(ps2EntryRunner
         ${RUNNER_SRC_FILES}
@@ -634,6 +636,9 @@ if(PS2X_GENERATED_DIR)
         OUTPUT_NAME drakan
         RUNTIME_OUTPUT_DIRECTORY "${PS2X_OUTPUT_DIR_EFFECTIVE}"
         RUNTIME_OUTPUT_DIRECTORY_RELEASE "${PS2X_OUTPUT_DIR_EFFECTIVE}")
+    if(PS2X_IS_ANDROID)
+        set_target_properties(ps2EntryRunner PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${PS2X_OUTPUT_DIR_EFFECTIVE}")
+    endif()
 endif()
 
 if(NOT PS2X_GENERATED_DIR)
@@ -739,6 +744,7 @@ else()
     target_link_libraries(ps2_runtime PRIVATE drakan::settings)
     set_property(SOURCE src/lib/drakan_input_glue.cpp src/lib/drakan_menus.cpp src/lib/drakan_portable_camera.cpp
         src/lib/drakan_overrides.cpp src/lib/drakan_pause.cpp src/lib/drakan_portable_ui.cpp src/lib/ps2_pad.cpp
+        src/lib/ps2_runtime.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS PS2X_HAVE_PORTABLE_UI=1)
 endif()
 
@@ -773,6 +779,9 @@ if(DRAKAN_CHECK_RUNTIME_SOURCES AND NOT PS2X_GENERATED_DIR)
     list(FILTER DRAKAN_RUNNER_CHECK_SOURCES EXCLUDE REGEX "register_functions[.]cpp$")
     add_library(drakan_runner_check OBJECT ${DRAKAN_RUNNER_CHECK_SOURCES})
     target_include_directories(drakan_runner_check PRIVATE "$<TARGET_PROPERTY:drakan::input,INTERFACE_INCLUDE_DIRECTORIES>")
+    if(PS2X_IS_ANDROID)
+        target_include_directories(drakan_runner_check PRIVATE "${CMAKE_ANDROID_NDK}/sources/android/native_app_glue")
+    endif()
     target_link_libraries(drakan_runner_check PRIVATE ps2_runtime)
     add_custom_target(drakan_runtime_check DEPENDS ps2_runtime drakan_runner_check)
 endif()
@@ -901,10 +910,6 @@ if(PS2X_IS_VITA)
         SKIP_UNITY_BUILD_INCLUSION TRUE
         COMPILE_OPTIONS "-fno-lto"
     )
-endif()
-
-if(PS2X_IS_ANDROID)
-    target_sources(ps2EntryRunner PRIVATE src/lib/ps2_android_runtime.cpp)
 endif()
 
 install(TARGETS ps2_runtime ps2EntryRunner

@@ -205,7 +205,11 @@ inline void installSharedHudLayers() {
     dsettings::hudLayers().set(dsettings::HudSlot::Stats, std::move(stats));
     dsettings::HudLayer crosshair;
     crosshair.active = [] {
-        return drakan_input::module().bowCrosshairVisible() || drakan_debug_menu::crosshairVisible();
+#if defined(PS2X_HAVE_GSR)
+        if (drakan_debug_menu::crosshairVisible())
+            return true;
+#endif
+        return drakan_input::module().bowCrosshairVisible();
     };
     crosshair.draw = [](const dsettings::HudView& view) {
         dsettings::drawCrosshair(view.imageX() + view.imageW() * 0.5f, view.imageY() + view.imageH() * 0.5f,

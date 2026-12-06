@@ -16,6 +16,7 @@
 #include <iostream>
 #include <string>
 #include <filesystem>
+#include <memory>
 #include <exception>
 #include <algorithm>
 #include <cstdlib>
@@ -30,6 +31,7 @@
 #include <thread>
 #include <cstdio>
 #include <cstring>
+void drakanConfigureAndroidData();
 #endif
 
 std::string drakanExtractBootElfFromIso(); // drakan_overrides.cpp
@@ -194,6 +196,7 @@ int main(int argc, char* argv[]) {
         return 0;
 #if defined(__ANDROID__)
     redirectStdioToLogcat();
+    drakanConfigureAndroidData();
 #endif
     drakan_log::init(); // GUI-subsystem exe: stdout / stderr -> async log (never blocks the game threads)
     if (drakan_cfg::deepLoggingEnabled())
@@ -226,7 +229,9 @@ int main(int argc, char* argv[]) {
 #endif
 
         drakanStartModsEarly(); // mod packs are opened and read while the window and the renderer start
-        PS2Runtime runtime;
+        // The Android NativeActivity thread has a smaller stack than this runtime object.
+        auto runtimeStorage = std::make_unique<PS2Runtime>();
+        PS2Runtime& runtime = *runtimeStorage;
 #if defined(PS2X_ENABLE_DEBUG_UI) && !defined(PLATFORM_VITA)
         // This hook is to prevent leak rlimgui deps to recompiler etc
         PS2DebugPanel debugPanel;

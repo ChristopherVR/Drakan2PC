@@ -94,7 +94,7 @@ All other save records stayed unchanged. The game loaded the copy with Arokh con
 quicksave and repeated the gate approach. The gate sequence advanced, relinquished control and
 allowed forward flight again. These saves represent a staged gate approach before Maulgak's
 reward pickup. Runs are under `build/harness/issue40-checkpoint-gate-reload`,
-`issue40-mounted-shiverbane-replay` and `issue40-native-mounted-restore`.
+`issue40-mounted-shiverbane-replay` and `issue40-native-save-full`.
 
 ## Surdana alchemist shop
 
@@ -134,7 +134,17 @@ save and reload checks with the current native Linux build. It wrote a new Surda
 extraction mode, then loaded it through FUSE with the remembered ISO and preserved the save's
 hash. A Vulkan run changed the world frame rate in PC Settings and used Restart now. AppRun
 started a second game process inside the same extracted image. The image depends on the host
-libraries of the native build, including the Ubuntu 22.04 FFmpeg libraries. Android support and
-the Windows build under Wine are still open. The private prototypes and logs are under
+libraries of the native build, including the Ubuntu 22.04 FFmpeg libraries. The Windows build
+under Wine is still open. The private prototypes and logs are under
 `build/issue39-appimage`.
 [AppImage packaging documentation](https://docs.appimage.org/packaging-guide/manual.html)
+
+## Android preview
+
+The local builder cross-compiled and signed an ARM64 APK. An Android 15 emulator installed it,
+imported the matching PAL ISO through the document picker, displayed the title and entered the
+opening playable scene. Android audio started successfully. A quicksave returned to gameplay,
+and a fresh native process loaded the save from the title screen. Logs and captures are under
+`build/android-emulator`. Physical device performance and controller compatibility are still
+unverified. The release builder ships the Android build scripts and the guide.
+[Android build guide](../../guides/android.md)

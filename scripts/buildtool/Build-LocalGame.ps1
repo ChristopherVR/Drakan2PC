@@ -1,7 +1,7 @@
 param(
     [Parameter(Mandatory=$true)][string]$IsoPath,
     [string]$RepoRoot = (Join-Path $PSScriptRoot '../..'),
-    [ValidateSet('native','windows','linux','web')][string]$TargetPlatform = 'native',
+    [ValidateSet('native','windows','linux','web','android')][string]$TargetPlatform = 'native',
     # Applied when the build folder is configured; pass it again to switch an existing WorkDir.
     [string]$RuntimeSource,
     [string]$ConfigTemplate,
@@ -71,7 +71,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $windowsHost = [OperatingSystem]::IsWindows()
-if ($WindowsNinja -and (-not $windowsHost -or $TargetPlatform -eq 'web' -or $TargetPlatform -eq 'linux')) {
+$androidBuild = $TargetPlatform -eq 'android'
+if ($WindowsNinja -and (-not $windowsHost -or $TargetPlatform -eq 'web' -or $TargetPlatform -eq 'linux' -or $androidBuild)) {
     throw '-WindowsNinja requires a native Windows build.'
 }
 . (Join-Path $PSScriptRoot 'powershell/Build-Affinity.ps1')
@@ -92,12 +93,12 @@ if ($CpuAffinity -and -not $PSBoundParameters.ContainsKey('CompilerProcesses')) 
 }
 if ($TargetPlatform -eq 'native') { $TargetPlatform = if ($windowsHost) { 'windows' } else { 'linux' } }
 $webBuild = $TargetPlatform -eq 'web'
-if ($TransactionalUpdate -and ($webBuild -or -not $DistDirectory -or $NoDist -or $PrepareOnly -or $GenerateOnly -or
+if ($TransactionalUpdate -and ($webBuild -or $androidBuild -or -not $DistDirectory -or $NoDist -or $PrepareOnly -or $GenerateOnly -or
     $SourceOnly -or ($windowsHost -and -not $Incremental))) {
     throw 'A transactional update needs a native build and an explicit play folder. Windows updates reuse a prepared build.'
 }
 if ($OotfSaveMigrations) {
-    if ($webBuild -or $NoDist -or $PrepareOnly -or $GenerateOnly -or $SourceOnly) {
+    if ($webBuild -or $androidBuild -or $NoDist -or $PrepareOnly -or $GenerateOnly -or $SourceOnly) {
         throw '-OotfSaveMigrations requires a native play folder deployment.'
     }
     $OotfSaveMigrations = (Resolve-Path -LiteralPath $OotfSaveMigrations).Path
@@ -130,10 +131,10 @@ if ($webBuild -and $windowsHost) {
     if ($LASTEXITCODE -ne 0) { throw 'The browser build in WSL failed; see the tool output above.' }
     return
 }
-if (-not $webBuild -and (($TargetPlatform -eq 'windows') -ne $windowsHost)) { throw 'Run native builds on the selected operating system (Linux may use WSL).' }
+if (-not ($webBuild -or $androidBuild) -and (($TargetPlatform -eq 'windows') -ne $windowsHost)) { throw 'Run native builds on the selected operating system (Linux may use WSL).' }
 if (-not $windowsHost -and -not [OperatingSystem]::IsLinux()) { throw 'Native player builds support Windows and Linux.' }
 if (-not $windowsHost -and -not $PSBoundParameters.ContainsKey('Python')) { $Python = 'python3' }
-$platformSuffix = if ($webBuild) { '-web' } elseif ($windowsHost) { '' } else { '-linux' }
+$platformSuffix = if ($androidBuild) { '-android' } elseif ($webBuild) { '-web' } elseif ($windowsHost) { '' } else { '-linux' }
 $gameName = if ($webBuild) { 'drakan.js' } elseif ($windowsHost) { 'drakan.exe' } else { 'drakan' }
 $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
 $IsoPath = (Resolve-Path -LiteralPath $IsoPath).Path
@@ -193,7 +194,7 @@ if ($RuntimeSource -ne (Resolve-Path -LiteralPath (Join-Path $RepoRoot 'ps2recom
 $outputLog = Join-Path (Split-Path $WorkDir) "$(Split-Path $WorkDir -Leaf)-output.log"
 New-Item -ItemType Directory -Force -Path (Split-Path $WorkDir) | Out-Null
 if ($Progress) { Set-Content -LiteralPath $outputLog -Value "Build-LocalGame.ps1 $(Get-Date -Format s)" }
-$stepCount = if ($PrepareOnly) { 1 } elseif ($GenerateOnly) { 2 } elseif ($SourceOnly) { 3 } else { 6 }
+$stepCount = if ($PrepareOnly) { 1 } elseif ($GenerateOnly) { 2 } elseif ($SourceOnly) { 3 } elseif ($androidBuild) { 4 } else { 6 }
 $step = 0
 $stepStarted = $null
 function Complete-BuildStep {
@@ -375,12 +376,13 @@ Invoke-Checked $Python $prepare
 # before regions existed have no "region" and are PAL. See docs/reference/regions.md.
 $localInput = Get-Content -LiteralPath (Join-Path $WorkDir 'local-input.json') -Raw | ConvertFrom-Json
 $gameRegion = if ($localInput.region) { [string]$localInput.region } else { 'pal' }
+if ($androidBuild -and $gameRegion -ne 'pal') { throw 'The Android build requires a PAL SCES-500.06 ISO.' }
 $regionProfile = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'regions.json') -Raw | ConvertFrom-Json).regions.$gameRegion
 if (-not $regionProfile) { throw "Unknown disc region '$gameRegion' in $WorkDir/local-input.json" }
 $bootElf = Join-Path $WorkDir $regionProfile.boot
 Write-Detail "Disc: $($regionProfile.label)$(if ($regionProfile.status -ne 'validated') { " ($($regionProfile.status): docs/reference/regions.md)" })"
 if ($PrepareOnly) { Complete-BuildStep; return }
-if (-not ($NoDist -or $GenerateOnly -or $SourceOnly)) {
+if (-not ($androidBuild -or $NoDist -or $GenerateOnly -or $SourceOnly)) {
     # A non-PAL build gets its own play folder so it never replaces the PAL one (dist/DrakanPC-usa).
     $regionSuffix = if ($gameRegion -eq 'pal') { '' } else { "-$gameRegion" }
     if (-not $DistDirectory) { $DistDirectory = Join-Path $RepoRoot "dist/DrakanPC$regionSuffix$platformSuffix" }
@@ -476,6 +478,14 @@ foreach ($required in 'ps2xRuntime/CMakeLists.txt','ps2xRuntime/src/lib/vu/aot/p
 if ($SourceOnly) {
     Complete-BuildStep
     Write-Host "Private sources prepared under $WorkDir. Generated-game compilation and launch were skipped."
+    return
+}
+if ($androidBuild) {
+    Write-BuildStep 'Compiling and packaging the Android player'
+    Invoke-Checked $Python @((Join-Path $PSScriptRoot 'build_android.py'), '--work-dir', $WorkDir, '--iso', $IsoPath,
+        '--jobs', "$Jobs")
+    Write-BuildState $WorkDir @{ status = 'done'; finished = (Get-Date).ToString('s'); error = $null }
+    Complete-BuildStep
     return
 }
 $runtimeBuild = Join-Path $WorkDir $(if ($WindowsNinja) { 'runtime-build-ninja' } else { "runtime-build$platformSuffix" })

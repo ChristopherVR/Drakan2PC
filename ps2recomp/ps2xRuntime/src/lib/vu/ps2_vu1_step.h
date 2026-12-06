@@ -15,7 +15,7 @@
 #include <cstring>
 #include <cstdlib>
 #include <limits>
-#include <smmintrin.h>
+#include "ps2_simd.h"
 
 #if defined(_MSC_VER)
 #define PS2_VU_FORCEINLINE __forceinline

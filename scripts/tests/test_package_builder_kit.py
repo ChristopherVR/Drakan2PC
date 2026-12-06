@@ -81,6 +81,16 @@ class BuilderKitTests(unittest.TestCase):
         entries = [(path, (ROOT / path).read_bytes()) for path in paths]
         self.assertEqual(set(kit.select(entries, kit.load_guard())), set(paths))
 
+    def test_android_builder_inputs_are_included(self):
+        paths = [
+            "docs/guides/android.md",
+            "runtime/android/AndroidManifest.xml",
+            "runtime/android/LauncherActivity.java",
+            "scripts/buildtool/build_android.py",
+        ]
+        entries = [(path, (ROOT / path).read_bytes()) for path in paths]
+        self.assertEqual(set(kit.select(entries, kit.load_guard())), set(paths))
+
     def test_game_data_is_refused(self):
         for name, data in [
             ("ps2recomp/ps2xRuntime/src/lib/vu/aot/ps2_vu1_image.inc", b"x"),

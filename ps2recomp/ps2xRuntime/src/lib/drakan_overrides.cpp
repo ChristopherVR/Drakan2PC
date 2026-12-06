@@ -36,8 +36,9 @@
 #include "ui/Prompts.h"
 #include "ui/FontAtlas.h"
 #endif
-#ifdef PS2X_HAVE_GSR
 #include <future>
+#include "settings/Bindings.h"
+#ifdef PS2X_HAVE_GSR
 #include <gsr/gsr.h>
 #include "drakan_dlss.h"
 #ifdef PS2X_HAVE_GSR
@@ -47,7 +48,6 @@
 #include "hle/ArenaLevel.h"
 #include "drakan_modes.h"
 #endif
-#include "settings/Bindings.h"
 #include "drakan_netplay.h"
 #endif
 #include "spu2/AudioOutput.h"
@@ -105,7 +105,7 @@
 #if defined(PS2X_HAVE_DRAKAN_INPUT) && defined(_WIN32)
 #include "drakan_window.h"
 #endif
-#if defined(PS2X_HAVE_DRAKAN_INPUT)
+#if defined(PS2X_HAVE_DRAKAN_INPUT) || defined(PS2X_HAVE_PORTABLE_UI)
 #include "input/DrakanInput.h"
 #endif
 #include "spu2/Sdr.h"
@@ -190,7 +190,7 @@ PS2Runtime::RecompiledFunction g_origMovieScreenTick = nullptr;
 void hookMovieScreenTick(uint8_t* rdram, R5900Context* ctx, PS2Runtime* runtime) {
     static const bool skipStartup =
         drakan_cfg::getBool("general", "skip_intro_videos", "DRAKAN_SKIP_INTRO_VIDEOS", false);
-#if defined(PS2X_HAVE_DRAKAN_INPUT)
+#if defined(PS2X_HAVE_DRAKAN_INPUT) || defined(PS2X_HAVE_PORTABLE_UI)
     const bool escape = drakan_input::module().frame().keyPressed[0x01];
 #else
     constexpr bool escape = false;
@@ -200,7 +200,8 @@ void hookMovieScreenTick(uint8_t* rdram, R5900Context* ctx, PS2Runtime* runtime)
         const uint32_t entries = kScreenManager + drakan_region::build().movie.screenEntries;
         const bool logo = screen == READ32(entries + 4 * gameui::addr::title::kScreenLogoMovie);
         const bool intro = screen == READ32(entries + 4 * gameui::addr::title::kScreenIntroMovie);
-        if ((logo && skipStartup) || (escape && (logo || intro))) {
+        // A build without an MPEG decoder can skip the New Game movie the same way as the boot logo.
+        if ((skipStartup && (logo || (intro && !PS2X_HAS_FFMPEG))) || (escape && (logo || intro))) {
             constexpr uint32_t kStartPending = 0xa4, kStopPending = 0xa8, kJob = 0xac, kFadeOut = 0xbc;
             if (READ32(screen + kJob)) {
                 // The native stop waits for pending frame reads and releases the soundtrack before closing.
@@ -2580,18 +2581,22 @@ void installModPacks(HleHost& host) {
 #endif
         g_mods->install(host.iop.res);
         g_mods->installFiles(host.fs); // files/, LVL entry overrides, new/ entries, LEVELLST.TXT
+#ifdef PS2X_HAVE_GSR
         drakan_coop_character::setRetargetedMotion(
             std::any_of(g_mods->status().begin(), g_mods->status().end(), [](const hle::mods::ModStatus& st) {
                 return st.state == hle::mods::ModState::Loaded && st.manifest.id == "drakan-character-motion";
             }));
+#endif
         for (const std::string& line : g_mods->report())
             std::fprintf(stderr, "[mods] %s\n", line.c_str());
         std::fprintf(stderr, "[mods] %zu pack(s) active, %zu entries, %zu text lines\n", n, g_mods->entryCount(),
                      g_mods->textCount());
     }
     installUiSkin();
+#ifdef PS2X_HAVE_GSR
     drakan_settings_host::setModManager(g_mods.get(), modsDir); // the Mods page of the PC settings
-    drakan_save_guard::configure(g_mods.get());                 // saves record the content packs' builds (modding.md)
+#endif
+    drakan_save_guard::configure(g_mods.get()); // saves record the content packs' builds (modding.md)
 }
 
 // Campaign packs (manifest `campaign = "<id>"`, docs/reference/modding.md "Campaign packs"): Drakan: Order of the
@@ -2834,7 +2839,9 @@ void configureCampaigns(PS2Runtime& runtime, HleHost& host) {
                 card.push_back(gi.id);
         bool fromEnv = false;
         const std::string setting = drakan_game::choiceSetting(&fromEnv);
+#ifdef PS2X_HAVE_GSR
         drakan_settings_host::setGameChoice(setting, fromEnv, drakan_game::offerChoice(), card, refused);
+#endif
     }
 }
 

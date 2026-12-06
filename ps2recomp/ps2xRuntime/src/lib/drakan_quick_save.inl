@@ -65,10 +65,12 @@ void quickSaveTick(uint8_t* ram, R5900Context* c, PS2Runtime* rt, RecompGuest& g
             menuLog("quick %s ignored: multiplayer arena (nothing is saved or loaded)", request == 1 ? "save" : "load");
             return;
         }
+#if defined(PS2X_HAVE_GSR)
         if (request == 2 && drakan_netplay::coopLink().active) {
             menuLog("quick load ignored: leave co-op before loading a save");
             return;
         }
+#endif
         if (!request)
             return;
         if (title && request != 2)

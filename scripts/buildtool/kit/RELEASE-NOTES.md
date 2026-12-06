@@ -7,7 +7,9 @@ the first time). No game files are included or downloaded.
 
 - `DrakanPC-Setup.exe`: guided installer (bundles PowerShell, Python and the prebuilt recompiler).
 - `DrakanPC-Builder.zip`: the same builder as a zip, for people who already have PowerShell 7, Python 3.11+ and Node.js 22.18+ (no Git needed). It asks where the game goes on its first run.
-- On Linux, extract `DrakanPC-Builder.zip` and run `bash scripts/buildtool/Build-Drakan.sh "/path/to/Drakan.iso"` from the extracted folder.
+- On Linux, extract `DrakanPC-Builder.zip` and run `bash scripts/buildtool/Build-Drakan.sh "/path/to/Drakan.iso"` from the extracted folder. Add `--appimage` to build a private x86-64 AppImage.
+- Android preview: the same builder kit can cross-compile a private ARM64 APK from your PAL ISO. See the
+  [Android build guide](https://github.com/ChristopherVR/Drakan2PC/blob/main/docs/guides/android.md) for the SDK and controller requirements.
 - `DrakanEditor-Setup.exe` / `DrakanEditor-Portable.zip`: the level and mod editor. `DrakanSaveEditor-Setup.exe` /
   `DrakanSaveEditor-Portable.zip`: the save editor. They read your own disc image and saves; no game data is included.
 - Browser version: tick it in the installer (needs WSL with Ubuntu), then play it with `Play-Browser.cmd` or on the

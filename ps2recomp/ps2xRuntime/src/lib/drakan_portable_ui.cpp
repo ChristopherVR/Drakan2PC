@@ -12,7 +12,7 @@
 #include "drakan_portable_camera.h"
 #include "drakan_dual_wield.h"
 #include "drakan_widescreen.h"
-#if defined(__linux__) && !defined(__EMSCRIPTEN__)
+#if defined(__linux__) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
 #include "drakan_update_linux.h"
 #endif
 #include "ps2_runtime.h"
@@ -533,7 +533,7 @@ void drawPortableUi(PS2Runtime& runtime, int w, int h, unsigned frameTexture) {
             ui.title.reactivate();
         }
         auto state = ms.titleState();
-#if defined(__linux__) && !defined(__EMSCRIPTEN__)
+#if defined(__linux__) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
         if (!state.classicGameChoice && ui.title.page() == gameui::TitlePage::Main && ui.physical.focused) {
             using drakan_update_linux::Install;
             const auto notice = drakan_update_linux::poll();
@@ -555,7 +555,7 @@ void drawPortableUi(PS2Runtime& runtime, int w, int h, unsigned frameTexture) {
         state.capturedKey = captured;
         ui.title.setIssueReportingVisible(CommonSettingsHost::issueReportingVisible());
         auto out = ui.title.frame(state, in, viewport);
-#if defined(__linux__) && !defined(__EMSCRIPTEN__)
+#if defined(__linux__) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
         if (out.updateAction == gameui::TitleUpdateAction::ViewChanges)
             drakan_update_linux::viewChanges();
         else if (out.updateAction == gameui::TitleUpdateAction::Dismiss)
@@ -746,7 +746,7 @@ void drawPortableFrame(unsigned texture, unsigned width, unsigned height, float 
     g_image.viewH = h;
     if (!g_presentAttempted) {
         g_presentAttempted = true;
-#if defined(__EMSCRIPTEN__)
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
         const std::string prefix = "#version 100\nprecision highp float;\nvarying vec2 fragTexCoord;\nvarying vec4 "
                                    "fragColor;\n#define SAMPLE texture2D\n#define RESULT gl_FragColor\n";
 #else

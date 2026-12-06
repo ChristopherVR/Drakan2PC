@@ -24,7 +24,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  android:
+    if: ${{ !inputs.checked_sha || inputs.checked_sha == github.sha }}
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install the Android SDK packages
+        run: sdkmanager --install 'platforms;android-35' 'build-tools;35.0.0' 'cmake;3.22.1' 'ndk;28.2.13676358'
+      - name: Compile the Android runtime and launcher sources
+        run: python scripts/buildtool/build_android.py --work-dir build/android-release-check --check
+
   installer:
+    needs: android
     # An automatic dispatch can resolve main to a newer commit than Release after CI checked.
     if: ${{ !inputs.checked_sha || inputs.checked_sha == github.sha }}
     runs-on: windows-2022

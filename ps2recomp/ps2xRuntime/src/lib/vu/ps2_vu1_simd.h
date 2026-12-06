@@ -2,7 +2,7 @@
 #include <cstdint>
 #include <bit>
 #include <cmath>
-#include <smmintrin.h>
+#include "ps2_simd.h"
 
 #if defined(_MSC_VER)
 #define VU_SIMD_INLINE __forceinline

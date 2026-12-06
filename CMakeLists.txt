@@ -113,7 +113,7 @@ if(DRAKAN_NEED_RUNTIME_LIBS)
     add_subdirectory(runtime/vu1ref)
     add_subdirectory(runtime/gpu)      # WebGPU device layer (wgpu-native / browser WebGPU)
     add_subdirectory(runtime/gs)       # defines drakan::gs_headers everywhere, drakan::gs on Windows
-    if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux" OR EMSCRIPTEN)
+    if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux" OR EMSCRIPTEN OR ANDROID)
         add_subdirectory(runtime/spu2)
     endif()
     add_subdirectory(runtime/settings)

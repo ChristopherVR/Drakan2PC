@@ -149,6 +149,7 @@ void GS::vsyncHost(uint64_t vsyncTick) {
         ps2perf::onDispfb(s_prevKey, key);
         s_prevKey = key;
     }
+#if defined(PS2X_HAVE_GSR)
     if (m_gsr && frameQueue) {
         std::array<uint64_t, GsrBridge::kDisplayWords> words;
         m_gsr->snapshotDisplay(words.data());
@@ -158,6 +159,9 @@ void GS::vsyncHost(uint64_t vsyncTick) {
     } else if (m_gsr) {
         m_gsr->vsync(vsyncTick);
     }
+#else
+    (void)vsyncTick;
+#endif
 }
 
 void GS::hostTick() {

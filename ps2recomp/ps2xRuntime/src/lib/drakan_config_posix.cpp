@@ -15,10 +15,16 @@
 
 namespace drakan_cfg {
 const std::string& exeDir() {
+#if defined(__ANDROID__)
+    if (const char* data = std::getenv("DRAKAN_ANDROID_DATA_DIR"); data && *data) {
+        static const std::string appDir = std::string(data) + "/";
+        return appDir;
+    }
+#endif
     static const std::string dir = [] {
         namespace fs = std::filesystem;
         std::error_code error;
-#if defined(__linux__)
+#if defined(__linux__) && !defined(__ANDROID__)
         const fs::path executable = fs::read_symlink("/proc/self/exe", error);
         if (!error && executable.is_absolute())
             return executable.parent_path().generic_string() + "/";

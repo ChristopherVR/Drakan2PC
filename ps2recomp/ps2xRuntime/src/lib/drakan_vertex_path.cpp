@@ -23,7 +23,11 @@ std::atomic<bool> g_gpuAvailable{false};
 uint32_t g_appliedStages = 0; // Capability::shaderStages the word was last made from
 
 void applyLocked() {
+#if defined(PS2X_HAVE_GSR)
     const vpath::Capability cap = g_renderer ? g_renderer->vertexPathCapability() : vpath::Capability{};
+#else
+    const vpath::Capability cap{};
+#endif
     g_appliedStages = cap.shaderStages;
     g_gpuAvailable.store(cap.backendHasPath && cap.adapterExact, std::memory_order_relaxed);
     const char* toggleText = std::getenv("DRAKAN_VERTEX_TOGGLE");
@@ -127,6 +131,7 @@ std::string countersLine() {
 // compile): while a shader compiles in the background its runs stay in the microprogram instead of being evaluated
 // on the CPU, and the word follows when it is ready (a quarter of a second later at most).
 void pollCapability() {
+#if defined(PS2X_HAVE_GSR)
     static const bool overridden = std::getenv("DRAKAN_VERTEX_EVAL") != nullptr;
     using Clock = std::chrono::steady_clock;
     static Clock::time_point last{};
@@ -139,6 +144,7 @@ void pollCapability() {
         return; // the player's `cpu`: nothing to follow
     if (g_renderer->vertexPathCapability().shaderStages != g_appliedStages)
         applyLocked();
+#endif
 }
 
 void frameTick() {

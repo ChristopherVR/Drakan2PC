@@ -13,7 +13,7 @@
 
 #include <algorithm>
 #include <bit>
-#include <smmintrin.h>
+#include "ps2_simd.h"
 #include <cfenv>
 #include <cmath>
 #include <cstdio>

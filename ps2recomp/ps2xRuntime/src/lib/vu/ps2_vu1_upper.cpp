@@ -6,7 +6,6 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
-#include <smmintrin.h>
 #include "ps2_vu1_step.h"
 
 namespace {

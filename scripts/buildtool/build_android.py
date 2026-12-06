@@ -1,0 +1,183 @@
+"""Cross-compile or check the Android player using the installed Android SDK."""
+
+import argparse
+import hashlib
+import os
+import subprocess
+import tempfile
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SOURCES = ROOT / "runtime/android"
+NDK = "28.2.13676358"
+CMAKE = "3.22.1"
+BUILD_TOOLS = "35.0.0"
+API = 35
+
+
+def run(*args):
+    subprocess.run([str(arg) for arg in args], check=True)
+
+
+def executable(directory, name):
+    return directory / (f"{name}.exe" if os.name == "nt" else name)
+
+
+def compile_launcher(work, sdk, java):
+    platform = sdk / f"platforms/android-{API}/android.jar"
+    build_tools = sdk / "build-tools" / BUILD_TOOLS
+    classes = work / "classes"
+    classes.mkdir()
+    run(executable(java, "javac"), "--release", "11", "-cp", platform, "-d", classes, SOURCES / "LauncherActivity.java")
+    run(
+        executable(java, "java"),
+        "-cp",
+        build_tools / "lib/d8.jar",
+        "com.android.tools.r8.D8",
+        "--min-api",
+        "26",
+        "--lib",
+        platform,
+        "--output",
+        work,
+        *sorted(classes.rglob("*.class")),
+    )
+    run(
+        executable(build_tools, "aapt2"),
+        "link",
+        "-I",
+        platform,
+        "--manifest",
+        SOURCES / "AndroidManifest.xml",
+        "-o",
+        work / "unsigned.apk",
+    )
+
+
+def package(work, scratch, sdk, java, iso):
+    apk = scratch / "unsigned.apk"
+    host = "windows-x86_64" if os.name == "nt" else "linux-x86_64"
+    llvm = sdk / "ndk" / NDK / "toolchains/llvm/prebuilt" / host / "bin"
+    library = scratch / "libdrakan.so"
+    run(executable(llvm, "llvm-strip"), "--strip-debug", "-o", library, work / "bin-android/libdrakan.so")
+    with iso.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    with zipfile.ZipFile(apk, "a", compression=zipfile.ZIP_STORED) as archive:
+        archive.write(library, "lib/arm64-v8a/libdrakan.so")
+        archive.write(scratch / "classes.dex", "classes.dex")
+        archive.writestr("assets/iso.sha256", digest)
+    tools = sdk / "build-tools" / BUILD_TOOLS
+    aligned = scratch / "aligned.apk"
+    run(executable(tools, "zipalign"), "-P", "16", "-f", "4", apk, aligned)
+    keystore = work / "android-local.keystore"
+    if not keystore.is_file():
+        candidate = scratch / "local.keystore"
+        run(
+            executable(java, "keytool"),
+            "-genkeypair",
+            "-keystore",
+            candidate,
+            "-storepass",
+            "android",
+            "-keypass",
+            "android",
+            "-alias",
+            "drakan-local",
+            "-keyalg",
+            "RSA",
+            "-keysize",
+            "2048",
+            "-validity",
+            "10000",
+            "-dname",
+            "CN=Drakan Local Build",
+        )
+        candidate.replace(keystore)
+    signer = tools / "lib/apksigner.jar"
+    signed = scratch / "signed.apk"
+    run(
+        executable(java, "java"),
+        "-jar",
+        signer,
+        "sign",
+        "--ks",
+        keystore,
+        "--ks-pass",
+        "pass:android",
+        "--ks-key-alias",
+        "drakan-local",
+        "--out",
+        signed,
+        aligned,
+    )
+    run(executable(java, "java"), "-jar", signer, "verify", "--min-sdk-version", "26", signed)
+    run(executable(tools, "zipalign"), "-c", "-P", "16", "4", signed)
+    output = work / "DrakanPC-arm64.apk"
+    signed.replace(output)
+    print(f"Private Android APK: {output}", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--work-dir", type=Path, required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--iso", type=Path, help="The original ISO used to generate this native build")
+    mode.add_argument("--check", action="store_true", help="Compile the runtime and launcher without game data")
+    parser.add_argument("--jobs", type=int, default=4)
+    args = parser.parse_args()
+    sdk_env = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
+    java_env = os.environ.get("JAVA_HOME")
+    if not sdk_env or not java_env:
+        parser.error("Set ANDROID_HOME to the Android SDK and JAVA_HOME to a JDK.")
+    sdk, java = Path(sdk_env), Path(java_env) / "bin"
+    cmake_bin = sdk / "cmake" / CMAKE / "bin"
+    cmake = executable(cmake_bin, "cmake")
+    ndk = sdk / "ndk" / NDK / "build/cmake/android.toolchain.cmake"
+    work = args.work_dir.resolve()
+    build = work / "runtime-build-android"
+    work.mkdir(parents=True, exist_ok=True)
+    options = (
+        ["-DDRAKAN_CHECK_RUNTIME_SOURCES=ON", "-DDRAKAN_BUILD_GAME=OFF", "-DPS2X_GENERATED_DIR="]
+        if args.check
+        else [
+            "-DDRAKAN_BUILD_GAME=ON",
+            "-DDRAKAN_CHECK_RUNTIME_SOURCES=OFF",
+            f"-DPS2X_GENERATED_DIR={work / 'generated'}",
+            f"-DPS2X_OUTPUT_DIR={work / 'bin-android'}",
+        ]
+    )
+    raylib = ROOT / "deps/raylib"
+    if (raylib / "CMakeLists.txt").is_file():
+        options.append(f"-DFETCHCONTENT_SOURCE_DIR_RAYLIB={raylib}")
+    run(
+        cmake,
+        "-S",
+        ROOT,
+        "-B",
+        build,
+        "-G",
+        "Ninja",
+        f"-DCMAKE_MAKE_PROGRAM={executable(cmake_bin, 'ninja')}",
+        f"-DCMAKE_TOOLCHAIN_FILE={ndk}",
+        "-DANDROID_ABI=arm64-v8a",
+        "-DANDROID_PLATFORM=android-26",
+        "-DANDROID_STL=c++_static",
+        "-DCMAKE_BUILD_TYPE=Release",
+        "-DPS2X_ENABLE_DEBUG_UI=OFF",
+        "-DPS2X_ENABLE_AGRESSIVE_LOGS=OFF",
+        "-DPS2X_ENABLE_RUNTIME_LOGS=OFF",
+        "-DPS2X_ENABLE_SCCACHE=OFF",
+        *options,
+    )
+    target = "drakan_runtime_check" if args.check else "ps2EntryRunner"
+    run(cmake, "--build", build, "--target", target, "--parallel", args.jobs)
+    with tempfile.TemporaryDirectory(prefix=".android-", dir=work) as temporary:
+        scratch = Path(temporary)
+        compile_launcher(scratch, sdk, java)
+        if args.iso:
+            package(work, scratch, sdk, java, args.iso.resolve(strict=True))
+
+
+if __name__ == "__main__":
+    main()

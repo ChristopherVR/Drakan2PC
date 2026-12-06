@@ -205,7 +205,7 @@ inline bool fast(uint8_t* memory, const uint8_t* source, uint32_t address, uint3
 #else
 namespace vif_unpack {
 inline bool fast(uint8_t*, const uint8_t*, uint32_t, uint32_t, uint32_t, uint32_t, uint8_t, uint8_t, bool, bool,
-                 uint32_t, uint32_t&, uint32_t&) {
+                 uint32_t, uint32_t&, uint32_t&, uint32_t = 0u, uint32_t* = nullptr, const uint32_t* = nullptr) {
     return false;
 }
 } // namespace vif_unpack

@@ -30,14 +30,14 @@
 #include "drakan_dual_wield.h"
 #include "drakan_menus.h"
 #include "drakan_save_pages_policy.h"
+#include "drakan_alwarren_flames.h"
+#include "drakan_lifecycle.h"
 #if defined(PS2X_HAVE_GSR) // compiled with the GS renderer only
 #include "drakan_ghost.h"
 #include "drakan_intro_movie.h"
 #include "drakan_arena.h"
 #include "drakan_crystals.h"
-#include "drakan_alwarren_flames.h"
 #include "drakan_dragon_breath.h"
-#include "drakan_lifecycle.h"
 #include "drakan_playtest.h"
 #include "drakan_coop.h"
 #include "drakan_netplay.h"
@@ -369,7 +369,11 @@ inline bool arenaWorldMode() {
 
 // In a multiplayer session (a PvP arena or a co-op match): the inventory's Journal is disabled in both menus.
 inline bool multiplayerSessionActive() {
+#if defined(PS2X_HAVE_GSR)
     return arenaWorldMode() || drakan_netplay::coopMatch();
+#else
+    return false;
+#endif
 }
 
 // The current game is a campaign without spells (manifest `campaign_spells = false`, drakan_game::spellsEnabled): the
@@ -1260,8 +1264,10 @@ void hookPadMgrUpdate(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
             } else
                 dumpState(g, d.c_str());
         }
+#if defined(PS2X_HAVE_GSR)
         for (const ScriptPlace& p : ev.places)
             drakan_playtest::requestPlace(p.pos, p.yaw, p.hasYaw);
+#endif
         if (ev.quit) {
             ilog("[in] script quit at frame %d\n", m.frameNo());
             rt->requestStop();
@@ -1580,8 +1586,10 @@ void hookBowAttackReset(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 // FUN_0032cf30 (f12..f14 blend/start/rate, a0 = player, a1 = motion, a2 = channel): the player's motion setter.
 // The bow channel override applies to attack start's first archer-clip call (return 0x301b7c).
 void hookPlayerMotion(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
+#if defined(PS2X_HAVE_GSR)
     if (c->pc == 0x32cf30u)
         drakan_crystals::selectUseMotion(rdram, *c);
+#endif
     if (c->pc == 0x32cf30u && bowLog2())
         ilog("[bow] motion call: ret=%x player=%x source=%x channel=%u\n", getRegU32(c, 31), getRegU32(c, 4),
              getRegU32(c, 5), getRegU32(c, 6));
@@ -1767,8 +1775,11 @@ bool titleModern() {
     const std::string explicitMode = drakan_cfg::getString("general", "title_menu", "DRAKAN_TITLE_MENU", "");
     if (!explicitMode.empty())
         return modernMode(g_title, "title_menu", "DRAKAN_TITLE_MENU");
-    return drakan_game::offerChoice() || drakan_settings_host::modsNoticeWanted() ||
-           modernMode(g_title, "title_menu", "DRAKAN_TITLE_MENU");
+#if defined(PS2X_HAVE_GSR)
+    if (drakan_settings_host::modsNoticeWanted())
+        return true;
+#endif
+    return drakan_game::offerChoice() || modernMode(g_title, "title_menu", "DRAKAN_TITLE_MENU");
 }
 void setTitleModern(bool on) {
     g_title.store(on ? 1 : 0);
