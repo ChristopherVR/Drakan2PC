@@ -452,6 +452,35 @@ void stowOffhand(Ram& r, R5900Context* c, uint32_t player, uint32_t model, uint3
     return;
 }
 
+bool beginBoneAttach(Ram& r, R5900Context* c, uint32_t model, uint32_t bone, const Item& offhand, uint32_t onBone) {
+    // The blade sweep excludes the weapon's owner and credits it for hits.
+    const uint32_t weapon = r.data(offhand.handle);
+    if (!weapon)
+        return false;
+    const uint16_t owner = r.u16(weapon + kWeaponOwner);
+    if (owner != r.u16(model + 0x12)) {
+        const uint16_t ref = r.acquire(model);
+        if (!ref)
+            return false;
+        r.release(owner);
+        r.put16(weapon + kWeaponOwner, ref);
+    }
+    if (onBone)
+        r.put32(onBone + kModelFlags, r.u32(onBone + kModelFlags) & ~kModelAttached);
+    g_return.busy = true;
+    g_return.ra = getRegU32(c, 31);
+    g_return.v0 = c->r[2];
+    SET_GPR_U32(c, 4, model);
+    SET_GPR_U32(c, 5, offhand.handle);
+    SET_GPR_U32(c, 6, bone);
+    SET_GPR_U32(c, 7, 0);
+    SET_GPR_U32(c, 8, 0);
+    SET_GPR_U32(c, 31, g_trampoline);
+    c->pc = kFnBoneAttach;
+    dlog("[dual-wield] attach %x to bone %u (on bone: %x)\n", offhand.handle, bone, onBone);
+    return true;
+}
+
 void hookSkin(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     const uint32_t sk = getRegU32(c, 4);
     // A real entry from the pose update (not 0x106aa8's re-skin, not a resume), before the palette is built.
@@ -460,7 +489,7 @@ void hookSkin(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         alignLadderPose(rdram, r, sk);
         mirrorPose(r, getRegU32(c, 4));
     }
-    if (!runOriginal(g_origSkin, rdram, c, rt) || g_return.busy)
+    if (!runOriginal(g_origSkin, rdram, c, rt) || !g_trampoline || g_return.busy)
         return;
     // Settings are applied on the host UI thread. Consume the disabled state here on the EE thread, through the
     // native unequip path. This also reconciles a save loaded with an off-hand while the option is disabled.
@@ -474,6 +503,12 @@ void hookSkin(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         // holder actually owns the bone (also repairs a save made in the stale attached state).
         if (bone < 0x100u && offhand.melee()) {
             const uint32_t onBone = r.onBone(model, bone);
+            // A teleport can rebuild the skeleton without going through the equip hook. Only fill a vacant hand
+            // here so a native attachment, such as a readied spell, still takes precedence.
+            if (!onBone && enabled() && r.slot(player, kSlotRight) &&
+                boneAction(offhand, {}, leftHolder) == BoneAction::Attach &&
+                beginBoneAttach(r, c, model, bone, offhand, onBone))
+                return;
             const bool hiddenByBow = leftHolder && offhand.handle != leftHolder && onBone == leftHolder;
             if (hiddenByBow)
                 r.put32(offhand.handle + 4, r.u32(offhand.handle + 4) & ~0x400000u);
@@ -597,37 +632,16 @@ void hookAttachEquipped(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         return;
     }
     const BoneAction action = boneAction(offhand, onBone, leftHolder);
+    if (action == BoneAction::Attach) {
+        beginBoneAttach(r, c, model, bone, offhand, onBone.handle);
+        return;
+    }
     if (action == BoneAction::None)
         return;
-    if (action == BoneAction::Attach) {
-        // As the hand holders do (0x49cda0): the weapon's owner is Rynn's model, which its blade sweep (0x4979a8)
-        // excludes and the hits are credited to.
-        const uint32_t w = r.data(offhand.handle);
-        if (!w)
-            return;
-        const uint16_t want = uint16_t(r.u16(model + 0x12));
-        if (r.u16(w + kWeaponOwner) != want) {
-            const uint16_t ref = r.acquire(model);
-            if (!ref)
-                return;
-            r.release(r.u16(w + kWeaponOwner));
-            r.put16(w + kWeaponOwner, ref);
-        }
-        SET_GPR_U32(c, 4, model);
-        SET_GPR_U32(c, 5, offhand.handle);
-        SET_GPR_U32(c, 6, bone);
-        SET_GPR_U32(c, 7, 0);
-        SET_GPR_U32(c, 8, 0);
-        dlog("[dual-wield] attach %x to bone %u (on bone: %x)\n", offhand.handle, bone, onBone.handle);
-        if (onBone.handle) // the attach replaces the bone's entry; the old item is no longer attached
-            r.put32(onBone.handle + 4, r.u32(onBone.handle + 4) & ~0x400000u);
-        c->pc = kFnBoneAttach;
-    } else {
-        SET_GPR_U32(c, 4, model);
-        SET_GPR_U32(c, 5, bone);
-        dlog("[dual-wield] detach %x from bone %u\n", onBone.handle, bone);
-        c->pc = kFnBoneDetach;
-    }
+    SET_GPR_U32(c, 4, model);
+    SET_GPR_U32(c, 5, bone);
+    dlog("[dual-wield] detach %x from bone %u\n", onBone.handle, bone);
+    c->pc = kFnBoneDetach;
     g_return.busy = true;
     g_return.ra = getRegU32(c, 31);
     g_return.v0 = c->r[2];

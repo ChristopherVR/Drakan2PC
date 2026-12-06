@@ -185,6 +185,8 @@ holds one puts it in her left hand. Investigation and live runs:
 Turning it off stows the off-hand weapon through the native inventory path on the next game update (when play
 resumes if Settings paused it). The weapon stays in inventory. This also clears a reserved off-hand while the bow
 is drawn, without detaching the bow; enabling again does not automatically equip the stored weapon.
+When a skeleton rebuild leaves the left hand vacant, the next pose update reattaches the equipped off-hand
+weapon through the native attachment routine. A drawn bow or an existing attachment still owns the hand.
 
 Native model it builds on (static, SCES_500.06):
 
