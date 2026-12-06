@@ -85,6 +85,17 @@ summon and approach portions of the workaround. Captures and guest snapshots are
 `build/harness/issue40-foot-gate` and `issue40-remount-gate`.
 [Save and route request](https://github.com/ChristopherVR/Drakan2PC/issues/40#issuecomment-7466065171)
 
+The level-start override produced a mounted quicksave containing Shiverbane actors and a Surdana
+level path. The native Surdana exit to Shiverbane generated a correctly named checkpoint at the
+Dragon Eye Gate. That checkpoint loaded on foot and accepted movement. For the mounted replay,
+the level path from the checkpoint replaced the path in a private copy of the mounted quicksave.
+All other save records stayed unchanged. The game loaded the copy with Arokh controlled at
+`655000 124020 568850`, then wrote its own Shiverbane quicksave. A fresh process loaded that
+quicksave and repeated the gate approach. The gate sequence advanced, relinquished control and
+allowed forward flight again. These saves represent a staged gate approach before Maulgak's
+reward pickup. Runs are under `build/harness/issue40-checkpoint-gate-reload`,
+`issue40-mounted-shiverbane-replay` and `issue40-native-mounted-restore`.
+
 ## Surdana alchemist shop
 
 The current PAL build replayed the candle-niche stair seam at 37 FPS on Direct3D 11. Rynn drew and
