@@ -1185,7 +1185,12 @@ the neck bases sit unscaled at height 58321 on the Inner and Outer Rift portal a
 below the altar slab, and the necks rise about 19000 units out of it. The converted skinned head uses the PC
 model scale of 2048 world units per model unit, so no object scale is needed. On a quickload the runtime moves
 heads that earlier packs saved at height 83000 and scale 0.27 back onto the portal at full size and keeps them
-in the chamber's collision layer. Arokh's lock-on follows the animated head joint. Ambient,
+in the chamber's collision layer, and resets the inverse scale those saves kept. The head model gets draw
+distance 110000 so the heads stay drawn across the chamber, and its death fields carry the death clip so the
+idle loops. Once a head has surfaced, the runtime skips the Primitive Giant per-frame update (message 8) for it,
+which would walk it along its saved path; damage and death messages still run. The runtime turns each head
+toward Arokh at 1.2 rad/s and starts a breath when he is within 20000 of the head joint.
+Arokh's lock-on follows the animated head joint. Ambient,
 bite, hit, and death sounds use the Order of the Flame clips. The mounted fight uses the retail breath animation
 and the converted Chaos, Guided, and Rapido projectiles.
 
@@ -1198,6 +1203,7 @@ The two Delon cinematics use Rift World object 512 as a Runeblade prop. In the c
 converter detaches the prop from Rynn's hand before the scene hides it and returns it to storage.
 [Rift World quicksave replay](../journal/2026-12-05/ootf-delon-giants-and-runeblade.md)
 [Final boss combat and quicksave repair](../journal/2026-12-05/ootf-rift-final-boss-combat.md)
+[Erratic heads: draw distance, native update, idle hold](../journal/2026-12-06/ootf-rift-heads-erratic.md)
 [Heads anchored on the rift portal](../journal/2026-12-06/ootf-rift-heads-portal.md)
 
 ## Authored models for converted OotF characters
