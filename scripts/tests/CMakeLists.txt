@@ -111,7 +111,7 @@ add_test(NAME ponytail_policy COMMAND ponytail_policy_test)
 # Vertex-program records of the batch path: the CPU evaluation's arithmetic against the engine's, the tracker's policy.
 add_executable(vu_gpu_batch_policy_test "${PS2X_RUNTIME_SOURCE}/ps2xRuntime/tests/vu_gpu_batch_tests.cpp")
 target_include_directories(vu_gpu_batch_policy_test PRIVATE "${PS2X_RUNTIME_SOURCE}/ps2xRuntime/src/lib"
-  "${DRAKAN_ROOT}/runtime/gs/include")
+  "${PS2X_RUNTIME_SOURCE}/ps2xRuntime/include" "${DRAKAN_ROOT}/runtime/gs/include")
 target_compile_features(vu_gpu_batch_policy_test PRIVATE cxx_std_20)
 if(NOT MSVC AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(vu_gpu_batch_policy_test PRIVATE -msse4.1)
@@ -192,7 +192,9 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64|i.86)$")
   endif()
   add_test(NAME vu_simd_portability COMMAND vu_simd_portability_test)
   add_executable(vu_rounding_test "${PS2X_RUNTIME_SOURCE}/ps2xRuntime/tests/vu_rounding_tests.cpp")
-  target_include_directories(vu_rounding_test PRIVATE "${PS2X_RUNTIME_SOURCE}/ps2xRuntime/src/lib" "${DRAKAN_ROOT}/runtime/input/include")
+  target_include_directories(vu_rounding_test PRIVATE
+    "${PS2X_RUNTIME_SOURCE}/ps2xRuntime/include" "${PS2X_RUNTIME_SOURCE}/ps2xRuntime/src/lib"
+    "${DRAKAN_ROOT}/runtime/input/include")
   if(MSVC)
     target_compile_options(vu_rounding_test PRIVATE /fp:strict)
   else()
