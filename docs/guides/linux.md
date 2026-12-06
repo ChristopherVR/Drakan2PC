@@ -1,6 +1,8 @@
 # Install on Linux
 
-Build and play the native Linux version from your own PAL disc image. The Linux bootstrap installs the public build tools it needs and calls the same game-building pipeline as the Windows version.
+Build and play the native Linux version from your own PAL disc image. Use `DrakanPC-Builder.zip` or a Git checkout and run the Linux bootstrap directly in your terminal. The bootstrap uses native Linux tools and requires no Wine. `DrakanPC-Setup.exe` is the Windows installer and invokes the Windows build toolchain.
+
+The Linux builder produces a local x86-64 play folder at `dist/DrakanPC-linux`. Releases currently ship the builder ZIP. AppImage packaging and Android builds are unavailable.
 
 ![Rynn in Surdana in the native Linux player](https://github.com/ChristopherVR/Drakan2PC/releases/download/site-media-20261028/linux-gameplay.jpg)
 
