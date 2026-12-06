@@ -2839,9 +2839,9 @@ static void ambientOcclusionTest(Config cfg) {
                        SceneGuideCamera::InfiniteFar;
         camera.frameWidth = camera.frameHeight = 512;
         camera.projectionScale[0] = camera.projectionScale[1] = 1;
-        camera.viewportScale[0] = camera.viewportScale[1] = 16.0f * 400;
+        camera.viewportScale[0] = camera.viewportScale[1] = 400.0f;
         camera.viewportScale[2] = 268435456.0f;
-        camera.viewportOffset[0] = camera.viewportOffset[1] = 16.0f * (2048 + 256);
+        camera.viewportOffset[0] = camera.viewportOffset[1] = 2048 + 256;
         gs->noteSceneCamera(camera);
 
         Gif world;
@@ -2896,9 +2896,9 @@ static void ambientOcclusionGrazingTest(Config cfg) {
                        SceneGuideCamera::InfiniteFar;
         camera.frameWidth = camera.frameHeight = 512;
         camera.projectionScale[0] = camera.projectionScale[1] = 1;
-        camera.viewportScale[0] = camera.viewportScale[1] = 16.0f * 400;
+        camera.viewportScale[0] = camera.viewportScale[1] = 400.0f;
         camera.viewportScale[2] = 8388608.0f;
-        camera.viewportOffset[0] = camera.viewportOffset[1] = 16.0f * (2048 + 256);
+        camera.viewportOffset[0] = camera.viewportOffset[1] = 2048 + 256;
         camera.viewportOffset[2] = 134217728.0f;
         gs->noteSceneCamera(camera);
 

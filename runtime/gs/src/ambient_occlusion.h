@@ -26,20 +26,21 @@ inline bool setup(Constants& k, AmbientOcclusion mode, const SceneGuideCamera& c
     if (!camera.frameWidth || !camera.frameHeight || !width || !height || zmax <= 0 ||
         (camera.flags & SceneGuideCamera::InfiniteFar) == 0)
         return false;
-    const float sx = static_cast<float>(width) / (16.0f * camera.frameWidth);
-    const float sy = static_cast<float>(height) / (16.0f * camera.frameHeight);
+    const float sx = static_cast<float>(width) / camera.frameWidth;
+    const float sy = static_cast<float>(height) / camera.frameHeight;
+    // The camera supplies pixel coordinates. GS XYOFFSET uses sixteenths of a pixel.
     k = {width,
          height,
          static_cast<uint32_t>(mode),
          0,
-         (camera.viewportOffset[0] - xy[0]) * sx + jitterX,
-         (camera.viewportOffset[1] - xy[1]) * sy + jitterY,
+         (camera.viewportOffset[0] - xy[0] / 16.0f) * sx + jitterX,
+         (camera.viewportOffset[1] - xy[1] / 16.0f) * sy + jitterY,
          std::fabs(camera.viewportScale[0] * camera.projectionScale[0] * sx),
          std::fabs(camera.viewportScale[1] * camera.projectionScale[1] * sy),
          16.0f * camera.viewportOffset[2] / zmax,
          16.0f * camera.viewportScale[2] * camera.nearPlane / zmax,
-         72.0f * 16.0f * sx,
-         72.0f * 16.0f * sy};
+         72.0f * sx,
+         72.0f * sy};
     return std::isfinite(k.centreX) && std::isfinite(k.centreY) && std::isfinite(k.focalX) && std::isfinite(k.focalY) &&
            std::isfinite(k.farDepth) && std::isfinite(k.nearSpan) && k.focalX > 0 && k.focalY > 0 && k.nearSpan > 0;
 }
