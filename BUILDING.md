@@ -621,8 +621,9 @@ bash scripts/buildtool/Build-Drakan.sh "/path/to/Drakan.iso" --web
 
 The AppImage keeps its saves, settings and mods under `$XDG_DATA_HOME/drakanpc/appimage`
 or `~/.local/share/drakanpc/appimage`. It uses your external ISO and the native Linux
-build's host libraries. If FUSE is unavailable, place `--appimage-extract-and-run` before
-the ISO argument when launching the image.
+build's host libraries. The command produces the image directly from the build output.
+If FUSE is unavailable, place `--appimage-extract-and-run` before the ISO argument when
+launching the image.
 
 Windows can build the browser player through an installed WSL Ubuntu distribution:
 

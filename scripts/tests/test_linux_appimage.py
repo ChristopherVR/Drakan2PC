@@ -19,25 +19,22 @@ class LinuxAppImageTests(unittest.TestCase):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.root = Path(scratch.name)
-        self.play = self.root / "play"
-        self.play.mkdir()
-        self.game = self.play / "drakan"
-        self.game.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-        self.game.chmod(0o755)
         self.generated = self.root / "generated"
         (self.generated / "mods").mkdir(parents=True)
+        self.game = self.generated / "drakan"
+        self.game.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        self.game.chmod(0o755)
         (self.generated / "mods/drakan-character-motion.zip").write_bytes(b"built-in mod")
 
     def test_stage_includes_generated_resources_and_excludes_user_files(self):
         for name in ("game.iso", "drakan.ini", "mc0/save.rsg", "mods/user.zip", "previews/user.png"):
-            path = self.play / name
+            path = self.generated / name
             path.parent.mkdir(exist_ok=True)
             path.write_bytes(b"private")
-        (self.play / "libwgpu_native.so").write_bytes(b"renderer")
-        (self.generated / "previews").mkdir()
+        (self.generated / "libwgpu_native.so").write_bytes(b"renderer")
         (self.generated / "previews/game-d2.png").write_bytes(b"generated preview")
         stage = self.root / "AppDir"
-        appimage.stage_appdir(self.play, self.generated, stage)
+        appimage.stage_appdir(self.generated, stage)
         self.assertEqual((stage / "drakan").read_bytes(), self.game.read_bytes())
         self.assertEqual((stage / "libwgpu_native.so").read_bytes(), b"renderer")
         self.assertTrue((stage / "licenses/wgpu-native/LICENSE.MIT").is_file())
@@ -74,7 +71,7 @@ class LinuxAppImageTests(unittest.TestCase):
         with mock.patch.object(appimage.subprocess, "check_output", return_value="4"):
             with mock.patch.object(appimage.subprocess, "run", side_effect=pack):
                 with self.assertRaises(subprocess.CalledProcessError):
-                    appimage.package(self.play, self.generated, output, tool)
+                    appimage.package(self.generated, output, tool)
             self.assertEqual(output.read_bytes(), b"usable image")
             self.assertFalse(list(self.root.glob(".appimage-*")))
 
@@ -82,7 +79,7 @@ class LinuxAppImageTests(unittest.TestCase):
                 command[-1].write_bytes(b"new image")
 
             with mock.patch.object(appimage.subprocess, "run", side_effect=pack_success):
-                appimage.package(self.play, self.generated, output, tool)
+                appimage.package(self.generated, output, tool)
         self.assertEqual(output.read_bytes(), b"new image")
 
     @unittest.skipUnless(os.name == "posix", "AppRun uses Linux shell tools")
@@ -94,7 +91,7 @@ class LinuxAppImageTests(unittest.TestCase):
             encoding="utf-8",
         )
         stage = self.root / "AppDir"
-        appimage.stage_appdir(self.play, self.generated, stage)
+        appimage.stage_appdir(self.generated, stage)
         iso = self.root / "My Drakan.iso"
         iso.touch()
         data = self.root / "data"

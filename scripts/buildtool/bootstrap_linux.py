@@ -205,10 +205,13 @@ def main():
         parser.error("The ISO must be a file")
     if args.installed_release and (args.web or args.appimage or not args.play_dir):
         parser.error("An automatic update needs the existing native play folder.")
+    if args.appimage and (args.play_dir or args.texture_dir):
+        parser.error("--appimage uses its own data folder. Set texture_dir in its drakan.ini for external textures.")
     play = args.play_dir or ROOT / "dist/DrakanPC-linux"
     if (
         not args.installed_release
         and not args.web
+        and not args.appimage
         and update_checks_enabled(play)
         and (status := builder_release_status(ROOT))
     ):
@@ -237,6 +240,8 @@ def main():
     ]
     if (work / "local-input.json").is_file():
         command += ["-Incremental"]
+    if args.appimage:
+        command += ["-NoDist"]
     if args.texture_dir:
         command += ["-TextureDirectory", args.texture_dir.resolve(strict=True)]
     if args.play_dir:
@@ -255,7 +260,7 @@ def main():
         download(spec["url"], tool, spec["sha256"])
         tool.chmod(0o755)
         output = work / "DrakanPC-x86_64.AppImage"
-        package_appimage(play.resolve(), work / "bin-linux", output, tool)
+        package_appimage(work / "bin-linux", output, tool)
         print(f"Private AppImage: {output}", flush=True)
 
 

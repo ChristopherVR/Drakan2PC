@@ -29,19 +29,24 @@ def write_icon(target: Path) -> None:
     target.write_bytes(png)
 
 
-def stage_appdir(play: Path, generated: Path, appdir: Path) -> None:
+def stage_appdir(generated: Path, appdir: Path) -> None:
     appdir.mkdir()
-    shutil.copy2(play / "drakan", appdir / "drakan")
+    shutil.copy2(generated / "drakan", appdir / "drakan")
     # Include the renderer library when this build links it.
-    if (play / "libwgpu_native.so").is_file():
-        shutil.copy2(play / "libwgpu_native.so", appdir / "libwgpu_native.so")
+    if (generated / "libwgpu_native.so").is_file():
+        shutil.copy2(generated / "libwgpu_native.so", appdir / "libwgpu_native.so")
         licenses = appdir / "licenses/wgpu-native"
         licenses.mkdir(parents=True)
         for name in ("LICENSE.APACHE", "LICENSE.MIT"):
             shutil.copy2(ROOT / "third_party/wgpu-native" / name, licenses / name)
-    # Copy only generated resources. The deployed folder can contain user files.
-    if (generated / "previews").is_dir():
-        shutil.copytree(generated / "previews", appdir / "previews")
+    # Stage the builder's preview outputs by name. Its launch configuration stays outside the image.
+    previews = generated / "previews"
+    for name in ("game-d2.png", "background-d2.png"):
+        if (previews / name).is_file():
+            (appdir / "previews").mkdir(exist_ok=True)
+            shutil.copy2(previews / name, appdir / "previews" / name)
+    if (previews / "chars").is_dir():
+        shutil.copytree(previews / "chars", appdir / "previews/chars")
     character_motion = generated / "mods/drakan-character-motion.zip"
     if character_motion.is_file():
         (appdir / "mods").mkdir()
@@ -55,11 +60,11 @@ def stage_appdir(play: Path, generated: Path, appdir: Path) -> None:
     write_icon(appdir / "drakan.png")
 
 
-def package(play: Path, generated: Path, output: Path, tool: Path) -> None:
+def package(generated: Path, output: Path, tool: Path) -> None:
     with tempfile.TemporaryDirectory(prefix=".appimage-", dir=output.parent) as directory:
         scratch = Path(directory)
         appdir = scratch / "DrakanPC.AppDir"
-        stage_appdir(play, generated, appdir)
+        stage_appdir(generated, appdir)
         # Use the runtime from the checksum-pinned tool instead of fetching a moving runtime release.
         offset = int(subprocess.check_output([tool, "--appimage-offset"], text=True))
         image = tool.read_bytes()

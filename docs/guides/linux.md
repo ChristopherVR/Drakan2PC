@@ -98,6 +98,7 @@ bash scripts/buildtool/Build-Drakan.sh "/path/to/Drakan.iso" --appimage
 ```
 
 The AppImage still needs the external PAL ISO and the host libraries used for the native build.
+The build writes the image under `build/final-game` and leaves the loose Linux play folder alone.
 If FUSE is unavailable, run the image with `--appimage-extract-and-run` before the ISO path.
 The launcher remembers that path for subsequent launches. Pass a new path if you move the ISO.
 
