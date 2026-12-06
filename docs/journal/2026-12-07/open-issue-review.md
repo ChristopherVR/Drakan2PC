@@ -59,6 +59,15 @@ forward input and reached the gateway. A pre-pickup save is still needed to repl
 quest state and distinguish an interrupted sequence from the control pause observed here.
 The replays are under `build/harness/issue40-shiverbane-flight{,-low}`.
 
+A follow-up flew into the area from outside the arena. The higher detector sends Load (23), which
+prepares the sequence without starting its clock. The lower detector sends Play Next (4). In the
+high approach the sequence stayed at time zero with flags `0x6000` for more than 30 seconds.
+Arokh still responded to strafe and forward input while those flags were set. A separate
+approach continued forward into the lower volume, where the same sequence began advancing.
+Time zero in the upper volume therefore identifies a preloaded sequence. The reporter's
+loss of control still needs a save from before the approach. The captures are under
+`build/harness/issue40-native-flight-replay`, `issue40-high-gate-hold`, and `issue40-stomp-probe`.
+
 ## Surdana alchemist shop
 
 The current PAL build replayed the candle-niche stair seam at 37 FPS on Direct3D 11. Rynn drew and
@@ -79,3 +88,12 @@ The current player resolves its configuration and cards through the deployed pla
 Android would need a new host for the window, input, audio and ISO access. Both remain open.
 [Issue #39](https://github.com/ChristopherVR/Drakan2PC/issues/39),
 [Linux installation guide](../../guides/linux.md)
+
+A private x86-64 AppImage prototype was built from a previous native Linux deployment. Under
+Ubuntu 22.04 in WSL it opened an ISO supplied outside the image, reached Surdana from a new card
+and exited through the input harness. Configuration and card directories were created in the
+external data directory. A separate run quicksaved to that card. Restarting the image loaded
+the save back into gameplay and left the save file's hash intact. The image still depends on the
+host libraries of the native build, including the Ubuntu 22.04 FFmpeg libraries. The image and
+logs are under `build/issue39-appimage`.
+[AppImage packaging documentation](https://docs.appimage.org/packaging-guide/manual.html)
