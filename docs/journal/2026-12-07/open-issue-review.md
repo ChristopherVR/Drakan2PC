@@ -68,6 +68,23 @@ Time zero in the upper volume therefore identifies a preloaded sequence. The rep
 loss of control still needs a save from before the approach. The captures are under
 `build/harness/issue40-native-flight-replay`, `issue40-high-gate-hold`, and `issue40-stomp-probe`.
 
+A fresh memory card run started on mounted Arokh in Shiverbane and approached the Dragon Eye
+Gate from outside the arena on D3D11 at 70 FPS. The high approach loaded sequence 1052 at time
+zero with flags `0x6000`. Arokh responded to lateral input, then a second forward pass reached
+the lower volume. The sequence advanced to 4.90 seconds and finished, and a final forward press
+reached the native exit handler. A separate high approach attempted to land and dismount, but
+Arokh stayed mounted and could still fly past the gate. A lower placement in the arena let Rynn
+land and dismount, and moving her to the arena detector started Maulgak's intro. The intro clock
+advanced past 34 seconds while Maulgak remained offstage, so the run did not reach the state
+after the fight and reward pickup. Captures and guest snapshots are under
+`build/harness/issue40-fresh-flight-route`, `issue40-arena-replay`, and `issue40-boss-fight`.
+
+Another fresh run dismounted in the arena, walked Rynn to the gate and called Arokh. He landed
+nearby and Rynn could still walk. The remount attempt left Rynn on foot, so this checked the
+summon and approach portions of the workaround. Captures and guest snapshots are under
+`build/harness/issue40-foot-gate` and `issue40-remount-gate`.
+[Save and route request](https://github.com/ChristopherVR/Drakan2PC/issues/40#issuecomment-7466065171)
+
 ## Surdana alchemist shop
 
 The current PAL build replayed the candle-niche stair seam at 37 FPS on Direct3D 11. Rynn drew and
@@ -77,15 +94,23 @@ The report's save, its Russian mod and the old branch build are still needed to 
 [Issue #37](https://github.com/ChristopherVR/Drakan2PC/issues/37),
 [previous Vulkan replay](../2026-12-06/surdana-bed-awning-recheck.md)
 
+A separate 37 FPS D3D11 run used a new memory card and started outside the alchemist's shop.
+Rynn crossed the doorway in both directions with weapon changes and jumped at the floor seam.
+The screenshots show her body and the floor, and she traveled another 955 guest units after
+the jump. The installed `drakan-character-motion` 1.0.0 was active. Captures and guest snapshots
+are under `build/harness/issue37-fresh-game-route`.
+[Save and mod request](https://github.com/ChristopherVR/Drakan2PC/issues/37#issuecomment-7466064890)
+
 ## Linux installation
 
 The Linux guide now leads with the builder ZIP and native bootstrap for x86-64 Linux.
 The v0.1.75 release includes the builder ZIP and the Windows installer. The native bootstrap passed
 shell syntax and command-line help checks on Ubuntu 22.04 under WSL.
 
-A private AppImage needs a launch path that keeps the ISO, saves and settings outside the mounted bundle.
-The current player resolves its configuration and cards through the deployed play directory.
-Android would need a new host for the window, input, audio and ISO access. Both remain open.
+The native Linux bootstrap accepts `--appimage` and packages the compiled player directly from the
+build output. It uses a checksum-pinned packaging tool and replaces the previous image after
+packaging succeeds. AppRun remembers the external ISO and keeps settings, saves and mods in XDG user data.
+The launcher keeps the payload available while the game restarts from the settings menu.
 [Issue #39](https://github.com/ChristopherVR/Drakan2PC/issues/39),
 [Linux installation guide](../../guides/linux.md)
 
@@ -93,7 +118,12 @@ A private x86-64 AppImage prototype was built from a previous native Linux deplo
 Ubuntu 22.04 in WSL it opened an ISO supplied outside the image, reached Surdana from a new card
 and exited through the input harness. Configuration and card directories were created in the
 external data directory. A separate run quicksaved to that card. Restarting the image loaded
-the save back into gameplay and left the save file's hash intact. The image still depends on the
-host libraries of the native build, including the Ubuntu 22.04 FFmpeg libraries. The image and
-logs are under `build/issue39-appimage`.
+the save back into gameplay and left the save file's hash intact. The new packager repeated the
+save and reload checks with the current native Linux build. It wrote a new Surdana quicksave in
+extraction mode, then loaded it through FUSE with the remembered ISO and preserved the save's
+hash. A Vulkan run changed the world frame rate in PC Settings and used Restart now. AppRun
+started a second game process inside the same extracted image. The image depends on the host
+libraries of the native build, including the Ubuntu 22.04 FFmpeg libraries. Android support and
+the Windows build under Wine are still open. The private prototypes and logs are under
+`build/issue39-appimage`.
 [AppImage packaging documentation](https://docs.appimage.org/packaging-guide/manual.html)
