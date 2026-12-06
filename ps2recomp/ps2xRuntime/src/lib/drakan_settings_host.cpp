@@ -238,6 +238,12 @@ void relaunchSelf() {
 #elif defined(__EMSCRIPTEN__)
     MAIN_THREAD_ASYNC_EM_ASM({ location.reload(); }); // the page starts the game again
 #else
+    if (const char* restart = std::getenv("DRAKAN_APPIMAGE_RESTART"); restart && *restart) {
+        // AppRun keeps the payload available and relaunches it after this process has shut down.
+        if (!std::ofstream(restart))
+            std::perror("[settings] AppImage restart failed");
+        return;
+    }
     // The same executable with the same arguments (/proc/self/cmdline: NUL-separated).
     std::ifstream cmdline("/proc/self/cmdline", std::ios::binary);
     std::vector<std::string> args;

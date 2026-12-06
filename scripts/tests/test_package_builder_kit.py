@@ -70,6 +70,17 @@ class BuilderKitTests(unittest.TestCase):
         kept = kit.select(entries, kit.load_guard())
         self.assertEqual(sorted(kept), ["BUILDING.md", "docs/reference/regions.md"])
 
+    def test_linux_appimage_inputs_are_included(self):
+        paths = [
+            "scripts/buildtool/linux_appimage.py",
+            "scripts/buildtool/web-toolchain.lock.json",
+            "scripts/launchers/AppRun-Drakan.sh",
+            "third_party/wgpu-native/LICENSE.MIT",
+            "third_party/wgpu-native/LICENSE.APACHE",
+        ]
+        entries = [(path, (ROOT / path).read_bytes()) for path in paths]
+        self.assertEqual(set(kit.select(entries, kit.load_guard())), set(paths))
+
     def test_game_data_is_refused(self):
         for name, data in [
             ("ps2recomp/ps2xRuntime/src/lib/vu/aot/ps2_vu1_image.inc", b"x"),

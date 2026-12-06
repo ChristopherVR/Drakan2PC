@@ -134,6 +134,7 @@ BUILDER_FILES = {
             "generate_runtime_profile.py",
             "install_ootf_save_migrations.py",
             "install_private_mods.py",
+            "linux_appimage.py",
             "kit/art/d2-cover.png",
             "kit/art/ootf-cover.png",
             "migrate_saves.py",

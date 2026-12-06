@@ -612,9 +612,17 @@ The bootstrap reuses `build/final-game` automatically on subsequent runs.
 bash scripts/buildtool/Build-Drakan.sh "/path/to/Drakan.iso"
 ./dist/DrakanPC-linux/Play-Drakan.sh
 
+bash scripts/buildtool/Build-Drakan.sh "/path/to/Drakan.iso" --appimage
+./build/final-game/DrakanPC-x86_64.AppImage "/path/to/Drakan.iso"
+
 bash scripts/buildtool/Build-Drakan.sh "/path/to/Drakan.iso" --web
 ./dist/DrakanPC-web/Play-Browser.sh
 ```
+
+The AppImage keeps its saves, settings and mods under `$XDG_DATA_HOME/drakanpc/appimage`
+or `~/.local/share/drakanpc/appimage`. It uses your external ISO and the native Linux
+build's host libraries. If FUSE is unavailable, place `--appimage-extract-and-run` before
+the ISO argument when launching the image.
 
 Windows can build the browser player through an installed WSL Ubuntu distribution:
 

@@ -2,7 +2,7 @@
 
 Build and play the native Linux version from your own PAL disc image. Use `DrakanPC-Builder.zip` or a Git checkout and run the Linux bootstrap directly in your terminal. The bootstrap uses native Linux tools and requires no Wine. `DrakanPC-Setup.exe` is the Windows installer and invokes the Windows build toolchain.
 
-The Linux builder produces a local x86-64 play folder at `dist/DrakanPC-linux`. Releases currently ship the builder ZIP. AppImage packaging and Android builds are unavailable.
+The Linux builder produces a local x86-64 play folder at `dist/DrakanPC-linux`. Releases ship the builder ZIP. The builder can also package your local build as an AppImage. Android builds are unavailable.
 
 ![Rynn in Surdana in the native Linux player](https://github.com/ChristopherVR/Drakan2PC/releases/download/site-media-20261028/linux-gameplay.jpg)
 
@@ -86,6 +86,26 @@ Launch from the deployed folder through this script rather than a bare executabl
 The portable controls include WASD movement, mouse look, Shift to walk, Space to jump, E to use, Q for Quick Inventory, Tab for inventory and arrows for menus. F10 releases mouse capture. Use the in-game controls and key prompts for the current portable mapping; some bindings differ from Windows.
 
 ![Display settings in the native Linux player](https://github.com/ChristopherVR/Drakan2PC/releases/download/site-media-20261028/display-settings.jpg)
+
+## Build a local AppImage
+
+Use a checkout with `--appimage` support or a builder ZIP that includes it. On x86-64 Linux,
+add `--appimage` to the same build command and pass your ISO on the first launch.
+
+```sh
+bash scripts/buildtool/Build-Drakan.sh "/path/to/Drakan.iso" --appimage
+./build/final-game/DrakanPC-x86_64.AppImage "/path/to/Drakan.iso"
+```
+
+The AppImage still needs the external PAL ISO and the host libraries used for the native build.
+If FUSE is unavailable, run the image with `--appimage-extract-and-run` before the ISO path.
+The launcher remembers that path for subsequent launches. Pass a new path if you move the ISO.
+
+Saves, settings and mods live under `$XDG_DATA_HOME/drakanpc/appimage`, or
+`~/.local/share/drakanpc/appimage` when `XDG_DATA_HOME` is unset. Use that directory's `mods`
+folder for additional packs. For an optional HD texture pack, set `texture_dir` in the AppImage's
+`drakan.ini` to the absolute path of the external texture folder.
+To update, rerun the build command with `--appimage`. Replacing the image keeps these files.
 
 ## Rebuild and keep your saves
 

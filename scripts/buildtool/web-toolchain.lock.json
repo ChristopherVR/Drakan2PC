@@ -1,4 +1,9 @@
 {
+  "appimagetool": {
+    "version": "1.9.1",
+    "url": "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage",
+    "sha256": "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0"
+  },
   "emsdk": {
     "version": "4.0.23",
     "commit": "c0bb220cb6e6f4e0fabb6f6db9efd53390ef5e56"

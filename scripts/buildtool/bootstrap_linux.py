@@ -16,6 +16,7 @@ from pathlib import Path
 
 from apply_defaults import update_checks_enabled
 from drakan_update_linux import builder_release_status
+from linux_appimage import package as package_appimage
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -187,7 +188,9 @@ def tools(cache):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("iso", type=Path)
-    parser.add_argument("--web", action="store_true", help="Build the private browser player")
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument("--web", action="store_true", help="Build the private browser player")
+    target.add_argument("--appimage", action="store_true", help="Package the native build as a private AppImage")
     parser.add_argument("--work-dir", type=Path, default=ROOT / "build/final-game")
     parser.add_argument("--play-dir", type=Path, help="Optional location of the playable game")
     parser.add_argument("--texture-dir", type=Path, help="Optional shared HD texture pack")
@@ -200,7 +203,7 @@ def main():
     iso = args.iso.resolve(strict=True)
     if not iso.is_file():
         parser.error("The ISO must be a file")
-    if args.installed_release and (args.web or not args.play_dir):
+    if args.installed_release and (args.web or args.appimage or not args.play_dir):
         parser.error("An automatic update needs the existing native play folder.")
     play = args.play_dir or ROOT / "dist/DrakanPC-linux"
     if (
@@ -246,6 +249,14 @@ def main():
         env.setdefault("CC", "clang")
         env.setdefault("CXX", "clang++")
     run(command, cwd=ROOT, env=env)
+    if args.appimage:
+        spec = json.loads((HERE / "web-toolchain.lock.json").read_text())["appimagetool"]
+        tool = args.tool_cache.resolve() / f"appimagetool-{spec['version']}-x86_64.AppImage"
+        download(spec["url"], tool, spec["sha256"])
+        tool.chmod(0o755)
+        output = work / "DrakanPC-x86_64.AppImage"
+        package_appimage(play.resolve(), work / "bin-linux", output, tool)
+        print(f"Private AppImage: {output}", flush=True)
 
 
 if __name__ == "__main__":
