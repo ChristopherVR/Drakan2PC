@@ -16,6 +16,15 @@ ray-traced shadows and reflections disabled. Compared with two captures with AO 
 changed a few pixels around the bed and furniture, but the visible effect remained faint in that view.
 The captures are under `build/harness/issue42-fancy-bed-ao-only`.
 
+The follow-up captured depth and color directly at the AO draw. For the 1536×1536 target, the old
+conversion put the camera center at (−4992, −4992) and shrank both focal lengths by 16. The camera
+packet already supplies pixel units. Only GS XYOFFSET needs division by 16. Correcting this gives
+the room view a center of (768, 768) and focal lengths of (576, 1097.14). On the same room view,
+the corrected pass shades the contacts at the bed, ceiling beams, and doorway. Color captured before
+and after the same draw shows that the effect comes from AO. The camera fixtures now use the same
+units as the game. Reverting the mapping alone fails the depth-step and grazing-scene checks.
+Captures are under `build/issue42-raw` and `build/issue42-raw-calibrated`.
+
 ## Off-hand weapon after teleport
 
 The pose update now checks for a vacant left-hand bone when a melee weapon is still equipped in slot 2.
@@ -28,6 +37,12 @@ In both levels slot 2 matched the left-hand attachment and its owner reference m
 The particular teleport and save from the report remain unverified. The captures are under
 `build/harness/issue41-bow-replay` and `build/harness/issue41-level-change`.
 [Issue #41](https://github.com/ChristopherVR/Drakan2PC/issues/41)
+
+An instrumented replay ran the native detach routine once with both weapons equipped, leaving the
+off-hand slot untouched. With recovery disabled, the weapon stayed equipped in slot 2 and the bone
+stayed empty through movement. With recovery enabled, the next pose update restored the same handle
+to the bone. The owner reference still matched Rynn's model. Both runs exited cleanly. Captures are
+under `build/harness/issue41-native-detach-{baseline,repair}`.
 
 ## Arokh at the snowy gate
 
