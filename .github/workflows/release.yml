@@ -26,7 +26,7 @@ concurrency:
 jobs:
   android:
     if: ${{ !inputs.checked_sha || inputs.checked_sha == github.sha }}
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
@@ -37,7 +37,18 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install the Android SDK packages
-        run: sdkmanager --install 'platforms;android-35' 'build-tools;35.0.0' 'cmake;3.22.1' 'ndk;28.2.13676358'
+        run: |
+          sdk_root="${ANDROID_HOME:-$RUNNER_TEMP/android-sdk}"
+          tools_archive="$RUNNER_TEMP/android-command-line-tools.zip"
+          curl --fail --location --retry 3 \
+            'https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip' --output "$tools_archive"
+          printf '%s  %s\n' '4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583' "$tools_archive" | sha256sum --check
+          unzip -q "$tools_archive" -d "$RUNNER_TEMP/android-command-line-tools"
+          mkdir -p "$sdk_root"
+          sdkmanager="$RUNNER_TEMP/android-command-line-tools/cmdline-tools/bin/sdkmanager"
+          yes | "$sdkmanager" --sdk_root="$sdk_root" --licenses > /dev/null
+          "$sdkmanager" --sdk_root="$sdk_root" --install 'platforms;android-35' 'build-tools;35.0.0' 'cmake;3.22.1' 'ndk;28.2.13676358'
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk_root" "$sdk_root" >> "$GITHUB_ENV"
       - name: Check the Android runtime, Vulkan link and launcher
         run: python scripts/buildtool/build_android.py --work-dir build/android-release-check --check
 
