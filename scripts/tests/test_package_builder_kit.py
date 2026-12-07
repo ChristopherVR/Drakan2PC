@@ -94,6 +94,11 @@ class BuilderKitTests(unittest.TestCase):
         self.assertIn('$androidWork = "$WorkDir-android"', guided)
         self.assertIn("if ($androidRegion -and $androidRegion -ne 'pal')", guided)
         self.assertLess(guided.index("Invoke-BuildWithRetry (Join-Path"), guided.index("TargetPlatform = 'android'"))
+        self.assertNotIn("$env:JAVA_HOME", guided)
+        build = (ROOT / "scripts/buildtool/Build-LocalGame.ps1").read_text(encoding="utf-8")
+        provision = "& $Python -u $androidBuilder --provision --work-dir $WorkDir"
+        self.assertIn(provision, build)
+        self.assertLess(build.index(provision), build.index("Compiling and packaging the Android player"))
 
     def test_android_builder_inputs_are_included(self):
         paths = [
@@ -104,6 +109,7 @@ class BuilderKitTests(unittest.TestCase):
             "ps2recomp/ps2xRuntime/src/lib/drakan_android_touch.cpp",
             "ps2recomp/ps2xRuntime/src/lib/drakan_android_touch.h",
             "scripts/buildtool/build_android.py",
+            "scripts/buildtool/android_toolchain.py",
             "scripts/buildtool/install_private_mods.py",
         ]
         entries = [(path, (ROOT / path).read_bytes()) for path in paths]

@@ -651,9 +651,6 @@ try {
             if ($androidRegion -and $androidRegion -ne 'pal') {
                 throw 'Android preview requires your PAL SCES-500.06 disc.'
             }
-            if (-not $env:JAVA_HOME -or (-not $env:ANDROID_HOME -and -not $env:ANDROID_SDK_ROOT)) {
-                throw 'Configure a JDK 17+ and Android SDK as described in docs/guides/android.md, then rebuild.'
-            }
             $androidArgs = @{
                 TargetPlatform = 'android'; IsoPath = $IsoPath; WorkDir = $androidWork
                 Python = $python; Jobs = $jobs; CpuAffinity = $CpuAffinity

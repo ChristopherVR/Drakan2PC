@@ -382,6 +382,13 @@ if (-not $regionProfile) { throw "Unknown disc region '$gameRegion' in $WorkDir/
 $bootElf = Join-Path $WorkDir $regionProfile.boot
 Write-Detail "Disc: $($regionProfile.label)$(if ($regionProfile.status -ne 'validated') { " ($($regionProfile.status): docs/reference/regions.md)" })"
 if ($PrepareOnly) { Complete-BuildStep; return }
+if ($androidBuild -and -not ($GenerateOnly -or $SourceOnly)) {
+    # Keep the terminal attached: Android's sdkmanager needs to present first-run license prompts.
+    # Both the guided Windows builder and the regular CLI enter here before expensive recompilation.
+    $androidBuilder = Join-Path $PSScriptRoot 'build_android.py'
+    & $Python -u $androidBuilder --provision --work-dir $WorkDir
+    if ($LASTEXITCODE) { throw 'Android build tools are not ready. Check the setup output above and retry.' }
+}
 if (-not ($androidBuild -or $NoDist -or $GenerateOnly -or $SourceOnly)) {
     # A non-PAL build gets its own play folder so it never replaces the PAL one (dist/DrakanPC-usa).
     $regionSuffix = if ($gameRegion -eq 'pal') { '' } else { "-$gameRegion" }

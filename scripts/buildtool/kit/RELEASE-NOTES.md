@@ -8,7 +8,7 @@ the first time). No game files are included or downloaded.
 - `DrakanPC-Setup.exe`: guided installer (bundles PowerShell, Python and the prebuilt recompiler).
 - `DrakanPC-Builder.zip`: the same builder as a zip, for people who already have PowerShell 7, Python 3.11+ and Node.js 22.18+ (no Git needed). It asks where the game goes on its first run.
 - On Linux, extract `DrakanPC-Builder.zip` and run `bash scripts/buildtool/Build-Drakan.sh "/path/to/Drakan.iso"` from the extracted folder. Add `--appimage` to build a private x86-64 AppImage.
-- **Android preview.** You may encounter issues while playing. On Windows, install the JDK and Android SDK listed in the guide, then select **Also build a private Android APK** in the setup wizard. It builds Windows first and writes `build/game-android/DrakanPC-arm64.apk` alongside it. The APK contains your own PAL ISO: do not share it. The guide also covers the CLI on Windows and Linux. Install it on an ARM64 device with
+- **Android preview.** You may encounter issues while playing. On Windows, select **Also build a private Android APK** in the setup wizard. It downloads missing JDK and Android SDK tools on first use and prompts you to review the Android SDK licenses. It builds Windows first and writes `build/game-android/DrakanPC-arm64.apk` alongside it. The APK contains your own PAL ISO: do not share it. The guide also covers the CLI on Windows and Linux. Install it on an ARM64 device with
   Android 8 or later and a Vulkan GPU. Open **Drakan PC (Preview)** to start the game with touch controls or a controller.
   [Android build guide](https://christophervr.github.io/Drakan2PC/guides/android.html)
 - `DrakanEditor-Setup.exe` / `DrakanEditor-Portable.zip`: the level and mod editor. `DrakanSaveEditor-Setup.exe` /

@@ -270,6 +270,55 @@ def synthetic_iso(folder):
     return iso
 
 
+@unittest.skipUnless(PWSH, "PowerShell 7 is required for the build entry point")
+class AndroidProvisioningEntryTests(unittest.TestCase):
+    def test_cli_routes_cold_build_to_provisioner_before_compilation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve() / "Android build fixture"
+            tool = root / "scripts/buildtool"
+            shutil.copytree(BUILDTOOL, tool, ignore=shutil.ignore_patterns("__pycache__"))
+            (root / "configs").mkdir()
+            (root / "configs/drakan.toml").touch()
+            (root / "scripts/prepare_local_runtime.py").touch()
+            (root / "ps2recomp").mkdir()
+            (tool / "prepare_iso.py").write_text(
+                "import pathlib, sys\n"
+                "work = pathlib.Path(sys.argv[sys.argv.index('--output-directory') + 1])\n"
+                "work.mkdir(parents=True, exist_ok=True)\n"
+                "work.joinpath('local-input.json').write_text('{\"region\": \"pal\"}')\n"
+            )
+            (tool / "build_android.py").write_text(
+                "import os, pathlib, sys\n"
+                "assert sys.argv[1] == '--provision', sys.argv\n"
+                "assert not any(os.environ.get(k) for k in ('JAVA_HOME', 'ANDROID_HOME', 'ANDROID_SDK_ROOT'))\n"
+                "pathlib.Path(sys.argv[sys.argv.index('--work-dir') + 1], 'provision-called').touch()\n"
+                "print('Synthetic Android SDK setup declined', flush=True)\n"
+                "sys.exit(17)\n"
+            )
+            env = os.environ.copy()
+            for name in ("JAVA_HOME", "ANDROID_HOME", "ANDROID_SDK_ROOT"):
+                env.pop(name, None)
+            iso = synthetic_iso(temp)
+            script = tool / "Build-LocalGame.ps1"
+            work = root / "android work"
+            command = (
+                f"& {quote(script)} -IsoPath {quote(iso)} -RepoRoot {quote(root)} -TargetPlatform android "
+                f"-Python {quote(sys.executable)} -WorkDir {quote(work)} -Plain"
+            )
+            result = pwsh(command, cwd=root, env=env)
+            output = result.stdout + result.stderr
+            self.assertNotEqual(result.returncode, 0, output)
+            self.assertIn("Synthetic Android SDK setup declined", output)
+            self.assertIn("Android build tools are not ready", output)
+            self.assertTrue((work / "provision-called").is_file())
+            self.assertFalse((work / "generated").exists())
+
+            prepare_work = root / "prepare only"
+            result = pwsh(command.replace(quote(work), quote(prepare_work)) + " -PrepareOnly", cwd=root, env=env)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertFalse((prepare_work / "provision-called").exists())
+
+
 @unittest.skipUnless(PWSH and WINDOWS, "Windows builders need Windows and PowerShell 7")
 class CheckOnlyTests(unittest.TestCase):
     def test_build_drakan_check_only(self):
@@ -353,7 +402,7 @@ class CheckOnlyTests(unittest.TestCase):
                         'Microsoft.Management.Infrastructure.Native.ApplicationMethods',
                         [Exception]::new('Synthetic CIM initialization failure'))
                 }}
-                & {quote(copy / 'scripts/buildtool/Build-Drakan.ps1')} -IsoPath {quote(iso)} -CheckOnly
+                & {quote(copy / "scripts/buildtool/Build-Drakan.ps1")} -IsoPath {quote(iso)} -CheckOnly
                 """
             )
             output = result.stdout + result.stderr

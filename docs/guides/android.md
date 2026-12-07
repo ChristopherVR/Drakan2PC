@@ -6,22 +6,14 @@ Build a private ARM64 APK on an x86-64 Windows or Linux PC from your own PAL SCE
 
 ## Set up the builder
 
-Extract `DrakanPC-Builder.zip` from a release that lists Android support, or use a source checkout.
+On Windows, run `DrakanPC-Setup.exe` from a release with Android support. For the CLI on Windows or Linux, extract `DrakanPC-Builder.zip` or use a source checkout with PowerShell 7 and Python 3.11 or newer.
 [GitHub releases](https://github.com/ChristopherVR/Drakan2PC/releases)
 
-Install PowerShell 7, Python 3.11 or newer, and JDK 17 or newer on the build PC. Set `JAVA_HOME` to the JDK and `ANDROID_HOME` to the Android SDK. Install these SDK packages with Android Studio or `sdkmanager`.
-
-```text
-platforms;android-35
-build-tools;35.0.0
-cmake;3.22.1
-ndk;28.2.13676358
-platform-tools
-```
+The Android builder downloads missing JDK and Android SDK tools on first use. Keep the build window open so you can review the Android SDK licenses and decide whether to accept. No system-wide JDK or SDK installation is required. Allow several gigabytes for the downloaded tools. The builder caches them for later builds next to the Android work folder, or in a shorter per-user cache on Windows if the build path is long. A download failure or declined license stops only the Android build when building both PC and Android from Setup. If you already have compatible tools, you can point the builder at them with `JAVA_HOME` and `ANDROID_HOME` (or `ANDROID_SDK_ROOT`).
 
 ## Build and install the APK
 
-**Windows release installer:** Run `DrakanPC-Setup.exe`, select your PAL ISO, and tick **Also build a private Android APK** under **Other options**. Leave **Build now** selected. Setup builds Windows first and then the APK, without a PowerShell command. Android is off by default. The normal Windows play folder is unchanged; the private APK and signing key are in `build/game-android` in the builder installation. Keep the key for future updates. After fixing missing SDK tools, run the **Rebuild Drakan** shortcut to retry.
+**Windows release installer:** Run `DrakanPC-Setup.exe`, select your PAL ISO, and tick **Also build a private Android APK** under **Other options**. Leave **Build now** selected. Setup builds Windows first and then the APK, without a PowerShell command. Android is off by default. The normal Windows play folder is unchanged; the private APK and signing key are in `build/game-android` in the builder installation. Keep the key for future updates. If Android setup was cancelled or interrupted, run the **Rebuild Drakan** shortcut to retry.
 
 **Command-line alternative:** From the extracted builder folder or source checkout, run the build command with the path to your PAL ISO.
 
