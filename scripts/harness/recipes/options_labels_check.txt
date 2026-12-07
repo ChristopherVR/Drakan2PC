@@ -1,0 +1,9 @@
+# Native options screen: open the pause menu and click "Настройки" (third row) with the mouse.
+0 sync play 120
+60 key tap ESC
+240 shot pause
+300 cursor 300 281
+310 cursor 306 284
+320 button tap 1
+460 shot options_menu
+620 quit

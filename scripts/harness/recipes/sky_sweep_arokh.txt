@@ -1,0 +1,26 @@
+# Load the Shiverbane Arokh save, climb high, then sweep the sky in 45-degree steps.
+0 sync play 120
+60 key tap F8
+700 key down W
+720 key down SPACE
+1800 key up SPACE
+1900 key up W
+1950 mouse 0 -500
+2000 mouse 0 -500
+2100 mouse 500 0
+2120 shot sky0
+2200 mouse 500 0
+2220 shot sky1
+2300 mouse 500 0
+2320 shot sky2
+2400 mouse 500 0
+2420 shot sky3
+2500 mouse 500 0
+2520 shot sky4
+2600 mouse 500 0
+2620 shot sky5
+2700 mouse 500 0
+2720 shot sky6
+2800 mouse 500 0
+2820 shot sky7
+2900 quit

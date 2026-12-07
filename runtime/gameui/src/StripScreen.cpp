@@ -39,18 +39,18 @@ constexpr float kHintY = kPlateY + 24, kHintH = 36, kHintGlyph = 30, kHintGap = 
 constexpr float kMinDesignW = 2 * (kCardX + kCardW - kDesignW * 0.5f) + 2 * 40;
 constexpr float kMarkSize = 15; // cell marks (E, quick slot number, stack count)
 
-const char* primaryLabel(const Snapshot& s, const ItemEntry& it) {
-    if (const char* hand = handUseLabel(handUse(s, it)))
+std::string primaryLabel(const Snapshot& s, const ItemEntry& it) {
+    if (std::string hand = handUseLabel(handUse(s, it)); !hand.empty())
         return hand;
     switch (it.category) {
         case ItemCategory::Melee:
         case ItemCategory::Bow:
         case ItemCategory::Armour:
-            return it.equipped ? "Equipped" : "Equip";
+            return menuTextOrSelf(it.equipped ? "Equipped" : "Equip");
         case ItemCategory::SpellScroll:
-            return "Read";
+            return menuTextOrSelf("Read");
         default:
-            return "Use";
+            return menuTextOrSelf("Use");
     }
 }
 
@@ -59,16 +59,16 @@ bool primaryEnabled(const Snapshot& s, const ItemEntry& it) {
     return !(isEquippable(it.category) && it.equipped) || handUse(s, it) == dualwield::Use::UnequipLeft;
 }
 
-const char* refusalText(ActionKind k) {
+std::string refusalText(ActionKind k) {
     switch (k) {
         case ActionKind::UseOrEquip:
-            return "That can't be used right now.";
+            return menuTextOrSelf("That can't be used right now.");
         case ActionKind::Drop:
-            return "That can't be dropped.";
+            return menuTextOrSelf("That can't be dropped.");
         case ActionKind::ToggleHotSlot:
-            return "That item is used up, or its requirement is not met.";
+            return menuTextOrSelf("That item is used up, or its requirement is not met.");
         default:
-            return "That is not possible right now.";
+            return menuTextOrSelf("That is not possible right now.");
     }
 }
 
@@ -219,11 +219,13 @@ void StripScreen::buildHints(const Snapshot& s) {
     hints_.clear();
     const ItemEntry* it = focusedItem(s);
     if (s.native.valid) {
-        hints_.push_back({Prompt::Confirm, it ? primaryLabel(s, *it) : "Equip", it && primaryEnabled(s, *it)});
-        hints_.push_back({Prompt::Secondary, "Drop", it && it->dropAllowed});
-        hints_.push_back({Prompt::Tertiary, it && it->hotSlot ? "Unslot" : "Quick Slot", it && !s.shop.active});
+        hints_.push_back(
+            {Prompt::Confirm, it ? primaryLabel(s, *it) : menuTextOrSelf("Equip"), it && primaryEnabled(s, *it)});
+        hints_.push_back({Prompt::Secondary, menuTextOrSelf("Drop"), it && it->dropAllowed});
+        hints_.push_back(
+            {Prompt::Tertiary, menuTextOrSelf(it && it->hotSlot ? "Unslot" : "Quick Slot"), it && !s.shop.active});
     }
-    hints_.push_back({Prompt::Back, "Close"});
+    hints_.push_back({Prompt::Back, menuTextOrSelf("Close")});
     const detail::Paint p(layout_.frame, cfg_);
     const Rect row = design::strip::hintRow();
     hintRects_ = p.layoutHints(hints_, row.cx(), true, row.y, row.h, kHintGlyph, kHintGap, FontRole::Body, kHintSize);
@@ -286,7 +288,11 @@ void StripScreen::applyInput(const Snapshot& s, const UiInput& in, FrameOutput& 
             }
         }
     }
-    for (UiKey k : in.keys) {
+    // The wheel walks the grid (the strip has no pages or filters to turn).
+    std::vector<UiKey> keys = in.keys;
+    if (in.wheel != 0)
+        keys.push_back(in.wheel > 0 ? UiKey::Up : UiKey::Down);
+    for (UiKey k : keys) {
         if (out.wantsClose)
             break;
         int dx = 0, dy = 0;
@@ -410,8 +416,8 @@ void StripScreen::draw(const Snapshot& s, DrawList& d) const {
     // The crest on the plate's top edge above the grid, as the gem on Order of the Flame's inventory frame.
     p.crest(d, p.map(bar).cx(), plate.y, 30);
     if (!s.native.valid) {
-        const char* msg = s.native.onDragon ? "The inventory can't be opened while riding Arokh."
-                                            : "The inventory is not available right now.";
+        const std::string msg = s.native.onDragon ? menuTextOrSelf("The inventory can't be opened while riding Arokh.")
+                                                  : menuTextOrSelf("The inventory is not available right now.");
         const std::vector<std::string> lines = p.wrap(msg, bar.w - 64, FontRole::Body);
         float y = bar.cy() - static_cast<float>(lines.size()) * 17;
         for (const std::string& l : lines) {
@@ -496,7 +502,8 @@ void StripScreen::drawCard(const Snapshot& s, DrawList& d) const {
     const float x = card.x + 18, w = card.w - 50; // the right margin clears the plate's frame
     const ItemEntry* it = s.native.valid ? focusedItem(s) : nullptr;
     if (!it) {
-        p.text(d, {x, card.y + 18, w, 32}, s.native.valid ? "Empty slot" : "", FontRole::Body, th.textDisabled);
+        p.text(d, {x, card.y + 18, w, 32}, s.native.valid ? menuText("Empty slot") : "", FontRole::Body,
+               th.textDisabled);
         return;
     }
     // Icon left of the name and kind, as the Tab screen's wide detail card.
@@ -509,9 +516,9 @@ void StripScreen::drawCard(const Snapshot& s, DrawList& d) const {
            th.heading, TextAlign::Left, 26);
     std::string sub = categoryLabel(it->category);
     if (it->equipped)
-        sub += "  \xC2\xB7  Equipped";
+        sub += "  \xC2\xB7  " + menuTextOrSelf("Equipped");
     if (it->hotSlot)
-        sub += "  \xC2\xB7  Quick Slot";
+        sub += "  \xC2\xB7  " + menuTextOrSelf("Quick Slot");
     p.text(d, {tx, card.y + 54, tw, 26}, sub, FontRole::Small, it->equipped ? th.ember : th.textMuted, TextAlign::Left,
            17);
     float y = card.y + 96;
@@ -530,7 +537,7 @@ void StripScreen::drawCard(const Snapshot& s, DrawList& d) const {
         y += kLineH;
     }
     if (it->stackable && y + kLineH <= linesEnd) { // a stack's amount, above the native stat lines
-        p.text(d, {x, y, w, kLineH}, kAmountLabel, FontRole::Small, th.textMuted, TextAlign::Left, 18);
+        p.text(d, {x, y, w, kLineH}, menuTextOrSelf(kAmountLabel), FontRole::Small, th.textMuted, TextAlign::Left, 18);
         p.text(d, {x, y, w, kLineH}, fmtInt(it->amount), FontRole::Small, th.text, TextAlign::Right, 18);
         y += kLineH;
     }
@@ -541,8 +548,9 @@ void StripScreen::drawCard(const Snapshot& s, DrawList& d) const {
     for (size_t i = 1; i < it->details.size() && y + kLineH <= linesEnd; ++i) {
         std::string label, value;
         const std::string& line = it->details[i];
-        const bool price = line.find("Price") != std::string::npos || line.find("Sell") != std::string::npos ||
-                           line.find("Repair") != std::string::npos;
+        const bool price = line.find(menuTextOrSelf("Price")) != std::string::npos ||
+                           line.find(menuTextOrSelf("Sell")) != std::string::npos ||
+                           line.find(menuTextOrSelf("Repair")) != std::string::npos;
         if (price && !s.shop.active)
             continue;
         const bool split = splitStatLine(line, label, value);
@@ -557,7 +565,8 @@ void StripScreen::drawCard(const Snapshot& s, DrawList& d) const {
         y += kLineH;
     }
     if (it->detailsCurrent && !it->requirementMet && y + kLineH <= linesEnd)
-        p.text(d, {x, y, w, kLineH}, "Requirement not met", FontRole::Small, th.bad, TextAlign::Left, 18);
+        p.text(d, {x, y, w, kLineH}, menuTextOrSelf("Requirement not met"), FontRole::Small, th.bad, TextAlign::Left,
+               18);
     if (hasBar)
         p.bar(d, {x, barY, w, 26}, it->quantity, it->quantityMax,
               qk == QuantityKind::Durability ? th.good : (qk == QuantityKind::Ammo ? th.xp : th.mana),

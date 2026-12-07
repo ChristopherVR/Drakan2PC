@@ -100,40 +100,40 @@ Rect shopNextButton() {
 
 constexpr ItemCategory kEquipSlots[] = {ItemCategory::Melee, ItemCategory::Bow, ItemCategory::Armour};
 
-const char* equipSlotLabel(ItemCategory c) {
+std::string equipSlotLabel(ItemCategory c) {
     switch (c) {
         case ItemCategory::Melee:
-            return "Weapon";
+            return menuTextOrSelf("Weapon");
         case ItemCategory::Bow:
-            return "Bow";
+            return menuTextOrSelf("Bow");
         case ItemCategory::Armour:
-            return "Armour";
+            return menuTextOrSelf("Armour");
         default:
-            return "";
+            return {};
     }
 }
 
-const char* refusalText(ActionKind k) {
+std::string refusalText(ActionKind k) {
     switch (k) {
         case ActionKind::UseOrEquip:
-            return "That can't be used right now.";
+            return menuTextOrSelf("That can't be used right now.");
         case ActionKind::Drop:
-            return "That can't be dropped.";
+            return menuTextOrSelf("That can't be dropped.");
         case ActionKind::ToggleHotSlot:
-            return "That item is used up, or its requirement is not met.";
+            return menuTextOrSelf("That item is used up, or its requirement is not met.");
         case ActionKind::SelectSpell:
         case ActionKind::CastOrSummon:
-            return "The spell can't be cast right now.";
+            return menuTextOrSelf("The spell can't be cast right now.");
         case ActionKind::SpendSkillPoint:
-            return "No skill point could be spent.";
+            return menuTextOrSelf("No skill point could be spent.");
         case ActionKind::ReturnSkillPoint:
-            return "No skill point could be returned.";
+            return menuTextOrSelf("No skill point could be returned.");
         case ActionKind::Buy:
-            return "You can't buy that.";
+            return menuTextOrSelf("You can't buy that.");
         case ActionKind::Sell:
-            return "The merchant won't buy that.";
+            return menuTextOrSelf("The merchant won't buy that.");
         default:
-            return "That is not possible right now.";
+            return menuTextOrSelf("That is not possible right now.");
     }
 }
 
@@ -145,20 +145,20 @@ std::string fmtPair(int32_t a, int32_t b) {
     return std::to_string(a) + " / " + std::to_string(b);
 }
 
-const char* primaryLabel(const Snapshot& s, const ItemEntry& it) {
-    if (const char* hand = handUseLabel(handUse(s, it)))
+std::string primaryLabel(const Snapshot& s, const ItemEntry& it) {
+    if (std::string hand = handUseLabel(handUse(s, it)); !hand.empty())
         return hand;
     switch (it.category) {
         case ItemCategory::Melee:
         case ItemCategory::Bow:
         case ItemCategory::Armour:
-            return it.equipped ? "Equipped" : "Equip";
+            return menuTextOrSelf(it.equipped ? "Equipped" : "Equip");
         case ItemCategory::SpellScroll:
-            return "Read";
+            return menuTextOrSelf("Read");
         case ItemCategory::Consumable:
-            return "Use";
+            return menuTextOrSelf("Use");
         default:
-            return "Use";
+            return menuTextOrSelf("Use");
     }
 }
 
@@ -205,24 +205,24 @@ Rect equipCard(int i) {
 }
 } // namespace design
 
-const char* pageLabel(Page p) {
+std::string pageLabel(Page p) {
     switch (p) {
         case Page::Shop:
-            return "Merchant";
+            return menuTextOrSelf("Merchant");
         case Page::Inventory:
-            return "Inventory";
+            return menuTextOrSelf("Inventory");
         case Page::Character:
-            return "Character";
+            return menuTextOrSelf("Character");
         case Page::Spells:
-            return "Spells";
+            return menuTextOrSelf("Spells");
         case Page::Skills:
-            return "Skills";
+            return menuTextOrSelf("Skills");
         case Page::Journal:
-            return "Journal";
+            return menuTextOrSelf("Journal");
         case Page::Map:
-            return "Map";
+            return menuTextOrSelf("Map");
     }
-    return "";
+    return {};
 }
 
 int nativeSectionFor(Page p) {
@@ -540,7 +540,7 @@ void InventoryScreen::ensureFocus(const Snapshot& s) {
 void InventoryScreen::buildHints(const Snapshot& s) {
     hints_.clear();
     if (!s.native.valid) {
-        hints_.push_back({Prompt::Back, "Close"});
+        hints_.push_back({Prompt::Back, menuTextOrSelf("Close")});
         return;
     }
     const ItemEntry* it = focusedItem(s);
@@ -548,14 +548,15 @@ void InventoryScreen::buildHints(const Snapshot& s) {
         case Page::Inventory:
             if (it) {
                 hints_.push_back({Prompt::Confirm, primaryLabel(s, *it), primaryEnabled(s, *it)});
-                hints_.push_back({Prompt::Secondary, "Drop", it->dropAllowed});
-                hints_.push_back({Prompt::Tertiary, it->hotSlot ? "Remove Quick Slot" : "Quick Slot", true});
+                hints_.push_back({Prompt::Secondary, menuTextOrSelf("Drop"), it->dropAllowed});
+                hints_.push_back(
+                    {Prompt::Tertiary, menuTextOrSelf(it->hotSlot ? "Remove Quick Slot" : "Quick Slot"), true});
             }
-            hints_.push_back({Prompt::FilterNext, "Filter"});
+            hints_.push_back({Prompt::FilterNext, menuTextOrSelf("Filter")});
             break;
         case Page::Character:
             if (focus_.kind == TargetKind::EquipSlot)
-                hints_.push_back({Prompt::Confirm, "Change"});
+                hints_.push_back({Prompt::Confirm, menuTextOrSelf("Change")});
             else if (it)
                 hints_.push_back({Prompt::Confirm, primaryLabel(s, *it), primaryEnabled(s, *it)});
             break;
@@ -564,30 +565,30 @@ void InventoryScreen::buildHints(const Snapshot& s) {
                 const bool known = focus_.index >= 0 && focus_.index < static_cast<int>(s.spells.entries.size()) &&
                                    s.spells.entries[static_cast<size_t>(focus_.index)].knownLevel > 0;
                 const bool free = !s.spells.summonBusy();
-                hints_.push_back({Prompt::Confirm, "Summon", known && free});
+                hints_.push_back({Prompt::Confirm, menuTextOrSelf("Summon"), known && free});
             }
             break;
         case Page::Skills:
             if (focus_.kind == TargetKind::Skill) {
-                hints_.push_back({Prompt::Confirm, "Spend Point", s.skills.unspentPoints > 0});
+                hints_.push_back({Prompt::Confirm, menuTextOrSelf("Spend Point"), s.skills.unspentPoints > 0});
                 const bool back = focus_.index >= 0 && focus_.index < static_cast<int>(s.skills.entries.size()) &&
                                   s.skills.entries[static_cast<size_t>(focus_.index)].level >
                                       s.skills.entries[static_cast<size_t>(focus_.index)].committed;
-                hints_.push_back({Prompt::Secondary, "Return Point", back});
+                hints_.push_back({Prompt::Secondary, menuTextOrSelf("Return Point"), back});
             }
             break;
         case Page::Shop:
             if (focus_.kind == TargetKind::ShopStock)
-                hints_.push_back({Prompt::Confirm, "Buy", s.shop.hasStock});
+                hints_.push_back({Prompt::Confirm, menuTextOrSelf("Buy"), s.shop.hasStock});
             else if (it)
-                hints_.push_back({Prompt::Confirm, "Sell"});
-            hints_.push_back({Prompt::FilterNext, "Browse"});
+                hints_.push_back({Prompt::Confirm, menuTextOrSelf("Sell")});
+            hints_.push_back({Prompt::FilterNext, menuTextOrSelf("Browse")});
             break;
         case Page::Journal:
         case Page::Map:
             break;
     }
-    hints_.push_back({Prompt::Back, "Close"});
+    hints_.push_back({Prompt::Back, menuTextOrSelf("Close")});
 
     // Footer hint targets, right aligned.
     float x = kDesignW - kMargin;
@@ -832,10 +833,15 @@ void InventoryScreen::applyInput(const Snapshot& s, const UiInput& in, FrameOutp
                 activate(hover_, s, out, true);
         }
     }
-    // The wheel walks the journal entries (the list scrolls to keep the focus visible).
+    // The wheel turns the pages like the original inventory's wheel turns its sections; the Journal keeps walking
+    // its entries (the list scrolls to keep the focus visible).
     std::vector<UiKey> keys = in.keys;
-    if (page_ == Page::Journal && in.wheel != 0)
-        keys.push_back(in.wheel > 0 ? UiKey::Up : UiKey::Down);
+    if (in.wheel != 0) {
+        if (page_ == Page::Journal)
+            keys.push_back(in.wheel > 0 ? UiKey::Up : UiKey::Down);
+        else
+            press(in.wheel > 0 ? Prompt::PagePrev : Prompt::PageNext, s, out);
+    }
     for (UiKey k : keys) {
         if (!open_)
             break;
@@ -981,8 +987,8 @@ void InventoryScreen::draw(const Snapshot& s, DrawList& d) const {
     d.panel(full, PanelStyle::Backdrop, th.backdrop);
     drawHeader(s, d);
     if (!s.native.valid) {
-        const char* msg = s.native.onDragon ? "The inventory can't be opened while riding Arokh."
-                                            : "The inventory is not available right now.";
+        const std::string msg = s.native.onDragon ? menuTextOrSelf("The inventory can't be opened while riding Arokh.")
+                                                  : menuTextOrSelf("The inventory is not available right now.");
         textD(d, {0, 500, kDesignW, 60}, msg, FontRole::Heading, th.textMuted, TextAlign::Center);
     } else {
         switch (page_) {
@@ -1064,7 +1070,7 @@ void InventoryScreen::drawHeader(const Snapshot& s, DrawList& d) const {
               {ImageKind::SkinOrb, 0}, 0xffffffffu, th.xp);
     textD(d, {gold.x, gold.y, gold.w - 52, gold.h}, fmtInt(s.stats.gold), FontRole::Numeric, th.heading,
           TextAlign::Right);
-    textD(d, {gold.x, gold.y + 40, gold.w - 52, 28}, "Gold", FontRole::Small, th.textMuted, TextAlign::Right);
+    textD(d, {gold.x, gold.y + 40, gold.w - 52, 28}, menuText("Gold"), FontRole::Small, th.textMuted, TextAlign::Right);
 }
 
 void InventoryScreen::drawFooter(DrawList& d) const {
@@ -1151,7 +1157,7 @@ void InventoryScreen::drawItemDetail(const Snapshot& s, const ItemEntry* it, con
     const float x = panel.x + 32, w = panel.w - 64;
     float y = panel.y + 28;
     if (!it) {
-        textD(d, {x, y, w, 40}, "Empty slot", FontRole::Body, th.textDisabled);
+        textD(d, {x, y, w, 40}, menuText("Empty slot"), FontRole::Body, th.textDisabled);
         return;
     }
     // The item, large, then its name. (Wide panels, the shop's, keep the icon left of the title.)
@@ -1169,12 +1175,12 @@ void InventoryScreen::drawItemDetail(const Snapshot& s, const ItemEntry* it, con
     ty += 48;
     std::string sub = categoryLabel(it->category);
     if (it->equipped) {
-        sub += "  \xC2\xB7  Equipped"; // U+00B7 middle dot
+        sub += "  \xC2\xB7  " + menuTextOrSelf("Equipped"); // U+00B7 middle dot
         if (s.handsShown() && it->hand != ItemEntry::Hand::None)
             sub += std::string(", ") + handName(it->hand);
     }
     if (it->hotSlot)
-        sub += "  \xC2\xB7  Quick Slot";
+        sub += "  \xC2\xB7  " + menuTextOrSelf("Quick Slot");
     textD(d, {tx, ty, tw, 30}, sub, FontRole::Small, it->equipped ? th.ember : th.textMuted);
     y = wide ? y + iconH + 20 : ty + 44;
     const Rect rule = lf_.map({x, y, w, 0});
@@ -1190,7 +1196,7 @@ void InventoryScreen::drawItemDetail(const Snapshot& s, const ItemEntry* it, con
 
     // A stack (elixirs, potions, quivers): how many, above the native stat lines.
     if (it->stackable) {
-        textD(d, {x, y, w, 36}, kAmountLabel, FontRole::Body, th.textMuted);
+        textD(d, {x, y, w, 36}, menuTextOrSelf(kAmountLabel), FontRole::Body, th.textMuted);
         textD(d, {x, y, w, 36}, fmtInt(it->amount), FontRole::Body, th.text, TextAlign::Right);
         y += 40;
     }
@@ -1203,8 +1209,9 @@ void InventoryScreen::drawItemDetail(const Snapshot& s, const ItemEntry* it, con
     for (size_t i = 1; i < it->details.size(); ++i) {
         std::string label, value;
         const std::string& line = it->details[i];
-        const bool price = line.find("Price") != std::string::npos || line.find("Sell") != std::string::npos ||
-                           line.find("Repair") != std::string::npos;
+        const bool price = line.find(menuTextOrSelf("Price")) != std::string::npos ||
+                           line.find(menuTextOrSelf("Sell")) != std::string::npos ||
+                           line.find(menuTextOrSelf("Repair")) != std::string::npos;
         if (price && !shopPrices)
             continue;
         const QuantityKind lineQk = it->quantityKind();
@@ -1228,7 +1235,7 @@ void InventoryScreen::drawItemDetail(const Snapshot& s, const ItemEntry* it, con
         y += 50;
     }
     if (it->detailsCurrent && !it->requirementMet) {
-        textD(d, {x, y, w, 34}, "Requirement not met", FontRole::Body, th.bad);
+        textD(d, {x, y, w, 34}, menuTextOrSelf("Requirement not met"), FontRole::Body, th.bad);
         y += 44;
     }
 
@@ -1240,7 +1247,7 @@ void InventoryScreen::drawItemDetail(const Snapshot& s, const ItemEntry* it, con
         if (box.h > 120) {
             d.panel(lf_.map(box), PanelStyle::Inset, withAlpha(th.inset, 200));
             float cy = y + 14;
-            textD(d, {x + 8, cy, w - 16, 30}, "Compared with equipped", FontRole::Small, th.textMuted);
+            textD(d, {x + 8, cy, w - 16, 30}, menuTextOrSelf("Compared with equipped"), FontRole::Small, th.textMuted);
             cy += 32;
             textD(d, {x + 8, cy, w - 16, 34}, eq->name.empty() ? std::string("...") : eq->name, FontRole::Body,
                   th.heading);
@@ -1294,13 +1301,13 @@ void InventoryScreen::drawInventory(const Snapshot& s, DrawList& d) const {
 
     // Equipped gear under the grid.
     float y = gridPanel.bottom() + 26;
-    detail::drawLabel(d, th, lf_, {kInvGridX, y, 400, 30}, "Equipped", th.brass, TextAlign::Left, 0);
+    detail::drawLabel(d, th, lf_, {kInvGridX, y, 400, 30}, menuTextOrSelf("Equipped"), th.brass, TextAlign::Left, 0);
     y += 36;
     // While hands are named (dual wielding) the weapon card splits into the right and the left hand.
     struct Card {
         ItemCategory cat;
         const ItemEntry* eq;
-        const char* label;
+        std::string label;
     };
     std::vector<Card> cards;
     for (const ItemCategory c : kEquipSlots) {
@@ -1326,13 +1333,14 @@ void InventoryScreen::drawInventory(const Snapshot& s, DrawList& d) const {
             d.image(lf_.map(icon.inset(18)), {ImageKind::CategoryIcon, uint32_t(cards[i].cat)},
                     withAlpha(0xffffffffu, 60));
         textD(d, {r.x + 102, r.y + 14, r.w - 112, 28}, cards[i].label, FontRole::Small, th.textMuted);
-        textD(d, {r.x + 102, r.y + 44, r.w - 112, 34}, eq ? eq->name : std::string("None"), FontRole::Body,
+        textD(d, {r.x + 102, r.y + 44, r.w - 112, 34}, eq ? eq->name : menuTextOrSelf("None"), FontRole::Body,
               eq ? th.text : th.textDisabled);
     }
     y += 96 + 26;
 
     // Quick inventory.
-    detail::drawLabel(d, th, lf_, {kInvGridX, y, 400, 30}, "Quick Inventory", th.brass, TextAlign::Left, 0);
+    detail::drawLabel(d, th, lf_, {kInvGridX, y, 400, 30}, menuTextOrSelf("Quick Inventory"), th.brass, TextAlign::Left,
+                      0);
     y += 36;
     int q = 0;
     for (int i = 0; i < 8; ++i) {
@@ -1351,17 +1359,19 @@ void InventoryScreen::drawInventory(const Snapshot& s, DrawList& d) const {
         ++q;
     }
     if (q == 0)
-        textD(d, {kInvGridX + 16, y, kGridW - 32, kCell}, "Mark items as quick slots to use them in battle.",
-              FontRole::Small, th.textDisabled, TextAlign::Center);
+        textD(d, {kInvGridX + 16, y, kGridW - 32, kCell},
+              menuTextOrSelf("Mark items as quick slots to use them in battle."), FontRole::Small, th.textDisabled,
+              TextAlign::Center);
 
     drawItemDetail(s, focusedItem(s), design::detailPanel(), d, s.shop.active);
 }
 
 void InventoryScreen::drawNameplate(const Snapshot& s, const Rect& pv, DrawList& d) const {
     const Theme& th = cfg_.theme;
-    textD(d, {pv.x, pv.bottom() - 104, pv.w, 52}, "Rynn", FontRole::Title, th.heading, TextAlign::Center);
-    textD(d, {pv.x, pv.bottom() - 52, pv.w, 32}, "Level " + fmtInt(s.stats.level), FontRole::Small, th.textMuted,
+    textD(d, {pv.x, pv.bottom() - 104, pv.w, 52}, menuTextOrSelf("Rynn"), FontRole::Title, th.heading,
           TextAlign::Center);
+    textD(d, {pv.x, pv.bottom() - 52, pv.w, 32}, menuFormat("Level {0}", {std::to_string(s.stats.level)}),
+          FontRole::Small, th.textMuted, TextAlign::Center);
 }
 
 void InventoryScreen::drawCharacter(const Snapshot& s, DrawList& d) const {
@@ -1377,7 +1387,7 @@ void InventoryScreen::drawCharacter(const Snapshot& s, DrawList& d) const {
     const Rect col = design::centreColumn();
     d.rect(lf_.map(col), rgba(12, 10, 8, 255));
     d.panel(lf_.map(col), PanelStyle::Main, th.panel);
-    textD(d, {kInvGridX, kContentTop + 12, 600, 44}, "Equipment", FontRole::Heading, th.heading);
+    textD(d, {kInvGridX, kContentTop + 12, 600, 44}, menuTextOrSelf("Equipment"), FontRole::Heading, th.heading);
     const ItemEntry* focusedAlt = nullptr;
     for (int i = 0; i < 3; ++i) {
         const Rect r = equipSlotRect(i);
@@ -1398,11 +1408,11 @@ void InventoryScreen::drawCharacter(const Snapshot& s, DrawList& d) const {
         std::string caption = equipSlotLabel(cat);
         if (cat == ItemCategory::Melee && s.handsShown()) { // dual wielding: the card is the right hand
             const ItemEntry* left = s.inHand(ItemEntry::Hand::Left);
-            caption = std::string(handName(ItemEntry::Hand::Right)) + "  \xC2\xB7  Left hand: " +
-                      (left ? (left->name.empty() ? std::string("...") : left->name) : std::string("free"));
+            caption = handName(ItemEntry::Hand::Right) + "  \xC2\xB7  " + handName(ItemEntry::Hand::Left) + ": " +
+                      (left ? (left->name.empty() ? std::string("...") : left->name) : menuTextOrSelf("free"));
         }
         textD(d, {x, r.y + 12, w, 28}, caption, FontRole::Small, th.textMuted);
-        textD(d, {x, r.y + 40, w, 40}, eq ? (eq->name.empty() ? std::string("...") : eq->name) : std::string("None"),
+        textD(d, {x, r.y + 40, w, 40}, eq ? (eq->name.empty() ? std::string("...") : eq->name) : menuTextOrSelf("None"),
               FontRole::Heading, eq ? th.heading : th.textDisabled);
         if (eq) {
             // Stat lines (the quantity is the bar below).
@@ -1410,7 +1420,8 @@ void InventoryScreen::drawCharacter(const Snapshot& s, DrawList& d) const {
             int n = 0;
             for (size_t l = 1; l < eq->details.size() && n < 3; ++l) {
                 std::string label, value;
-                if (!splitStatLine(eq->details[l], label, value) || label.find("Price") != std::string::npos ||
+                if (!splitStatLine(eq->details[l], label, value) ||
+                    label.find(menuTextOrSelf("Price")) != std::string::npos ||
                     (eq->quantityMax > 0 && eq->isQuantityStat(label, value)))
                     continue;
                 const float cy = r.y + 84 + static_cast<float>(n) * 28;
@@ -1427,7 +1438,7 @@ void InventoryScreen::drawCharacter(const Snapshot& s, DrawList& d) const {
         // The pack's alternatives of this kind, with their headline difference to the equipped one.
         const std::vector<const ItemEntry*> alts = alternatives(s, cat);
         detail::drawLabel(d, th, lf_, {r.x + kAltX, r.y + 8, kAltW, 28},
-                          alts.empty() ? "Nothing else in your pack" : "In your pack",
+                          alts.empty() ? menuTextOrSelf("Nothing else in your pack") : menuTextOrSelf("In your pack"),
                           alts.empty() ? th.textDisabled : th.brass, TextAlign::Left, 0);
         for (size_t k = 0; k < alts.size() && k < kAltRows; ++k) {
             const ItemEntry& alt = *alts[k];
@@ -1444,7 +1455,7 @@ void InventoryScreen::drawCharacter(const Snapshot& s, DrawList& d) const {
                   FontRole::Small, th.text);
             if (eq && cfg_.showComparison) {
                 for (const StatDelta& sd : compareItems(alt, *eq)) {
-                    if (sd.better == 0 || sd.label.find("Price") != std::string::npos)
+                    if (sd.better == 0 || sd.label.find(menuTextOrSelf("Price")) != std::string::npos)
                         continue;
                     textD(d, {ar.x + 74, ar.y + 36, ar.w - 80, 30}, sd.label + " " + sd.candidate, FontRole::Small,
                           sd.better > 0 ? th.good : th.bad);
@@ -1458,12 +1469,13 @@ void InventoryScreen::drawCharacter(const Snapshot& s, DrawList& d) const {
     const float tableY = 836;
     const ItemEntry* eqFor = focusedAlt ? s.equippedFor(*focusedAlt) : nullptr;
     if (focusedAlt && eqFor && cfg_.showComparison) {
-        const std::string title = (focusedAlt->name.empty() ? std::string("...") : focusedAlt->name) + "  vs  " +
+        const std::string title = (focusedAlt->name.empty() ? std::string("...") : focusedAlt->name) + "  " +
+                                  menuTextOrSelf("vs") + "  " +
                                   (eqFor->name.empty() ? std::string("...") : eqFor->name);
         textD(d, {kInvGridX, tableY - 10, kGridW, 32}, title, FontRole::Small, th.brass);
         int n = 0;
         for (const StatDelta& sd : compareItems(*focusedAlt, *eqFor)) {
-            if (n >= 6 || sd.label.find("Price") != std::string::npos)
+            if (n >= 6 || sd.label.find(menuTextOrSelf("Price")) != std::string::npos)
                 continue;
             const float cx = kInvGridX + static_cast<float>(n % 2) * (kGridW * 0.5f + 10);
             const float cy = tableY + 24 + static_cast<float>(n / 2) * 32;
@@ -1479,13 +1491,12 @@ void InventoryScreen::drawCharacter(const Snapshot& s, DrawList& d) const {
     } else if (focusedAlt) {
         textD(d, {kInvGridX, tableY - 10, kGridW, 32},
               handUse(s, *focusedAlt) == dualwield::Use::EquipLeft
-                  ? std::string("Rynn's left hand is free: Equip Left Hand to wield both.")
-                  : std::string("Nothing of this kind is equipped: ") + primaryLabel(s, *focusedAlt) +
-                        " it to wear it.",
+                  ? menuTextOrSelf("Rynn's left hand is free: Equip Left Hand to wield both.")
+                  : menuFormat("Nothing of this kind is equipped: {0} it to wear it.", {primaryLabel(s, *focusedAlt)}),
               FontRole::Small, th.textMuted);
     } else {
-        textD(d, {kInvGridX, tableY - 10, kGridW, 32}, "Move right to compare the gear in your pack.", FontRole::Small,
-              th.textDisabled);
+        textD(d, {kInvGridX, tableY - 10, kGridW, 32}, menuTextOrSelf("Move right to compare the gear in your pack."),
+              FontRole::Small, th.textDisabled);
     }
 
     // Attributes.
@@ -1493,30 +1504,30 @@ void InventoryScreen::drawCharacter(const Snapshot& s, DrawList& d) const {
     d.panel(lf_.map(at), PanelStyle::Main, th.panel);
     const float x = at.x + 28, w = at.w - 56;
     float y = at.y + 24;
-    textD(d, {x, y, w, 44}, "Attributes", FontRole::Heading, th.heading);
+    textD(d, {x, y, w, 44}, menuTextOrSelf("Attributes"), FontRole::Heading, th.heading);
     y += 64;
-    textD(d, {x, y, w, 36}, "Level", FontRole::Body, th.textMuted);
+    textD(d, {x, y, w, 36}, menuTextOrSelf("Level"), FontRole::Body, th.textMuted);
     textD(d, {x, y, w, 36}, fmtInt(s.stats.level), FontRole::Numeric, th.heading, TextAlign::Right);
     y += 44;
-    textD(d, {x, y, w, 36}, "Experience", FontRole::Body, th.textMuted);
+    textD(d, {x, y, w, 36}, menuTextOrSelf("Experience"), FontRole::Body, th.textMuted);
     textD(d, {x, y, w, 36}, fmtInt(s.stats.xp), FontRole::Numeric, th.text, TextAlign::Right);
     y += 56;
-    drawBar({x, y, w, 36}, s.stats.hp, s.stats.hpMax, th.hp, "Health", d);
+    drawBar({x, y, w, 36}, s.stats.hp, s.stats.hpMax, th.hp, menuText("Health"), d);
     y += 52;
     if (s.spellsEnabled) {
-        drawBar({x, y, w, 36}, s.stats.mana, s.stats.manaMax, th.mana, "Mana", d);
+        drawBar({x, y, w, 36}, s.stats.mana, s.stats.manaMax, th.mana, menuText("Mana"), d);
         y += 60;
     } else {
         y += 8;
     }
     if (goldVisible(s)) { // a campaign without a gold counter has no Gold line
-        textD(d, {x, y, w, 36}, "Gold", FontRole::Body, th.textMuted);
+        textD(d, {x, y, w, 36}, menuText("Gold"), FontRole::Body, th.textMuted);
         textD(d, {x, y, w, 36}, fmtInt(s.stats.gold), FontRole::Numeric, th.heading, TextAlign::Right);
         y += 64;
     } else {
         y += 8;
     }
-    textD(d, {x, y, w, 40}, "Skills", FontRole::Heading, th.heading);
+    textD(d, {x, y, w, 40}, menuTextOrSelf("Skills"), FontRole::Heading, th.heading);
     y += 52;
     for (const SkillEntry& sk : s.skills.entries) {
         if (!skillShown(sk, s.spellsEnabled))
@@ -1526,8 +1537,8 @@ void InventoryScreen::drawCharacter(const Snapshot& s, DrawList& d) const {
         y += 42;
     }
     if (s.skills.unspentPoints > 0)
-        textD(d, {x, y + 8, w, 34}, fmtInt(s.skills.unspentPoints) + " skill points to spend", FontRole::Body,
-              th.ember);
+        textD(d, {x, y + 8, w, 34}, menuFormat("{0} skill points to spend", {std::to_string(s.skills.unspentPoints)}),
+              FontRole::Body, th.ember);
 }
 
 void InventoryScreen::drawSpells(const Snapshot& s, DrawList& d) const {
@@ -1545,11 +1556,13 @@ void InventoryScreen::drawSpells(const Snapshot& s, DrawList& d) const {
         if (known)
             d.imageOr(lf_.map(icon.inset(6)), {ImageKind::SpellIcon, uint32_t(sp.index)},
                       {ImageKind::PageIcon, uint32_t(Page::Spells)}, 0xffffffffu, withAlpha(0xffffffffu, 200));
-        textD(d, {r.x + 80, r.y, r.w - 260, r.h}, known ? (sp.name.empty() ? std::string("...") : sp.name) : "Unknown",
-              FontRole::Body, known ? th.text : th.textDisabled);
+        textD(d, {r.x + 80, r.y, r.w - 260, r.h},
+              known ? (sp.name.empty() ? std::string("...") : sp.name) : menuText("Unknown"), FontRole::Body,
+              known ? th.text : th.textDisabled);
         if (known)
             textD(d, {r.right() - 200, r.y, 180, r.h},
-                  active ? "Active  -  Level " + fmtInt(sp.knownLevel) : "Level " + fmtInt(sp.knownLevel),
+                  active ? menuFormat("Active - Level {0}", {std::to_string(sp.knownLevel)})
+                         : menuFormat("Level {0}", {std::to_string(sp.knownLevel)}),
                   FontRole::Small, active ? th.ember : th.textMuted, TextAlign::Right);
         if (active)
             d.rect(lf_.map({r.x, r.y + 8, 4, r.h - 16}), th.ember);
@@ -1563,14 +1576,16 @@ void InventoryScreen::drawSpells(const Snapshot& s, DrawList& d) const {
     const float x = panel.x + 36, w = panel.w - 72;
     float y = panel.y + 28;
     if (!focused || focused->knownLevel <= 0) {
-        textD(d, {x, y, w, 44}, focused ? "Unknown spell" : "", FontRole::Heading, th.textMuted);
+        textD(d, {x, y, w, 44}, focused ? menuTextOrSelf("Unknown spell") : "", FontRole::Heading, th.textMuted);
         if (focused)
-            textD(d, {x, y + 60, w, 34}, "Learn it from a spell scroll.", FontRole::Body, th.textDisabled);
+            textD(d, {x, y + 60, w, 34}, menuTextOrSelf("Learn it from a spell scroll."), FontRole::Body,
+                  th.textDisabled);
         return;
     }
     textD(d, {x, y, w, 48}, focused->name.empty() ? std::string("...") : focused->name, FontRole::Title, th.heading);
     y += 60;
-    textD(d, {x, y, w, 32}, "Level " + fmtInt(focused->knownLevel), FontRole::Body, th.textMuted);
+    textD(d, {x, y, w, 32}, menuFormat("Level {0}", {std::to_string(focused->knownLevel)}), FontRole::Body,
+          th.textMuted);
     y += 52;
     for (size_t i = 1; i < focused->details.size(); ++i) {
         std::string label, value;
@@ -1587,7 +1602,7 @@ void InventoryScreen::drawSpells(const Snapshot& s, DrawList& d) const {
     // The requirement: the Magic skill against the spell's "Skill Needed".
     for (const std::string& line : focused->details) {
         std::string label, value;
-        if (!splitStatLine(line, label, value) || label.find("Skill") == std::string::npos)
+        if (!splitStatLine(line, label, value) || label.find(menuTextOrSelf("Skill Needed")) == std::string::npos)
             continue;
         int magic = -1;
         for (const SkillEntry& sk : s.skills.entries)
@@ -1597,21 +1612,24 @@ void InventoryScreen::drawSpells(const Snapshot& s, DrawList& d) const {
         if (magic >= 0 && need > 0) {
             y += 12;
             textD(d, {x, y, w, 34},
-                  magic >= need ? "Your Magic skill (" + fmtInt(magic) + ") is enough."
-                                : "Needs Magic " + fmtInt(need) + " (yours: " + fmtInt(magic) + ").",
+                  magic >= need
+                      ? menuFormat("Your Magic skill ({0}) is enough.", {std::to_string(magic)})
+                      : menuFormat("Needs Magic {0} (yours: {1}).", {std::to_string(need), std::to_string(magic)}),
                   FontRole::Body, magic >= need ? th.good : th.bad);
         }
         break;
     }
     if (s.spells.summonBusy())
-        textD(d, {x, panel.bottom() - 70, w, 34}, "A summoned creature is active.", FontRole::Body, th.ember);
+        textD(d, {x, panel.bottom() - 70, w, 34}, menuTextOrSelf("A summoned creature is active."), FontRole::Body,
+              th.ember);
 }
 
 void InventoryScreen::drawSkills(const Snapshot& s, DrawList& d) const {
     const Theme& th = cfg_.theme;
-    textD(d, {360, kContentTop + 10, 600, 50}, "Skills", FontRole::Title, th.heading);
+    textD(d, {360, kContentTop + 10, 600, 50}, menuTextOrSelf("Skills"), FontRole::Title, th.heading);
     textD(d, {960, kContentTop + 18, 600, 40},
-          s.skills.unspentPoints > 0 ? fmtInt(s.skills.unspentPoints) + " points to spend" : "No points to spend",
+          s.skills.unspentPoints > 0 ? menuFormat("{0} points to spend", {std::to_string(s.skills.unspentPoints)})
+                                     : menuTextOrSelf("No points to spend"),
           FontRole::Body, s.skills.unspentPoints > 0 ? th.ember : th.textMuted, TextAlign::Right);
     for (size_t i = 0, slot = 0; i < s.skills.entries.size() && i < 3; ++i) {
         const int row = static_cast<int>(i);
@@ -1621,7 +1639,8 @@ void InventoryScreen::drawSkills(const Snapshot& s, DrawList& d) const {
         const Rect r = skillRow(static_cast<int>(slot++));
         d.panel(lf_.map(r), PanelStyle::Card, th.panel);
         textD(d, {r.x + 32, r.y + 20, 500, 44}, sk.name, FontRole::Heading, th.text);
-        textD(d, {r.x + 32, r.y + 70, 300, 34}, "Level " + fmtPair(sk.level, sk.max), FontRole::Body, th.textMuted);
+        textD(d, {r.x + 32, r.y + 70, 300, 34}, menuFormat("Level {0}", {fmtPair(sk.level, sk.max)}), FontRole::Body,
+              th.textMuted);
         // level pips
         const int pips = std::clamp(sk.max, 0, 12);
         for (int p = 0; p < pips; ++p) {
@@ -1645,13 +1664,13 @@ void InventoryScreen::drawSkills(const Snapshot& s, DrawList& d) const {
         if (focus_.kind == TargetKind::Skill && focus_.index == row)
             drawFocus(lf_.map(r), d);
     }
-    textD(d, {360, 790, 1200, 34}, "Points are applied when you leave this page.", FontRole::Small, th.textMuted,
-          TextAlign::Center);
+    textD(d, {360, 790, 1200, 34}, menuTextOrSelf("Points are applied when you leave this page."), FontRole::Small,
+          th.textMuted, TextAlign::Center);
 }
 
 void InventoryScreen::drawJournal(const Snapshot& s, DrawList& d) const {
     const Theme& th = cfg_.theme;
-    textD(d, {kMargin, kContentTop, 720, 50}, "Journal", FontRole::Title, th.heading);
+    textD(d, {kMargin, kContentTop, 720, 50}, menuTextOrSelf("Journal"), FontRole::Title, th.heading);
     const QuestEntry* focused = nullptr;
     for (int v = 0; v < kJournalVisibleRows; ++v) {
         const size_t r = static_cast<size_t>(questScroll_ + v);
@@ -1661,7 +1680,8 @@ void InventoryScreen::drawJournal(const Snapshot& s, DrawList& d) const {
         const int qi = journalOrder_[r];
         if (qi < 0) {
             detail::drawLabel(d, th, lf_, {row.x, row.y + 14, row.w, row.h - 14},
-                              qi == -1 ? "Primary Quests" : "Optional Quests", th.brass, TextAlign::Left, 0);
+                              qi == -1 ? menuTextOrSelf("Primary Quests") : menuTextOrSelf("Optional Quests"), th.brass,
+                              TextAlign::Left, 0);
             continue;
         }
         const QuestEntry* q = nullptr;
@@ -1680,7 +1700,8 @@ void InventoryScreen::drawJournal(const Snapshot& s, DrawList& d) const {
         }
     }
     if (journalOrder_.empty())
-        textD(d, {kMargin, kJournalListY + 20, 720, 34}, "No journal entries yet.", FontRole::Body, th.textDisabled);
+        textD(d, {kMargin, kJournalListY + 20, 720, 34}, menuTextOrSelf("No journal entries yet."), FontRole::Body,
+              th.textDisabled);
 
     const Rect page{856, kContentTop, 968, kContentBottom - kContentTop};
     d.panel(lf_.map(page), PanelStyle::Parchment, th.parchment);
@@ -1692,9 +1713,10 @@ void InventoryScreen::drawJournal(const Snapshot& s, DrawList& d) const {
         if (r.index == focused->region)
             textD(d, {x, y, w, 44}, r.name, FontRole::Heading, th.ink);
     y += 64;
-    textD(d, {x, y, w, 30}, focused->optional ? "Optional" : "Primary", FontRole::Small, withAlpha(th.ink, 170));
+    textD(d, {x, y, w, 30}, focused->optional ? menuTextOrSelf("Optional") : menuTextOrSelf("Primary"), FontRole::Small,
+          withAlpha(th.ink, 170));
     if (focused->done())
-        textD(d, {x, y, w, 30}, "Completed", FontRole::Small, withAlpha(th.ink, 170), TextAlign::Right);
+        textD(d, {x, y, w, 30}, menuTextOrSelf("Completed"), FontRole::Small, withAlpha(th.ink, 170), TextAlign::Right);
     y += 48;
     const float px = fontPx(FontRole::Body);
     for (const std::string& line : wrapText(focused->text, lf_.px(w), FontRole::Body, px, cfg_.measure)) {
@@ -1724,7 +1746,7 @@ void InventoryScreen::drawMap(const Snapshot& s, DrawList& d) const {
         img = {inner.cx() - w * 0.5f, inner.cy() - h * 0.5f, w, h};
     }
     d.image(lf_.map(img), {ImageKind::MapBackground, uint32_t(region)});
-    textD(d, {1384, kContentTop, 440, 50}, "Locations", FontRole::Title, th.heading);
+    textD(d, {1384, kContentTop, 440, 50}, menuTextOrSelf("Locations"), FontRole::Title, th.heading);
     int row = 0;
     for (const QuestEntry& q : s.quests) {
         if (!q.marker() || !q.enabled || row >= 13)
@@ -1740,14 +1762,15 @@ void InventoryScreen::drawMap(const Snapshot& s, DrawList& d) const {
         const Rect r = markerRow(row++);
         d.panel(lf_.map(r), PanelStyle::Card, withAlpha(th.panel, 190));
         // Captions are resident only once the native map has shown them (the reader never loads strings).
-        textD(d, {r.x + 20, r.y, r.w - 40, r.h}, q.caption.empty() ? "Location " + fmtInt(row) : q.caption,
-              FontRole::Body, q.caption.empty() ? th.textMuted : th.text);
+        textD(d, {r.x + 20, r.y, r.w - 40, r.h},
+              q.caption.empty() ? menuTextOrSelf("Location") + " " + fmtInt(row) : q.caption, FontRole::Body,
+              q.caption.empty() ? th.textMuted : th.text);
         if (foc)
             drawFocus(lf_.map(r), d);
     }
     float y = kMarkerRowY + static_cast<float>(row) * kMarkerRowH + 24;
     if (!s.regions.empty() && y < kContentBottom - 80) {
-        detail::drawLabel(d, th, lf_, {1384, y, 440, 30}, "Regions", th.brass, TextAlign::Left, 0);
+        detail::drawLabel(d, th, lf_, {1384, y, 440, 30}, menuTextOrSelf("Regions"), th.brass, TextAlign::Left, 0);
         y += 36;
         for (const MapRegion& r : s.regions) {
             if (y > kContentBottom - 40)
@@ -1760,7 +1783,7 @@ void InventoryScreen::drawMap(const Snapshot& s, DrawList& d) const {
 
 void InventoryScreen::drawShop(const Snapshot& s, DrawList& d) const {
     const Theme& th = cfg_.theme;
-    textD(d, {kMargin, kContentTop, 648, 50}, "Merchant", FontRole::Title, th.heading);
+    textD(d, {kMargin, kContentTop, 648, 50}, menuTextOrSelf("Merchant"), FontRole::Title, th.heading);
     const Rect card = shopStockCard();
     if (s.shop.hasStock) {
         const ItemEntry& st = s.shop.stock;
@@ -1787,7 +1810,7 @@ void InventoryScreen::drawShop(const Snapshot& s, DrawList& d) const {
             drawFocus(lf_.map(card), d);
     } else {
         d.panel(lf_.map(card), PanelStyle::Card, withAlpha(th.panel, 140));
-        textD(d, card, "Nothing for sale", FontRole::Body, th.textDisabled, TextAlign::Center);
+        textD(d, card, menuTextOrSelf("Nothing for sale"), FontRole::Body, th.textDisabled, TextAlign::Center);
     }
     for (TargetKind k : {TargetKind::ShopPrev, TargetKind::ShopNext}) {
         const HitTarget* t = findTarget({k, 0});
@@ -1798,9 +1821,10 @@ void InventoryScreen::drawShop(const Snapshot& s, DrawList& d) const {
         d.text(t->rect, k == TargetKind::ShopPrev ? "<" : ">", FontRole::Heading, fontPx(FontRole::Heading), th.heading,
                TextAlign::Center);
     }
-    textD(d, {kMargin + 110, 516, 648 - 220, 64}, "Browse", FontRole::Small, th.textMuted, TextAlign::Center);
+    textD(d, {kMargin + 110, 516, 648 - 220, 64}, menuTextOrSelf("Browse"), FontRole::Small, th.textMuted,
+          TextAlign::Center);
 
-    textD(d, {kShopGridX, kContentTop, 600, 50}, "Your Pack", FontRole::Heading, th.heading);
+    textD(d, {kShopGridX, kContentTop, 600, 50}, menuTextOrSelf("Your Pack"), FontRole::Heading, th.heading);
     drawGrid(s, d, false);
     const ItemEntry* own = focus_.kind == TargetKind::GridCell ? s.itemAtCell(focus_.index) : nullptr;
     const Rect detail{kShopGridX, 612, 1048, kContentBottom - 612};
@@ -1808,8 +1832,8 @@ void InventoryScreen::drawShop(const Snapshot& s, DrawList& d) const {
         drawItemDetail(s, own, detail, d, true);
     } else {
         d.panel(lf_.map(detail), PanelStyle::Main, th.panel);
-        textD(d, {detail.x + 32, detail.y + 28, detail.w - 64, 34}, "Select an item from your pack to sell it.",
-              FontRole::Body, th.textMuted);
+        textD(d, {detail.x + 32, detail.y + 28, detail.w - 64, 34},
+              menuTextOrSelf("Select an item from your pack to sell it."), FontRole::Body, th.textMuted);
     }
 }
 

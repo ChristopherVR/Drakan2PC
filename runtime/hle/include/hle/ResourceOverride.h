@@ -13,6 +13,8 @@
 //   DirectoryOverride  overrides/<FILE>/<type>_<id>_<sub>.bin   (whole-entry replacement, e.g. an HD texture)
 //   XdbTextOverride    patches the localised strings of .XDB text entries (type 0x400) by rule callback or by
 //                      overrides/<FILE>/text.ini lines   "<id>[.<lang>] = text"
+//   SdbSubtitleOverride patches the text of SDB sound descriptors (type 0x302) from overrides/<FILE>/subtitles.ini,
+//                      "<id>/<sub> = text", without changing the descriptor's name, sound fields or size.
 #pragma once
 #include "Interfaces.h"
 #include "IsoFs.h"
@@ -252,6 +254,30 @@ private:
     };
     std::vector<Patch> patches_;
     std::vector<Rule> rules_;
+};
+
+// ---- SDB sound-descriptor subtitles
+// ----------------------------------------------------------------------------------------------------------------
+class SdbSubtitleOverride final : public IResourceOverride {
+public:
+    // <root>/<FILE>/subtitles.ini: "<id>/<sub> = text" (decimal, exact sub), with the same comments, escapes and
+    // `encoding` directive as text.ini. UTF-8 is transcoded through the pack's GlyphMap when loaded. At apply time only
+    // the declared NUL-padded text field is rewritten (one byte reserved for NUL), never cutting a timing token or
+    // changing the entry size; the sound record's per-sound bytes after the text field are left intact.
+    // Returns the number of accepted lines; malformed lines, embedded NULs and unmapped UTF-8 are skipped and logged.
+    size_t loadIni(const std::string& file, const std::string& content, const GlyphMap* glyphs = nullptr);
+    size_t size() const { return patches_.size(); }
+    bool wants(const ResourceId& id) override;
+    bool apply(const ResourceId& id, std::vector<u8>& data) override;
+
+private:
+    struct Key {
+        std::string file;
+        u16 id, sub;
+        bool operator<(const Key& o) const;
+    };
+    std::map<Key, std::string> patches_;
+    const std::string* find(const ResourceId& id) const;
 };
 
 } // namespace hle

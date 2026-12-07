@@ -1,0 +1,6 @@
+# Look up at the sky and capture it.
+0 sync play 120
+60 mouse 0 -260
+80 mouse 0 -260
+120 shot sky
+180 quit

@@ -1,0 +1,9 @@
+# Wheel on foot without a menu: does it cycle the equipped item?
+0 sync play 120
+60 key tap F8
+700 shot before
+750 wheel -1
+850 shot after_down
+900 wheel 1
+1000 shot after_up
+1100 quit

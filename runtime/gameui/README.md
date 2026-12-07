@@ -129,7 +129,8 @@ page), **Map** (the native map image cropped by `ImageRef` into the panel, the f
 Navigation is one model for all devices: every page publishes `HitTarget`s; directional input picks the nearest
 navigable target in that direction (`pickDirectional`), so grids, lists and cards need no per-page code. The pointer
 hovers (focus follows), single click on tabs / buttons / spells / hints, double click on grid items and cards, right
-click closes (native parity). Recommended glue mapping:
+click closes (native parity). The wheel turns the pages (up = previous, down = next); on the Journal page it walks the
+entries instead, like the native screen's wheel. The strip's wheel moves through the grid. Recommended glue mapping:
 
 | UiKey | Keyboard | Gamepad |
 | --- | --- | --- |

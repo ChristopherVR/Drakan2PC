@@ -1,0 +1,11 @@
+# Wheel in the full inventory after a quick load: start Shiverbane, F8 the Slot33 save, open Tab, wheel both ways.
+0 sync play 120
+60 key tap F8
+700 shot before
+720 key tap TAB
+900 shot open
+950 wheel -1
+1100 shot wheel_down
+1150 wheel 1
+1300 shot wheel_up
+1400 quit

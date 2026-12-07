@@ -1,0 +1,18 @@
+# Russian subtitle check: talk to the Surdana farmer and capture the subtitle bar.
+0 sync play 60
+400 key down E
+402 key up E
+560 shot dialogue_560
+720 shot dialogue_720
+880 shot dialogue_880
+1040 shot dialogue_1040
+1200 shot dialogue_1200
+1360 shot dialogue_1360
+1520 shot dialogue_1520
+1680 shot dialogue_1680
+1840 shot dialogue_1840
+2000 shot dialogue_2000
+2160 shot dialogue_2160
+2320 shot dialogue_2320
+2480 shot dialogue_2480
+2600 quit

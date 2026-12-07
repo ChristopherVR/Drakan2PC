@@ -1,0 +1,4 @@
+# Issue #26 setup: start Shiverbane, then F8 quick-loads the existing Slot33 quicksave (Rynn on foot).
+0 sync play 120
+60 key tap F8
+500 dump ram_go

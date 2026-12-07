@@ -27,10 +27,12 @@
 
 #include "hle/RsrcIop.h"
 #include "hle/ModPack.h"
+#include "hle/GlyphMap.h"
 #include "hle/CampaignSoundSwaps.h"
 #include "gameui/Addresses.h"
 #include "gameui/UiSkin.h"
 #include "gameui/GlyphText.h"
+#include "gameui/GuestMemory.h"
 #include "gameui/MenuText.h"
 #ifdef PS2X_HAVE_UI
 #include "ui/Prompts.h"
@@ -2600,6 +2602,15 @@ void installModPacks(HleHost& host) {
         g_mods->install(host.iop.res);
         g_mods->installFiles(host.fs); // files/, LVL entry overrides, new/ entries, LEVELLST.TXT
 #ifdef PS2X_HAVE_DRAKAN_SETTINGS
+        for (const hle::mods::ModStatus& st : g_mods->status())
+            if (st.state == hle::mods::ModState::Loaded && !st.manifest.menuLanguage.empty())
+                gameui::setMenuLanguage(st.manifest.menuLanguage);
+        if (auto map = g_mods->glyphMap()) {
+            gameui::setGuestTextDecoder(
+                [map](std::string_view bytes) { return hle::transcodeGuestToUtf8(bytes, map.get()); });
+        } else {
+            gameui::setGuestTextDecoder({});
+        }
         drakan_coop_character::setRetargetedMotion(
             std::any_of(g_mods->status().begin(), g_mods->status().end(), [](const hle::mods::ModStatus& st) {
                 return st.state == hle::mods::ModState::Loaded && st.manifest.id == "drakan-character-motion";
@@ -2607,8 +2618,8 @@ void installModPacks(HleHost& host) {
 #endif
         for (const std::string& line : g_mods->report())
             std::fprintf(stderr, "[mods] %s\n", line.c_str());
-        std::fprintf(stderr, "[mods] %zu pack(s) active, %zu entries, %zu text lines\n", n, g_mods->entryCount(),
-                     g_mods->textCount());
+        std::fprintf(stderr, "[mods] %zu pack(s) active, %zu entries, %zu text lines, %zu subtitle lines\n", n,
+                     g_mods->entryCount(), g_mods->textCount(), g_mods->subtitleCount());
     }
     installUiSkin();
 #ifdef PS2X_HAVE_DRAKAN_SETTINGS
@@ -3096,10 +3107,16 @@ void installInterfaceText([[maybe_unused]] HleHost& host) {
 #if defined(PS2X_HAVE_DRAKAN_SETTINGS) || defined(PS2X_HAVE_PORTABLE_UI)
     if constexpr (supports(Feature::OptionsSettings)) {
         // Options > "Adjust Screen" (INTERFCE.XDB 156) becomes "PC Settings"; the Options handler hook opens the
-        // overlay for it.
+        // overlay for it. Only the disc's English label is renamed: a translation pack (text.ini) that already
+        // replaced 156 keeps its own wording, so the row is not forced back to English.
         auto pcText = std::make_shared<hle::XdbTextOverride>();
-        pcText->setText("INTERFCE.XDB", static_cast<uint16_t>(drakan_region::build().settings.adjustScreenText), -1,
-                        "PC Settings");
+        const uint16_t adjustId = static_cast<uint16_t>(drakan_region::build().settings.adjustScreenText);
+        pcText->addRule([adjustId](const hle::ResourceId& id, int, std::string& text) {
+            if (id.file != "INTERFCE.XDB" || id.id != adjustId || text != "Adjust Screen")
+                return false;
+            text = "PC Settings";
+            return true;
+        });
         host.iop.res.addOverride(pcText);
     }
 #endif

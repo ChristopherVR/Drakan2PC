@@ -1,0 +1,7 @@
+# Open the save browser from the modern pause menu.
+0 sync play 120
+60 key tap ESC
+240 key tap DOWN
+260 key tap ENTER
+600 shot save_screen
+800 quit

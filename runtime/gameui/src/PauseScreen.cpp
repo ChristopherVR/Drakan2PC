@@ -1380,7 +1380,7 @@ void PauseScreen::drawStatusStats(const Snapshot& s, DrawList& d) const {
     float y = panel.y + 420;
     p.rule(d, x, y, w);
     y += 16;
-    p.label(d, {x, y, w, 28}, "Rynn", th.brass);
+    p.label(d, {x, y, w, 28}, menuTextOrSelf("Rynn"), th.brass);
     p.text(d, {x, y, w, 28}, menuFormat("Level {0}", {fmtInt(s.stats.level)}), FontRole::Small, th.text,
            TextAlign::Right);
     y += 40;

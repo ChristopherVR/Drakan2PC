@@ -1,0 +1,12 @@
+# Quick bar RAM dumps: bar index (+0x220) and shown flag (+0x10) around Q and the wheel.
+0 sync play 120
+60 key tap F8
+700 key tap Q
+720 dump ram_bar0
+730 wheel -1
+745 dump ram_bar1
+770 wheel 1
+785 dump ram_bar2
+810 key tap Q
+825 dump ram_bar3
+850 quit

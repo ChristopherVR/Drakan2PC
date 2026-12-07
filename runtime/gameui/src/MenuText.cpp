@@ -721,6 +721,13 @@ const Entry kEntries[] = {
     {"Replace", {"Ersetzen", "Remplacer", "Sostituisci", "Reemplazar"}},
     {"Use for Both", {"Für beide nutzen", "Utiliser pour les deux", "Usa per entrambi", "Usar para ambos"}},
 };
+struct RussianEntry {
+    const char* english;
+    const char* russian;
+};
+const RussianEntry kRussianEntries[] = {
+#include "MenuTextRu.inc"
+};
 } // namespace
 
 void setMenuLanguage(std::string_view name) {
@@ -731,6 +738,7 @@ void setMenuLanguage(std::string_view name) {
                           : key == "french"  ? MenuLanguage::French
                           : key == "italian" ? MenuLanguage::Italian
                           : key == "spanish" ? MenuLanguage::Spanish
+                          : key == "russian" ? MenuLanguage::Russian
                                              : MenuLanguage::English;
     g_language.store(language, std::memory_order_relaxed);
 }
@@ -739,6 +747,12 @@ MenuLanguage menuLanguage() {
 }
 const char* menuText(std::string_view english) {
     const auto language = menuLanguage();
+    if (language == MenuLanguage::Russian) {
+        for (const RussianEntry& entry : kRussianEntries)
+            if (english == entry.english)
+                return entry.russian;
+        return "[Missing menu text]";
+    }
     for (const Entry& entry : kEntries) {
         if (english == entry.english)
             return language == MenuLanguage::English ? entry.english
@@ -748,6 +762,11 @@ const char* menuText(std::string_view english) {
     return "[Missing menu text]";
 }
 std::string menuTextOrSelf(std::string_view text) {
+    if (menuLanguage() == MenuLanguage::Russian) {
+        for (const RussianEntry& entry : kRussianEntries)
+            if (text == entry.english)
+                return entry.russian;
+    }
     for (const Entry& entry : kEntries)
         if (text == entry.english)
             return menuText(text);

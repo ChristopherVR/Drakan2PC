@@ -1,5 +1,6 @@
 #include "gameui/Dialog.h"
 #include "gameui/Addresses.h"
+#include "gameui/MenuText.h"
 
 #include <algorithm>
 #include <set>
@@ -62,7 +63,7 @@ DrawList drawDialog(const DialogContent& content, const Rect& panel, const Viewp
     const float k = std::max(0.1f, std::min(view.h / 1080.0f, view.w / 1280.0f));
     d.rect({view.x, view.y, view.w, view.h}, withAlpha(th.backdropEdge, 90));
     d.panel(panel, PanelStyle::Main, withAlpha(th.panelRaised, 255));
-    std::string title = content.buttons.size() == 1 ? "Information" : "Confirm";
+    std::string title = content.buttons.size() == 1 ? menuTextOrSelf("Information") : menuTextOrSelf("Confirm");
     std::string body = content.text;
     const size_t colon = body.find(':');
     if (colon != std::string::npos && colon > 0 && colon < 32 && body.find('\n') > colon) {

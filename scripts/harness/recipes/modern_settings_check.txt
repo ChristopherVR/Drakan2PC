@@ -1,0 +1,9 @@
+# Modern pause -> Settings, then screenshot the settings pages.
+0 sync play 120
+60 key tap ESC
+260 shot pause_modern
+320 cursor 128 258
+330 cursor 130 260
+340 button tap 1
+560 shot settings_root
+700 quit

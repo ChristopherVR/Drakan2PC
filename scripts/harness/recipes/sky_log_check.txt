@@ -1,0 +1,10 @@
+# Climb and look at the horizon; capture with texture logging for the sky hash.
+0 sync play 120
+60 key tap F8
+700 key down W
+720 key down SPACE
+1800 key up SPACE
+1900 key up W
+1950 mouse 0 -120
+2050 shot sky
+2150 quit

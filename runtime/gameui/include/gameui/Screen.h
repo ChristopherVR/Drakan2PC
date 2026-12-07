@@ -17,7 +17,7 @@ namespace gameui {
 
 enum class Page : uint8_t { Shop, Inventory, Character, Spells, Skills, Journal, Map };
 inline constexpr int kPageCount = 7;
-const char* pageLabel(Page p);
+std::string pageLabel(Page p);
 // Native section shown underneath a page (screen+0x154), -1 = leave it.
 int nativeSectionFor(Page p);
 

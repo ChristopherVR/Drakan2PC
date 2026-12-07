@@ -1,0 +1,10 @@
+# Wheel in the I strip: quick-load the Slot33 save, open the strip, wheel both ways.
+0 sync play 120
+60 key tap F8
+700 key tap I
+900 shot strip
+950 wheel -1
+1100 shot strip_down
+1150 wheel 1
+1300 shot strip_up
+1400 quit

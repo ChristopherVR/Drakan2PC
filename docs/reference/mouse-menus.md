@@ -741,6 +741,10 @@ the stock quiver for the two known blank Ice and Magic models when their strip d
   section's row `+0x58` is stepped with Up / Down taps (three rows, wrapping), then Right spends / Left returns
   (`445898` -> `4468e0`). Shop browse and buy are refused (shops stay native, below). Nothing waits while a native
   box is up.
+* **Wheel.** The modern screen's wheel turns the pages like the original inventory's wheel turns its sections: up =
+  PagePrev, down = PageNext (the same Q / E and L1 / R1 path). The Journal page keeps its wheel list walk. The I
+  strip has no pages, so its wheel moves through the grid. Scripted runs deliver the wheel as a host-screen event
+  (`HostScreenEvent::Wheel`), so `wheel` recipes cover the modern screens.
 * **Skills working copies.** `4468e0(section, row, delta)` changes only the Skills section's copies: unspent points
   at `section+0x5c`, per row (`*(section+0xfc) + row * 0x1b4`, rows in skill-table order) the level at `+0` and the
   level on entry at `+4` (Left stops there; Right stops at the skill's max or when `+0x5c` is 0). The stats block
