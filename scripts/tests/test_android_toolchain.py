@@ -26,7 +26,7 @@ class AndroidToolchainTests(unittest.TestCase):
 
     def test_configured_tools_are_reused_without_writes_or_downloads(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             sdk = root / "configured"
             self.fake_packages(sdk)
             work = root / "build"
@@ -42,7 +42,7 @@ class AndroidToolchainTests(unittest.TestCase):
 
     def test_packages_are_installed_in_app_cache_using_interactive_stdin(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             work = root / "build"
             sdk = root / "build-toolchain/sdk"
 
@@ -53,6 +53,9 @@ class AndroidToolchainTests(unittest.TestCase):
 
             with (
                 patch.dict(os.environ, {"JAVA_HOME": temp}, clear=True),
+                patch.object(tools.platform, "system", return_value="Windows" if os.name == "nt" else "Linux"),
+                patch.object(tools.platform, "machine", return_value="AMD64"),
+                patch.object(tools, "cache_directory", return_value=sdk.parent),
                 patch.object(tools, "jdk_ready", return_value=True),
                 patch.object(tools, "download_tree"),
                 patch.object(tools.subprocess, "run", side_effect=sdkmanager),
@@ -62,16 +65,20 @@ class AndroidToolchainTests(unittest.TestCase):
 
     def test_declined_or_unavailable_licenses_do_not_report_success(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
+            cache = root / "build-toolchain"
             with (
                 patch.dict(os.environ, {"JAVA_HOME": temp}, clear=True),
+                patch.object(tools.platform, "system", return_value="Windows" if os.name == "nt" else "Linux"),
+                patch.object(tools.platform, "machine", return_value="AMD64"),
+                patch.object(tools, "cache_directory", return_value=cache),
                 patch.object(tools, "jdk_ready", return_value=True),
                 patch.object(tools, "download_tree"),
                 patch.object(tools.subprocess, "run"),
             ):
                 with self.assertRaisesRegex(RuntimeError, "license declined"):
                     tools.resolve_toolchain(root / "build", 35, "35", "3.22", "28")
-            self.assertFalse((root / "build-toolchain/.setup-lock").exists())
+            self.assertFalse((cache / ".setup-lock").exists())
 
     def test_archive_requires_checksum_and_rejects_path_traversal(self):
         for member, mode in [("kit/bin/tool", "valid"), ("kit/bin/tool", "bad checksum"), ("../outside", "bad path")]:
