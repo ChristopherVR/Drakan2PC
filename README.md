@@ -1,14 +1,15 @@
 # Drakan2PC
 
-A PC port of **Drakan: The Ancients' Gates** (PlayStation 2, 2002), built by **static recompilation**: the game's
-own PS2 program is translated to C++ and compiled into a native Windows or Linux executable, or a WebAssembly build for the
-browser. A new runtime supplies graphics, audio, input, saves and the PS2 system services the game expects.
+A port of **Drakan: The Ancients' Gates** (PlayStation 2, 2002) for Windows, Linux, the browser, and Android in preview.
+**Static recompilation** translates the PS2 program to C++ for each target. A new runtime supplies graphics, audio,
+input, saves, and the PS2 system services the game expects.
 
 **You need your own copy of the game.** This repository holds only source code and build tools. The game is built on
 your PC from a disc image of your own disc; the builder does not upload your game files.
 
 **[Project website & user guides](https://christophervr.github.io/Drakan2PC/)** ·
-[Install on Windows](docs/guides/install.md) · [Install on Linux](docs/guides/linux.md) · [Controls](docs/guides/controls.md) ·
+[Install on Windows](docs/guides/install.md) · [Install on Linux](docs/guides/linux.md) ·
+[Build for Android](docs/guides/android.md) · [Controls](docs/guides/controls.md) ·
 [Troubleshooting](docs/guides/troubleshooting.md) · [Developer documentation](docs/guides/development.md)
 
 ## PC enhancements compared with PS2
@@ -29,7 +30,7 @@ Linux and browser support differs ([platform details](docs/reference/portability
 | **Upscaled video, optional** | Locally generated **4× AI-upscaled intro, outro and logo movies** on Windows. Original video remains available; a movie pack must be generated separately. |
 | **Narration subtitles** | Added intro/ending subtitle support with scalable text, alongside the game's existing dialogue subtitles. Requires local language-specific SRT files; transcripts are not included. |
 | **Save conveniences** | **F5 quicksave / F8 quickload**, additional manual save pages and optional modern save previews. Native saves live beside the game; browser saves use browser storage. |
-| **More ways to play** | Native Windows and Linux builds, plus WebAssembly through the local or [hosted browser player](https://christophervr.github.io/Drakan2PC/browser.html). |
+| **More ways to play** | Native Windows and Linux builds, an ARM64 Android preview, and WebAssembly through the local or [hosted browser player](https://christophervr.github.io/Drakan2PC/browser.html). |
 
 The modern Tab inventory, dedicated map/strip overlays and advanced graphics are most complete on Windows;
 do not assume full Linux/browser parity. HD textures and movies are generated from your own disc, and narration
@@ -130,6 +131,18 @@ bash scripts/buildtool/Build-Drakan.sh "/path/to/Drakan.iso"
 The bootstrap installs missing public dependencies and reuses `build/final-game` for incremental rebuilds.
 See **[Install on Linux](docs/guides/linux.md)** for requirements, controls, saves and troubleshooting.
 
+### Android preview
+
+Extract `DrakanPC-Builder.zip` from a release that lists Android support, or use a source checkout. After setting up
+the Android SDK on an x86-64 Windows or Linux PC, build a private ARM64 APK from your own PAL ISO.
+
+```powershell
+pwsh -File scripts/buildtool/Build-LocalGame.ps1 -IsoPath "/path/to/Drakan.iso" -TargetPlatform android -WorkDir build/final-game
+```
+
+Install `build/final-game/DrakanPC-arm64.apk` on an ARM64 device with Android 8 or later. Import the same ISO in the
+app and connect a game controller. [Android build guide](docs/guides/android.md) · [GitHub releases](https://github.com/ChristopherVR/Drakan2PC/releases)
+
 ### Browser
 
 Build the browser version (installer option, or `Build-LocalGame.ps1 -TargetPlatform web`). Then either run
@@ -145,7 +158,7 @@ pwsh scripts/buildtool/Build-LocalGame.ps1 -IsoPath "D:\Games\Drakan.iso" -WorkD
 ```
 
 The playable folder is `dist/DrakanPC`. Rebuild after a change with `-Incremental`. See [BUILDING.md](BUILDING.md)
-for prerequisites, Linux and browser builds, presets and every option.
+for prerequisites, build targets, presets and options.
 
 ## Reporting an issue
 
@@ -179,6 +192,7 @@ All bindings can be changed in F1 or in `drakan_input.ini`. Gamepads use the ori
 | --- | --- |
 | Windows x64 | Playable; D3D11 renderer, native settings and input |
 | Linux x64 | Playable software-rendered build from your ISO |
+| Android ARM64 | Preview from your PAL ISO, tested in an Android 15 emulator |
 | Browser (WebAssembly) | Playable from your ISO; built with WSL/Linux |
 | Recompiler tool | Built and tested by CI on Windows and Linux (no game data) |
 

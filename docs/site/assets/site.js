@@ -261,6 +261,6 @@ if (flow) {
   platforms.forEach(button => button.addEventListener('click', () => choose(button.dataset.platform, true)));
   back.addEventListener('click', () => { at = Math.max(0, at - 1); show(); });
   next.addEventListener('click', () => { at = Math.min(steps.length - 1, at + 1); show(); });
-  const guess = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) ? 'linux' : /Windows/.test(navigator.userAgent) ? 'windows' : null;
-  if (guess) choose(guess, false);
+  const guess = ['Android', 'Linux', 'Windows'].find(name => navigator.userAgent.includes(name));
+  if (guess) choose(guess.toLowerCase(), false);
 }

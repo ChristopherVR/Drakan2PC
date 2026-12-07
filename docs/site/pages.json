@@ -2,6 +2,7 @@
   {"source":"docs/guides/enhancements.md","url":"guides/enhancements.html","title":"PC enhancements","section":"Start here","description":"What the PC version adds, side by side with the PS2 original."},
   {"source":"docs/guides/install.md","url":"guides/install.html","title":"Install on Windows","section":"Start here","description":"From your own PAL disc image to your first game."},
   {"source":"docs/guides/linux.md","url":"guides/linux.html","title":"Install on Linux","section":"Start here","description":"Build the native Linux player from your own disc on x86-64 Ubuntu or Debian."},
+  {"source":"docs/guides/android.md","url":"guides/android.html","title":"Build for Android","section":"Start here","description":"Build and install a private ARM64 APK from your own PAL ISO."},
   {"source":"docs/guides/browser.md","url":"guides/browser.html","title":"Play in your browser","section":"Start here","description":"Play your local browser build in desktop Chrome or Edge."},
   {"source":"docs/guides/controls.md","url":"guides/controls.html","title":"Controls & combat","section":"Player guides","description":"Default bindings, mouse look, bow aiming and dual wielding."},
   {"source":"docs/guides/settings.md","url":"guides/settings.html","title":"Graphics & PC settings","section":"Player guides","description":"Frame rate, display, graphics and interface options."},
@@ -15,7 +16,7 @@
   {"source":"docs/guides/mods.md","url":"guides/mods.html","title":"Install & share mods","section":"Editor & mods","description":"Turn mod packs on in the game, and export your own to share."},
   {"source":"docs/guides/editor-faq.md","url":"guides/editor-faq.html","title":"Editor & mod FAQ","section":"Editor & mods","description":"Answers for the editors and mod packs."},
   {"source":"docs/guides/development.md","url":"development/index.html","title":"Developer overview","section":"Development","description":"Repository structure, contribution rules and the path from PS2 code to a native runtime."},
-  {"source":"BUILDING.md","url":"development/building.html","title":"Build from source","section":"Development","description":"The canonical build instructions for Windows, Linux and WebAssembly."},
+  {"source":"BUILDING.md","url":"development/building.html","title":"Build from source","section":"Development","description":"Build instructions for Windows, Linux, Android, and WebAssembly."},
   {"source":"docs/reference/portability.md","url":"development/portability.html","title":"Platforms & portability","section":"Development","description":"Current Windows, Linux and browser implementations, validation and remaining limits."},
   {"source":"docs/guides/reference.md","url":"development/reference.html","title":"Technical reference","section":"Development","description":"Find subsystem documentation, current status trackers and dated research notes."},
   {"source":"docs/reference/github-pages.md","url":"development/site.html","title":"Maintain this site","section":"Development","description":"Build, preview and publish the documentation site without game data."}

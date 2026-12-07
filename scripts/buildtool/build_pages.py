@@ -408,7 +408,7 @@ def build(output: Path, base_path: str = "/Drakan2PC/"):
     write(
         "get-started.html",
         "Install",
-        "Step-by-step install flow for Windows, Linux and the browser, built from your own disc.",
+        "Build from your own disc to play on Windows, Linux, Android, or in the browser.",
         (SITE / "install-flow.html").read_text(encoding="utf-8"),
         page_class="flow-page",
     )

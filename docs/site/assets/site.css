@@ -278,7 +278,7 @@ td { background: var(--td); }
 .flow-head h1 { font-size: clamp(34px, 5vw, 52px); color: var(--heading); margin-bottom: 12px; }
 .flow-lead { font-size: 20px; color: var(--soft); }
 .flow { margin-top: 30px; }
-.flow-picker { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.flow-picker { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
 .flow-platform { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; padding: 16px 18px; text-align: left; }
 .flow-platform strong { font: 400 24px var(--serif); color: var(--heading); }
 .flow-platform span { font: 13px var(--sans); color: var(--soft); }
