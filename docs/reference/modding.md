@@ -16,6 +16,7 @@ my_mod/                    (or my_mod.zip; a single top-level folder inside the 
     INTERFCE.TXD/0040_97_0.bin       whole-entry replacement
     LEVEL1A.LVL/0100_12_x.bin
     INTERFCE.XDB/text.ini            localised text patches (type 0x400 entries)
+    LEVEL0RO.SDB/subtitles.ini       sound-descriptor subtitle patches (type 0x302)
 ```
 
 `overrides/<FILE>/<type>_<id>_<sub>.bin` is the same layout as the dev override folder (`DRAKAN_OVERRIDES`,
@@ -26,6 +27,15 @@ exact sub id wins over `x` within one pack). The file content replaces the entry
 `overrides/<FILE>/text.ini` patches the localised strings of `.XDB` text entries, one `<id>[.<lang>] = text` per line
 (`lang` = `en de fr it es` or `*`, default all; `;` and `#` start comments; escapes `\\ \n \r \t`; write the game's
 glyph escape `\033` as `\\033`). Same syntax as the dev override folder.
+
+`overrides/<FILE>/subtitles.ini` patches only the text of an SDB sound descriptor (type `0x302`), one
+`<id>/<sub> = text` per line (decimal, exact sub id; for example `48/4 = Пора нам покинуть это место.`). It uses the
+same comments, escapes and `encoding = utf-8` directive as `text.ini`, and the same pack glyph map. The descriptor's
+name, flags, sound fields, id/sub and total size stay unchanged. UTF-8 lines with an embedded NUL, malformed UTF-8 or
+an unmapped character are skipped and logged. For the proven descriptor layout (4-aligned text end and exactly 12
+bytes of tail), the runtime increases the u16 text capacity by 12 and consumes that tail in place; the entry size and
+following data do not change. One byte is reserved for NUL, a cut never splits a `\ooo` glyph escape or a
+`\<seconds>` page delay, and every cut is logged. Other layouts are skipped rather than overwritten.
 
 **Translations (issue #9).** By default `text.ini` values are game bytes as written (Windows-1252 / Latin-1). A line
 `encoding = utf-8` anywhere in a `text.ini` makes that file UTF-8 (a BOM is fine; `raw`, `cp1252`, `latin-1` keep the old
@@ -39,6 +49,12 @@ game byte:
    no-break space becomes a space;
 3. else `?` (counted in the log line `override: <FILE>/text.ini: utf-8, N line(s), glyph map M entries, U unmapped, ...`).
 
+A pack may set top-level `menu_language = "russian"` in `mod.toml` (or `mod.json`) to translate the modern host-drawn
+title, pause, inventory and save menus. Supported names are `english`, `german`, `french`, `italian`, `spanish` and
+`russian`; an empty or unknown name keeps the disc language. Later loaded packs override earlier ones. When a pack also
+ships `glyphs.ini`, host screens read guest text back through its inverse map, so item names, objectives and dialogue
+shown by the modern UI remain Unicode text instead of raw game bytes.
+
 The result is cut to **255 bytes** (the 256-byte line buffer from the issue; not traced in the guest code), never inside a
 `\ooo` escape, and each cut is logged. `glyphs.ini` lines are `<char> = <glyph index>` with `<char>` one UTF-8 character or
 `U+XXXX`, for example `U+0416 = 125` or `Ж = 125`. The glyph index is the cell order of the font texture, defined in
@@ -49,7 +65,7 @@ are written as 3-digit escapes automatically (`\027`..`\037`, backslash `\134`).
 for `0x21..0x7e`, byte - 0x43 for `0xa1..0xff` (byte `0xC0` = index 125). A font replacement must keep one marker per cell in that order, so a translation
 draws its letters into existing cells (Latin-1 accents it does not need, or homoglyphs: Cyrillic `А В Е К М Н О Р С Т Х а е о р с у х`
 can point at the Latin cells). Only 224 cells are reachable, so two translations that need different extra letters still compete
-for the same cells. SDB subtitle text is not covered by `text.ini`.
+for the same cells. SDB subtitle text is not covered by `text.ini`; use `subtitles.ini` as described above.
 
 To place letters without guessing, run `python analysis/scripts/font_cells.py INTERFCE.TXD build/font-cells`
 on your extracted file. It writes per-font CSV (`index,x,y,width,stored_y`) and JSON (including raw marker colour,

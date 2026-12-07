@@ -754,6 +754,31 @@ void testScreenNavigation() {
     CHECK(o.wantsClose && hasAction(o, ActionKind::Close) && !scr.isOpen());
 }
 
+void testScreenWheelPages() {
+    World w;
+    ReaderState st;
+    Snapshot s = w.read(st);
+    InventoryScreen scr;
+    const Viewport vp{0, 0, 1920, 1080};
+    scr.open(s);
+    scr.frame(s, {}, vp);
+    // The wheel turns the pages like the original screen's wheel turns its sections.
+    UiInput wheelDown;
+    wheelDown.wheel = -1;
+    FrameOutput o = scr.frame(s, wheelDown, vp);
+    CHECK(scr.page() == Page::Character && o.sound == UiSound::Page);
+    UiInput wheelUp;
+    wheelUp.wheel = 1;
+    o = scr.frame(s, wheelUp, vp);
+    CHECK(scr.page() == Page::Inventory && scr.focus() == TargetId({TargetKind::GridCell, 0}));
+    // The Journal keeps walking its entries instead.
+    scr.frame(s, keys({UiKey::PageNext, UiKey::PageNext, UiKey::PageNext, UiKey::PageNext}), vp);
+    CHECK(scr.page() == Page::Journal);
+    wheelDown.wheel = -1;
+    o = scr.frame(s, wheelDown, vp);
+    CHECK(scr.page() == Page::Journal); // the entries scroll, the page does not turn
+}
+
 void testScreenMouse() {
     World w;
     ReaderState st;
@@ -1208,6 +1233,7 @@ int main() {
     testQuickSlotOrder();
     testLayout();
     testScreenNavigation();
+    testScreenWheelPages();
     testScreenMouse();
     testScreenJournalDisabledInMultiplayer();
     testScreenSpellsOffInCampaign();

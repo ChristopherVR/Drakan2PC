@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <map>
 
+#include "gameui/MenuText.h"
 #include "settings/Bindings.h"
 #include "settings/ModsPage.h"
 #include "settings/Store.h"
@@ -153,7 +154,8 @@ void displayPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& e
                               false, true);
         r.currentValue = fmtc("%dx%d", v.windowWidth, v.windowHeight);
         r.currentLabel = windowed ? fmtc("%d x %d", v.windowWidth, v.windowHeight)
-                                  : fmtc("Monitor native: %d x %d", mon.nativeWidth, mon.nativeHeight);
+                                  : fmtc(gameui::settingsText("Monitor native: %d x %d").c_str(), mon.nativeWidth,
+                                     mon.nativeHeight);
         if (windowed) {
             for (const Res& rs : kResPresets) {
                 if (rs.w > mon.nativeWidth || rs.h > mon.nativeHeight)
@@ -167,8 +169,10 @@ void displayPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& e
             }
         } else if (v.windowMode == WindowMode::Exclusive && !mon.modes.empty()) {
             for (const DisplayMode& m : mon.modes)
-                r.choices.push_back(
-                    {fmtc("%dx%d", m.width, m.height), fmtc("%d x %d @ %d Hz", m.width, m.height, m.refreshHz), true});
+                r.choices.push_back({fmtc("%dx%d", m.width, m.height),
+                                        fmtc(gameui::settingsText("%d x %d @ %d Hz").c_str(), m.width, m.height,
+                                             m.refreshHz),
+                                        true});
         } else {
             r.emptyText = "Uses the desktop resolution";
         }
@@ -227,9 +231,11 @@ void displayPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& e
                   true, caps.internalResolution);
         r.choices.push_back({"auto", "Auto", true});
         for (int s = 1; s <= 8; ++s)
-            r.choices.push_back({std::to_string(s), fmtc("%dx  (about %d lines)", s, s * 448), true});
+            r.choices.push_back({std::to_string(s),
+                                  fmtc(gameui::settingsText("%dx  (about %d lines)").c_str(), s, s * 448), true});
         const int idx = v.scaleAuto ? 0 : v.scale;
-        r.currentLabel = idx == 0 ? std::string("Auto") : fmtc("%dx  (%d lines)", idx, idx * 512 / 2 * 2);
+        r.currentLabel = idx == 0 ? std::string("Auto")
+                                   : fmtc(gameui::settingsText("%dx  (%d lines)").c_str(), idx, idx * 512 / 2 * 2);
         Builder::select(r);
         r.confirm = true;
     }
@@ -246,7 +252,8 @@ void displayPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& e
              "(recommended). Off shows frames as soon as they are ready, slightly sooner, but the picture can tear.");
     {
         const std::string display =
-            mon.refreshHz > 0 ? fmtc("Match the display (%d Hz)", mon.refreshHz) : std::string("Match the display");
+            mon.refreshHz > 0 ? fmtc(gameui::settingsText("Match the display (%d Hz)").c_str(), mon.refreshHz)
+                                     : gameui::settingsText("Match the display");
         SettingRow& r = b.row("video.frame_limit", SettingKind::Choice, "Frame rate limit",
                               "The most frames shown per second. Match the display (recommended) shows at most one "
                               "frame per monitor refresh while VSync is off, for even motion and much less processor "
@@ -256,7 +263,8 @@ void displayPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& e
                               false, caps.frameLimiter);
         r.choices.push_back({"auto", display, true});
         for (int f : {0, 30, 50, 60, 72, 90, 100, 120, 144, 165, 240})
-            r.choices.push_back({std::to_string(f), f == 0 ? std::string("Off") : fmtc("%d fps", f), true});
+            r.choices.push_back(
+                {std::to_string(f), f == 0 ? std::string("Off") : fmtc(gameui::settingsText("%d fps").c_str(), f), true});
         r.currentLabel = v.frameLimit == kFrameLimitAuto ? display
                          : v.frameLimit == 0             ? std::string("Off")
                                                          : fmtc("%d fps", v.frameLimit);
@@ -516,7 +524,9 @@ void displayPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& e
         bool kept = false;
         for (int i = 1; i < 4; ++i)
             if (v.dlss == ids[i]) { // a DLSS mode from the Direct3D 11 renderer: the same pass here, the value is kept
-                r.choices.push_back({ids[i], std::string("On (DLSS ") + names[i] + " on Direct3D 11)", true});
+                r.choices.push_back({ids[i],
+                                     gameui::settingsText(std::string("On (DLSS ") + names[i] + " on Direct3D 11)"),
+                                     true});
                 kept = true;
             }
         if (!kept)
@@ -636,15 +646,18 @@ void controllerLayout(gameui::SettingPage& pg, const ControlSettings& c, bool pa
         r.focusable = true;
         sec.rows.push_back(std::move(r));
     };
-    pg.sections.push_back({std::string("Controller layout (scheme ") + letter + ")", {}});
+    pg.sections.push_back({gameui::settingsText(std::string("Controller layout (scheme ") + letter + ")"), {}});
     SettingSection& lay = pg.sections.back();
     for (const PadLayoutLine& l : padLayout(scheme, c.gamepadLayout == "twin_stick")) {
-        std::string text = l.onFoot, help = l.button + ": " + l.onFoot;
+        std::string text = gameui::settingsText(l.onFoot);
+        std::string help = gameui::settingsText(l.button) + ": " + gameui::settingsText(l.onFoot);
         if (!l.onArokh.empty()) {
-            text += "   (Arokh: " + l.onArokh + ")";
-            help += " on foot, " + l.onArokh + " while riding Arokh";
+            text += "   (" + gameui::settingsText("Arokh") + ": " + gameui::settingsText(l.onArokh) + ")";
+            help += " " + gameui::settingsText("on foot,") + " " + gameui::settingsText(l.onArokh) + " " +
+                    gameui::settingsText("while riding Arokh");
         }
-        help += std::string(". Controller scheme ") + letter + "; change it with Control scheme on this page.";
+        help += ". " + gameui::settingsText("Controller scheme") + " " + letter + "; " +
+                gameui::settingsText("change it with Control scheme on this page.");
         info(lay, "pad_layout." + l.id, l.button, std::move(text), std::move(help));
     }
     if (!pad)
@@ -659,26 +672,37 @@ void controllerLayout(gameui::SettingPage& pg, const ControlSettings& c, bool pa
         const bool modifier = c.padDirectionalAttack == "modifier";
         if (!modifier || (!c.padDirectionalModifier.empty() && c.padDirectionalModifier != "NONE")) {
             const std::string mod = comboName(c.padDirectionalModifier);
+            const std::string attackRu = gameui::settingsText(attackName);
             const std::string help =
-                modifier ? "Hold " + mod +
-                               " (the directional attack modifier): Rynn stands and the left stick works "
-                               "as the D-pad; press " +
-                               attackName + " for a special move in the stick's direction, with a drawn melee weapon."
-                         : "Push the left stick and press " + attackName +
-                               " for a special move in that direction, with a drawn melee weapon.";
+                modifier
+                    ? gameui::settingsText("Hold") + " " + mod + " " +
+                          gameui::settingsText("(the directional attack modifier): Rynn stands and the left stick "
+                                               "works as the D-pad; press") +
+                          " " + attackRu + " " +
+                          gameui::settingsText("for a special move in the stick's direction, with a drawn melee "
+                                               "weapon.")
+                    : gameui::settingsText("Push the left stick and press") + " " + attackRu + " " +
+                          gameui::settingsText("for a special move in that direction, with a drawn melee weapon.");
             info(extras, "pad_extra.directional_attack",
-                 (modifier ? "Hold " + mod + " + Left stick + " : std::string("Left stick + ")) + attackName,
-                 "Directional attack", help + " (Stick directional attacks, under Gamepad).");
+                 (modifier ? gameui::settingsText("Hold") + " " + mod + " + " +
+                                 gameui::settingsText("Left stick + ")
+                           : gameui::settingsText("Left stick + ")) +
+                     attackRu,
+                 "Directional attack",
+                 help + " " + gameui::settingsText("(Stick directional attacks, under Gamepad)."));
         }
     }
     if (c.padQuickBarStick)
         if (const char* quick = padButtonFor(0x403a, scheme, PadMode::OnFoot))
-            info(extras, "pad_extra.quick_bar_stick", std::string("Hold ") + padButtonName(quick) + " + Right stick",
+            info(extras, "pad_extra.quick_bar_stick",
+                 gameui::settingsText("Hold") + " " + gameui::settingsText(padButtonName(quick)) + " + " +
+                     gameui::settingsText("Right stick"),
                  "Browse quick items",
-                 std::string("While you hold Quick Inventory (") + padButtonName(quick) +
-                     "), push the right stick left or right to step through the quick items. Release to use the "
-                     "highlighted item (a weapon is drawn, or put away if already in hand; a consumable is used), "
-                     "then the bar closes (Right stick browses quick items, under Gamepad).");
+                 gameui::settingsText("While you hold Quick Inventory (") + gameui::settingsText(padButtonName(quick)) +
+                     gameui::settingsText("), push the right stick left or right to step through the quick items. "
+                                          "Release to use the highlighted item (a weapon is drawn, or put away if "
+                                          "already in hand; a consumable is used), then the bar closes (Right stick "
+                                          "browses quick items, under Gamepad)."));
     if (!extras.rows.empty())
         pg.sections.push_back(std::move(extras));
 }
@@ -986,7 +1010,7 @@ void gameplayPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& 
              {"cores:16", "Use 16 cores"}},
             true);
         if (r.current < 0)
-            r.currentLabel = "Custom (" + r.currentValue + ")";
+            r.currentLabel = gameui::settingsText("Custom") + " (" + r.currentValue + ")";
     }
 
     {
@@ -1105,10 +1129,21 @@ std::vector<gameui::BindingLayerView> buildBindingViews(const Settings& s) {
                 v.groups.push_back({d.group, {}});
             gameui::BindingAction a;
             a.id = d.id;
-            a.label = actionLabel(d);
+            a.label = gameui::settingsText(actionLabel(d));
             if (const char* air = game ? actionLabelOnArokh(d) : nullptr)
-                a.label += std::string(" (on Arokh: ") + air + ")"; // the game's flight table differs for this button
-            a.hint = game ? actionHint(d) : std::string(d.hint ? d.hint : "");
+                a.label += " (" + gameui::settingsText("on Arokh:") + " " + gameui::settingsText(air) +
+                           ")"; // the game's flight table differs for this button
+            std::string hint = gameui::settingsText(d.hint ? d.hint : "");
+            if (game && d.id && padCommand(d.id, 0, PadMode::OnFoot) && std::string_view(d.id) != "R3") {
+                hint += " " + gameui::settingsText("in controller scheme") + " " +
+                        controllerSchemeLetter(controllerScheme());
+                hint += " " + gameui::settingsText("(the game's Options > Controls)");
+                if (padCommand(d.id, controllerScheme(), PadMode::OnFoot) == 0x4009)
+                    hint += ". " + gameui::settingsText("On foot, tap to use or hold to call Arokh");
+                if (const char* air = actionLabelOnArokh(d))
+                    hint += ". " + gameui::settingsText("On Arokh:") + " " + gameui::settingsText(air);
+            }
+            a.hint = std::move(hint);
             for (const std::string& src : layer.sourcesFor(d.id)) {
                 gameui::BindingSlot sl;
                 sl.source = src;

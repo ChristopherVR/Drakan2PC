@@ -1,0 +1,6 @@
+# Map screen after quick-load: check the location title.
+0 sync play 120
+60 key tap F8
+700 key tap M
+900 shot map
+1000 quit

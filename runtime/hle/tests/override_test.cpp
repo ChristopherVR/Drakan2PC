@@ -3,6 +3,7 @@
 #include <algorithm>
 #include "hle/RsrcIop.h"
 #include "hle/CampaignSoundSwaps.h"
+#include "hle/GlyphMap.h"
 #include <cmath>
 #include <cstdio>
 #include <array>
@@ -210,6 +211,67 @@ int main() {
         // untouched non-text layout stays byte identical
         request(hx, 0x400, 3, 2, 0, 0xFFFFFFFF, 0x170000);
         CHECK(readBack(0x170000, bad.size()) == bad);
+    }
+
+    // ---- SDB subtitle descriptors: UTF-8 through GlyphMap, exact id/sub, fixed capacity and intact timing token
+    {
+        auto descriptor = [](const std::string& text, size_t capacity, u32 flags = 0x2002) {
+            std::string name = "001AR05";
+            name.resize(10, '\0'); // disc name length includes NUL padding; base is 4-aligned
+            std::vector<u8> d = {(u8)name.size(), 0};
+            d.insert(d.end(), name.begin(), name.end());
+            const u32 fields[] = {flags, 0x00100001, 22050, (u32)-100, 0, 0x41700000, 0, 0x55};
+            for (u32 w : fields)
+                for (int k = 0; k < 4; ++k)
+                    d.push_back((u8)(w >> (8 * k)));
+            d.push_back((u8)capacity);
+            d.push_back((u8)(capacity >> 8));
+            d.insert(d.end(), text.begin(), text.begin() + (std::ptrdiff_t)std::min(capacity, text.size()));
+            d.resize(d.size() + capacity - std::min(capacity, text.size()), 0);
+            d.insert(d.end(), 12, 0xaa); // sound data after text; must stay byte-for-byte intact
+            return d;
+        };
+        GlyphMap map;
+        map.parse("U+0416 = 125\n"); // glyph 125 is byte 0xc0
+        SdbSubtitleOverride subs;
+        CHECK(subs.loadIni("LEVEL0RO.SDB", "encoding = utf-8\n48/4 = \xD0\x96\\\\3.5 X\n", &map) == 1);
+        ResourceId sid{"LEVEL0RO.SDB", "ENGLISH\\LEVEL0RO.SDB", 0x302, 48, 4};
+        CHECK(subs.wants(sid));
+        ResourceId other = sid;
+        other.type = 0x304;
+        CHECK(!subs.wants(other));
+        other = sid;
+        other.sub = 5;
+        CHECK(!subs.wants(other));
+        other = sid;
+        other.file = "LEVEL1ON.SDB";
+        CHECK(!subs.wants(other));
+
+        auto d = descriptor("old", 18);
+        const auto orig = d;
+        CHECK(subs.apply(sid, d));
+        const size_t textAt = 2 + 10 + 34;
+        CHECK(d.size() == orig.size() &&
+              std::equal(d.begin(), d.begin() + (std::ptrdiff_t)(textAt - 2), orig.begin()));
+        CHECK(d[textAt - 2] == 18 && d[textAt - 1] == 0); // declared capacity, not the sound tail
+        CHECK(std::string(d.begin() + (std::ptrdiff_t)textAt, d.begin() + (std::ptrdiff_t)(textAt + 7)) ==
+              "\xC0\\3.5 X");
+        CHECK(std::all_of(d.begin() + (std::ptrdiff_t)(textAt + 7), d.begin() + (std::ptrdiff_t)(textAt + 18),
+                          [](u8 c) { return c == 0; }));
+        CHECK(std::all_of(d.begin() + (std::ptrdiff_t)(textAt + 18), d.end(), [](u8 c) { return c == 0xaa; }));
+
+        auto noFlags = descriptor("old", 8, 0x0002);
+        const auto noFlagsOrig = noFlags;
+        CHECK(!subs.apply(sid, noFlags) && noFlags == noFlagsOrig);
+        auto truncated = descriptor("old", 8);
+        truncated[1] = 0xff;
+        const auto truncatedOrig = truncated;
+        CHECK(!subs.apply(sid, truncated) && truncated == truncatedOrig);
+        SdbSubtitleOverride noMap;
+        CHECK(noMap.loadIni("LEVEL0RO.SDB", "encoding = utf-8\n48/4 = ok\n") == 0);
+        GlyphMap emptyMap;
+        SdbSubtitleOverride unmapped;
+        CHECK(unmapped.loadIni("LEVEL0RO.SDB", "encoding = utf-8\n48/4 = \xD0\x96\n", &emptyMap) == 0);
     }
 
     // ---- start-level redirect (DRAKAN_START_LEVEL): folder and file stem, any case, other paths untouched

@@ -97,6 +97,24 @@ void appendGlyph(std::string& out, int glyph) {
     }
 }
 
+void appendUtf8(std::string& out, char32_t cp) {
+    if (cp <= 0x7f) {
+        out.push_back(static_cast<char>(cp));
+    } else if (cp <= 0x7ff) {
+        out.push_back(static_cast<char>(0xc0 | (cp >> 6)));
+        out.push_back(static_cast<char>(0x80 | (cp & 0x3f)));
+    } else if (cp <= 0xffff) {
+        out.push_back(static_cast<char>(0xe0 | (cp >> 12)));
+        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3f)));
+        out.push_back(static_cast<char>(0x80 | (cp & 0x3f)));
+    } else {
+        out.push_back(static_cast<char>(0xf0 | (cp >> 18)));
+        out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3f)));
+        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3f)));
+        out.push_back(static_cast<char>(0x80 | (cp & 0x3f)));
+    }
+}
+
 } // namespace
 
 int glyphIndexForCode(u8 code) {
@@ -195,6 +213,13 @@ int GlyphMap::glyphFor(char32_t cp) const {
     return it == map_.end() ? -1 : it->second;
 }
 
+char32_t GlyphMap::codepointForGlyph(int glyph) const {
+    for (const auto& [cp, g] : map_)
+        if (g == glyph)
+            return cp;
+    return 0;
+}
+
 bool clampXdbText(std::string& text, size_t maxBytes) {
     if (text.size() <= maxBytes)
         return false;
@@ -242,6 +267,33 @@ std::string transcodeUtf8(const std::string& utf8, const GlyphMap* map, Transcod
     }
     if (clampXdbText(out, maxBytes))
         st.clampedTo = out.size();
+    return out;
+}
+
+std::string transcodeGuestToUtf8(std::string_view bytes, const GlyphMap* map) {
+    std::string out;
+    out.reserve(bytes.size());
+    for (char raw : bytes) {
+        const u8 code = static_cast<u8>(raw);
+        const int glyph = glyphIndexForCode(code);
+        const char32_t mapped = map && glyph >= 0 ? map->codepointForGlyph(glyph) : 0;
+        if (mapped) {
+            appendUtf8(out, mapped);
+            continue;
+        }
+        if (code < 0x80) {
+            out.push_back(static_cast<char>(code));
+            continue;
+        }
+        char32_t cp = code;
+        for (const auto& entry : kCp1252) {
+            if (entry.byte == code) {
+                cp = entry.cp;
+                break;
+            }
+        }
+        appendUtf8(out, cp);
+    }
     return out;
 }
 

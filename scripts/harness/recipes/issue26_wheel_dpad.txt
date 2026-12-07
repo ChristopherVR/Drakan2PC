@@ -1,0 +1,22 @@
+# Issue #26: mounted Arokh on Shiverbane. Wheel breath cycling (single, repeated, burst),
+# D-pad Left/Right and the arrow keys mapped to them. A freeze leaves the run without a scripted quit.
+0 sync play 120
+30 shot before
+60 wheel 1
+120 wheel 1
+180 wheel -1
+240 wheel 3
+360 pad down DPAD_LEFT
+400 pad up DPAD_LEFT
+460 pad down DPAD_RIGHT
+500 pad up DPAD_RIGHT
+560 key down LEFT
+620 key up LEFT
+680 key down RIGHT
+740 key up RIGHT
+800 wheel -3
+900 shot after
+960 key tap ESC
+1100 shot pause
+1150 key tap ESC
+1300 quit

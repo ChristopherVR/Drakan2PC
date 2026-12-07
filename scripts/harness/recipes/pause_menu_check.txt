@@ -1,0 +1,6 @@
+# Pause menu layout check: open the pause menu and screenshot it.
+0 sync play 120
+60 key tap ESC
+240 shot pause_check
+300 key tap ESC
+360 quit

@@ -1,0 +1,7 @@
+# Static Shiverbane save: look up without moving, capture the sky.
+0 sync play 120
+60 key tap F8
+700 mouse 0 -400
+720 mouse 0 -400
+780 shot sky
+840 quit

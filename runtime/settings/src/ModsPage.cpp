@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <string>
 
+#include "gameui/MenuText.h"
 #include "settings/ModDiscovery.h"
 
 namespace dsettings {
@@ -45,17 +46,17 @@ gameui::SettingPage buildModsPage(const ModsModel& model) {
     gameui::SettingPage pg;
     pg.id = "mods";
     pg.title = "Mods";
-    pg.description = "A mod pack changes the game: levels, textures, menus. Select a pack to see its picture and "
-                     "details. 1. Turn it on. 2. Order the packs: a later one wins when two change the same file. "
-                     "3. Restart the game to apply.";
+    pg.description = gameui::settingsText(
+        "A mod pack changes the game: levels, textures, menus. Select a pack to see its picture and details. 1. Turn "
+        "it on. 2. Order the packs: a later one wins when two change the same file. 3. Restart the game to apply.");
     pg.note = "Packs load from top to bottom; a later pack wins when two change the same file. Every change is saved "
               "to mods/mods.ini at once and applies the next time the game starts.";
 
     const bool restart = model.restartRequired();
     if (restart)
-        pg.description = "Restart pending: the mod list changed since the game started. Use Restart game now (or "
-                         "close and start the game) to apply it. " +
-                         pg.description;
+        pg.description = gameui::settingsText("Restart pending: the mod list changed since the game started. Use "
+                                              "Restart game now (or close and start the game) to apply it.") +
+                         " " + pg.description;
     {
         gameui::SettingSection sec{"Mods", {}};
         // Always present so the rows below do not shift when the first change is made.
@@ -66,15 +67,16 @@ gameui::SettingPage buildModsPage(const ModsModel& model) {
                                   restart));
         sec.rows.back().unavailable = "Nothing to apply: the mod list has not changed since the game started.";
         sec.rows.push_back(action(kKeyModsFolder, "Open mods folder",
-                                  "Show the mods folder in the file browser: " + model.folder(), "Open folder",
-                                  model.canOpenFolder()));
-        sec.rows.push_back(info("Installed", std::to_string(model.size()) + (model.size() == 1 ? " pack" : " packs")));
+                                  gameui::settingsText("Show the mods folder in the file browser:") + " " + model.folder(),
+                                  "Open folder", model.canOpenFolder()));
+        sec.rows.push_back(info("Installed", std::to_string(model.size())));
         size_t fresh = 0;
         for (const ModInfo& m : model.mods())
             fresh += m.isNew ? 1 : 0;
         if (fresh)
-            sec.rows.push_back(info("New", std::to_string(fresh) + (fresh == 1 ? " pack" : " packs") +
-                                               " found since the last start. New packs stay off until enabled."));
+            sec.rows.push_back(info("New", gameui::settingsText("Found since the last start:") + " " +
+                                               std::to_string(fresh) + ". " +
+                                               gameui::settingsText("New packs stay off until enabled.")));
         // Info rows are one line and cannot be focused for help, so the loader's reason gets its own row instead of
         // being cut off at the end of the Game choice line.
         GameChoiceNote note = gameChoiceNote(model, model.gameChoice());
@@ -106,9 +108,9 @@ gameui::SettingPage buildModsPage(const ModsModel& model) {
         const ModInfo& m = model.mods()[static_cast<size_t>(i)];
         std::string title = (m.name.empty() ? m.key : m.name) + (m.version.empty() ? "" : "  v" + m.version);
         if (m.isNew)
-            title += "  [New]";
+            title += "  " + gameui::settingsText("[New]");
         if (m.enabled != m.bootEnabled)
-            title += "  [Restart pending]";
+            title += "  " + gameui::settingsText("[Restart pending]");
         gameui::SettingSection sec{title, {}};
         const std::vector<std::string> conflicts = model.conflictLines(m.key);
         const std::string state = model.stateText(m);
@@ -134,11 +136,11 @@ gameui::SettingPage buildModsPage(const ModsModel& model) {
                    "above it. Left / Right changes it.";
         ord.restart = true;
         for (int p = 1; p <= n; ++p) {
-            std::string label = std::to_string(p) + " of " + std::to_string(n);
+            std::string label = std::to_string(p) + " " + gameui::settingsText("of") + " " + std::to_string(n);
             if (n > 1 && p == 1)
-                label += " (first)";
+                label += " " + gameui::settingsText("(first)");
             else if (n > 1 && p == n)
-                label += " (last)";
+                label += " " + gameui::settingsText("(last)");
             ord.choices.push_back({std::to_string(p), label, true});
         }
         ord.current = i;
@@ -159,11 +161,14 @@ gameui::SettingPage buildModsPage(const ModsModel& model) {
         // What the help panel shows beside the list for this pack: the picture, the facts and what to do next.
         sec.picture = m.picture;
         if (!m.author.empty())
-            sec.details.push_back({"By", m.author});
+            sec.details.push_back({gameui::settingsText("By"), m.author});
         sec.details.push_back({"Status", state});
-        sec.details.push_back({"Target disc", m.target.empty() ? std::string("unknown") : m.target});
+        sec.details.push_back({gameui::settingsText("Target disc"),
+                               m.target.empty() ? gameui::settingsText("unknown") : m.target});
         if (!m.campaign.empty())
-            sec.details.push_back({"Adds a game", "Campaign \"" + m.campaign + "\" on Choose your game"});
+            sec.details.push_back({gameui::settingsText("Adds a game"),
+                                   gameui::settingsText("Campaign") + " \"" + m.campaign + "\" " +
+                                       gameui::settingsText("on Choose your game")});
         if (!m.description.empty())
             sec.details.push_back({"About", m.description});
         for (const std::string& c : conflicts)

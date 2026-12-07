@@ -183,9 +183,13 @@ gameui::UiInput scriptInput(bool take, float bbW, float bbH) {
         return in;
     }
     for (const InputModule::HostScreenEvent& e : events) {
-        if (e.kind != InputModule::HostScreenEvent::Cursor && !counts(e))
+        if (e.kind != InputModule::HostScreenEvent::Cursor && e.kind != InputModule::HostScreenEvent::Wheel &&
+            !counts(e))
             continue;
         switch (e.kind) {
+            case InputModule::HostScreenEvent::Wheel:
+                in.wheel += float(e.code);
+                break;
             case InputModule::HostScreenEvent::Cursor:
                 if (e.clientW > 0 && e.clientH > 0) {
                     px = float(e.x) * bbW / float(e.clientW);

@@ -389,12 +389,13 @@ std::vector<std::string> SettingsPages::cardBody() const {
     switch (card_) {
         case SettingsCard::KeepDisplay: {
             const int left = std::max(0, static_cast<int>(std::ceil(keepDeadline_ - now_)));
-            body = "The display settings were applied. Reverting in " + std::to_string(left) +
-                   (left == 1 ? " second." : " seconds.");
+            body = settingsText("The display settings were applied. Reverting in") + " " + std::to_string(left) +
+                   " " + settingsText("sec.");
             break;
         }
         case SettingsCard::Restart:
-            body = "These settings take effect after a restart: " + join(restartReasons_, ", ") + ".";
+            body = settingsText("These settings take effect after a restart:") + " " + join(restartReasons_, ", ") +
+                   ".";
             break;
         case SettingsCard::Problem:
             body = problem_;
@@ -402,15 +403,16 @@ std::vector<std::string> SettingsPages::cardBody() const {
         case SettingsCard::Defaults:
             if (view_ == SettingsView::Bindings) {
                 const BindingLayerView* l = currentLayer();
-                body = "Every " + std::string(l ? l->title : "key") + " binding returns to its default.";
+                body = settingsText("All bindings in") + " " + std::string(l ? l->title : "key") + " " +
+                       settingsText("return to their defaults.");
             } else {
                 const SettingPage* pg = currentPage();
-                body =
-                    "Every setting on the " + std::string(pg ? pg->title : "") + " page returns to its default value.";
+                body = settingsText("Every setting on the") + " " + std::string(pg ? pg->title : "") + " " +
+                       settingsText("page returns to its default value.");
             }
             break;
         case SettingsCard::Capture:
-            body = "Press a key, scroll the wheel, or click inside the box. Esc cancels.";
+            body = settingsText("Press a key, scroll the wheel, or click inside the box. Esc cancels.");
             break;
         case SettingsCard::Conflict: {
             const BindingLayerView* l = currentLayer();
@@ -419,7 +421,7 @@ std::vector<std::string> SettingsPages::cardBody() const {
                 for (const std::string& a : l->actionsOn(cap_.pendingSource))
                     if (a != cap_.action)
                         names.push_back(l->actionLabel(a));
-            body = "Also used for: " + join(names, ", ") + ".";
+            body = settingsText("Also used for:") + " " + join(names, ", ") + ".";
             break;
         }
         default:
@@ -591,25 +593,25 @@ void SettingsPages::buildHints() {
             const SettingRow* r = rowAt(it->a, it->b);
             const bool en = r && r->enabled;
             if (r && r->kind == SettingKind::Slider)
-                hints_.push_back({Prompt::Adjust, "Adjust", en});
+                hints_.push_back({Prompt::Adjust, settingsText("Adjust"), en});
             else if (r && r->kind == SettingKind::Choice) {
                 hints_.push_back({Prompt::Adjust, menuText("Change"), en});
-                hints_.push_back({Prompt::Confirm, "List", en});
+                hints_.push_back({Prompt::Confirm, settingsText("List"), en});
             } else if (r && r->kind == SettingKind::Toggle)
-                hints_.push_back({Prompt::Confirm, "Toggle", en});
+                hints_.push_back({Prompt::Confirm, settingsText("Toggle"), en});
         } else if (it && it->kind == Item::Chip) {
             const BindingAction* a = actionAt(it->a, it->b);
-            hints_.push_back({Prompt::Confirm, "Rebind"});
-            hints_.push_back({Prompt::Secondary, "Clear", a && it->c < static_cast<int>(a->slots.size())});
+            hints_.push_back({Prompt::Confirm, settingsText("Rebind")});
+            hints_.push_back({Prompt::Secondary, settingsText("Clear"), a && it->c < static_cast<int>(a->slots.size())});
         } else if (it && it->kind == Item::Tab) {
-            hints_.push_back({Prompt::Adjust, "Page"});
+            hints_.push_back({Prompt::Adjust, settingsText("Page")});
         }
         if (view_ == SettingsView::Page)
-            hints_.push_back({Prompt::Tertiary, "Defaults"});
+            hints_.push_back({Prompt::Tertiary, settingsText("Defaults")});
         else if (view_ == SettingsView::Bindings)
-            hints_.push_back({Prompt::Tertiary, "Defaults"});
+            hints_.push_back({Prompt::Tertiary, settingsText("Defaults")});
         if (view_ != SettingsView::Landing)
-            hints_.push_back({Prompt::PageNext, "Next Page"});
+            hints_.push_back({Prompt::PageNext, settingsText("Next Page")});
         hints_.push_back({Prompt::Back, menuText("Back")});
     }
     const detail::Paint p(lf_, cfg_.screen);
@@ -1657,7 +1659,7 @@ void SettingsPages::drawRow(const Item& it, int index, DrawList& d) const {
             d.outline(p.map(box), en ? th.brass : th.textDisabled, p.px(2), p.px(3));
             if (on)
                 d.rect(p.map(box.inset(7)), !en ? th.textDisabled : (foc ? th.ember : th.brass), p.px(2));
-            p.text(d, {area.x, rd.y, area.w - 44, rd.h}, on ? "On" : "Off", FontRole::Body,
+            p.text(d, {area.x, rd.y, area.w - 44, rd.h}, on ? menuText("On") : menuText("Off"), FontRole::Body,
                    on && en ? valueC : th.textMuted, TextAlign::Right);
             break;
         }
@@ -1771,21 +1773,22 @@ void SettingsPages::drawHelp(DrawList& d) const {
         const SettingPage& pg = schema_->pages[static_cast<size_t>(it->a)];
         kicker = cfg_.title;
         title = pg.title;
-        body = pg.description;
+        body = settingsText(pg.description);
     } else if (it && (it->kind == Item::BindLayer || it->kind == Item::Tab) && schema_ && !schema_->bindings.empty()) {
         const int li = it->kind == Item::BindLayer ? 0 : it->a - np;
         const BindingLayerView& l =
             schema_->bindings[static_cast<size_t>(std::clamp(li, 0, static_cast<int>(schema_->bindings.size()) - 1))];
         kicker = cfg_.title;
-        title = it->kind == Item::BindLayer ? "Key Bindings" : l.title;
+        title = it->kind == Item::BindLayer ? settingsText("Key Bindings") : l.title;
         body = it->kind == Item::BindLayer
-                   ? "Rebind the keyboard and mouse for gameplay and for the menus. Conflicts are marked; each "
-                     "layer can return to its defaults."
+                   ? settingsText("Rebind the keyboard and mouse for gameplay and for the menus. Conflicts are marked; "
+                                  "each layer can return to its defaults.")
                    : l.description;
     } else if (it && it->kind == Item::Back) {
         kicker = cfg_.title;
-        title = "Back";
-        body = cfg_.trail.empty() ? "Leave " + cfg_.title + "." : "Back to " + cfg_.trail.back() + ".";
+        title = settingsText("Back");
+        body = cfg_.trail.empty() ? settingsText("Leave") + " " + settingsText(cfg_.title) + "."
+                                  : settingsText("Back to") + " " + settingsText(cfg_.trail.back()) + ".";
     } else if (it && it->kind == Item::Row) {
         const SettingRow* r = rowAt(it->a, it->b);
         const SettingPage* pg = currentPage();
@@ -1800,11 +1803,11 @@ void SettingsPages::drawHelp(DrawList& d) const {
                 title = picSec->title;
             }
             if (!r->enabled)
-                notes.push_back({"Unavailable: " + (r->needs.empty() ? r->unavailable : r->needs), th.textMuted});
+                notes.push_back({settingsText("Unavailable: ") + (r->needs.empty() ? r->unavailable : r->needs), th.textMuted});
             if (r->restart)
-                notes.push_back({"* Takes effect after a restart.", th.ember});
+                notes.push_back({settingsText("* Takes effect after a restart."), th.ember});
             if (r->confirm && r->enabled)
-                notes.push_back({"You can keep or revert the change.", th.textMuted});
+                notes.push_back({settingsText("You can keep or revert the change."), th.textMuted});
         }
     } else if (it && it->kind == Item::Chip) {
         const BindingAction* a = actionAt(it->a, it->b);
@@ -1815,15 +1818,16 @@ void SettingsPages::drawHelp(DrawList& d) const {
             body = a->hint;
             const bool has = it->c < static_cast<int>(a->slots.size());
             const char* slot = kSlotNames[std::clamp(it->c, 0, 2)];
-            notes.push_back({std::string(slot) + " key: " +
-                                 (has ? a->slots[static_cast<size_t>(it->c)].display : std::string("not bound")),
+            notes.push_back({settingsText(slot) + " " + settingsText("key:") + " " +
+                                 (has ? a->slots[static_cast<size_t>(it->c)].display
+                                      : settingsText("not bound")),
                              th.text});
             if (has) {
                 const BindingSlot& s = a->slots[static_cast<size_t>(it->c)];
                 if (!s.alsoBoundTo.empty())
-                    notes.push_back({"Also bound to: " + join(s.alsoBoundTo, ", "), th.ember});
+                    notes.push_back({settingsText("Also bound to:") + " " + join(s.alsoBoundTo, ", "), th.ember});
                 if (!s.reserved.empty())
-                    notes.push_back({"Note: " + s.reserved, th.bad});
+                    notes.push_back({settingsText("Note:") + " " + s.reserved, th.bad});
             }
         }
     }
@@ -1879,10 +1883,11 @@ void SettingsPages::drawHelp(DrawList& d) const {
                 d.popClip();
                 d.outline(px, th.brassDim, p.px(1.5f), p.px(2));
             } else {
-                p.text(d, {box.x, box.y, box.w, box.h * 0.6f}, "No preview picture", FontRole::Body, th.textMuted,
+                p.text(d, {box.x, box.y, box.w, box.h * 0.6f}, settingsText("No preview picture"), FontRole::Body,
+                       th.textMuted, TextAlign::Center);
+                p.text(d, {box.x + 16, box.y + box.h * 0.45f, box.w - 32, 28},
+                       settingsText("A pack can ship previews/pack.png"), FontRole::Small, th.textDisabled,
                        TextAlign::Center);
-                p.text(d, {box.x + 16, box.y + box.h * 0.45f, box.w - 32, 28}, "A pack can ship previews/pack.png",
-                       FontRole::Small, th.textDisabled, TextAlign::Center);
             }
             picture = true;
         }
@@ -1899,13 +1904,14 @@ void SettingsPages::drawHelp(DrawList& d) const {
     std::vector<std::string> foot;
     Color footC = th.textMuted;
     if (!restartNeeded_.empty()) {
-        foot = p.wrap("Restart to apply: " + join(restartNeeded_, ", ") + ".", w, FontRole::Small);
+        foot = p.wrap(settingsText("Restart to apply:") + " " + join(restartNeeded_, ", ") + ".", w, FontRole::Small);
         footC = th.ember;
     } else if (now_ < statusUntil_ && !status_.empty()) {
         foot = p.wrap(status_, w, FontRole::Small);
     } else {
-        foot = p.wrap(view_ == SettingsView::Bindings ? "Changes apply at once and are saved to drakan_input.ini."
-                                                      : "Changes apply at once and are saved.",
+        foot = p.wrap(view_ == SettingsView::Bindings
+                          ? settingsText("Changes apply at once and are saved to drakan_input.ini.")
+                          : settingsText("Changes apply at once and are saved."),
                       w, FontRole::Small);
     }
     if (foot.size() > 3)
@@ -1949,16 +1955,16 @@ void SettingsPages::drawCard(DrawList& d) const {
             break;
         }
         case SettingsCard::KeepDisplay:
-            title = "Keep these display settings?";
+            title = settingsText("Keep these display settings?");
             break;
         case SettingsCard::Restart:
-            title = "Restart required";
+            title = settingsText("Restart required");
             break;
         case SettingsCard::Problem:
-            title = "Something did not work";
+            title = settingsText("Something did not work");
             break;
         case SettingsCard::Defaults:
-            title = "Restore defaults?";
+            title = settingsText("Restore defaults?");
             break;
         case SettingsCard::Capture: {
             const BindingAction* a = actionAt(cap_.group, cap_.index);
@@ -1966,7 +1972,7 @@ void SettingsPages::drawCard(DrawList& d) const {
             break;
         }
         case SettingsCard::Conflict:
-            title = sourceTitle(cap_.pendingSource) + " is already used";
+            title = sourceTitle(cap_.pendingSource) + " " + settingsText("is already used");
             break;
         default:
             break;
@@ -1994,16 +2000,16 @@ void SettingsPages::drawCard(DrawList& d) const {
             p.text(d, {it.rect.x + 48, it.rect.y, it.rect.w - 72, it.rect.h}, ch.label, FontRole::Body,
                    !it.enabled ? th.textDisabled : (foc || it.a == cur ? th.heading : th.text));
             if (!it.enabled)
-                p.text(d, {it.rect.x + 48, it.rect.y, it.rect.w - 72, it.rect.h}, "Unavailable", FontRole::Small,
-                       th.textDisabled, TextAlign::Right);
+                p.text(d, {it.rect.x + 48, it.rect.y, it.rect.w - 72, it.rect.h}, settingsText("Unavailable"),
+                       FontRole::Small, th.textDisabled, TextAlign::Right);
         }
         const int n = static_cast<int>(r->choices.size());
         if (choiceScroll_ > 0)
-            p.text(d, {c.right() - kCardPad - 200, c.y + 92, 200, 12}, "more above", FontRole::Small, th.textMuted,
-                   TextAlign::Right, 14);
-        if (choiceScroll_ + kChoiceVisible < n)
-            p.text(d, {c.right() - kCardPad - 200, c.bottom() - kCardPad + 10, 200, 20}, "more below", FontRole::Small,
+            p.text(d, {c.right() - kCardPad - 200, c.y + 92, 200, 12}, settingsText("more above"), FontRole::Small,
                    th.textMuted, TextAlign::Right, 14);
+        if (choiceScroll_ + kChoiceVisible < n)
+            p.text(d, {c.right() - kCardPad - 200, c.bottom() - kCardPad + 10, 200, 20},
+                   settingsText("more below"), FontRole::Small, th.textMuted, TextAlign::Right, 14);
         return;
     }
     float y = c.y + kCardHead;
@@ -2018,10 +2024,11 @@ void SettingsPages::drawCard(DrawList& d) const {
         d.panel(bp, PanelStyle::Inset, th.inset);
         const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(now_) * 5.0f);
         d.outline(bp, withAlpha(th.gilt, static_cast<uint8_t>(120 + 135 * pulse)), p.px(2), p.px(4));
-        p.text(d, box, "Waiting for input...", FontRole::Heading, th.heading, TextAlign::Center);
+        p.text(d, box, settingsText("Waiting for input..."), FontRole::Heading, th.heading, TextAlign::Center);
         const int left = std::max(0, static_cast<int>(std::ceil(cfg_.captureSeconds - (now_ - cap_.started))));
-        p.text(d, {box.x, box.bottom() - 28, box.w - 12, 24}, "Cancels in " + std::to_string(left) + " s",
-               FontRole::Small, th.textMuted, TextAlign::Right, 16);
+        p.text(d, {box.x, box.bottom() - 28, box.w - 12, 24},
+               settingsText("Cancels in") + " " + std::to_string(left) + " " + settingsText("s"), FontRole::Small,
+               th.textMuted, TextAlign::Right, 16);
     }
     const std::vector<std::string> rows = cardRows();
     for (const Item& it : cardItems_) {

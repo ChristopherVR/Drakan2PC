@@ -201,6 +201,8 @@ void InputModule::queueHostScreenEvents(const FrameInput& f) {
             hostEv_.push_back({HostScreenEvent::Pad, m, (pad & m) != 0});
     }
     hostPadPrev_ = pad;
+    if (f.wheel)
+        hostEv_.push_back({HostScreenEvent::Wheel, f.wheel, false});
 }
 
 std::vector<InputModule::HostScreenEvent> InputModule::drainHostScreenEvents() {

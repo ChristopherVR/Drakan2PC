@@ -1,0 +1,9 @@
+# Issue #26, loaded save: Continue -> Shiverbane quicksave, walk toward Arokh, mount with E (L1).
+0 sync play 120
+10 shot load
+60 key down W
+180 key up W
+200 shot walk
+220 key tap E
+300 shot mount
+360 quit

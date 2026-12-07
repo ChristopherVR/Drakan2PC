@@ -23,14 +23,14 @@ inline constexpr int kCategoryFilterCount = 5;
 
 ItemCategory categoryFor(uint32_t classId, uint32_t objectType);
 bool matchesFilter(ItemCategory c, CategoryFilter f);
-const char* categoryLabel(ItemCategory c); // "Weapon", "Bow", ...
-const char* filterLabel(CategoryFilter f); // "All", "Weapons", ...
+std::string categoryLabel(ItemCategory c); // "Weapon", "Bow", ...
+std::string filterLabel(CategoryFilter f); // "All", "Weapons", ...
 bool isEquippable(ItemCategory c);         // Melee, Bow, Armour
 
 // What the item's quantity pair means (drawn as a bar with this label). [inf] from the fixtures.
 enum class QuantityKind : uint8_t { None, Durability, Ammo, Charges };
 QuantityKind quantityKindFor(ItemCategory c);
-const char* quantityLabel(QuantityKind k);
+std::string quantityLabel(QuantityKind k);
 inline constexpr const char* kAmountLabel = "Amount"; // a stack's item count on the item cards
 
 enum class WeaponEffect : uint8_t { None, Freeze, Burn, Lightning, Impale, LifeDrain, CrystalRing };
@@ -243,9 +243,9 @@ inline bool goldVisible(const Snapshot& s) {
 // ---- dual wielding ----
 // What using `it` does with hands (gameui/DualWield.h): the labels "Equip to left hand", "Unequip left hand", ...
 dualwield::Use handUse(const Snapshot& s, const ItemEntry& it);
-const char* handName(ItemEntry::Hand h); // "Right hand", "Left hand", ""
+std::string handName(ItemEntry::Hand h); // "Right hand", "Left hand", ""
 // The Confirm label for a hand-specific use ("Equip Left Hand"), null for Use::Other.
-const char* handUseLabel(dualwield::Use u);
+std::string handUseLabel(dualwield::Use u);
 
 // ---- quick slots ----
 // Hot-slotted grid items in the order of the native Quick Inventory bar: column by column, top to bottom (cells 0, 8,

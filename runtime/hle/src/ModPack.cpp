@@ -436,6 +436,7 @@ bool parseManifest(const std::string& textIn, bool json, Manifest& m, std::strin
     m.saveRestoredWeaponCharges = many("save_restored_weapon_charges");
     m.author = one("author");
     m.description = one("description");
+    m.menuLanguage = one("menu_language");
     m.profiles = many("target.profile");
     m.profileHashes = many("target.hash");
     m.loadAfter = many("load.after");
@@ -1335,7 +1336,7 @@ bool patchSrsc(const std::vector<u8>& in, const std::vector<SrscPatch>& patches,
 // ---- manager ------------------------------------------------------------------------------------------------------
 ModManager::ModManager(DiscProfile profile, ModLimits limits)
     : profile_(std::move(profile)), limits_(limits), merged_(std::make_shared<ModOverride>()),
-      texts_(std::make_shared<XdbTextOverride>()) {
+      texts_(std::make_shared<XdbTextOverride>()), subtitles_(std::make_shared<SdbSubtitleOverride>()) {
     merged_->limits = limits_;
 }
 ModManager::~ModManager() = default;
@@ -1547,6 +1548,7 @@ namespace {
 // Read caps per kind of side file (a pack cannot make the start-up read an unbounded file).
 constexpr u64 kPictureMaxBytes = 8u << 20;    // previews/*.png and the Mods page cover
 constexpr u64 kSmallTextMaxBytes = 64u << 10; // gameplay/*.ini, sounds/swaps.ini, credits/*.txt, glyphs.ini
+constexpr u64 kSubtitleMaxBytes = 1u << 20;   // overrides/<FILE>/subtitles.ini (the full Russian dialogue sheet)
 constexpr u64 kMenuIniMaxBytes = 1u << 20;    // maps/*.ini, ui/*.ini
 
 // Every pack in the mods folder by key (folder name or zip stem, lower case) -> host path.
@@ -1749,8 +1751,8 @@ void computeBuildId(PackCandidate& c) {
 std::string loadSummary(const ModStatus& st) {
     auto part = [](size_t n, const char* what) { return n ? ", " + std::to_string(n) + what : std::string(); };
     return std::to_string(st.entries) + " entries, " + std::to_string(st.texts) + " text lines" +
-           part(st.files, " files") + part(st.added, " new entries") + part(st.levels, " levels") +
-           part(st.rejected, " rejected");
+           part(st.subtitles, " subtitle lines") + part(st.files, " files") + part(st.added, " new entries") +
+           part(st.levels, " levels") + part(st.rejected, " rejected");
 }
 
 } // namespace
@@ -1771,7 +1773,9 @@ void ModManager::resetMerged() {
     iceBreath_.clear();
     objectiveFiles_.clear();
     texts_ = std::make_shared<XdbTextOverride>();
-    textCount_ = 0;
+    subtitles_ = std::make_shared<SdbSubtitleOverride>();
+    glyphMap_.reset();
+    textCount_ = subtitleCount_ = 0;
 }
 
 // The manifest's `levels`: a name that is valid and not yet registered by an earlier pack becomes a new level
@@ -1953,6 +1957,40 @@ void ModManager::mergeTextIni(PackCandidate& c, const ModArchive::Item& item, co
     }
 }
 
+// overrides/<FILE>/subtitles.ini: the pack's type-0x302 descriptor text, keyed by the exact id/sub. The glyph map is
+// the pack's own, as for text.ini; later packs win the same key.
+void ModManager::mergeSubtitleIni(PackCandidate& c, const ModArchive::Item& item, const std::string& file,
+                                  const GlyphMap* glyphs, std::map<std::string, std::string>& textOwner) {
+    const std::string& mid = c.st.manifest.id;
+    std::string content;
+    if (!readText(c, item, kSubtitleMaxBytes, content)) {
+        ++c.st.rejected;
+        logf("mods: %s: cannot read %s (or it is larger than %llu bytes)", mid.c_str(), item.path.c_str(),
+             (unsigned long long)kSubtitleMaxBytes);
+        return;
+    }
+    c.st.subtitles += subtitles_->loadIni(file, content, glyphs);
+    size_t p = content.compare(0, 3, "\xEF\xBB\xBF") == 0 ? 3 : 0;
+    while (p < content.size()) {
+        size_t e = content.find('\n', p);
+        std::string ln = trim(content.substr(p, e == std::string::npos ? std::string::npos : e - p));
+        p = e == std::string::npos ? content.size() : e + 1;
+        size_t eq = ln.find('=');
+        if (ln.empty() || ln[0] == ';' || ln[0] == '#' || eq == std::string::npos ||
+            isTextIniDirective(ln.substr(0, eq)))
+            continue;
+        const std::string k = asciiLower(trim(ln.substr(0, eq)));
+        const std::string ownerKey = file + "|subtitle:" + k;
+        auto r = textOwner.emplace(ownerKey, mid);
+        if (!r.second && r.first->second != mid) {
+            conflicts_.push_back({file + " subtitle " + k, mid, r.first->second});
+            logf("mods: conflict: %s subtitle %s set by '%s' and '%s'; '%s' wins", file.c_str(), k.c_str(),
+                 r.first->second.c_str(), mid.c_str(), mid.c_str());
+            r.first->second = mid;
+        }
+    }
+}
+
 // overrides/<FILE>/<type hex>_<id>_<sub|x>.bin: replaces one SRSC entry (x = every sub). A later pack wins a conflict,
 // also when a wildcard sub overlaps a specific one.
 void ModManager::mergeOverrideEntry(PackCandidate& c, const ModArchive::Item& item, const std::string& file,
@@ -1993,6 +2031,8 @@ void ModManager::mergePack(PackCandidate& c, size_t modIndex, std::map<std::stri
     const std::string root = asciiLower(c.prefix) + "overrides/";
     const std::string filesRoot = asciiLower(c.prefix) + "files/", newRoot = asciiLower(c.prefix) + "new/";
     const std::shared_ptr<GlyphMap> glyphs = readGlyphMap(c, root);
+    if (glyphs)
+        glyphMap_ = glyphs;
     registerLevels(c);
     for (auto& item : c.archive->list()) {
         const std::string lowPath = asciiLower(item.path);
@@ -2011,6 +2051,8 @@ void ModManager::mergePack(PackCandidate& c, size_t modIndex, std::map<std::stri
         std::string file = asciiUpper(rest.substr(0, sl)), name = rest.substr(sl + 1);
         if (asciiLower(name) == "text.ini")
             mergeTextIni(c, item, file, glyphs.get(), textOwner);
+        else if (asciiLower(name) == "subtitles.ini")
+            mergeSubtitleIni(c, item, file, glyphs.get(), textOwner);
         else
             mergeOverrideEntry(c, item, file, name, modIndex, glyphs);
     }
@@ -2084,6 +2126,7 @@ size_t ModManager::load(const std::string& modsDir, const std::vector<std::pair<
         if (c.st.state == ModState::Loaded) {
             mergePack(c, ++modIndex, textOwner);
             textCount_ += c.st.texts;
+            subtitleCount_ += c.st.subtitles;
             ++loaded;
         }
         status_.push_back(std::move(c.st));

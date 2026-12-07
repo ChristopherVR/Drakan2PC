@@ -1,0 +1,5 @@
+# Quick-load a copied manual save and capture the result.
+0 sync play 120
+60 key tap F8
+700 shot loaded
+800 quit

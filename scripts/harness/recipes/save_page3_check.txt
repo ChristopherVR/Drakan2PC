@@ -1,0 +1,9 @@
+# Open the save browser and step to the page with saves 9-12.
+0 sync play 120
+60 key tap ESC
+240 key tap DOWN
+260 key tap ENTER
+500 key tap E
+700 key tap E
+900 shot save_page3
+1000 quit

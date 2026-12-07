@@ -194,8 +194,8 @@ public:
     // Scripted runs (DRAKAN_INPUT_SCRIPT) have no window messages: while hostScreen() is on, the script's key, mouse
     // and pad edges are queued here for the host screen to drain (DIK codes, client pixels, DualShock bits).
     struct HostScreenEvent {
-        enum Kind : uint8_t { Key, MouseButton, Cursor, Pad } kind = Key;
-        int code = 0; // DIK / MouseBtn bit / Pad bit
+        enum Kind : uint8_t { Key, MouseButton, Cursor, Pad, Wheel } kind = Key;
+        int code = 0; // DIK / MouseBtn bit / Pad bit / wheel notches
         bool down = false;
         int x = 0, y = 0, clientW = 0, clientH = 0; // Cursor: client pixels
     };

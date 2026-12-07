@@ -109,7 +109,7 @@ void MapScreen::buildRows(const Snapshot& s) {
     const detail::Paint p(lf_, cfg_);
     const float textW = kRowW - kTextX - kPinW;
     float y = 0;
-    auto heading = [&](const char* label) {
+    auto heading = [&](const std::string& label) {
         Row r;
         r.kind = Row::Heading;
         r.label = label;
@@ -141,7 +141,7 @@ void MapScreen::buildRows(const Snapshot& s) {
             if (q.optional != (optional == 1))
                 continue;
             if (first) {
-                heading(optional ? menuText("Optional Objectives") : menuText("Main Objectives"));
+                heading(optional ? menuTextOrSelf("Optional Objectives") : menuTextOrSelf("Main Objectives"));
                 first = false;
             }
             Row r;
@@ -173,14 +173,14 @@ void MapScreen::buildRows(const Snapshot& s) {
             continue;
         ++n;
         if (first) {
-            heading(menuText("Places"));
+            heading(menuTextOrSelf("Places"));
             first = false;
         }
         Row r;
         r.kind = Row::Place;
         r.id = q.index;
         r.quest = q.index;
-        r.label = q.caption.empty() ? "Location " + detail::fmtInt(n) : q.caption;
+        r.label = q.caption.empty() ? menuTextOrSelf("Location") + " " + detail::fmtInt(n) : q.caption;
         r.y = y;
         r.h = kPlaceH;
         y += r.h + 6;
@@ -228,8 +228,8 @@ void MapScreen::buildHints() {
     const bool onRow = focus_.kind == TargetKind::Quest;
     const bool linked = onRow ? markerFor(selectedQuest()) != nullptr
                               : (focus_.kind == TargetKind::Marker && rowForMarker(focus_.index) != nullptr);
-    hints_.push_back({Prompt::Confirm, focus_.kind == TargetKind::Marker ? "Show in List" : "Show on Map", linked});
-    hints_.push_back({Prompt::Back, "Close"});
+    hints_.push_back({Prompt::Confirm, focus_.kind == TargetKind::Marker ? menuTextOrSelf("Show in List") : menuTextOrSelf("Show on Map"), linked});
+    hints_.push_back({Prompt::Back, menuTextOrSelf("Close")});
     const detail::Paint p(lf_, cfg_);
     hintRects_ = p.layoutHints(hints_, kPanelX + kPanelW - 28, false, kHintY, kHintH, kHintGlyph, kHintGap,
                                FontRole::Body, kHintSize);
@@ -437,7 +437,7 @@ void MapScreen::draw(const Snapshot& s, DrawList& d) const {
     d.panel(p.map(pd), PanelStyle::Main, withAlpha(th.panel, 248));
     const float x = pd.x + 32, w = pd.w - 64;
     p.crest(d, p.map(pd).cx(), p.map(pd).y, 30);
-    p.label(d, {x, pd.y + 22, w, 28}, "Location", th.brass);
+    p.label(d, {x, pd.y + 22, w, 28}, menuTextOrSelf("Location"), th.brass);
     p.text(d, {x, pd.y + 50, w, 56}, location_.empty() ? std::string("Map") : location_, FontRole::Title, th.heading);
     p.rule(d, x, pd.y + 128, w);
 
@@ -471,7 +471,7 @@ void MapScreen::draw(const Snapshot& s, DrawList& d) const {
 
     d.pushClip(p.map({kRowX - 8, rowsTop_ - 4, kRowW + 16, kRowsBottom - rowsTop_ + 8}));
     if (rows_.empty())
-        p.text(d, {x, rowsTop_ + 8, w, 34}, menuText("No objectives yet."), FontRole::Body, th.textDisabled);
+        p.text(d, {x, rowsTop_ + 8, w, 34}, menuTextOrSelf("No objectives yet."), FontRole::Body, th.textDisabled);
     for (const Row& r : rows_) {
         const float y = rowsTop_ + r.y - scroll_;
         if (y + r.h < rowsTop_ - 4 || y > kRowsBottom + 4)
