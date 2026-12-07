@@ -261,8 +261,8 @@ private:
 class SdbSubtitleOverride final : public IResourceOverride {
 public:
     // <root>/<FILE>/subtitles.ini: "<id>/<sub> = text" (decimal, exact sub), with the same comments, escapes and
-    // `encoding` directive as text.ini. UTF-8 is transcoded through the pack's GlyphMap when loaded. At apply time only the
-    // declared NUL-padded text field is rewritten (one byte reserved for NUL), never cutting a timing token or
+    // `encoding` directive as text.ini. UTF-8 is transcoded through the pack's GlyphMap when loaded. At apply time only
+    // the declared NUL-padded text field is rewritten (one byte reserved for NUL), never cutting a timing token or
     // changing the entry size; the sound record's per-sound bytes after the text field are left intact.
     // Returns the number of accepted lines; malformed lines, embedded NULs and unmapped UTF-8 are skipped and logged.
     size_t loadIni(const std::string& file, const std::string& content, const GlyphMap* glyphs = nullptr);

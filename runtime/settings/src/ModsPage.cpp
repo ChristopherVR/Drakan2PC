@@ -66,9 +66,10 @@ gameui::SettingPage buildModsPage(const ModsModel& model) {
                                   "Close the game and start it again so the new mod list takes effect.", "Restart now",
                                   restart));
         sec.rows.back().unavailable = "Nothing to apply: the mod list has not changed since the game started.";
-        sec.rows.push_back(action(kKeyModsFolder, "Open mods folder",
-                                  gameui::settingsText("Show the mods folder in the file browser:") + " " + model.folder(),
-                                  "Open folder", model.canOpenFolder()));
+        sec.rows.push_back(
+            action(kKeyModsFolder, "Open mods folder",
+                   gameui::settingsText("Show the mods folder in the file browser:") + " " + model.folder(),
+                   "Open folder", model.canOpenFolder()));
         sec.rows.push_back(info("Installed", std::to_string(model.size())));
         size_t fresh = 0;
         for (const ModInfo& m : model.mods())
@@ -163,12 +164,12 @@ gameui::SettingPage buildModsPage(const ModsModel& model) {
         if (!m.author.empty())
             sec.details.push_back({gameui::settingsText("By"), m.author});
         sec.details.push_back({"Status", state});
-        sec.details.push_back({gameui::settingsText("Target disc"),
-                               m.target.empty() ? gameui::settingsText("unknown") : m.target});
+        sec.details.push_back(
+            {gameui::settingsText("Target disc"), m.target.empty() ? gameui::settingsText("unknown") : m.target});
         if (!m.campaign.empty())
-            sec.details.push_back({gameui::settingsText("Adds a game"),
-                                   gameui::settingsText("Campaign") + " \"" + m.campaign + "\" " +
-                                       gameui::settingsText("on Choose your game")});
+            sec.details.push_back(
+                {gameui::settingsText("Adds a game"), gameui::settingsText("Campaign") + " \"" + m.campaign + "\" " +
+                                                          gameui::settingsText("on Choose your game")});
         if (!m.description.empty())
             sec.details.push_back({"About", m.description});
         for (const std::string& c : conflicts)

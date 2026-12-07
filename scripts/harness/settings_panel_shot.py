@@ -72,11 +72,28 @@ def main() -> int:
     recipe.parent.mkdir(parents=True, exist_ok=True)
     recipe.write_text("clock milliseconds\n0 sync play 60\n600000 quit\n", encoding="utf-8", newline="\n")
     overlay = out / "overlay"
-    cmd = [sys.executable, str(ROOT / "scripts" / "harness" / "play_run.py"),
-           "--name", a.prefix, "--exe", str(exe), "--recipe", str(recipe),
-           "--level", "Level 5 - Shiverbane", "--out-root", str(ROOT / "build" / "harness"),
-           "--timeout", str(a.timeout), "--attempts", "1",
-           "--env", f"DRAKAN_OVERLAY_SHOT_DIR={overlay}", "--env", "DRAKAN_F1_ALWAYS=1"]
+    cmd = [
+        sys.executable,
+        str(ROOT / "scripts" / "harness" / "play_run.py"),
+        "--name",
+        a.prefix,
+        "--exe",
+        str(exe),
+        "--recipe",
+        str(recipe),
+        "--level",
+        "Level 5 - Shiverbane",
+        "--out-root",
+        str(ROOT / "build" / "harness"),
+        "--timeout",
+        str(a.timeout),
+        "--attempts",
+        "1",
+        "--env",
+        f"DRAKAN_OVERLAY_SHOT_DIR={overlay}",
+        "--env",
+        "DRAKAN_F1_ALWAYS=1",
+    ]
     proc = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.DEVNULL)
     try:
         # play_run replaces the run directory at startup; create the inbox only after
@@ -86,7 +103,11 @@ def main() -> int:
         overlay.mkdir(parents=True, exist_ok=True)
         end = time.monotonic() + a.timeout
         while time.monotonic() < end:
-            text = (overlay / "state.txt").read_text(encoding="utf-8", errors="replace") if (overlay / "state.txt").is_file() else ""
+            text = (
+                (overlay / "state.txt").read_text(encoding="utf-8", errors="replace")
+                if (overlay / "state.txt").is_file()
+                else ""
+            )
             if "screen -1, camera 1" in text and "samples=" in text:
                 try:
                     samples = int(text.split("samples=", 1)[1].split()[0])
@@ -116,9 +137,15 @@ def main() -> int:
         return 0 if ok else 1
     finally:
         kids = subprocess.run(
-            ["powershell", "-NoProfile", "-Command",
-             f"Get-CimInstance Win32_Process -Filter 'ParentProcessId={proc.pid}' | ForEach-Object {{ $_.ProcessId }}"],
-            capture_output=True, text=True).stdout.split()
+            [
+                "powershell",
+                "-NoProfile",
+                "-Command",
+                f"Get-CimInstance Win32_Process -Filter 'ParentProcessId={proc.pid}' | ForEach-Object {{ $_.ProcessId }}",
+            ],
+            capture_output=True,
+            text=True,
+        ).stdout.split()
         for pid in kids:
             subprocess.run(["taskkill", "/PID", pid, "/F"], capture_output=True)
         proc.terminate()

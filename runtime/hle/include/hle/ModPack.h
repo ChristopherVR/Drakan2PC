@@ -268,7 +268,8 @@ public:
     // show, gameui/Objectives.h), in enabled pack load order; `first` = the pack id.
     const std::vector<std::pair<std::string, std::string>>& objectiveFiles() const { return objectiveFiles_; }
 
-    // Register in this order (entries first, then texts, then subtitles) before the first resource request. Null when empty.
+    // Register in this order (entries first, then texts, then subtitles) before the first resource request. Null when
+    // empty.
     std::shared_ptr<IResourceOverride> entries() const;
     // Applies the winning menu atlas replacement and returns the glyph mapping from that same pack.
     std::shared_ptr<const GlyphMap> applyInterfaceFont(u16 id, u16 sub, std::vector<u8>& bytes) const;
@@ -276,7 +277,8 @@ public:
     std::shared_ptr<SdbSubtitleOverride> subtitles() const { return subtitleCount_ ? subtitles_ : nullptr; }
     // Last loaded pack glyph map, for host screens that read guest text back as Unicode.
     std::shared_ptr<GlyphMap> glyphMap() const { return glyphMap_; }
-    // Convenience: registers the entry, text and subtitle overrides on a service. Returns false when nothing was loaded.
+    // Convenience: registers the entry, text and subtitle overrides on a service. Returns false when nothing was
+    // loaded.
     template <class Service>
     bool install(Service& res) const {
         if (auto e = entries())

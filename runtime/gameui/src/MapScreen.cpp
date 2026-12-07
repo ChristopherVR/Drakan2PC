@@ -228,7 +228,9 @@ void MapScreen::buildHints() {
     const bool onRow = focus_.kind == TargetKind::Quest;
     const bool linked = onRow ? markerFor(selectedQuest()) != nullptr
                               : (focus_.kind == TargetKind::Marker && rowForMarker(focus_.index) != nullptr);
-    hints_.push_back({Prompt::Confirm, focus_.kind == TargetKind::Marker ? menuTextOrSelf("Show in List") : menuTextOrSelf("Show on Map"), linked});
+    hints_.push_back(
+        {Prompt::Confirm,
+         focus_.kind == TargetKind::Marker ? menuTextOrSelf("Show in List") : menuTextOrSelf("Show on Map"), linked});
     hints_.push_back({Prompt::Back, menuTextOrSelf("Close")});
     const detail::Paint p(lf_, cfg_);
     hintRects_ = p.layoutHints(hints_, kPanelX + kPanelW - 28, false, kHintY, kHintH, kHintGlyph, kHintGap,

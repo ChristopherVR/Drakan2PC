@@ -153,9 +153,9 @@ void displayPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& e
                                        : "Borderless fullscreen always uses the desktop resolution of the monitor.",
                               false, true);
         r.currentValue = fmtc("%dx%d", v.windowWidth, v.windowHeight);
-        r.currentLabel = windowed ? fmtc("%d x %d", v.windowWidth, v.windowHeight)
-                                  : fmtc(gameui::settingsText("Monitor native: %d x %d").c_str(), mon.nativeWidth,
-                                     mon.nativeHeight);
+        r.currentLabel =
+            windowed ? fmtc("%d x %d", v.windowWidth, v.windowHeight)
+                     : fmtc(gameui::settingsText("Monitor native: %d x %d").c_str(), mon.nativeWidth, mon.nativeHeight);
         if (windowed) {
             for (const Res& rs : kResPresets) {
                 if (rs.w > mon.nativeWidth || rs.h > mon.nativeHeight)
@@ -169,10 +169,9 @@ void displayPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& e
             }
         } else if (v.windowMode == WindowMode::Exclusive && !mon.modes.empty()) {
             for (const DisplayMode& m : mon.modes)
-                r.choices.push_back({fmtc("%dx%d", m.width, m.height),
-                                        fmtc(gameui::settingsText("%d x %d @ %d Hz").c_str(), m.width, m.height,
-                                             m.refreshHz),
-                                        true});
+                r.choices.push_back(
+                    {fmtc("%dx%d", m.width, m.height),
+                     fmtc(gameui::settingsText("%d x %d @ %d Hz").c_str(), m.width, m.height, m.refreshHz), true});
         } else {
             r.emptyText = "Uses the desktop resolution";
         }
@@ -231,11 +230,11 @@ void displayPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& e
                   true, caps.internalResolution);
         r.choices.push_back({"auto", "Auto", true});
         for (int s = 1; s <= 8; ++s)
-            r.choices.push_back({std::to_string(s),
-                                  fmtc(gameui::settingsText("%dx  (about %d lines)").c_str(), s, s * 448), true});
+            r.choices.push_back(
+                {std::to_string(s), fmtc(gameui::settingsText("%dx  (about %d lines)").c_str(), s, s * 448), true});
         const int idx = v.scaleAuto ? 0 : v.scale;
         r.currentLabel = idx == 0 ? std::string("Auto")
-                                   : fmtc(gameui::settingsText("%dx  (%d lines)").c_str(), idx, idx * 512 / 2 * 2);
+                                  : fmtc(gameui::settingsText("%dx  (%d lines)").c_str(), idx, idx * 512 / 2 * 2);
         Builder::select(r);
         r.confirm = true;
     }
@@ -251,9 +250,9 @@ void displayPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& e
              "Shows each frame in step with the monitor refresh: even motion, no tearing and less processor time "
              "(recommended). Off shows frames as soon as they are ready, slightly sooner, but the picture can tear.");
     {
-        const std::string display =
-            mon.refreshHz > 0 ? fmtc(gameui::settingsText("Match the display (%d Hz)").c_str(), mon.refreshHz)
-                                     : gameui::settingsText("Match the display");
+        const std::string display = mon.refreshHz > 0
+                                        ? fmtc(gameui::settingsText("Match the display (%d Hz)").c_str(), mon.refreshHz)
+                                        : gameui::settingsText("Match the display");
         SettingRow& r = b.row("video.frame_limit", SettingKind::Choice, "Frame rate limit",
                               "The most frames shown per second. Match the display (recommended) shows at most one "
                               "frame per monitor refresh while VSync is off, for even motion and much less processor "
@@ -263,8 +262,8 @@ void displayPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& e
                               false, caps.frameLimiter);
         r.choices.push_back({"auto", display, true});
         for (int f : {0, 30, 50, 60, 72, 90, 100, 120, 144, 165, 240})
-            r.choices.push_back(
-                {std::to_string(f), f == 0 ? std::string("Off") : fmtc(gameui::settingsText("%d fps").c_str(), f), true});
+            r.choices.push_back({std::to_string(f),
+                                 f == 0 ? std::string("Off") : fmtc(gameui::settingsText("%d fps").c_str(), f), true});
         r.currentLabel = v.frameLimit == kFrameLimitAuto ? display
                          : v.frameLimit == 0             ? std::string("Off")
                                                          : fmtc("%d fps", v.frameLimit);
@@ -524,9 +523,8 @@ void displayPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& e
         bool kept = false;
         for (int i = 1; i < 4; ++i)
             if (v.dlss == ids[i]) { // a DLSS mode from the Direct3D 11 renderer: the same pass here, the value is kept
-                r.choices.push_back({ids[i],
-                                     gameui::settingsText(std::string("On (DLSS ") + names[i] + " on Direct3D 11)"),
-                                     true});
+                r.choices.push_back(
+                    {ids[i], gameui::settingsText(std::string("On (DLSS ") + names[i] + " on Direct3D 11)"), true});
                 kept = true;
             }
         if (!kept)
@@ -674,18 +672,16 @@ void controllerLayout(gameui::SettingPage& pg, const ControlSettings& c, bool pa
             const std::string mod = comboName(c.padDirectionalModifier);
             const std::string attackRu = gameui::settingsText(attackName);
             const std::string help =
-                modifier
-                    ? gameui::settingsText("Hold") + " " + mod + " " +
-                          gameui::settingsText("(the directional attack modifier): Rynn stands and the left stick "
-                                               "works as the D-pad; press") +
-                          " " + attackRu + " " +
-                          gameui::settingsText("for a special move in the stick's direction, with a drawn melee "
-                                               "weapon.")
-                    : gameui::settingsText("Push the left stick and press") + " " + attackRu + " " +
-                          gameui::settingsText("for a special move in that direction, with a drawn melee weapon.");
+                modifier ? gameui::settingsText("Hold") + " " + mod + " " +
+                               gameui::settingsText("(the directional attack modifier): Rynn stands and the left stick "
+                                                    "works as the D-pad; press") +
+                               " " + attackRu + " " +
+                               gameui::settingsText("for a special move in the stick's direction, with a drawn melee "
+                                                    "weapon.")
+                         : gameui::settingsText("Push the left stick and press") + " " + attackRu + " " +
+                               gameui::settingsText("for a special move in that direction, with a drawn melee weapon.");
             info(extras, "pad_extra.directional_attack",
-                 (modifier ? gameui::settingsText("Hold") + " " + mod + " + " +
-                                 gameui::settingsText("Left stick + ")
+                 (modifier ? gameui::settingsText("Hold") + " " + mod + " + " + gameui::settingsText("Left stick + ")
                            : gameui::settingsText("Left stick + ")) +
                      attackRu,
                  "Directional attack",

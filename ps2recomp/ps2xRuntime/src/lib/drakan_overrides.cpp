@@ -2606,7 +2606,8 @@ void installModPacks(HleHost& host) {
             if (st.state == hle::mods::ModState::Loaded && !st.manifest.menuLanguage.empty())
                 gameui::setMenuLanguage(st.manifest.menuLanguage);
         if (auto map = g_mods->glyphMap()) {
-            gameui::setGuestTextDecoder([map](std::string_view bytes) { return hle::transcodeGuestToUtf8(bytes, map.get()); });
+            gameui::setGuestTextDecoder(
+                [map](std::string_view bytes) { return hle::transcodeGuestToUtf8(bytes, map.get()); });
         } else {
             gameui::setGuestTextDecoder({});
         }

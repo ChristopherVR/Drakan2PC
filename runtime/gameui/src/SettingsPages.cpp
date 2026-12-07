@@ -389,13 +389,13 @@ std::vector<std::string> SettingsPages::cardBody() const {
     switch (card_) {
         case SettingsCard::KeepDisplay: {
             const int left = std::max(0, static_cast<int>(std::ceil(keepDeadline_ - now_)));
-            body = settingsText("The display settings were applied. Reverting in") + " " + std::to_string(left) +
-                   " " + settingsText("sec.");
+            body = settingsText("The display settings were applied. Reverting in") + " " + std::to_string(left) + " " +
+                   settingsText("sec.");
             break;
         }
         case SettingsCard::Restart:
-            body = settingsText("These settings take effect after a restart:") + " " + join(restartReasons_, ", ") +
-                   ".";
+            body =
+                settingsText("These settings take effect after a restart:") + " " + join(restartReasons_, ", ") + ".";
             break;
         case SettingsCard::Problem:
             body = problem_;
@@ -602,7 +602,8 @@ void SettingsPages::buildHints() {
         } else if (it && it->kind == Item::Chip) {
             const BindingAction* a = actionAt(it->a, it->b);
             hints_.push_back({Prompt::Confirm, settingsText("Rebind")});
-            hints_.push_back({Prompt::Secondary, settingsText("Clear"), a && it->c < static_cast<int>(a->slots.size())});
+            hints_.push_back(
+                {Prompt::Secondary, settingsText("Clear"), a && it->c < static_cast<int>(a->slots.size())});
         } else if (it && it->kind == Item::Tab) {
             hints_.push_back({Prompt::Adjust, settingsText("Page")});
         }
@@ -1803,7 +1804,8 @@ void SettingsPages::drawHelp(DrawList& d) const {
                 title = picSec->title;
             }
             if (!r->enabled)
-                notes.push_back({settingsText("Unavailable: ") + (r->needs.empty() ? r->unavailable : r->needs), th.textMuted});
+                notes.push_back(
+                    {settingsText("Unavailable: ") + (r->needs.empty() ? r->unavailable : r->needs), th.textMuted});
             if (r->restart)
                 notes.push_back({settingsText("* Takes effect after a restart."), th.ember});
             if (r->confirm && r->enabled)
@@ -1819,8 +1821,7 @@ void SettingsPages::drawHelp(DrawList& d) const {
             const bool has = it->c < static_cast<int>(a->slots.size());
             const char* slot = kSlotNames[std::clamp(it->c, 0, 2)];
             notes.push_back({settingsText(slot) + " " + settingsText("key:") + " " +
-                                 (has ? a->slots[static_cast<size_t>(it->c)].display
-                                      : settingsText("not bound")),
+                                 (has ? a->slots[static_cast<size_t>(it->c)].display : settingsText("not bound")),
                              th.text});
             if (has) {
                 const BindingSlot& s = a->slots[static_cast<size_t>(it->c)];
@@ -2008,8 +2009,8 @@ void SettingsPages::drawCard(DrawList& d) const {
             p.text(d, {c.right() - kCardPad - 200, c.y + 92, 200, 12}, settingsText("more above"), FontRole::Small,
                    th.textMuted, TextAlign::Right, 14);
         if (choiceScroll_ + kChoiceVisible < n)
-            p.text(d, {c.right() - kCardPad - 200, c.bottom() - kCardPad + 10, 200, 20},
-                   settingsText("more below"), FontRole::Small, th.textMuted, TextAlign::Right, 14);
+            p.text(d, {c.right() - kCardPad - 200, c.bottom() - kCardPad + 10, 200, 20}, settingsText("more below"),
+                   FontRole::Small, th.textMuted, TextAlign::Right, 14);
         return;
     }
     float y = c.y + kCardHead;

@@ -251,8 +251,7 @@ int main() {
         const auto orig = d;
         CHECK(subs.apply(sid, d));
         const size_t textAt = 2 + 10 + 34;
-        CHECK(d.size() == orig.size() &&
-              std::equal(d.begin(), d.begin() + (std::ptrdiff_t)(textAt - 2), orig.begin()));
+        CHECK(d.size() == orig.size() && std::equal(d.begin(), d.begin() + (std::ptrdiff_t)(textAt - 2), orig.begin()));
         CHECK(d[textAt - 2] == 18 && d[textAt - 1] == 0); // declared capacity, not the sound tail
         CHECK(std::string(d.begin() + (std::ptrdiff_t)textAt, d.begin() + (std::ptrdiff_t)(textAt + 7)) ==
               "\xC0\\3.5 X");

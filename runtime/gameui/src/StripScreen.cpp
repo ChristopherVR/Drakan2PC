@@ -219,9 +219,11 @@ void StripScreen::buildHints(const Snapshot& s) {
     hints_.clear();
     const ItemEntry* it = focusedItem(s);
     if (s.native.valid) {
-        hints_.push_back({Prompt::Confirm, it ? primaryLabel(s, *it) : menuTextOrSelf("Equip"), it && primaryEnabled(s, *it)});
+        hints_.push_back(
+            {Prompt::Confirm, it ? primaryLabel(s, *it) : menuTextOrSelf("Equip"), it && primaryEnabled(s, *it)});
         hints_.push_back({Prompt::Secondary, menuTextOrSelf("Drop"), it && it->dropAllowed});
-        hints_.push_back({Prompt::Tertiary, menuTextOrSelf(it && it->hotSlot ? "Unslot" : "Quick Slot"), it && !s.shop.active});
+        hints_.push_back(
+            {Prompt::Tertiary, menuTextOrSelf(it && it->hotSlot ? "Unslot" : "Quick Slot"), it && !s.shop.active});
     }
     hints_.push_back({Prompt::Back, menuTextOrSelf("Close")});
     const detail::Paint p(layout_.frame, cfg_);
@@ -500,7 +502,8 @@ void StripScreen::drawCard(const Snapshot& s, DrawList& d) const {
     const float x = card.x + 18, w = card.w - 50; // the right margin clears the plate's frame
     const ItemEntry* it = s.native.valid ? focusedItem(s) : nullptr;
     if (!it) {
-        p.text(d, {x, card.y + 18, w, 32}, s.native.valid ? menuText("Empty slot") : "", FontRole::Body, th.textDisabled);
+        p.text(d, {x, card.y + 18, w, 32}, s.native.valid ? menuText("Empty slot") : "", FontRole::Body,
+               th.textDisabled);
         return;
     }
     // Icon left of the name and kind, as the Tab screen's wide detail card.
@@ -562,7 +565,8 @@ void StripScreen::drawCard(const Snapshot& s, DrawList& d) const {
         y += kLineH;
     }
     if (it->detailsCurrent && !it->requirementMet && y + kLineH <= linesEnd)
-        p.text(d, {x, y, w, kLineH}, menuTextOrSelf("Requirement not met"), FontRole::Small, th.bad, TextAlign::Left, 18);
+        p.text(d, {x, y, w, kLineH}, menuTextOrSelf("Requirement not met"), FontRole::Small, th.bad, TextAlign::Left,
+               18);
     if (hasBar)
         p.bar(d, {x, barY, w, 26}, it->quantity, it->quantityMax,
               qk == QuantityKind::Durability ? th.good : (qk == QuantityKind::Ammo ? th.xp : th.mana),

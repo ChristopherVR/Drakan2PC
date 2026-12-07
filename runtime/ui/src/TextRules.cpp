@@ -447,12 +447,12 @@ bool rewriteText(const Bindings& b, const std::string& file, unsigned id, int la
     if (intf && id == 85 && lang == FR && endsWith(text, "\r\n"))
         text.resize(text.size() - 2);
     // A translation pack on the English disc (GlyphMap/UTF-8 packs put their
-        // non-ASCII glyph bytes in these lines) already supplied its own memory
-        // card / loading text. Do not overwrite it with the English PC wording.
-        const bool packText = lang == EN && std::any_of(text.begin(), text.end(),
-                                                        [](unsigned char c) { return c >= 0x80; });
-        if (intf && lang >= 0 && lang <= 4 && !packText)
-            memcardText(id, lang, text); // memory card wording -> save folder wording (before the key-name rules below)
+    // non-ASCII glyph bytes in these lines) already supplied its own memory
+    // card / loading text. Do not overwrite it with the English PC wording.
+    const bool packText =
+        lang == EN && std::any_of(text.begin(), text.end(), [](unsigned char c) { return c >= 0x80; });
+    if (intf && lang >= 0 && lang <= 4 && !packText)
+        memcardText(id, lang, text); // memory card wording -> save folder wording (before the key-name rules below)
     const bool hintBar = intf && id >= 35 && id <= 38; // "\033 Load, START to Exit": bare key names
     // menu prompts: the Cross glyph escape \033 means "confirm" there, but the glyph itself is the gameplay Cross key.
     // Spell out the menu key.

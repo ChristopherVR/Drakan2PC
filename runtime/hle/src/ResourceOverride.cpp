@@ -439,7 +439,8 @@ size_t SdbSubtitleOverride::loadIni(const std::string& file, const std::string& 
         }
     }
     if (utf8)
-        logf("override: %s/subtitles.ini: utf-8, %zu line(s), glyph map %zu entries, %zu unmapped, %zu invalid, %zu skipped",
+        logf("override: %s/subtitles.ini: utf-8, %zu line(s), glyph map %zu entries, %zu unmapped, %zu invalid, %zu "
+             "skipped",
              file.c_str(), n, glyphs->size(), unmapped, invalid, skipped);
     return n;
 }
@@ -497,8 +498,8 @@ bool SdbSubtitleOverride::apply(const ResourceId& id, std::vector<u8>& data) {
         logf("subtitles: %s %04x/%u/%u skipped (truncated sound fields)", id.file.c_str(), id.type, id.id, id.sub);
         return false;
     }
-    const u32 flags = (u32)data[base] | ((u32)data[base + 1] << 8) | ((u32)data[base + 2] << 16) |
-                      ((u32)data[base + 3] << 24);
+    const u32 flags =
+        (u32)data[base] | ((u32)data[base + 1] << 8) | ((u32)data[base + 2] << 16) | ((u32)data[base + 3] << 24);
     if (!(flags & 0x2000)) {
         logf("subtitles: %s %04x/%u/%u skipped (descriptor has no subtitle field)", id.file.c_str(), id.type, id.id,
              id.sub);
@@ -516,8 +517,8 @@ bool SdbSubtitleOverride::apply(const ResourceId& id, std::vector<u8>& data) {
     // must remain byte-for-byte intact or the sound manager repeats/breaks audio.
     std::string text = *patch;
     if (clampSubtitleText(text, capacity - 1))
-        logf("subtitles: %s %04x/%u/%u cut to %zu bytes (capacity %zu, NUL reserved)", id.file.c_str(), id.type,
-             id.id, id.sub, text.size(), capacity);
+        logf("subtitles: %s %04x/%u/%u cut to %zu bytes (capacity %zu, NUL reserved)", id.file.c_str(), id.type, id.id,
+             id.sub, text.size(), capacity);
     std::fill(data.begin() + (std::ptrdiff_t)textAt, data.begin() + (std::ptrdiff_t)(textAt + capacity), u8{0});
     if (!text.empty())
         memcpy(data.data() + textAt, text.data(), text.size());

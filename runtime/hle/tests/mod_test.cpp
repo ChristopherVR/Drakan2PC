@@ -1431,13 +1431,10 @@ int main() {
         };
         fs::path mods = root / "mods_subtitles";
         writeZip(mods / "ru.zip",
-                 {stored("ru/mod.toml", toml("ru")),
-                  stored("ru/overrides/INTERFCE.TXD/glyphs.ini", "U+0416 = 125\n"),
-                  stored("ru/overrides/LEVEL0RO.SDB/subtitles.ini",
-                         "encoding = utf-8\n48/4 = \xD0\x96\\\\3.5\n")});
-        writeZip(mods / "plain.zip",
-                 {stored("plain/mod.toml", toml("plain")),
-                  stored("plain/overrides/LEVEL0RO.SDB/subtitles.ini", "48/4 = Later\n")});
+                 {stored("ru/mod.toml", toml("ru")), stored("ru/overrides/INTERFCE.TXD/glyphs.ini", "U+0416 = 125\n"),
+                  stored("ru/overrides/LEVEL0RO.SDB/subtitles.ini", "encoding = utf-8\n48/4 = \xD0\x96\\\\3.5\n")});
+        writeZip(mods / "plain.zip", {stored("plain/mod.toml", toml("plain")),
+                                      stored("plain/overrides/LEVEL0RO.SDB/subtitles.ini", "48/4 = Later\n")});
         ResourceId sid = rid("LEVEL0RO.SDB", 0x302, 48, 4);
         std::vector<u8> d = descriptor("old", 14);
         const size_t textAt = 2 + 10 + 34;
@@ -1447,8 +1444,7 @@ int main() {
         CHECK(ru.subtitleCount() == 1 && ru.status()[0].subtitles == 1);
         auto subtitles = ru.subtitles();
         CHECK(subtitles && subtitles->wants(sid) && subtitles->apply(sid, d));
-        CHECK(std::string(d.begin() + (std::ptrdiff_t)textAt, d.begin() + (std::ptrdiff_t)(textAt + 5)) ==
-              "\xC0\\3.5");
+        CHECK(std::string(d.begin() + (std::ptrdiff_t)textAt, d.begin() + (std::ptrdiff_t)(textAt + 5)) == "\xC0\\3.5");
         struct Sink {
             std::vector<std::shared_ptr<IResourceOverride>> list;
             void addOverride(std::shared_ptr<IResourceOverride> o) { list.push_back(std::move(o)); }
@@ -1474,8 +1470,7 @@ int main() {
         many += "65535/1 = Last\n";
         CHECK(many.size() > (64u << 10));
         writeZip(mods / "large.zip",
-                 {stored("large/mod.toml", toml("large")),
-                  stored("large/overrides/LEVEL1ON.SDB/subtitles.ini", many)});
+                 {stored("large/mod.toml", toml("large")), stored("large/overrides/LEVEL1ON.SDB/subtitles.ini", many)});
         ModManager large(pal);
         CHECK(large.load(mods.string(), {{"large", true}}) == 1);
         CHECK(large.subtitleCount() == 8001 && large.status()[0].rejected == 0);
