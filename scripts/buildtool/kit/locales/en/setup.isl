@@ -54,6 +54,7 @@ DefaultsUpdates=Check for Drakan PC updates automatically.
 OptionsTitle=Other options
 OptionsSubtitle=Browser build, priority and VU1 compilation.
 OptionsDescription=The browser build needs WSL with Ubuntu (wsl --install -d Ubuntu). The browser player uses the built folder and your ISO locally. The builder compiles VU1 microcode for the PS2’s second vector processor. The default uses about 2 GB of memory per compiler. Whole blocks can need 17 GB per compiler. The game runs at the same speed either way.
+OptionsAndroid=Also build a private Android APK (PAL disc; downloads missing build tools)
 OptionsWeb=Also build the browser version (needs WSL with Ubuntu)
 OptionsPriority=Compile at low priority to keep the PC responsive
 OptionsLaunch=Start the game when the build finishes

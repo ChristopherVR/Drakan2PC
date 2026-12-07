@@ -175,6 +175,45 @@ throw "stub failure in $step"
 
 
 @unittest.skipUnless(PWSH, "PowerShell 7 (pwsh) not on PATH")
+class BuildHardwareTests(unittest.TestCase):
+    def run_policy(self, body):
+        result = pwsh(f". {quote(BUILDTOOL / 'powershell/Build-Policy.ps1')}; {body}")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_windows_cim_values_are_kept_when_available(self):
+        self.run_policy(
+            """
+            function Get-CimInstance($ClassName, $ErrorAction) {
+                if ($ErrorAction -ne 'Stop') { throw 'Expected a terminating error policy' }
+                if ($ClassName -eq 'Win32_ComputerSystem') {
+                    [pscustomobject]@{ TotalPhysicalMemory = 16GB + 200MB }
+                } elseif ($ClassName -eq 'Win32_VideoController') {
+                    [pscustomobject]@{ Name = 'Sample GPU'; PNPDeviceID = 'PCI/VEN_10DE' }
+                } else { throw "Unexpected CIM class: $ClassName" }
+            }
+            if ((Get-BuildMemoryGb) -ne 16) { throw 'CIM memory was not respected' }
+            if ((Get-BuildVideoControllers).Name -ne 'Sample GPU') { throw 'Missing CIM video controller' }
+            """
+        )
+
+    def test_cim_initialization_failure_does_not_stop_build_planning(self):
+        self.run_policy(
+            """
+            function Get-CimInstance($ClassName, $ErrorAction) {
+                throw [TypeInitializationException]::new(
+                    'Microsoft.Management.Infrastructure.Native.ApplicationMethods',
+                    [Exception]::new('Synthetic CIM initialization failure'))
+            }
+            $memoryGb = Get-BuildMemoryGb
+            if ($memoryGb -lt 0) { throw 'Negative fallback memory' }
+            if (@(Get-BuildVideoControllers).Count) { throw 'Unexpected auto-detected video controller' }
+            $plan = Get-BuildParallelism -Cores 0 -LogicalCores 8 -MemoryGb $memoryGb
+            if ($plan.Jobs -lt 1 -or $plan.CompilerProcesses -lt 1) { throw 'No usable compiler plan' }
+            """
+        )
+
+
+@unittest.skipUnless(PWSH, "PowerShell 7 (pwsh) not on PATH")
 class RetryPolicyTests(unittest.TestCase):
     def run_policy(self, plan, prepared=True):
         with tempfile.TemporaryDirectory() as temp:
@@ -229,6 +268,55 @@ def synthetic_iso(folder):
     iso = Path(folder) / "Not Drakan's disc.iso"
     iso.write_bytes(b"\0" * 64 * 2048)
     return iso
+
+
+@unittest.skipUnless(PWSH, "PowerShell 7 is required for the build entry point")
+class AndroidProvisioningEntryTests(unittest.TestCase):
+    def test_cli_routes_cold_build_to_provisioner_before_compilation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve() / "Android build fixture"
+            tool = root / "scripts/buildtool"
+            shutil.copytree(BUILDTOOL, tool, ignore=shutil.ignore_patterns("__pycache__"))
+            (root / "configs").mkdir()
+            (root / "configs/drakan.toml").touch()
+            (root / "scripts/prepare_local_runtime.py").touch()
+            (root / "ps2recomp").mkdir()
+            (tool / "prepare_iso.py").write_text(
+                "import pathlib, sys\n"
+                "work = pathlib.Path(sys.argv[sys.argv.index('--output-directory') + 1])\n"
+                "work.mkdir(parents=True, exist_ok=True)\n"
+                "work.joinpath('local-input.json').write_text('{\"region\": \"pal\"}')\n"
+            )
+            (tool / "build_android.py").write_text(
+                "import os, pathlib, sys\n"
+                "assert sys.argv[1] == '--provision', sys.argv\n"
+                "assert not any(os.environ.get(k) for k in ('JAVA_HOME', 'ANDROID_HOME', 'ANDROID_SDK_ROOT'))\n"
+                "pathlib.Path(sys.argv[sys.argv.index('--work-dir') + 1], 'provision-called').touch()\n"
+                "print('Synthetic Android SDK setup declined', flush=True)\n"
+                "sys.exit(17)\n"
+            )
+            env = os.environ.copy()
+            for name in ("JAVA_HOME", "ANDROID_HOME", "ANDROID_SDK_ROOT"):
+                env.pop(name, None)
+            iso = synthetic_iso(temp)
+            script = tool / "Build-LocalGame.ps1"
+            work = root / "android work"
+            command = (
+                f"& {quote(script)} -IsoPath {quote(iso)} -RepoRoot {quote(root)} -TargetPlatform android "
+                f"-Python {quote(sys.executable)} -WorkDir {quote(work)} -Plain"
+            )
+            result = pwsh(command, cwd=root, env=env)
+            output = result.stdout + result.stderr
+            self.assertNotEqual(result.returncode, 0, output)
+            self.assertIn("Synthetic Android SDK setup declined", output)
+            self.assertIn("Android build tools are not ready", output)
+            self.assertTrue((work / "provision-called").is_file())
+            self.assertFalse((work / "generated").exists())
+
+            prepare_work = root / "prepare only"
+            result = pwsh(command.replace(quote(work), quote(prepare_work)) + " -PrepareOnly", cwd=root, env=env)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertFalse((prepare_work / "provision-called").exists())
 
 
 @unittest.skipUnless(PWSH and WINDOWS, "Windows builders need Windows and PowerShell 7")
@@ -301,6 +389,25 @@ class CheckOnlyTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, output)
             self.assertIn("Bundled with the builder", output)
             self.assertNotIn("Git on PATH", output)
+            self.assertIn("Ready to build.", output)
+
+    def test_zip_kit_preflight_when_cim_initialization_fails(self):
+        with tempfile.TemporaryDirectory() as temp:
+            copy = self.kit_copy(temp, bundled=True)
+            iso = synthetic_iso(temp)
+            result = pwsh(
+                f"""
+                function Get-CimInstance($ClassName, $ErrorAction) {{
+                    throw [TypeInitializationException]::new(
+                        'Microsoft.Management.Infrastructure.Native.ApplicationMethods',
+                        [Exception]::new('Synthetic CIM initialization failure'))
+                }}
+                & {quote(copy / "scripts/buildtool/Build-Drakan.ps1")} -IsoPath {quote(iso)} -CheckOnly
+                """
+            )
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 0, output)
+            self.assertIn("Build plan", output)
             self.assertIn("Ready to build.", output)
 
     def test_setup_choices_are_saved_before_the_first_build_and_reused(self):

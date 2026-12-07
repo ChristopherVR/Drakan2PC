@@ -1,6 +1,29 @@
 # Dot-sourced by Build-Drakan.ps1: how parallel the player build runs, and when a failed build is tried again.
 # Kept apart from the script so scripts/tests can run it without a real build.
 
+function Get-BuildMemoryGb {
+    try {
+        $bytes = (Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).TotalPhysicalMemory
+        if ($bytes -gt 0) { return [int][Math]::Floor($bytes / 1GB) }
+    } catch {
+        Write-Verbose "CIM memory detection unavailable: $($_.Exception.Message)"
+    }
+
+    # Some Wine environments cannot initialize CIM. .NET reports an effective memory limit,
+    # which may be below physical RAM. If it cannot measure either, the policy uses one worker.
+    $bytes = [GC]::GetGCMemoryInfo().TotalAvailableMemoryBytes
+    return [int][Math]::Max(0, [Math]::Floor($bytes / 1GB))
+}
+
+function Get-BuildVideoControllers {
+    try {
+        Get-CimInstance Win32_VideoController -ErrorAction Stop
+    } catch {
+        # GPU detection is optional: skip the automatic DLSS prompt, not the build.
+        Write-Verbose "CIM video detection unavailable: $($_.Exception.Message)"
+    }
+}
+
 # How many MSBuild projects (Jobs) and cl /MP processes per project the player builder starts.
 # Measured (docs/journal/2026-11-06/issue-1-kit-build-parallelism.md, vu1-compile-cost.md): a generated-code cl process
 # peaks at ~1.3 GB and a VU1 AOT slice at ~1.9 GB, so every compiler process gets the same 2 GB budget and two projects

@@ -124,6 +124,7 @@ BUILDER_FILES = {
             "powershell/Build-Progress.ps1",
             "Build-Recovery.ps1",
             "powershell/Build-Textures.ps1",
+            "android_toolchain.py",
             "apply_defaults.py",
             "bootstrap_linux.py",
             "build_android.py",

@@ -1224,7 +1224,10 @@ class PolicyTests(unittest.TestCase):
         messages = ENGLISH_SETUP.read_text(encoding="utf-8")
         self.assertRegex(messages, r"DlssOption=.*NVIDIA RTX SDKs License")
         self.assertRegex(messages, r"HdDescription=.*Real-ESRGAN")
-        self.assertEqual(other.count("OptionsPage.Add("), 4, "browser, priority, start the game, VU1 blocks")
+        self.assertEqual(
+            re.findall(r"OptionsPage.Add\(CustomMessage\('([^']+)'\)\)", other),
+            ["OptionsWeb", "OptionsPriority", "OptionsLaunch", "OptionsVuWhole", "OptionsAndroid"],
+        )
 
     def test_the_game_options_page_offers_initial_settings(self):
         text = re.sub(r"'\s*\+\s*\n\s*'", "", ISS.read_text(encoding="utf-8"))
