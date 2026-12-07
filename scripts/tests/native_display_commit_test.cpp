@@ -270,7 +270,9 @@ void frameTick() {}
 } // namespace drakan_vertex_path
 namespace drakan_ws {
 void attachRenderer(gsr::Renderer*, void*) {}
-void hostTick() {}
+float hostTick(float) {
+    return 4.0f / 3;
+}
 void configure() {}
 void initialPresenter(float& aspect, bool& stretch, float) {
     aspect = 4.0f / 3;
