@@ -5,6 +5,7 @@
 #include <set>
 #include <string>
 
+#include "gameui/UnifiedOptions.h"
 #include "settings/Bindings.h"
 #include "settings/ModernSettings.h"
 #include "settings/Schema.h"
@@ -258,8 +259,17 @@ void testRoundTrip() {
     CHECK(!mobile.find("video.window_mode"));
     CHECK(!mobile.find("general.ui_prompts"));
     CHECK(!mobile.find("input.mouse.sensitivity_x"));
+    CHECK(!mobile.find("input.gamepad.deadzone"));
+    CHECK(!mobile.find("input.gamepad.quick_bar_stick"));
+    CHECK(!mobile.find("pad_layout.CROSS"));
+    CHECK(!mobile.find("general.title_menu"));
     CHECK(mobile.find("video.aspect"));
     CHECK(mobile.find("input.gamepad.enabled"));
+    CHECK(mobile.find("input.gamepad.layout"));
+    gameui::SettingsSchema mobileOptions;
+    gameui::foldGameOptions(mobile, {}, mobileOptions);
+    CHECK(!mobileOptions.find(gameui::gameOptionKey(gameui::PauseOption::Vibration)));
+    CHECK(mobileOptions.find(gameui::gameOptionKey(gameui::PauseOption::ReversePitch)));
 }
 
 void testModernApply() {

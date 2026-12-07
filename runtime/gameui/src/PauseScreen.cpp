@@ -569,7 +569,7 @@ void PauseScreen::splitUnified(std::vector<SettingsAction>& in, PauseFrameOutput
         if (a.kind == SettingsActionKind::ResetPage) // the page's PC defaults and the game's own defaults on it
             for (int i = 0; i < kPauseOptionCount; ++i) {
                 const auto o = static_cast<PauseOption>(i);
-                if (a.page == gameOptionPage(o))
+                if (a.page == gameOptionPage(o) && merged_.find(gameOptionKey(o)))
                     set(o, gameOptionDefault(o));
             }
         out.settings.push_back(std::move(a));

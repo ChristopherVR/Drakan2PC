@@ -54,6 +54,10 @@
 #include <unistd.h>
 #endif
 
+#if defined(__ANDROID__)
+std::vector<uint8_t> drakanReadAndroidAsset(const char* name);
+#endif
+
 namespace drakan_settings_host {
 namespace {
 std::atomic<bool> g_open{false}, g_request{false};
@@ -335,6 +339,9 @@ void fonts(Ui& ui, int w, int h) {
 
 gameui::UiInput input(Ui& ui, int w, int h) {
     gameui::UiInput result;
+#if defined(__ANDROID__)
+    result.touch = true;
+#endif
     const auto& frame = ui.physical;
     if (!frame.focused) {
         ui.gate.reset();
@@ -537,7 +544,11 @@ void drawPortableUi(PS2Runtime& runtime, int w, int h, unsigned frameTexture) {
         gameui::setModernTextScale(initial.general.modernTextScale);
         dsettings::setActiveUiFont(dsettings::uiFontFromName(initial.general.uiFont));
         ui.customTtf = dsettings::resolveUiFontPath(ui.store);
+#if defined(__ANDROID__)
+        drakan_menu_screens::setTitleModern(true);
+#else
         drakan_menu_screens::setTitleModern(initial.general.titleMenu == dsettings::TitleMenu::Modern);
+#endif
         drakan_menu_screens::setSaveModern(initial.general.saveMenu == dsettings::SaveMenu::Modern);
         drakan_pause_screen::setEnabled(initial.general.pauseMenu == dsettings::PauseMenu::Modern);
         ui.settings.open();
@@ -547,25 +558,36 @@ void drawPortableUi(PS2Runtime& runtime, int w, int h, unsigned frameTexture) {
             ui.textures.push_back(texture);
             return ImTextureID(texture.id);
         });
+        const auto addCampaignPicture = [&](const std::string& name, Image source) {
+            if (!source.data)
+                return;
+            ImageFormat(&source, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+            const auto texture = upload(ui, source.data, source.width, source.height);
+            UnloadImage(source);
+            if (!texture.id)
+                return;
+            ui.campaignPictures[name] = {gameui::ImageKind::LevelPreview, uint32_t(ui.campaignTextures.size())};
+            ui.campaignTextures.push_back(texture);
+        };
         {
             std::lock_guard lock(g_artMutex);
             if (g_artMods) {
                 for (const auto& [name, bytes] : g_artMods->previewFiles()) {
                     if (!name.starts_with("campaign-") && !name.starts_with("background-"))
                         continue;
-                    auto source = LoadImageFromMemory(".png", bytes.data(), static_cast<int>(bytes.size()));
-                    if (!source.data)
-                        continue;
-                    ImageFormat(&source, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
-                    const auto texture = upload(ui, source.data, source.width, source.height);
-                    UnloadImage(source);
-                    if (!texture.id)
-                        continue;
-                    ui.campaignPictures[name] = {gameui::ImageKind::LevelPreview, uint32_t(ui.campaignTextures.size())};
-                    ui.campaignTextures.push_back(texture);
+                    addCampaignPicture(name, LoadImageFromMemory(".png", bytes.data(), static_cast<int>(bytes.size())));
                 }
             }
         }
+#if defined(__ANDROID__)
+        for (const std::string name : {"campaign-d2", "campaign-ootf"}) {
+            if (ui.campaignPictures.contains(name))
+                continue;
+            const auto bytes = drakanReadAndroidAsset(("previews/" + name + ".png").c_str());
+            if (!bytes.empty())
+                addCampaignPicture(name, LoadImageFromMemory(".png", bytes.data(), static_cast<int>(bytes.size())));
+        }
+#endif
         fonts(ui, w, h);
         gameui::SettingsPagesConfig standalone;
         standalone.screen.measure = ui.renderer.measure();
@@ -603,7 +625,8 @@ void drawPortableUi(PS2Runtime& runtime, int w, int h, unsigned frameTexture) {
         drakan_pause::requestPauseThenOpen();
     else if ((f1 && (g_open.load() || drakan_pause::f1Allowed())) || requested) {
         if (!g_open.load()) {
-            ui.standalone.open(g_controlsPage.exchange(false) ? "game" : "");
+            const bool controls = g_controlsPage.exchange(false);
+            ui.standalone.open(controls ? (ui.host.capabilities().touchControls ? "controls" : "game") : "");
             ui.settings.open();
             g_open.store(true);
         } else {
@@ -642,6 +665,9 @@ void drawPortableUi(PS2Runtime& runtime, int w, int h, unsigned frameTexture) {
             gameui::TitleConfig cfg;
             cfg.screen.measure = ui.renderer.measure();
             cfg.pcSettingsPages = cfg.unifiedOptions = true;
+#if defined(__ANDROID__)
+            cfg.showSwitchCampaigns = cfg.tapToPreviewCampaigns = true;
+#endif
             ui.title = gameui::TitleScreen(cfg);
             ui.title.open();
             ui.gate.reset();

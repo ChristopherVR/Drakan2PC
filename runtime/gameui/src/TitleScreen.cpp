@@ -545,7 +545,9 @@ void TitleScreen::buildHints(const TitleState& st) {
     hints_.clear();
     const bool card = isCard(page_);
     const HitTarget* t = findTarget(focus_);
-    hints_.push_back({Prompt::Confirm, menuText("Select"), t && t->enabled});
+    hints_.push_back({Prompt::Confirm,
+                      menuText(cfg_.tapToPreviewCampaigns && page_ == TitlePage::GameChoice ? "Play" : "Select"),
+                      t && t->enabled});
     if (card)
         hints_.push_back({Prompt::Back, page_ == TitlePage::ModsNotice ? menuText("Later") : menuText("Cancel")});
     (void)st;
@@ -744,7 +746,8 @@ void TitleScreen::applyInput(const TitleState& st, const UiInput& in, TitleFrame
                     select(focus_);
             } else {
                 focus_ = hover_;
-                select(focus_);
+                if (!cfg_.tapToPreviewCampaigns || page_ != TitlePage::GameChoice)
+                    select(focus_);
             }
             if (out.updateAction || pendingChoice_)
                 return;
@@ -987,8 +990,10 @@ void TitleScreen::drawGameCard(const TitleState& st, DrawList& d) const {
     d.panel(p.map(c), PanelStyle::Main, th.panelRaised);
     constexpr float pad = 44;
     p.text(d, {c.x + pad, c.y + 28, c.w - 2 * pad, 52}, menuText("Choose your game"), FontRole::Title, th.heading);
-    p.text(d, {c.x + pad, c.y + 40, c.w - 2 * pad, 40}, menuText("Each game keeps its own saves."), FontRole::Small,
-           th.textMuted, TextAlign::Right);
+    const char* help =
+        cfg_.tapToPreviewCampaigns ? "Tap a campaign to preview it, then tap Play." : "Each game keeps its own saves.";
+    p.text(d, {c.x + pad, c.y + 40, c.w - 2 * pad, 40}, menuText(help), FontRole::Small, th.textMuted,
+           TextAlign::Right);
     p.rule(d, c.x + pad, c.y + 92, c.w - 2 * pad);
     const int first = gameScroll(focused, n);
     const float listW = design::title::gameRow(0).w;

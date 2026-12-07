@@ -134,6 +134,10 @@
 #include <thread>
 #include <stdexcept>
 
+#if defined(__ANDROID__)
+bool drakanOpenAndroidDisc(hle::IsoFs& iso, std::string* error);
+#endif
+
 #if defined(PS2X_HAVE_DRAKAN_INPUT)
 void drakanInstallDirectMouse(PS2Runtime& rt);
 void drakanInputAfterMovement(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
@@ -340,6 +344,11 @@ void hookOptionsClose(uint8_t*, R5900Context* c, PS2Runtime*) {
     c->pc = 0x2bebe8u;
 }
 
+#if defined(__ANDROID__)
+std::string resolveIsoPath() {
+    return "assets/game.iso";
+}
+#else
 // The disc image: DRAKAN_ISO, drakan.ini [general] iso, then a Drakan*.iso next to the exe or in a parent folder.
 std::string resolveIsoPath() {
     namespace fs = std::filesystem;
@@ -363,6 +372,15 @@ std::string resolveIsoPath() {
             break;
     }
     return cfg;
+}
+#endif
+
+bool openDisc(hle::IsoFs& fs, [[maybe_unused]] const std::string& path, std::string& error) {
+#if defined(__ANDROID__)
+    return drakanOpenAndroidDisc(fs, &error);
+#else
+    return fs.openIso(path, &error);
+#endif
 }
 
 // Null controller guard. The engine walks the scene's per-frame object list (scene + 0x488, count at +0x490) and for
@@ -2469,7 +2487,7 @@ std::unique_ptr<HleHost> openGameData(PS2Runtime& runtime, const std::string& is
     if (std::filesystem::is_directory(iso))
         ok = host->fs.openFolder(iso, &err);
     else
-        ok = host->fs.openIso(iso, &err);
+        ok = openDisc(host->fs, iso, err);
     if (!ok) {
         std::fprintf(stderr, "[drakan] cannot open game data '%s': %s -- RSRC services disabled (set DRAKAN_ISO)\n",
                      iso.c_str(), err.c_str());
@@ -3269,11 +3287,13 @@ std::string drakanExtractBootElfFromIso() {
     namespace fs = std::filesystem;
     const std::string iso = resolveIsoPath();
     std::error_code ec;
+#if !defined(__ANDROID__)
     if (iso.empty() || !fs::is_regular_file(iso, ec))
         return std::string();
+#endif
     hle::IsoFs isofs;
     std::string err;
-    if (!isofs.openIso(iso, &err)) {
+    if (!openDisc(isofs, iso, err)) {
         std::fprintf(stderr, "[drakan] cannot open '%s': %s\n", iso.c_str(), err.c_str());
         return std::string();
     }

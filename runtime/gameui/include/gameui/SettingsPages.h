@@ -176,6 +176,13 @@ private:
     float scroll_ = 0, contentH_ = 0;
     bool scrollToFocus_ = true;
     std::optional<Drag> drag_;
+    enum class TouchDrag { Pending, Scroll, Tabs, Slider, Ignore };
+    struct Touch {
+        float x, y, lastY;
+        TouchDrag drag = TouchDrag::Pending;
+        std::string slider;
+    };
+    std::optional<Touch> touch_;
     std::string pendingOpen_;
     bool returnOnBack_ = false; // opened straight onto a page: Back from it leaves (wantsClose)
     std::vector<Held> held_;
@@ -239,11 +246,12 @@ private:
     void finishCapture(const std::string& source, SettingsFrameOutput& out);
     void emitBind(const std::string& source, bool replace, SettingsFrameOutput& out);
     void activateCard(const Item& it, SettingsFrameOutput& out);
-    void activate(const Item& it, SettingsFrameOutput& out, bool fromPointer, float px);
+    void activate(const Item& it, SettingsFrameOutput& out, bool fromPointer, float px, bool tap = false);
     void press(Prompt p, SettingsFrameOutput& out);
     void moveFocus(int dx, int dy);
     void applyCardInput(const SettingsInput& in, SettingsFrameOutput& out);
     void applyInput(const SettingsInput& in, SettingsFrameOutput& out);
+    bool applyTouchInput(UiInput& ui, SettingsFrameOutput& out);
     void ageHeld();
 
     void draw(DrawList& d) const;

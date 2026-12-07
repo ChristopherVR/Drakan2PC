@@ -1,5 +1,7 @@
 # Build the Android preview
 
+**Android is in preview. You may encounter issues while playing.**
+
 Build a private ARM64 APK on an x86-64 Windows or Linux PC from your own PAL SCES-500.06 ISO. You need an ARM64 phone or tablet with Android 8 or later and a Vulkan GPU. You can play with touch controls or a game controller. The game skips the startup logo and plays the opening movie when you choose **New Game** in The Ancients' Gates.
 
 ## Set up the builder
@@ -31,9 +33,9 @@ Enable USB debugging on your Android device, connect it to your PC, and install 
 adb install -r build/final-game/DrakanPC-arm64.apk
 ```
 
-Add `-Incremental` when reusing the work directory. Keep its `android-local.keystore` so updates install over your existing app and saves. The APK contains locally compiled game code and should stay private.
+Add `-Incremental` when reusing the work directory. Keep its `android-local.keystore` so updates install over your existing app and saves. The APK contains your ISO and locally compiled game code. Keep it private and allow space on the device for the full APK.
 
-Copy the same ISO to the Android device. Open **Drakan PC**, choose the ISO and let the app import it. Allow space for the imported copy. Choose **Play Drakan**. The app keeps the imported ISO and memory cards in its own storage.
+Open **Drakan PC (Preview)** to start the game. It reads the ISO directly from the APK and keeps memory cards in the app's storage.
 
 ## Play with touch
 
@@ -44,13 +46,27 @@ control. Tap **Lock** to acquire or release a target, and **Cycle** to switch to
 three round buttons handle attack, jump and interaction on foot, and breath, climb and dive on Arokh. Tap **More**
 beside movement for the remaining actions. You can move while holding another control with a second finger.
 Touch prompts appear in the menus. Using a game controller hides the on-screen gameplay controls until you touch the screen.
+Android uses the modern title menu for touch navigation. The Options menu includes settings for a connected controller.
+In Options, swipe up or down to scroll the settings list. Swipe left or right across the list to switch tabs, or tap a tab directly.
 
 Gameplay uses the phone's landscape aspect by default. The title artwork extends to the edges while keeping its
 original proportions in the center. Movies keep their original framing. Change **Aspect ratio** in the display
 settings if you prefer a narrower view. Vulkan defaults to PS2 internal resolution and scales the image to the display.
 
+## Install HD textures
+
+The Android builder stages your local HD texture pack in `build/final-game/android-hd/textures` when it finds a pack in `local/textures` or an existing PC play folder. Use `-TextureDirectory "/path/to/textures"` to select a different pack. The full desktop pack is too large to fit alongside the ISO in a single APK, so the builder stages it for a separate transfer.
+
+After installing the APK, close the game and copy the staged textures to the app's storage over USB.
+
+```sh
+adb push --sync build/final-game/android-hd/textures /sdcard/Android/data/org.drakanpc.game/files/
+```
+
+The game loads the replacements when you reopen it with **HD texture replacement** enabled under Display.
+
 ## Include Order of the Flame
 
-Pass `-ModDirectory "/path/to/mods"` when the directory contains your locally converted `ootf-levels.zip`. For example, use `-ModDirectory dist/DrakanPC/mods` if the pack is already installed in your local PC play folder. The private APK installs the pack on the first launch and enables it for new installs. Choose **Drakan: Order of the Flame** on the campaign picker. Keep the APK private and allow space for the installed pack in addition to the APK and ISO.
+Pass `-ModDirectory "/path/to/mods"` when the directory contains your locally converted `ootf-levels.zip`. For example, use `-ModDirectory dist/DrakanPC/mods` if the pack is already installed in your local PC play folder. The private APK installs the pack on the first launch and enables it for new installs. In **Switch Campaigns**, tap a campaign to see its cover and description, then tap **Play**. Allow space for the installed pack in addition to the APK.
 
 Keep passing `-ModDirectory` on incremental builds that should include the campaign. The app keeps existing campaign saves and activation settings when you install an update.

@@ -999,6 +999,28 @@ void testTitleSwitchCampaigns() {
     CHECK(fc.page() == TitlePage::GameChoice);
 }
 
+void testTitleTouchCampaignPreview() {
+    TitleState st = titleState();
+    st.offerGames = true;
+    st.games[0].cover = {ImageKind::LevelPreview, 90};
+    st.games[1].cover = {ImageKind::LevelPreview, 92};
+    st.games[1].description = "The first campaign.";
+    TitleConfig cfg;
+    cfg.tapToPreviewCampaigns = true;
+    TitleScreen scr(cfg);
+    scr.open();
+    auto out = scr.frame(st, {}, kVp);
+    CHECK(findImage(out.draw, ImageKind::LevelPreview, 90) != nullptr);
+    const Rect row = scr.targets()[1].rect;
+    out = scr.frame(st, pointer(row.cx(), row.cy(), true), kVp);
+    CHECK(out.actions.empty() && scr.page() == TitlePage::GameChoice);
+    CHECK(hasText(out.draw, "The first campaign.") && hasText(out.draw, "Play"));
+    CHECK(findImage(out.draw, ImageKind::LevelPreview, 92) != nullptr);
+    const Rect play = scr.targets()[2].rect;
+    out = scr.frame(st, pointer(play.cx(), play.cy(), true), kVp);
+    CHECK(out.actions.size() == 1 && out.actions[0].kind == TitleActionKind::SelectGame && out.actions[0].value == 1);
+}
+
 // Game choice (drakan_game): the card opens first when a campaign pack is installed, and again after Back on the main
 // page.
 void testTitleGameChoice() {
@@ -1575,6 +1597,7 @@ int main() {
     testTitleActions();
     testTitleGameChoice();
     testTitleSwitchCampaigns();
+    testTitleTouchCampaignPreview();
     testTitleClassicGameChoice();
     testTitleModernGameCardNoBackground();
     testTitleOptions();

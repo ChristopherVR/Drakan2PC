@@ -9,7 +9,7 @@ your PC from a disc image of your own disc; the builder does not upload your gam
 
 **[Project website & user guides](https://christophervr.github.io/Drakan2PC/)** ·
 [Install on Windows](docs/guides/install.md) · [Install on Linux](docs/guides/linux.md) ·
-[Build for Android](docs/guides/android.md) · [Controls](docs/guides/controls.md) ·
+[Build the Android preview](docs/guides/android.md) · [Controls](docs/guides/controls.md) ·
 [Troubleshooting](docs/guides/troubleshooting.md) · [Developer documentation](docs/guides/development.md)
 
 ## PC enhancements compared with PS2
@@ -133,6 +133,8 @@ See **[Install on Linux](docs/guides/linux.md)** for requirements, controls, sav
 
 ### Android preview
 
+**Android is in preview. You may encounter issues while playing.**
+
 Extract `DrakanPC-Builder.zip` from a release that lists Android support, or use a source checkout. After setting up
 the Android SDK on an x86-64 Windows or Linux PC, build a private ARM64 APK from your own PAL ISO.
 
@@ -140,8 +142,9 @@ the Android SDK on an x86-64 Windows or Linux PC, build a private ARM64 APK from
 pwsh -File scripts/buildtool/Build-LocalGame.ps1 -IsoPath "/path/to/Drakan.iso" -TargetPlatform android -WorkDir build/final-game
 ```
 
-Install `build/final-game/DrakanPC-arm64.apk` on an ARM64 device with Android 8 or later. Import the same ISO in the
-app and connect a game controller. [Android build guide](docs/guides/android.md) · [GitHub releases](https://github.com/ChristopherVR/Drakan2PC/releases)
+Install `build/final-game/DrakanPC-arm64.apk` on an ARM64 device with Android 8 or later and a Vulkan GPU. The private
+APK contains the supplied ISO. Open **Drakan PC (Preview)** to start the game with touch controls or a controller.
+[Android build guide](docs/guides/android.md) · [GitHub releases](https://github.com/ChristopherVR/Drakan2PC/releases)
 
 ### Browser
 
@@ -192,7 +195,7 @@ All bindings can be changed in F1 or in `drakan_input.ini`. Gamepads use the ori
 | --- | --- |
 | Windows x64 | Playable; D3D11 renderer, native settings and input |
 | Linux x64 | Playable software-rendered build from your ISO |
-| Android ARM64 | Preview from your PAL ISO, tested in an Android 15 emulator |
+| Android ARM64 | Preview from your PAL ISO. Launcher and campaign picker tested on a Galaxy S25 Ultra |
 | Browser (WebAssembly) | Playable from your ISO; built with WSL/Linux |
 | Recompiler tool | Built and tested by CI on Windows and Linux (no game data) |
 

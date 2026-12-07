@@ -134,6 +134,10 @@ void GSR_IMPL::scanTexDir() {
                     excluded.insert(std::strtoull(line, nullptr, 16));
             std::fclose(ef);
         }
+#if defined(__ANDROID__)
+        if (texReplace && !replIndex.empty())
+            std::fprintf(stderr, "[gsr] Indexed %zu HD textures in %s\n", replIndex.size(), texDir.c_str());
+#endif
     }
     if constexpr (kCaps.materialDetail)
         scanMaterials();

@@ -135,6 +135,7 @@ struct SettingsSchema {
     std::vector<BindingLayerView> bindings;
     int bindingSlots = 3;
     uint32_t revision = 0; // bumped by the producer whenever the values change (lets a UI drop its held values)
+    bool touchControls = false;
 
     const SettingRow* find(const std::string& key) const;
 };

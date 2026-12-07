@@ -910,6 +910,10 @@ std::unique_ptr<GsrBridge> GsrBridge::create(void* parentHwnd, GSRegisters* priv
         std::string td = drakan_cfg::getString("video", "texture_dir", nullptr, "textures");
         if (td.empty())
             td = "textures";
+#if defined(__ANDROID__)
+        if (const char* pack = std::getenv("DRAKAN_ANDROID_TEXTURE_DIR"); pack && td == "textures")
+            td = pack;
+#endif
         if (td.size() < 2 || (td[1] != ':' && td[0] != '\\' && td[0] != '/'))
             td = drakan_cfg::exeDir() + td;
         cfg.textureDir = td;

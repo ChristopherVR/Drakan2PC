@@ -587,7 +587,6 @@ elseif(EXISTS "${ROOT_MAIN_CPP}")
 endif()
 
 if(PS2X_IS_ANDROID)
-    list(APPEND RUNNER_SRC_FILES src/lib/ps2_android_runtime.cpp)
     add_library(ps2EntryRunner SHARED
         ${RUNNER_SRC_FILES}
     )
@@ -742,7 +741,7 @@ else()
     # No GS renderer (browser): the raylib window with the software GS and the portable camera / UI.
     target_sources(ps2_runtime PRIVATE src/lib/drakan_portable_camera.cpp src/lib/drakan_portable_ui.cpp)
     if(PS2X_IS_ANDROID)
-        target_sources(ps2_runtime PRIVATE src/lib/drakan_android_touch.cpp)
+        target_sources(ps2_runtime PRIVATE src/lib/drakan_android_touch.cpp src/lib/ps2_android_runtime.cpp)
         target_include_directories(ps2_runtime PRIVATE "${CMAKE_ANDROID_NDK}/sources/android/native_app_glue")
         if(TARGET drakan::gs)
             target_sources(ps2_runtime PRIVATE src/lib/drakan_window_android.cpp src/lib/gs/gs_gsr_bridge.cpp

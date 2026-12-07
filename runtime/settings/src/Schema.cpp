@@ -689,7 +689,8 @@ void controlsPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& 
     pg.title = "Controls";
     pg.description = "Control scheme, vibration, camera pitch, mouse look, keyboard movement and gamepad.";
     // First on the page, so the modern Options screen shows it right under the game's Control scheme.
-    controllerLayout(pg, c, env.caps.gamepad && c.gamepadEnabled);
+    if (!env.caps.touchControls)
+        controllerLayout(pg, c, env.caps.gamepad && c.gamepadEnabled);
     Builder b{st};
     pg.sections.push_back({"Mouse", {}});
     b.sec = &pg.sections.back();
@@ -835,10 +836,11 @@ void controlsPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& 
              {{"auto", "Automatic"}, {"native", "Native"}, {"twin_stick", "Twin-stick"}}, false,
              env.caps.gamepad && c.gamepadEnabled)
         .needs = "Needs Use gamepad.";
-    b.slider("input.gamepad.deadzone", "Stick dead zone", "Ignore small stick movements.", c.gamepadDeadzone, 0.0f,
-             0.5f, "%.2f", 0.01f, env.caps.gamepad && c.gamepadEnabled)
-        .needs = "Needs Use gamepad.";
     const bool pad = env.caps.gamepad && c.gamepadEnabled;
+    if (!env.caps.touchControls)
+        b.slider("input.gamepad.deadzone", "Stick dead zone", "Ignore small stick movements.", c.gamepadDeadzone, 0.0f,
+                 0.5f, "%.2f", 0.01f, pad)
+            .needs = "Needs Use gamepad.";
     b.choice(
          "input.gamepad.directional_attack", "Stick directional attacks",
          "When the left stick with Attack makes a special move (needs a drawn melee weapon), so the thumb stays "
@@ -864,14 +866,14 @@ void controlsPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& 
              "stick. The original Crouch button still works.",
              false, pad)
         .needs = "Needs Use gamepad.";
-    b.toggle("input.gamepad.quick_bar_stick", "Right stick browses quick items",
-             "While you hold Quick Inventory, push the right stick left or right to step through the quick items "
-             "(hold it to keep stepping). Release Quick Inventory to use the highlighted item: a weapon is drawn, "
-             "or put away when it is already in Rynn's hand, and a consumable is used. The bar then closes. While "
-             "you hold the bar, its other step and confirm buttons do nothing.",
-             false, pad)
-        .needs = "Needs Use gamepad.";
     if (!env.caps.touchControls) {
+        b.toggle("input.gamepad.quick_bar_stick", "Right stick browses quick items",
+                 "While you hold Quick Inventory, push the right stick left or right to step through the quick items "
+                 "(hold it to keep stepping). Release Quick Inventory to use the highlighted item: a weapon is drawn, "
+                 "or put away when it is already in Rynn's hand, and a consumable is used. The bar then closes. While "
+                 "you hold the bar, its other step and confirm buttons do nothing.",
+                 false, pad)
+            .needs = "Needs Use gamepad.";
         SettingRow& combo =
             b.choice("input.gamepad.debug_menu_combo", "Debug menu shortcut",
                      "Buttons to hold together for half a second to open or close the developer debug menu (Gameplay > "
@@ -942,12 +944,13 @@ void gameplayPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& 
              "Modern: Save Game and Load Game as a PC slot browser with large previews of each save. Original: the "
              "game's own slot screens. Takes effect the next time a save or load screen opens.",
              {{"modern", "Modern"}, {"native", "Original"}});
-    b.choice(
-        "general.title_menu", "Title menu",
-        "Modern: the main menu (Load Game, New Game, Options, Credits, Quit) as a PC menu over the title art. "
-        "Original: the game's own title menu; with extra campaigns installed it first shows a plain Choose your game "
-        "list in the same style (no covers, no mod pack card). Takes effect right away on the title screen.",
-        {{"modern", "Modern"}, {"native", "Original"}});
+    if (!caps.touchControls)
+        b.choice("general.title_menu", "Title menu",
+                 "Modern: the main menu (Load Game, New Game, Options, Credits, Quit) as a PC menu over the title art. "
+                 "Original: the game's own title menu; with extra campaigns installed it first shows a plain Choose "
+                 "your game "
+                 "list in the same style (no covers, no mod pack card). Takes effect right away on the title screen.",
+                 {{"modern", "Modern"}, {"native", "Original"}});
 
     b.toggle("general.show_issue_reporting", "Show Report an Issue",
              "Show the reporting shortcut in the title, pause and PC settings menus. Crash prompts remain available.");
@@ -1125,6 +1128,7 @@ std::vector<gameui::BindingLayerView> buildBindingViews(const Settings& s) {
 
 gameui::SettingsSchema buildSettingsSchema(const Settings& s, const SchemaEnv& env) {
     gameui::SettingsSchema sc;
+    sc.touchControls = env.caps.touchControls;
     sc.pages.resize(4);
     displayPage(sc.pages[0], s, env);
     audioPage(sc.pages[1], s, env);

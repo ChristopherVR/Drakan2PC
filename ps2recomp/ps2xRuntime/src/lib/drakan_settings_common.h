@@ -144,8 +144,10 @@ public:
         // From the next opening of those screens; an open one falls back to its native page.
         if (n.saveMenu != p.saveMenu)
             drakan_menu_screens::setSaveModern(n.saveMenu == dsettings::SaveMenu::Modern);
+#if !defined(__ANDROID__)
         if (n.titleMenu != p.titleMenu)
             drakan_menu_screens::chooseTitleModern(n.titleMenu == dsettings::TitleMenu::Modern);
+#endif
         issueReportingSetting().store(n.showIssueReporting);
         drakan_dual_wield::setEnabled(n.dualWield);
 #if defined(PS2X_HAVE_DRAKAN_INPUT)

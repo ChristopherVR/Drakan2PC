@@ -7,6 +7,7 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.widget.Toast;
 
 public final class GameActivity extends NativeActivity {
     @Override
@@ -14,6 +15,9 @@ public final class GameActivity extends NativeActivity {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         hideSystemBars();
+        if (savedInstanceState == null) {
+            Toast.makeText(this, "Android preview. You may encounter issues while playing.", Toast.LENGTH_LONG).show();
+        }
     }
 
     @Override

@@ -60,6 +60,15 @@ struct Driver {
         in.ui.pointerY = y;
         return frame(in);
     }
+    SettingsFrameOutput touch(float x, float y, bool down, bool press = false) {
+        SettingsInput in;
+        in.ui.touch = in.ui.pointerValid = true;
+        in.ui.leftClick = press;
+        in.ui.leftDown = down;
+        in.ui.pointerX = x;
+        in.ui.pointerY = y;
+        return frame(in);
+    }
     const SettingRow* row(const std::string& k) const { return w.schema.find(k); }
 };
 
@@ -283,6 +292,40 @@ void testScroll() {
     const TargetId f = d.pg.focus();
     d.frame(in);
     CHECK(d.pg.scroll() > 0 && d.pg.focus() == f);
+}
+
+void testTouchScrollAndTabs() {
+    Driver d("audio");
+    const Rect toggle = d.pg.valueRect("audio.enabled");
+    d.touch(toggle.cx(), toggle.cy(), true, true);
+    CHECK(d.all.empty());
+    d.touch(toggle.cx(), toggle.cy(), false);
+    CHECK(d.all.size() == 1 && d.all.back().key == "audio.enabled" && d.all.back().value == "0");
+
+    const Rect t = d.pg.valueRect("audio.volume");
+    d.touch(t.x + t.w * 0.25f, t.cy(), true, true);
+    d.touch(t.x + t.w * 0.75f, t.cy() + 4, true);
+    CHECK(d.pg.dragging() && d.all.back().value == "150" && !d.all.back().final);
+    d.touch(t.x + t.w * 0.75f, t.cy() + 4, false);
+    CHECK(!d.pg.dragging() && d.all.back().value == "150" && d.all.back().final);
+
+    const Rect list = computeFrame(d.vp).map(SettingsPages::listArea());
+    const size_t actionCount = d.all.size();
+    d.touch(list.cx(), list.cy(), true, true);
+    d.touch(list.cx() + 180, list.cy() + 10, true);
+    CHECK(d.pg.pageIndex() == 1);
+    d.touch(list.cx() + 180, list.cy() + 10, false);
+    CHECK(d.pg.pageIndex() == 0 && d.all.size() == actionCount);
+    const Rect choice = d.pg.valueRect("video.window_mode");
+    d.touch(choice.cx(), choice.cy(), true, true);
+    d.touch(choice.cx() + 5, choice.cy() - 145, true);
+    CHECK(d.pg.scroll() > 0 && d.pg.card() == SettingsCard::None);
+    d.touch(choice.cx() + 5, choice.cy() - 145, false);
+    CHECK(d.pg.pageIndex() == 0 && d.all.size() == actionCount);
+
+    d.touch(list.cx(), list.cy(), true, true);
+    d.touch(list.cx() - 180, list.cy(), false);
+    CHECK(d.pg.pageIndex() == 1);
 }
 
 // A focusable Info row (the Controls page's controller layout): the pad can step onto it, its text and help show,
@@ -615,6 +658,7 @@ int main() {
                                                   {"restart", &testRestartAndProblem},
                                                   {"pointer", &testPointer},
                                                   {"scroll", &testScroll},
+                                                  {"touch scroll and tabs", &testTouchScrollAndTabs},
                                                   {"bindings", &testBindings},
                                                   {"defaults", &testPageDefaults},
                                                   {"aspects", &testAspects},

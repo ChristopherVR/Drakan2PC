@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <utility>
 
 #include "Paint.h"
 
@@ -29,6 +30,7 @@ constexpr float kLineH = 58, kLineStep = 64, kHeadH = 52;
 constexpr float kValueW = 440, kValuePad = 24, kArrowW = 44;
 constexpr float kChipW = 190, kChipGap = 12;
 constexpr float kFooterY = 1012, kHintH = 44, kHintGlyph = 40, kHintGap = 36;
+constexpr float kTouchSlop = 18, kTouchTabDistance = 60;
 // Cards.
 constexpr float kCardW = 780, kCardPad = 44, kCardHead = 104, kCardLine = 30;
 constexpr float kCardRowH = 68, kCardRowStep = 78;
@@ -138,6 +140,7 @@ void SettingsPages::open(const std::string& pageId) {
     focus_ = hover_ = pageFocus_ = {};
     scroll_ = 0;
     drag_.reset();
+    touch_.reset();
     held_.clear();
     restartReasons_.clear();
     restartNeeded_.clear();
@@ -151,6 +154,7 @@ void SettingsPages::close() {
     open_ = false;
     card_ = SettingsCard::None;
     drag_.reset();
+    touch_.reset();
     targets_.clear();
     hints_.clear();
 }
@@ -957,7 +961,7 @@ void SettingsPages::activateCard(const Item& item, SettingsFrameOutput& out) {
         out.sound = UiSound::Confirm;
 }
 
-void SettingsPages::activate(const Item& it, SettingsFrameOutput& out, bool fromPointer, float px) {
+void SettingsPages::activate(const Item& it, SettingsFrameOutput& out, bool fromPointer, float px, bool tap) {
     switch (it.kind) {
         case Item::Category:
             enterPage(it.a, out);
@@ -1018,7 +1022,7 @@ void SettingsPages::activate(const Item& it, SettingsFrameOutput& out, bool from
                 const Rect t = valueRect(r->key);
                 const float pad = lf_.px(18);
                 if (px >= t.x - pad && px < t.right() + pad)
-                    sliderFromPointer(*r, px, out, false);
+                    sliderFromPointer(*r, px, out, tap);
             }
             break;
         default:
@@ -1245,7 +1249,7 @@ void SettingsPages::applyInput(const SettingsInput& in, SettingsFrameOutput& out
             if (it->navigable)
                 focus_ = hover_;
             const Item copy = *it;
-            activate(copy, out, true, ui.pointerX);
+            activate(copy, out, true, ui.pointerX, ui.touch);
         }
         return;
     }
@@ -1311,6 +1315,86 @@ void SettingsPages::applyInput(const SettingsInput& in, SettingsFrameOutput& out
         }
         buildTargets();
     }
+}
+
+bool SettingsPages::applyTouchInput(UiInput& ui, SettingsFrameOutput& out) {
+    ui.pointerMoved = false;
+    const bool pressed = std::exchange(ui.leftClick, false);
+    if (!ui.pointerValid || !ui.keys.empty() || (card_ == SettingsCard::KeepDisplay && now_ >= keepDeadline_)) {
+        touch_.reset();
+        ui.leftDown = false;
+        return false;
+    }
+    if (pressed) {
+        touch_ = Touch{ui.pointerX, ui.pointerY, ui.pointerY, TouchDrag::Pending, {}};
+        return true;
+    }
+    if (!touch_)
+        return false;
+    Touch& touch = *touch_;
+    const float dx = ui.pointerX - touch.x, dy = ui.pointerY - touch.y;
+    const bool page = card_ == SettingsCard::None && view_ != SettingsView::Landing;
+    if (touch.drag == TouchDrag::Pending && std::max(std::abs(dx), std::abs(dy)) >= lf_.px(kTouchSlop)) {
+        touch.drag = TouchDrag::Ignore;
+        if (std::abs(dy) > std::abs(dx)) {
+            if ((page && lf_.map(listArea()).contains(touch.x, touch.y)) ||
+                (card_ == SettingsCard::Choices && lf_.map(cardPanel()).contains(touch.x, touch.y)))
+                touch.drag = TouchDrag::Scroll;
+        } else if (page && lf_.map(pagePanel()).contains(touch.x, touch.y)) {
+            touch.drag = TouchDrag::Tabs;
+            for (const HitTarget& target : targets_) {
+                if (!target.enabled || !pointerOver(target, touch.x, touch.y))
+                    continue;
+                const Item* item = itemFor(target.id);
+                const SettingRow* row = item && item->kind == Item::Row ? rowAt(item->a, item->b) : nullptr;
+                if (row && row->kind == SettingKind::Slider) {
+                    const Rect track = valueRect(row->key);
+                    if (touch.x >= track.x - lf_.px(kTouchSlop) && touch.x < track.right() + lf_.px(kTouchSlop)) {
+                        touch.drag = TouchDrag::Slider;
+                        touch.slider = row->key;
+                        focus_ = target.id;
+                    }
+                }
+                break;
+            }
+        }
+    }
+    if (touch.drag == TouchDrag::Pending && !ui.leftDown) {
+        ui.leftClick = true;
+        ui.pointerX = touch.x;
+        ui.pointerY = touch.y;
+        touch_.reset();
+        return false;
+    }
+    switch (touch.drag) {
+        case TouchDrag::Scroll:
+            if (card_ == SettingsCard::Choices) {
+                const float step = lf_.px(kChoiceStep);
+                const int rows = static_cast<int>((touch.lastY - ui.pointerY) / step);
+                choiceScroll_ += rows;
+                touch.lastY -= rows * step;
+            } else {
+                scroll_ += (touch.lastY - ui.pointerY) / lf_.scale;
+                touch.lastY = ui.pointerY;
+            }
+            break;
+        case TouchDrag::Tabs:
+            if (!ui.leftDown && std::abs(dx) >= lf_.px(kTouchTabDistance))
+                switchTab(dx < 0 ? 1 : -1, out);
+            break;
+        case TouchDrag::Slider:
+            if (const SettingRow* row = schema_->find(touch.slider))
+                sliderFromPointer(*row, ui.pointerX, out, !ui.leftDown);
+            if (!ui.leftDown)
+                drag_.reset();
+            break;
+        default:
+            break;
+    }
+    if (!ui.leftDown)
+        touch_.reset();
+    hover_ = {};
+    return true;
 }
 
 void SettingsPages::onApplied(const SettingsFeedback& f) {
@@ -1381,10 +1465,19 @@ SettingsFrameOutput SettingsPages::frame(const SettingsSchema& schema, const Set
     const int tabBefore = tab_;
     const TargetId focusBefore = focus_;
     const SettingsCard cardBefore = card_;
-    if (card_ != SettingsCard::None)
-        applyCardInput(in, out);
-    else
-        applyInput(in, out);
+    const auto dispatch = [&](const SettingsInput& input) {
+        if (card_ != SettingsCard::None)
+            applyCardInput(input, out);
+        else
+            applyInput(input, out);
+    };
+    if (in.ui.touch) {
+        SettingsInput input = in;
+        if (!applyTouchInput(input.ui, out))
+            dispatch(input);
+    } else {
+        dispatch(in);
+    }
     if ((view_ != viewBefore || tab_ != tabBefore) && (out.sound == UiSound::None || out.sound == UiSound::Move))
         out.sound = UiSound::Page; // a tab flip (entering / leaving a page sets Confirm / Back itself)
     else if (out.sound == UiSound::None && card_ != cardBefore && card_ != SettingsCard::None)

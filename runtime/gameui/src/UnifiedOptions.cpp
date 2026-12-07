@@ -142,7 +142,7 @@ void foldGameOptions(const SettingsSchema& pc, const PauseOptionsState& o, Setti
             continue;
         SettingSection game{audio ? "Game sound" : "Game controller", {}};
         for (PauseOption opt : kAll)
-            if (gameOptionPage(opt) == pg.id)
+            if (gameOptionPage(opt) == pg.id && (!pc.touchControls || opt != PauseOption::Vibration))
                 game.rows.push_back(gameRow(opt, o));
         game.title = menuTextOrSelf(game.title);
         for (SettingRow& r : game.rows)

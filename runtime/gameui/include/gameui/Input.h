@@ -38,6 +38,7 @@ struct UiInput {
     bool rightClick = false;
     bool leftDown = false; // left button held this frame (drags: the pause menu's sliders); false = released
     float wheel = 0;       // notches, + = up
+    bool touch = false;    // the primary pointer reports finger down, move and up
     // Text entry (multiplayer menu fields): characters typed this frame (printable ASCII) and Backspace presses. Only
     // filled while the screen asked for text (MpFrameOutput::wantsText), when the glue also stops mapping letters to
     // navigation keys.

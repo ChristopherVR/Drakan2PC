@@ -19,6 +19,7 @@ NDK = "28.2.13676358"
 CMAKE = "3.22.1"
 BUILD_TOOLS = "35.0.0"
 API = 35
+CAMPAIGN_COVERS = {"d2": "d2-cover.png", "ootf": "ootf-cover.png"}
 
 
 def run(*args):
@@ -66,24 +67,32 @@ def package(work, scratch, sdk, java, iso, ootf_pack):
     llvm = sdk / "ndk" / NDK / "toolchains/llvm/prebuilt" / host / "bin"
     library = scratch / "libdrakan.so"
     run(executable(llvm, "llvm-strip"), "--strip-debug", "-o", library, work / "bin-android/libdrakan.so")
-    with iso.open("rb") as stream:
-        digest = hashlib.file_digest(stream, "sha256").hexdigest()
-    with zipfile.ZipFile(apk, "a", compression=zipfile.ZIP_STORED) as archive:
-        archive.write(library, "lib/arm64-v8a/libdrakan.so")
-        archive.write(scratch / "classes.dex", "classes.dex")
-        archive.writestr("assets/iso.sha256", digest)
-        for license_name in ("LICENSE.APACHE", "LICENSE.MIT"):
-            archive.write(
-                ROOT / "third_party" / "wgpu-native" / license_name, f"assets/licenses/wgpu-native/{license_name}"
-            )
-        if ootf_pack is not None:
-            build, revision = ootf_save_stamp(ootf_pack)
-            with ootf_pack.open("rb") as stream:
-                pack_hash = hashlib.file_digest(stream, "sha256").hexdigest()
-            archive.write(ootf_pack, "assets/ootf-levels.zip")
-            archive.writestr(
-                "assets/ootf-levels.json", json.dumps({"sha256": pack_hash, "build": build, "revision": revision})
-            )
+    # APK tooling needs ZIP32, whose offsets and sizes are unsigned. Python starts using ZIP64 at 2 GiB.
+    zipfile.ZIP64_LIMIT = (1 << 32) - 2
+    try:
+        with zipfile.ZipFile(apk, "a", compression=zipfile.ZIP_STORED, allowZip64=False) as archive:
+            archive.write(library, "lib/arm64-v8a/libdrakan.so")
+            archive.write(scratch / "classes.dex", "classes.dex")
+            for campaign, cover in CAMPAIGN_COVERS.items():
+                archive.write(ROOT / "scripts/buildtool/kit/art" / cover, f"assets/previews/campaign-{campaign}.png")
+            for license_name in ("LICENSE.APACHE", "LICENSE.MIT"):
+                archive.write(
+                    ROOT / "third_party" / "wgpu-native" / license_name, f"assets/licenses/wgpu-native/{license_name}"
+                )
+            if ootf_pack is not None:
+                build, revision = ootf_save_stamp(ootf_pack)
+                with ootf_pack.open("rb") as stream:
+                    pack_hash = hashlib.file_digest(stream, "sha256").hexdigest()
+                archive.write(ootf_pack, "assets/ootf-levels.zip")
+                archive.writestr(
+                    "assets/ootf-levels.json", json.dumps({"sha256": pack_hash, "build": build, "revision": revision})
+                )
+            # Keeping the disc stored lets the game seek directly in the APK without extracting a second copy.
+            archive.write(iso, "assets/game.iso")
+    except zipfile.LargeZipFile as error:
+        raise SystemExit(
+            "The supplied disc and optional campaign pack exceed the size of a single Android APK."
+        ) from error
     tools = sdk / "build-tools" / BUILD_TOOLS
     aligned = scratch / "aligned.apk"
     run(executable(tools, "zipalign"), "-P", "16", "-f", "4", apk, aligned)
@@ -118,6 +127,10 @@ def package(work, scratch, sdk, java, iso, ootf_pack):
         "-jar",
         signer,
         "sign",
+        "--verity-enabled",
+        "false",
+        "--v4-signing-enabled",
+        "false",
         "--ks",
         keystore,
         "--ks-pass",
@@ -133,6 +146,7 @@ def package(work, scratch, sdk, java, iso, ootf_pack):
     output = work / "DrakanPC-arm64.apk"
     signed.replace(output)
     print(f"Private Android APK: {output}", flush=True)
+    print("Android is in preview. You may encounter issues while playing.", flush=True)
 
 
 def main():

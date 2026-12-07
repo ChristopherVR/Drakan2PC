@@ -9,7 +9,7 @@
     <div class="flow-picker" role="group" aria-label="Where do you want to play?">
       <button type="button" class="flow-platform" data-platform="windows" aria-pressed="false"><strong>Windows</strong><span>Installer, native player</span></button>
       <button type="button" class="flow-platform" data-platform="linux" aria-pressed="false"><strong>Linux</strong><span>Ubuntu or Debian, native player</span></button>
-      <button type="button" class="flow-platform" data-platform="android" aria-pressed="false"><strong>Android</strong><span>ARM64 preview, controller</span></button>
+      <button type="button" class="flow-platform" data-platform="android" aria-pressed="false"><strong>Android</strong><span>ARM64 preview</span></button>
       <button type="button" class="flow-platform" data-platform="browser" aria-pressed="false"><strong>Browser</strong><span>Chrome or Edge, local files</span></button>
     </div>
 
@@ -55,13 +55,13 @@
 
     <ol class="flow-steps" data-platform="android" aria-label="Android install steps">
       <li class="flow-step"><h2>Check your disc and device</h2>
-        <p>Use your own <strong>PAL SCES-500.06</strong> ISO and an ARM64 phone or tablet with Android 8 or later. Connect a game controller to play.</p></li>
+        <p><strong>Android is in preview. You may encounter issues while playing.</strong> Use your own <strong>PAL SCES-500.06</strong> ISO and an ARM64 phone or tablet with Android 8 or later and a Vulkan GPU.</p></li>
       <li class="flow-step"><h2>Set up the builder on your PC</h2>
         <p>On an x86-64 Windows or Linux PC, extract <strong>DrakanPC-Builder.zip</strong> from a release that lists Android support, or use a source checkout. Follow the <a href="guides/android.html#set-up-the-builder">Android SDK setup steps</a>.</p></li>
       <li class="flow-step"><h2>Build and install the APK</h2>
         <p>Run <code>Build-LocalGame.ps1</code> with your PAL ISO and <code>-TargetPlatform android</code>. Install <code>DrakanPC-arm64.apk</code> on your device. <a href="guides/android.html#build-and-install-the-apk">Build and install commands</a></p></li>
-      <li class="flow-step"><h2>Import your disc and play</h2>
-        <p>Copy the same ISO to your device. Open <strong>Drakan PC</strong>, choose the ISO, and wait for the import to finish. Select <strong>Play Drakan</strong>.</p>
+      <li class="flow-step"><h2>Open the app and play</h2>
+        <p>The private APK contains your disc image. Open <strong>Drakan PC (Preview)</strong> to start the game with touch controls or a controller.</p>
         <p><a class="button" href="guides/android.html">Read the full Android guide</a></p></li>
     </ol>
 

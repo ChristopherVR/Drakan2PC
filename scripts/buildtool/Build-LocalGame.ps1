@@ -482,6 +482,11 @@ if ($SourceOnly) {
 }
 if ($androidBuild) {
     Write-BuildStep 'Compiling and packaging the Android player'
+    $androidTextures = Find-BuildTextureDirectory $RepoRoot $DistDirectory $TextureDirectory
+    if ($androidTextures) {
+        $androidTextureStage = Join-Path $WorkDir 'android-hd/textures'
+        Invoke-Checked $Python @((Join-Path $PSScriptRoot 'stage_texture_pack.py'), $androidTextures, $androidTextureStage)
+    }
     $androidArgs = @((Join-Path $PSScriptRoot 'build_android.py'), '--work-dir', $WorkDir, '--iso', $IsoPath,
         '--jobs', "$Jobs")
     if ($ModDirectory) {
@@ -489,6 +494,10 @@ if ($androidBuild) {
         $androidArgs += @('--ootf-pack', $ootfPack)
     }
     Invoke-Checked $Python $androidArgs
+    if ($androidTextures) {
+        Write-Host 'After installing the APK, copy the private HD texture pack to the device:'
+        Write-Host "adb push --sync `"$androidTextureStage`" /sdcard/Android/data/org.drakanpc.game/files/"
+    }
     Write-BuildState $WorkDir @{ status = 'done'; finished = (Get-Date).ToString('s'); error = $null }
     Complete-BuildStep
     return

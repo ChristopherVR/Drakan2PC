@@ -450,13 +450,18 @@ const Entry* findEntry(const char* section, const char* key) {
 }
 
 const std::map<std::string, std::string>& loadedValues() {
-    // Other translation units can read settings during static initialization.
-    static const auto values = [] {
+    const std::string& path = iniPath();
+    if (path.empty()) {
+        // Android's app directory arrives after the shared library's static initialization.
+        static const std::map<std::string, std::string> defaults;
+        return defaults;
+    }
+    static const auto values = [&path] {
         bool ok = false;
-        std::string text = readFile(iniPath(), ok);
+        std::string text = readFile(path, ok);
         const std::string nl = (!ok || text.find("\r\n") != std::string::npos) ? "\r\n" : "\n";
         if (complete(text, nl)) {
-            if (std::FILE* f = std::fopen(iniPath().c_str(), "wb")) {
+            if (std::FILE* f = std::fopen(path.c_str(), "wb")) {
                 std::fwrite(text.data(), 1, text.size(), f);
                 std::fclose(f);
             }
@@ -470,6 +475,12 @@ const std::map<std::string, std::string>& loadedValues() {
 } // namespace
 
 const std::string& iniPath() {
+#if defined(__ANDROID__)
+    if (!std::getenv("DRAKAN_ANDROID_DATA_DIR")) {
+        static const std::string unavailable;
+        return unavailable;
+    }
+#endif
     static std::string p = [] {
         if (const char* e = std::getenv("DRAKAN_INI"))
             if (*e)

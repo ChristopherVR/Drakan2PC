@@ -11,6 +11,8 @@ existing play folder's `textures` directory. Use `-TextureDirectory <folder>` to
 no local pack, the game uses the original textures. `Build-Drakan.ps1 -HdTextures on` generates a pack from your disc.
 The repo and release packages exclude disc-derived packs. See [Building Drakan PC](../../BUILDING.md#optional-extras-order-of-the-flame-and-hd-textures).
 
+On Android, the builder stages the local pack separately from the APK. Copy it into the app's external `files/textures` folder to use it with Vulkan. [Android HD texture setup](../guides/android.md#install-hd-textures)
+
 On Windows, the builder uses the selected Python's NumPy and Pillow packages if they import successfully. Otherwise,
 it downloads SHA-256-pinned wheels for standard x64 CPython 3.11 through 3.14. Each interpreter ABI has a separate
 private cache under `tools`, with Python 3.12 retaining `tools/hd-site`. The optional generation step runs after the

@@ -625,7 +625,8 @@ build's host libraries. The command produces the image directly from the build o
 If FUSE is unavailable, place `--appimage-extract-and-run` before the ISO argument when
 launching the image.
 
-Use `-TargetPlatform android` with `Build-LocalGame.ps1` to produce a private ARM64 APK.
+Android is in preview and you may encounter issues while playing. Use `-TargetPlatform android` with
+`Build-LocalGame.ps1` to produce a private ARM64 APK with your PAL ISO bundled inside.
 See the [Android preview guide](docs/guides/android.md) for the SDK and installation steps.
 
 Windows can build the browser player through an installed WSL Ubuntu distribution:
