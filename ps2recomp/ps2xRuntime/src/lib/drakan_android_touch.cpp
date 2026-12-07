@@ -1,5 +1,6 @@
 #include "drakan_android_touch.h"
 
+#include "drakan_lifecycle.h"
 #include "input/FrameInput.h"
 #include "gameui/Addresses.h"
 #include "settings/Bindings.h"
@@ -346,6 +347,7 @@ struct TouchState {
 
 std::mutex g_touchMutex;
 TouchState g_touch;
+bool g_ootfOpening = false; // Set and read at guest call boundaries on the EE thread.
 decltype(android_app::onInputEvent) g_previousInput = nullptr;
 decltype(android_app::onAppCmd) g_previousCommand = nullptr;
 
@@ -428,6 +430,11 @@ struct TouchDraw {
 
 void drakanAndroidInstallTouch(int width, int height) {
     auto* app = GetAndroidApp();
+    static const auto levelListener =
+        drakan_lifecycle::subscribe(drakan_lifecycle::Kind::AfterLevelLoad, [](const drakan_lifecycle::Event& event) {
+            g_ootfOpening = event.ok && event.level == "OotF 00 - Intro";
+        });
+    (void)levelListener;
     g_touch.layout = makeLayout(width, height);
     g_touch.cancel();
     g_previousInput = std::exchange(app->onInputEvent, &inputEvent);
@@ -437,7 +444,8 @@ void drakanAndroidInstallTouch(int width, int height) {
 void drakanAndroidReadTouch(FrameInput& frame, uint32_t screen, int screenId, bool gameplay, bool dragon, bool dead,
                             bool physicalPadEnabled, uint16_t specialModifier) {
     std::lock_guard lock(g_touchMutex);
-    const Mode next = screenId == int(gameui::addr::saveui::kScreenLoading) ? Mode::Loading
+    const Mode next = screenId == int(gameui::addr::saveui::kScreenLoading) || (!screen && g_ootfOpening)
+                          ? Mode::Loading
                       : screenId == int(gameui::addr::title::kScreenIntroMovie) ||
                               screenId == int(gameui::addr::title::kScreenLogoMovie)
                           ? Mode::Movie
