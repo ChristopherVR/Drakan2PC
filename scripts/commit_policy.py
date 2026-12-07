@@ -31,6 +31,12 @@ ROOT = Path(__file__).resolve().parents[1]
 # Last commit before the policy; it and its ancestors are legacy and keep their free-form subjects.
 POLICY_BASE = "8ae96142c1d9542fae6cbd733506320af7ac0d54"
 
+# The scanner setup already landed on public history with a free-form subject.
+# Keep its immutable commit in history without relaxing the policy on new commits.
+HISTORICAL_SUBJECTS = {
+    "38485e684d1640e14f01d0bdafd66857f83c2d1b": "Add defensive malware checks for files and GitHub comments",
+}
+
 RELEASE_TYPES = ("feat", "fix", "perf", "revert")
 OTHER_TYPES = ("refactor", "docs", "test", "build", "ci", "chore", "style")
 SCOPES = ("game", "editor", "save-editor", "repo")
@@ -89,6 +95,9 @@ def check_range(revision_range: str) -> int:
     for commit in commits:
         message = git("log", "-1", "--format=%B", commit)
         errors = check_message(message)
+        if errors and HISTORICAL_SUBJECTS.get(commit) == message.strip():
+            print(f"Historical commit subject retained: {commit[:10]}")
+            continue
         if errors:
             failures += 1
             print(f"{commit[:10]} {message.splitlines()[0] if message else ''}", file=sys.stderr)
