@@ -314,7 +314,7 @@ inline void tickTimeHook(uint8_t* ram, R5900Context* ctx, PS2Runtime* rt) {
     if (ctx->pc != ra || ra != 0x1433e8u || out < 0x100000u || out > PS2_RAM_SIZE - 4 || timer < 0x100000u ||
         timer > PS2_RAM_SIZE - 0x2c)
         return;
-#if defined(PS2X_HAVE_GSR)
+#if defined(PS2X_HAVE_DRAKAN_SETTINGS)
     // DRAKAN_INTRO_RENDER: a fixed time step per tick, whatever the clock measured (drakan_intro_movie.h).
     if (const double fixedStep = drakan_intro_movie::renderTickSeconds(); fixedStep > 0.0) {
         const float fixedScale = readFloat(ram, timer + 0x28);

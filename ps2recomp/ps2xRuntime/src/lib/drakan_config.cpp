@@ -130,7 +130,12 @@ constexpr Entry kEntries[] = {
     {"video", "scale", "auto",
      "internal resolution multiplier 1..8; auto follows the fitted picture height and uses 1x on Direct3D 11 "
      "shared-memory GPUs (env PS2X_GS_SCALE)"},
-    {"video", "aspect", "4:3",
+    {"video", "aspect",
+#if defined(__ANDROID__)
+     "auto",
+#else
+     "4:3",
+#endif
      "4:3 (original) | 16:9 | 21:9 | auto (= the window's shape): the 3D world gets a wider field of view, menus / "
      "movies / loading screens stay 4:3 | native | stretch (env DRAKAN_WS_ASPECT / PS2X_ASPECT)"},
     {"video", "hud_scale", "auto",
@@ -158,7 +163,12 @@ constexpr Entry kEntries[] = {
      "(env DRAKAN_DEINTERLACE)"},
     {"video", "flicker_filter", "0",
      "1 = keep the anti-flicker blend of the game (blurs the image), 0 = off (env DRAKAN_FLICKER_FILTER)"},
-    {"video", "sharp_present", "1",
+    {"video", "sharp_present",
+#if defined(__ANDROID__)
+     "0",
+#else
+     "1",
+#endif
      "1 = area-average downscale / sharp-bilinear upscale in the final blit, 0 = plain bilinear (env "
      "DRAKAN_SHARP_PRESENT)"},
     {"video", "brightness", "1.0", "brightness multiplier for the game picture (0.5 to 1.5, restart required)"},
@@ -219,7 +229,12 @@ constexpr Entry kEntries[] = {
      "far keep it (most of the cost of draw_distance); above 2 people stop at 70000 too; 0 = every object is drawn "
      "draw_distance times further out "
      "(PAL only; env DRAKAN_DRAW_DISTANCE_TAPER)"},
-    {"video", "shadow_distance", "3",
+    {"video", "shadow_distance",
+#if defined(__ANDROID__)
+     "1",
+#else
+     "3",
+#endif
      "the shadows under people and creatures fade out this many times further from the camera, 1 (original) .. 4; "
      "applied at the next level load (PAL only; env DRAKAN_SHADOW_DISTANCE)"},
     {"video", "model_lights", "4",

@@ -561,11 +561,31 @@ fn presentColor(rgb: vec3f) -> vec4f {
 }
 
 @fragment fn fs(i: FSOut) -> @location(0) vec4f {
-    let linear = textureSampleLevel(BlitSrc, SmpLin, i.uv, 0.0).rgb;
+    var uv = i.uv;
+    var viewWidth = p.a.z;
+    if (p.color.w > 0.0) {
+        let width = p.color.w;
+        let titleX = (uv.x - 0.5) / width + 0.5;
+        let sourceWidth = p.color.z;
+        uv.x = (titleX - 0.5) * sourceWidth + 0.5;
+        viewWidth *= width / sourceWidth;
+        let edge = clamp(titleX, 0.0, 1.0);
+        let distance = abs(titleX - edge);
+        if (distance > 0.0) {
+            let fade = smoothstep(0.0, (1.0 - width) / (2.0 * width), distance);
+            let edgeUv = vec2f((edge - 0.5) * (sourceWidth - 0.04 * fade) + 0.5, uv.y);
+            let offset = vec2f(0.0, 0.11) * fade;
+            let soft = (textureSampleLevel(BlitSrc, SmpLin, edgeUv - offset, 0.0).rgb +
+                        textureSampleLevel(BlitSrc, SmpLin, edgeUv, 0.0).rgb +
+                        textureSampleLevel(BlitSrc, SmpLin, edgeUv + offset, 0.0).rgb) / 3.0;
+            return presentColor(mix(soft, vec3f(0.085, 0.050, 0.034), fade));
+        }
+    }
+    let linear = textureSampleLevel(BlitSrc, SmpLin, uv, 0.0).rgb;
     if (p.m.z == 0u && p.m.x == 0u) { return presentColor(linear); }
     let src = p.a.xy;
-    var s = p.a.zw / src;
-    let pos = i.uv * src;
+    var s = vec2f(viewWidth, p.a.w) / src;
+    let pos = uv * src;
     let dim = vec2i(src);
     if (p.m.z == 0u) { s = vec2f(1.0); }
     let tx = presentTaps(pos.x, s.x);

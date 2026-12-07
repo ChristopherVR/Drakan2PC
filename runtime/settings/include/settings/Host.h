@@ -40,6 +40,7 @@ struct HostCaps {
     bool languageSelect = false; // language tree switch (always needs a restart)
     bool audioDeviceSelect = true;
     bool gamepad = true;
+    bool touchControls = false;
     bool directMouseLook = true; // false: this disc uses right-stick emulation, including after reload
     bool promptStyle = true;     // keyboard vs PS2 icons (drakan_ui)
     bool dlss =

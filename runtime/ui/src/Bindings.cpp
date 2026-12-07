@@ -143,7 +143,26 @@ Bindings Bindings::pad(PadStyle style) {
     return b;
 }
 
+Bindings Bindings::touch() {
+    Bindings bindings;
+    bindings.touch_ = true;
+    return bindings;
+}
+
 Label Bindings::primary(const std::string& action, bool menu) const {
+    if (touch_) {
+        const auto name = asciiUpper(action);
+        for (const char* dir : {"UP", "DOWN", "LEFT", "RIGHT"})
+            if (name.ends_with(dir))
+                return labelFor(dir);
+        if (menu && (name == "L1" || name == "R1"))
+            return labelFor(name == "L1" ? "LEFT" : "RIGHT");
+        Label label;
+        label.kind = Label::Pad;
+        label.cap = "Tap";
+        label.name = name == "START" ? "Pause" : name == "SELECT" ? "Inventory" : "on-screen";
+        return label;
+    }
     if (pad_ != PadStyle::None)
         return padLabel(pad_, asciiUpper(action));
     auto s = sources(action, menu);

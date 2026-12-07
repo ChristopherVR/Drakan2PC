@@ -98,5 +98,8 @@ inline void harnessSetting(const std::string&, const std::string&) {}
 void drawPortableUi(PS2Runtime& runtime, int width, int height, unsigned frameTexture);
 void drawPortableFrame(unsigned texture, unsigned width, unsigned height, float x, float y, float w, float h);
 void shutdownPortableUi();
+#if defined(__ANDROID__) && defined(PS2X_HAVE_GSR)
+void setPortableRuntime(PS2Runtime& runtime);
+#endif
 #endif
 } // namespace drakan_settings_host

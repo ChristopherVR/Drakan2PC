@@ -705,7 +705,7 @@ if(TARGET drakan::spu2)
     target_compile_definitions(ps2_runtime PRIVATE PS2X_HAVE_SPU2=1)
 endif()
 
-if(TARGET drakan::gs)
+if(TARGET drakan::gs AND NOT PS2X_IS_ANDROID)
     # The game window, the GS renderer ("gsr": Direct3D 11 or WebGPU on Windows, WebGPU on Linux), the mouse + keyboard
     # + gamepad input module and the in-game PC settings overlay (F1 / Options > "PC Settings"), shared by Windows and
     # Linux. Only the window / input host differs: Win32 (drakan_window.cpp, Raw Input) or GLFW (drakan_window_glfw.cpp,
@@ -741,10 +741,20 @@ if(TARGET drakan::gs)
 else()
     # No GS renderer (browser): the raylib window with the software GS and the portable camera / UI.
     target_sources(ps2_runtime PRIVATE src/lib/drakan_portable_camera.cpp src/lib/drakan_portable_ui.cpp)
+    if(PS2X_IS_ANDROID)
+        target_sources(ps2_runtime PRIVATE src/lib/drakan_android_touch.cpp)
+        target_include_directories(ps2_runtime PRIVATE "${CMAKE_ANDROID_NDK}/sources/android/native_app_glue")
+        if(TARGET drakan::gs)
+            target_sources(ps2_runtime PRIVATE src/lib/drakan_window_android.cpp src/lib/gs/gs_gsr_bridge.cpp
+                src/lib/drakan_dlss.cpp src/lib/drakan_scene_camera.cpp)
+            target_compile_definitions(ps2_runtime PRIVATE PS2X_HAVE_GSR=1)
+            target_link_libraries(ps2_runtime PRIVATE drakan::gs)
+        endif()
+    endif()
     target_link_libraries(ps2_runtime PRIVATE drakan::settings)
     set_property(SOURCE src/lib/drakan_input_glue.cpp src/lib/drakan_menus.cpp src/lib/drakan_portable_camera.cpp
         src/lib/drakan_overrides.cpp src/lib/drakan_pause.cpp src/lib/drakan_portable_ui.cpp src/lib/ps2_pad.cpp
-        src/lib/ps2_runtime.cpp
+        src/lib/ps2_runtime.cpp src/lib/gs/gs_gsr_bridge.cpp
         APPEND PROPERTY COMPILE_DEFINITIONS PS2X_HAVE_PORTABLE_UI=1)
 endif()
 
@@ -784,6 +794,12 @@ if(DRAKAN_CHECK_RUNTIME_SOURCES AND NOT PS2X_GENERATED_DIR)
     endif()
     target_link_libraries(drakan_runner_check PRIVATE ps2_runtime)
     add_custom_target(drakan_runtime_check DEPENDS ps2_runtime drakan_runner_check)
+    if(PS2X_IS_ANDROID AND TARGET drakan::gs)
+        add_executable(drakan_android_renderer_link_check EXCLUDE_FROM_ALL
+            "${DRAKAN_ROOT_DIR}/runtime/gs/tests/android_renderer_link.cpp")
+        target_link_libraries(drakan_android_renderer_link_check PRIVATE drakan::gs)
+        add_dependencies(drakan_runtime_check drakan_android_renderer_link_check)
+    endif()
 endif()
 
 drakan_attach_portable_gpu(ps2_runtime)

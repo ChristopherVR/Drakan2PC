@@ -85,8 +85,12 @@ class BuilderKitTests(unittest.TestCase):
         paths = [
             "docs/guides/android.md",
             "runtime/android/AndroidManifest.xml",
+            "runtime/android/GameActivity.java",
             "runtime/android/LauncherActivity.java",
+            "ps2recomp/ps2xRuntime/src/lib/drakan_android_touch.cpp",
+            "ps2recomp/ps2xRuntime/src/lib/drakan_android_touch.h",
             "scripts/buildtool/build_android.py",
+            "scripts/buildtool/install_private_mods.py",
         ]
         entries = [(path, (ROOT / path).read_bytes()) for path in paths]
         self.assertEqual(set(kit.select(entries, kit.load_guard())), set(paths))

@@ -250,6 +250,16 @@ void testRoundTrip() {
     CHECK(independent.find("video.ray_reflections")->needs.empty());
     CHECK(independent.find("video.ray_gi")->enabled);
     CHECK(applySettingChange(t, link, "video.ray_gi", "1") && t.video.rayGlobalIllumination);
+
+    auto touch = env(h);
+    touch.caps.touchControls = true;
+    const auto mobile = buildSettingsSchema(Settings{}, touch);
+    CHECK(mobile.bindings.empty());
+    CHECK(!mobile.find("video.window_mode"));
+    CHECK(!mobile.find("general.ui_prompts"));
+    CHECK(!mobile.find("input.mouse.sensitivity_x"));
+    CHECK(mobile.find("video.aspect"));
+    CHECK(mobile.find("input.gamepad.enabled"));
 }
 
 void testModernApply() {

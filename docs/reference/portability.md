@@ -40,6 +40,12 @@ host replaced ([webgpu-linux.md](../journal/2026-10-29/webgpu-linux.md)). The no
 raylib UI on Linux describe the previous path. Since phase 5 the browser runs it too
 ([webgpu-browser.md](../journal/2026-10-29/webgpu-browser.md)).
 
+Android ARM64 uses the same GS bridge and WebGPU renderer with the Vulkan backend. The native window host
+(`drakan_window_android.cpp`) swaps the Android surface on background and return while keeping the GPU device
+and guest state. It feeds physical gamepad input and the touch overlay through the portable input and menu code.
+The release check links the Android GS against the pinned wgpu-native SDK without disc-derived objects.
+[Android build guide](../guides/android.md)
+
 Linux has reached gameplay, accepted keyboard movement and pause input, written a native save
 with thumbnail into the deployed card folder, restarted, and loaded that save back into gameplay.
 The full browser game has rendered the opening movie and 3D scenes, accepted movement and pause,

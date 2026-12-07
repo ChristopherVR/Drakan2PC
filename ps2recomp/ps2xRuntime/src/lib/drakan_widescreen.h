@@ -43,7 +43,8 @@ void setSmoothHighlight(bool on);
 void attachRenderer(gsr::Renderer* gs, void* hwnd);
 // Called every presented frame by the window thread: decides wide / 4:3 and pushes aspect + HUD scale to gsr when
 // something changed.
-void hostTick();
+// With a software presenter, pass its window aspect and use the return value for its destination rectangle.
+float hostTick(float softwareWindowAspect = 0.0f);
 
 // Initial values for gsr::Config (before the renderer exists).
 void initialPresenter(float& forcedAspect, bool& stretch, float windowAspect);

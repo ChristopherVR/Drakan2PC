@@ -2852,6 +2852,12 @@ void Renderer::resizeWindow(uint32_t w, uint32_t h) {
     std::lock_guard<std::recursive_mutex> lk(m_impl->mtx);
     m_impl->backend->resize(w, h);
 }
+#if defined(__ANDROID__)
+bool Renderer::setAndroidWindow(void* window, uint32_t w, uint32_t h) {
+    std::lock_guard<std::recursive_mutex> lk(m_impl->mtx);
+    return m_impl->backend->setAndroidWindow(window, w, h);
+}
+#endif
 
 } // namespace gsr
 

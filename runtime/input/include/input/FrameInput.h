@@ -35,6 +35,9 @@ struct GamepadState {
     bool connected = false;
     uint16_t buttons = 0;                 // DualShock mask (active high), already translated from XInput
     float lx = 0, ly = 0, rx = 0, ry = 0; // -1..1, +y = up (deadzone already applied)
+    bool touchscreen = false;
+
+    bool enabled(bool physicalEnabled) const { return connected && (physicalEnabled || touchscreen); }
 };
 
 struct FrameInput {

@@ -758,7 +758,7 @@ void hookSaveCtor(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 // ---------------------------------------------------------------------------------------------------------------
 void requestQuit(PS2Runtime* rt) {
     std::fprintf(stderr, "[menus] title menu Quit confirmed: closing the game\n");
-#if defined(PS2X_HAVE_GSR)
+#if defined(PS2X_HAVE_GSR) && !defined(__ANDROID__)
     drakan_win::requestClose();
 #else
     rt->requestStop();

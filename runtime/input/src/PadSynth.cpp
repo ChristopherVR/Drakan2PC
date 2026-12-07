@@ -183,7 +183,7 @@ PadSample synthesizePad(const Config& cfg, const FrameInput& in, const std::vect
     uint8_t brx = encodeStickLinear(rx), bry = encodeStickLinear(ry);
 
     // --- XInput pad merges in: buttons OR, a deflected stick overrides the synthesized one (real-pad encoding)
-    const bool pad = cfg.gamepadEnabled && in.gamepad.connected;
+    const bool pad = in.gamepad.enabled(cfg.gamepadEnabled);
     const uint16_t padButtons = pad ? in.gamepad.buttons : 0;
     bool padDirectional = false;
     if (pad) {
@@ -193,8 +193,9 @@ PadSample synthesizePad(const Config& cfg, const FrameInput& in, const std::vect
             bly = encodeStickRaw(-in.gamepad.ly);
         }
         if (in.gamepad.rx != 0 || in.gamepad.ry != 0) {
-            brx = encodeStickRaw(in.gamepad.rx);
-            bry = encodeStickRaw(-in.gamepad.ry);
+            const auto encodeLook = in.gamepad.touchscreen ? encodeStickLinear : encodeStickRaw;
+            brx = encodeLook(in.gamepad.rx);
+            bry = encodeLook(-in.gamepad.ry);
         }
         // L3: the scheme's Crouch, so a crouch or a moving dodge never takes the thumb off the left stick.
         if (cfg.padStickCrouch && scheme.crouch && !menuActive && (padButtons & Pad::L3))

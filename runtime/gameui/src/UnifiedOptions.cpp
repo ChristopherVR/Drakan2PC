@@ -69,7 +69,7 @@ SettingRow gameRow(PauseOption o, const PauseOptionsState& st) {
         case PauseOption::Scheme:
             r.kind = SettingKind::Choice;
             r.label = "Control scheme";
-            r.help = "The game's controller layout A, B or C (the buttons the gamepad and the key bindings map to).";
+            r.help = "Choose which buttons the game's control schemes use.";
             r.choices = {{"0", "A", true}, {"1", "B", true}, {"2", "C", true}};
             r.current = v >= 0 && v <= 2 ? v : -1;
             r.currentLabel = r.current >= 0 ? r.choices[static_cast<size_t>(r.current)].label : std::string();
@@ -156,9 +156,6 @@ void foldGameOptions(const SettingsSchema& pc, const PauseOptionsState& o, Setti
                 for (SettingRow& r : s.rows)
                     if (r.key == "audio.volume")
                         r.label = menuText("Output volume");
-        } else {
-            pg.description = "The game's control scheme, vibration and pitch, mouse look, keyboard movement and the "
-                             "gamepad.";
         }
     }
 }

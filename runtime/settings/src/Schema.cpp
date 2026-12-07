@@ -121,12 +121,14 @@ void displayPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& e
     const MonitorInfo& mon = env.monitor;
     pg.id = "display";
     pg.title = "Display";
-    pg.description = "Window and resolution, frame rate, presentation, textures, ray tracing and NVIDIA DLSS.";
+    pg.description = caps.touchControls ? "Aspect ratio, frame rate, presentation and textures."
+                                        : "Window and resolution, frame rate, presentation, textures, ray tracing and "
+                                          "NVIDIA DLSS.";
     Builder b{st};
 
-    pg.sections.push_back({"Window and output", {}});
+    pg.sections.push_back({caps.touchControls ? "Screen" : "Window and output", {}});
     b.sec = &pg.sections.back();
-    {
+    if (!caps.touchControls) {
         SettingRow& r = b.choice(
             "video.window_mode", "Window mode",
             "Windowed, borderless fullscreen (recommended) or exclusive fullscreen. Alt+Enter and "
@@ -142,7 +144,7 @@ void displayPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& e
                  "Vulkan (it falls back to the automatic choice when Vulkan cannot start). Direct3D 11 adds NVIDIA "
                  "DLSS, DLSS ray reconstruction and hardware (DXR) ray tracing. Takes effect after a restart.",
                  {{"webgpu", "WebGPU (default)"}, {"vulkan", "Vulkan"}, {"d3d11", "Direct3D 11"}}, true);
-    {
+    if (!caps.touchControls) {
         const bool windowed = v.windowMode == WindowMode::Windowed;
         SettingRow& r = b.row(kKeyWindowSize, SettingKind::Choice, windowed ? "Window size" : "Output resolution",
                               windowed ? "Size of the game window in pixels. Applied immediately; you can also drag "
@@ -173,7 +175,7 @@ void displayPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& e
         Builder::select(r);
         r.confirm = true;
     }
-    if (v.windowMode == WindowMode::Windowed) {
+    if (!caps.touchControls && v.windowMode == WindowMode::Windowed) {
         SettingRow& r = b.row(kKeyWindowCustom, SettingKind::Size, "Custom window size",
                               "Any size between 640x480 and the monitor size.", false, true);
         r.scope = SettingScope::OverlayOnly;
@@ -685,7 +687,7 @@ void controlsPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& 
     const ControlSettings& c = st.controls;
     pg.id = "controls";
     pg.title = "Controls";
-    pg.description = "Mouse look, sensitivity and combat, keyboard movement and the gamepad.";
+    pg.description = "Control scheme, vibration, camera pitch, mouse look, keyboard movement and gamepad.";
     // First on the page, so the modern Options screen shows it right under the game's Control scheme.
     controllerLayout(pg, c, env.caps.gamepad && c.gamepadEnabled);
     Builder b{st};
@@ -822,8 +824,10 @@ void controlsPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& 
 
     pg.sections.push_back({"Gamepad", {}});
     b.sec = &pg.sections.back();
-    b.toggle("input.gamepad.enabled", "Use gamepad", "Merge an XInput pad with keyboard and mouse.", false,
-             env.caps.gamepad);
+    b.toggle("input.gamepad.enabled", "Use gamepad",
+             env.caps.touchControls ? "Use a connected controller alongside the touch controls."
+                                    : "Merge an XInput pad with keyboard and mouse.",
+             false, env.caps.gamepad);
     b.choice("input.gamepad.layout", "On-foot stick layout",
              "Twin-stick: left stick moves and strafes, right stick turns Rynn and looks up or down. "
              "Turning uses the Camera follow setting. Automatic uses twin-stick in Order of the Flame and the "
@@ -867,15 +871,17 @@ void controlsPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& 
              "you hold the bar, its other step and confirm buttons do nothing.",
              false, pad)
         .needs = "Needs Use gamepad.";
-    SettingRow& combo =
-        b.choice("input.gamepad.debug_menu_combo", "Debug menu shortcut",
-                 "Buttons to hold together for half a second to open or close the developer debug menu (Gameplay > "
-                 "Developer must be on).",
-                 {{"L3+R3", "L3 + R3 (both stick clicks)"}, {"SELECT+R3", "Select + R3"}, {"NONE", "Off"}}, false,
-                 env.caps.gamepad && c.gamepadEnabled && !env.caps.unavailableSettings.contains("general.debug_menu"));
-    combo.needs = "Needs Use gamepad and the developer debug menu.";
-    if (combo.current < 0)
-        combo.currentLabel = c.debugMenuCombo; // a custom combination from drakan_input.ini
+    if (!env.caps.touchControls) {
+        SettingRow& combo =
+            b.choice("input.gamepad.debug_menu_combo", "Debug menu shortcut",
+                     "Buttons to hold together for half a second to open or close the developer debug menu (Gameplay > "
+                     "Developer must be on).",
+                     {{"L3+R3", "L3 + R3 (both stick clicks)"}, {"SELECT+R3", "Select + R3"}, {"NONE", "Off"}}, false,
+                     pad && !env.caps.unavailableSettings.contains("general.debug_menu"));
+        combo.needs = "Needs Use gamepad and the developer debug menu.";
+        if (combo.current < 0)
+            combo.currentLabel = c.debugMenuCombo; // a custom combination from drakan_input.ini
+    }
 }
 
 void gameplayPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& env) {
@@ -891,19 +897,22 @@ void gameplayPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& 
     b.sec = &pg.sections.back();
     b.toggle("general.skip_memcard_warning", "Skip memory card warning",
              "Dismiss the start-up memory card message automatically. Saves are written to a folder next to the game.");
-    b.toggle("general.skip_intro_videos", "Skip intro videos",
-             "Skip the startup logo movie. New Game intros play as usual. Press Esc to skip the logo or a New Game "
-             "intro during playback. Takes effect after a restart.",
+    b.toggle("general.skip_intro_videos", "Skip startup logo",
+             caps.touchControls ? "Skip the startup logo movie. New Game intros still play. Tap Skip during "
+                                  "playback to skip a movie. Takes effect after a restart."
+                                : "Skip the startup logo movie. New Game intros still play. Press Esc during playback "
+                                  "to skip a movie. Takes effect after a restart.",
              true);
-    b.choice("general.ui_prompts", "Button prompts",
-             "Which buttons the game shows in its text, help pictures and menus. Keyboard and mouse follows your key "
-             "bindings. Xbox and PlayStation 5 show that controller's buttons (A, B, X, Y or the PlayStation "
-             "symbols), and PlayStation 2 keeps the game's original pictures. Takes effect after a restart.",
-             {{"keyboard", "Keyboard and mouse"},
-              {"xbox", "Xbox icons"},
-              {"ps5", "PlayStation 5 icons"},
-              {"ps2", "PlayStation 2 icons (original)"}},
-             true, caps.promptStyle);
+    if (!caps.touchControls)
+        b.choice("general.ui_prompts", "Button prompts",
+                 "Which buttons the game shows in its text, help pictures and menus. Keyboard and mouse follows your "
+                 "key bindings. Xbox and PlayStation 5 show that controller's buttons (A, B, X, Y or the PlayStation "
+                 "symbols), and PlayStation 2 keeps the game's original pictures. Takes effect after a restart.",
+                 {{"keyboard", "Keyboard and mouse"},
+                  {"xbox", "Xbox icons"},
+                  {"ps5", "PlayStation 5 icons"},
+                  {"ps2", "PlayStation 2 icons (original)"}},
+                 true, caps.promptStyle);
     {
         SettingRow& r = b.choice("general.language", "Language",
                                  "Text, voices and menus come from the matching disc language tree. Takes effect "
@@ -917,13 +926,15 @@ void gameplayPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& 
                                  true, caps.languageSelect);
         r.currentLabel = r.current >= 0 ? r.choices[static_cast<size_t>(r.current)].label : std::string("English");
     }
-    b.choice("general.inventory_screen", "Inventory screen",
-             "Modern: the Tab inventory as a full-screen PC menu over the live world (mouse, keyboard and gamepad). "
-             "Original: the game's own screen. The I strip and the M map keep their views. Takes effect the next time "
-             "the inventory opens.",
-             {{"modern", "Modern"}, {"native", "Original"}});
+    if (!caps.touchControls)
+        b.choice(
+            "general.inventory_screen", "Inventory screen",
+            "Modern: the Tab inventory as a full-screen PC menu over the live world (mouse, keyboard and gamepad). "
+            "Original: the game's own screen. The I strip and the M map keep their views. Takes effect the next "
+            "time the inventory opens.",
+            {{"modern", "Modern"}, {"native", "Original"}});
     b.choice("general.pause_menu", "Pause menu",
-             "Modern: the Esc menu as a PC menu over the dimmed world, with your location, objectives and health "
+             "Modern: shows your location, objectives and health over the dimmed world "
              "(Save, Load, Options and Quit still open the game's own screens). Original: the game's own pause menu. "
              "Takes effect the next time the game is paused.",
              {{"modern", "Modern"}, {"native", "Original"}});
@@ -950,11 +961,9 @@ void gameplayPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& 
              "weapon back in inventory when play resumes.");
     b.choice(
         "input.mouse.bow_aim", "Bow combat",
-        "Order of the Flame (default): hold the left mouse button to draw the bow and aim; a crosshair shows where the "
-        "arrow will go and letting go shoots. Rynn can walk, strafe and back away the whole time. The alternate "
-        "attack opens the zoomed sight with a crosshair, where she can still move, jump and shoot. Shots in the air "
-        "keep the jump going. Original: the PlayStation 2 game's own bow (click to shoot), built around its zoomed "
-        "sight. Modern: the same hold to aim, without the Order of the Flame first-person sight handling.",
+        "Order of the Flame (default): hold Attack to draw and aim, then release to shoot. Rynn can move and jump "
+        "while aiming. Alternate Attack opens the zoomed sight. Original: press Attack to shoot, using the original "
+        "zoomed sight. Modern: hold to aim with the original zoomed sight.",
         {{"ootf", "Order of the Flame"}, {"native", "Original (PS2)"}, {"modern", "Modern (hold to aim)"}});
 
     pg.sections.push_back({"Performance", {}});
@@ -994,15 +1003,18 @@ void gameplayPage(gameui::SettingPage& pg, const Settings& st, const SchemaEnv& 
             r.needs = caps.vertexProcessingStatus;
     }
 
-    pg.sections.push_back({"Developer", {}});
-    b.sec = &pg.sections.back();
-    b.toggle("general.debug_menu", "Developer debug menu",
-             "The game's own debug menu, left in the disc by its developers: cheats (invincible, fly, level up, "
-             "spells, health), teleport, and render and profiling switches. F3 opens and closes it during play; Up / "
-             "Down pick an option, Left / Right change it, Enter runs it, PgUp / PgDn turn the page. Changes made "
-             "there can break a game in progress, so save first.");
-    b.toggle("general.ootf_debug_gold", "Allow Increase Gold in Order of the Flame",
-             "Enable the Increase Gold command in the developer debug menu for Order of the Flame.");
+    if (!caps.touchControls) {
+        pg.sections.push_back({"Developer", {}});
+        b.sec = &pg.sections.back();
+        b.toggle(
+            "general.debug_menu", "Developer debug menu",
+            "The game's own debug menu, left in the disc by its developers: cheats (invincible, fly, level up, "
+            "spells, health), teleport, and render and profiling switches. F3 opens and closes it during play; Up / "
+            "Down pick an option, Left / Right change it, Enter runs it, PgUp / PgDn turn the page. Changes made "
+            "there can break a game in progress, so save first.");
+        b.toggle("general.ootf_debug_gold", "Allow Increase Gold in Order of the Flame",
+                 "Enable the Increase Gold command in the developer debug menu for Order of the Flame.");
+    }
 
     pg.sections.push_back({"Subtitles", {}});
     b.sec = &pg.sections.back();
@@ -1120,7 +1132,16 @@ gameui::SettingsSchema buildSettingsSchema(const Settings& s, const SchemaEnv& e
     gameplayPage(sc.pages[3], s, env);
     if (env.mods)
         sc.pages.push_back(buildModsPage(*env.mods));
-    sc.bindings = buildBindingViews(s);
+    if (env.caps.touchControls) {
+        auto& controls = sc.pages[2];
+        controls.description = "Drag the left control to move. Swipe the right side to look. Hold Crouch by movement. "
+                               "Tap Lock to target and Cycle to switch targets.";
+        std::erase_if(controls.sections, [](const auto& section) {
+            return section.title == "Mouse" || section.title == "Keyboard movement" || section.title == "Arokh";
+        });
+    } else {
+        sc.bindings = buildBindingViews(s);
+    }
     for (auto& layer : sc.bindings) {
         for (auto& group : layer.groups)
             std::erase_if(group.actions,

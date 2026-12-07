@@ -20,7 +20,7 @@ void drakanConfigureAndroidData() {
     setenv("DRAKAN_MEMCARD_DIR", card.c_str(), 1);
     setenv("DRAKAN_SKIP_INTRO_VIDEOS", "1", 0);
     setenv("DRAKAN_SKIP_MEMCARD_WARNING", "1", 0);
-    setenv("DRAKAN_TITLE_MENU", "modern", 0);
+    setenv("DRAKAN_PAUSE_UNFOCUSED", "1", 0);
     setenv("TMPDIR", cache.c_str(), 1);
 }
 #endif

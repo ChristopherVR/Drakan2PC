@@ -32,7 +32,7 @@
 #include "drakan_save_pages_policy.h"
 #include "drakan_alwarren_flames.h"
 #include "drakan_lifecycle.h"
-#if defined(PS2X_HAVE_GSR) // compiled with the GS renderer only
+#if defined(PS2X_HAVE_DRAKAN_SETTINGS)
 #include "drakan_ghost.h"
 #include "drakan_intro_movie.h"
 #include "drakan_arena.h"
@@ -360,7 +360,7 @@ TabGridPlace g_tabGrid;
 
 // The multiplayer arena world mode (drakan_arena): no saving or loading, an empty journal.
 inline bool arenaWorldMode() {
-#if defined(PS2X_HAVE_GSR)
+#if defined(PS2X_HAVE_DRAKAN_SETTINGS)
     return drakan_arena::active();
 #else
     return false;
@@ -369,7 +369,7 @@ inline bool arenaWorldMode() {
 
 // In a multiplayer session (a PvP arena or a co-op match): the inventory's Journal is disabled in both menus.
 inline bool multiplayerSessionActive() {
-#if defined(PS2X_HAVE_GSR)
+#if defined(PS2X_HAVE_DRAKAN_SETTINGS)
     return arenaWorldMode() || drakan_netplay::coopMatch();
 #else
     return false;
@@ -501,6 +501,29 @@ void hookInventorySelect(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     g_origInventorySelect(rdram, c, rt);
 }
 
+void installNativeInventoryInteractionHooks(PS2Runtime& rt) {
+    installMapMouseHooks(rt);
+    installInventoryContentHooks(rt);
+    module().menuMouseRw().setMapStateQuery([](IGuest& guest, uint32_t record, int& state) {
+        return static_cast<RecompGuest&>(guest).mapMarkerState(record, state);
+    });
+    g_origInventoryGrid = rt.lookupFunction(0x437170u);
+    g_origInventoryCategory = rt.lookupFunction(0x42b308u);
+    g_origInventoryBorder = rt.lookupFunction(0x2c8ff8u);
+    g_origInventoryMaterial = rt.lookupFunction(0x42a4b0u);
+    if (g_origInventoryBorder)
+        rt.replaceFunction(0x2c8ff8u, &hookInventoryBorder);
+    if (g_origInventoryMaterial)
+        rt.replaceFunction(0x42a4b0u, &hookInventoryMaterial);
+    if (g_origInventoryCategory)
+        rt.replaceFunction(0x42b308u, &hookInventoryCategory);
+    g_origInventorySelect = rt.lookupFunction(0x33eaf8u);
+    if (g_origInventoryGrid && g_origInventorySelect) {
+        rt.replaceFunction(0x437170u, &hookInventoryGrid);
+        rt.replaceFunction(0x33eaf8u, &hookInventorySelect);
+    }
+}
+
 void hookPadInit(uint8_t*, R5900Context* c, PS2Runtime*) {
     ret(c, 1);
 }
@@ -588,7 +611,7 @@ void hookPadRead(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
             ilog("[quick-inventory] frame=%d native pad overlay %04x -> %04x\n", input.frameNo(), last, bits);
         last = bits;
     }
-#if defined(PS2X_HAVE_GSR)
+#if defined(PS2X_HAVE_DRAKAN_SETTINGS)
     // A multiplayer match launched from the title menu skips the New Game intro cut scene with START taps until the
     // match level is loaded (drakan_netplay::launchTaps, docs/reference/netcode.md "Multiplayer menu").
     // The taps: during the intro movie screen (0x1d), then, once the cut scene level behind it has been playing for 6
@@ -625,7 +648,7 @@ void hookPadRead(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
             s[3] &= static_cast<uint8_t>(~(0x40u));     // CROSS 0x40
         }
     }
-#if defined(PS2X_HAVE_GSR)
+#if defined(PS2X_HAVE_DRAKAN_SETTINGS)
     if (port == 0)
         drakan_intro_movie::padTick(s, module().frame().keyPressed[0x01]);
 #endif
@@ -685,7 +708,7 @@ void quickSlotsTick(RecompGuest& g, int scr, bool gameplay) {
             (b.src == Binding::Mouse && (f.mousePressed & b.code)))
             slot = int(b.value);
     }
-#if defined(PS2X_HAVE_GSR)
+#if defined(PS2X_HAVE_DRAKAN_SETTINGS)
     if (!slot && drakan_arena::takeQuickSlot())
         slot = 1;
 #endif
@@ -1024,6 +1047,43 @@ bool inputGameplay(RecompGuest& guest, uint8_t* ram, int upcoming) {
            ((g_lookFrame.load() > 0 && upcoming - g_lookFrame.load() <= 3) || module().controlledDragon(guest));
 }
 
+void debugOpenShop(IGuest& g, R5900Context* c, bool ready) {
+    static const char* shopList = std::getenv("DRAKAN_DEBUG_OPEN_SHOP");
+    const int shopRequest = shopList && *shopList ? std::atoi(shopList) : 0;
+    if (shopRequest > 0 && ready && g.read32(0x4fbafcu) == 0) {
+        const int wanted = shopRequest;
+        const char* next = std::strchr(shopList, ',');
+        shopList = next ? next + 1 : nullptr;
+        const auto ok = [](uint32_t a) { return a >= 0x100000u && a < PS2_RAM_SIZE - 0x100u && (a & 3u) == 0; };
+        const uint32_t G = g.read32(drakan_layout::kEngineContextPtr), base = ok(G) ? g.read32(G + 0x7c) : 0,
+                       db = ok(G) ? g.read32(G + 0x320) : 0;
+        const uint32_t handles = ok(G) ? std::min<uint32_t>(g.read32(G + 0x84) + 1, 8192) : 0;
+        uint32_t chosen = 0;
+        int found = 0;
+        for (uint32_t h = 1; ok(base) && ok(db) && h <= handles; ++h) {
+            const uint32_t e = g.read32(base + (h - 1) * 8);
+            const uint32_t idx = ok(e) ? g.read16(e + 0x10) : 0xffffu;
+            if (idx == 0xffffu || idx > g.read32(db + 0x10) || g.read32(g.read32(db + 8) + idx * 0x24 + 8) != 0x100acu)
+                continue;
+            const uint32_t holder = g.read32(e + 0xfc), obj = ok(holder) ? g.read32(holder + 0x10) : 0;
+            if (!ok(obj) || g.read32(obj + 0x48) != e)
+                continue;
+            ++found;
+            ilog("[in] debug shop %d: handle=%u entity=%x shop=%x stock=%u npc=%u enabled=%u\n", found, h, e, obj,
+                 g.read32(obj + 0x1c), g.read16(obj + 0x44), g.read32(obj + 4));
+            if (found == wanted)
+                chosen = obj;
+        }
+        if (chosen) {
+            ilog("[in] debug shop: opening shop %d (%x)\n", wanted, chosen);
+            SET_GPR_U32(c, 4, 0);
+            SET_GPR_U32(c, 5, chosen);
+            c->pc = 0x33be50u; // returns to PadMgr_Update's caller
+        } else
+            ilog("[in] debug shop: %d shop(s) in this level, none opened\n", found);
+    }
+}
+
 void hookPadMgrUpdate(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     // Settings overlay open: hold the game at this frame boundary (nothing is mid-frame). The host thread keeps
     // presenting the last image plus the overlay; the frame that was about to start runs normally after the menu
@@ -1073,7 +1133,7 @@ void hookPadMgrUpdate(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         // The modern pause menu's "Quit to Title" answers the same box Yes and wants the title: suppressed once.
         const bool toTitle = g_lastScreen == 1 && g_pauseQuitToTitle.exchange(false) &&
                              std::chrono::steady_clock::now() - g_pauseQuitToTitleAt < std::chrono::seconds(30);
-#if defined(PS2X_HAVE_GSR)
+#if defined(PS2X_HAVE_DRAKAN_SETTINGS)
         // Confirmed manual Quit to Title ends the listen server too. Automated results/loss returns keep their
         // session/error until the title lobby consumes it; Cancel and opening the pause menu never leave.
         if (drakan_netplay::policy::leaveAfterTitle(g_lastScreen, scr, drakan_netplay::returnToTitleRequested()))
@@ -1144,7 +1204,7 @@ void hookPadMgrUpdate(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     RecompGuest g(rdram, c, rt);
     if constexpr (drakan_region::supports(drakan_region::Feature::DebugMenu))
         drakan_debug_menu::beforePadMgr(g, m, drakan_settings_host::isOpen());
-#if defined(PS2X_HAVE_GSR)
+#if defined(PS2X_HAVE_DRAKAN_SETTINGS)
     drakan_ghost::beforePadMgr(g, m);
     drakan_netplay::beforePadMgr(rdram);
     drakan_coop::beforePadMgr(g, rdram);
@@ -1172,7 +1232,7 @@ void hookPadMgrUpdate(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     const auto breathCallbacks = (g_skipBits & 8) ? std::vector<GuestCall>{} : m.afterPadMgrUpdate(g);
     if constexpr (drakan_region::supports(drakan_region::Feature::DebugMenu))
         drakan_debug_menu::afterPadMgr(g);
-#if defined(PS2X_HAVE_GSR)
+#if defined(PS2X_HAVE_DRAKAN_SETTINGS)
     drakan_world::sample(rdram, drakan_settings_host::isOpen());
 #endif
     drakan_combat_audit::sample(g, m, ilog, upcoming, scr, g_dragon.load());
@@ -1237,7 +1297,7 @@ void hookPadMgrUpdate(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
             const std::string base = std::string(dir ? dir : ".") + "/";
             // The renderer's copy of the next presented image stays valid when the window is hidden or covered;
             // the desktop BMP is kept for older tools.
-#if defined(PS2X_HAVE_GSR)
+#if defined(PS2X_HAVE_DRAKAN_SETTINGS)
             gsr::requestWindowShot(base + sh + ".png");
 #endif
             // The desktop BMP copies the screen where the window is: with DRAKAN_NO_ACTIVATE (window kept in the
@@ -1264,7 +1324,7 @@ void hookPadMgrUpdate(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
             } else
                 dumpState(g, d.c_str());
         }
-#if defined(PS2X_HAVE_GSR)
+#if defined(PS2X_HAVE_DRAKAN_SETTINGS)
         for (const ScriptPlace& p : ev.places)
             drakan_playtest::requestPlace(p.pos, p.yaw, p.hasYaw);
 #endif
@@ -1338,40 +1398,7 @@ void hookPadMgrUpdate(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         ilog("[in] debug gold: %d\n", debugGold);
         debugGold = -1;
     }
-    static const char* shopList = std::getenv("DRAKAN_DEBUG_OPEN_SHOP");
-    const int shopRequest = shopList && *shopList ? std::atoi(shopList) : 0;
-    if (shopRequest > 0 && gameplay && scr < 0 && g_playRun > 150 && g.read32(0x4fbafcu) == 0) {
-        const int wanted = shopRequest;
-        const char* next = std::strchr(shopList, ',');
-        shopList = next ? next + 1 : nullptr;
-        const auto ok = [](uint32_t a) { return a >= 0x100000u && a < PS2_RAM_SIZE - 0x100u && (a & 3u) == 0; };
-        const uint32_t G = g.read32(drakan_layout::kEngineContextPtr), base = ok(G) ? g.read32(G + 0x7c) : 0,
-                       db = ok(G) ? g.read32(G + 0x320) : 0;
-        const uint32_t handles = ok(G) ? std::min<uint32_t>(g.read32(G + 0x84) + 1, 8192) : 0;
-        uint32_t chosen = 0;
-        int found = 0;
-        for (uint32_t h = 1; ok(base) && ok(db) && h <= handles; ++h) {
-            const uint32_t e = g.read32(base + (h - 1) * 8);
-            const uint32_t idx = ok(e) ? g.read16(e + 0x10) : 0xffffu;
-            if (idx == 0xffffu || idx > g.read32(db + 0x10) || g.read32(g.read32(db + 8) + idx * 0x24 + 8) != 0x100acu)
-                continue;
-            const uint32_t holder = g.read32(e + 0xfc), obj = ok(holder) ? g.read32(holder + 0x10) : 0;
-            if (!ok(obj) || g.read32(obj + 0x48) != e)
-                continue;
-            ++found;
-            ilog("[in] debug shop %d: handle=%u entity=%x shop=%x stock=%u npc=%u enabled=%u\n", found, h, e, obj,
-                 g.read32(obj + 0x1c), g.read16(obj + 0x44), g.read32(obj + 4));
-            if (found == wanted)
-                chosen = obj;
-        }
-        if (chosen) {
-            ilog("[in] debug shop: opening shop %d (%x)\n", wanted, chosen);
-            SET_GPR_U32(c, 4, 0);
-            SET_GPR_U32(c, 5, chosen);
-            c->pc = 0x33be50u; // returns to PadMgr_Update's caller
-        } else
-            ilog("[in] debug shop: %d shop(s) in this level, none opened\n", found);
-    }
+    debugOpenShop(g, c, gameplay && scr < 0 && g_playRun > 150);
     drakan_guest::runCurrentSequence(rdram, *c, *rt, breathCallbacks);
 }
 
@@ -1586,7 +1613,7 @@ void hookBowAttackReset(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 // FUN_0032cf30 (f12..f14 blend/start/rate, a0 = player, a1 = motion, a2 = channel): the player's motion setter.
 // The bow channel override applies to attack start's first archer-clip call (return 0x301b7c).
 void hookPlayerMotion(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
-#if defined(PS2X_HAVE_GSR)
+#if defined(PS2X_HAVE_DRAKAN_SETTINGS)
     if (c->pc == 0x32cf30u)
         drakan_crystals::selectUseMotion(rdram, *c);
 #endif
@@ -1775,7 +1802,7 @@ bool titleModern() {
     const std::string explicitMode = drakan_cfg::getString("general", "title_menu", "DRAKAN_TITLE_MENU", "");
     if (!explicitMode.empty())
         return modernMode(g_title, "title_menu", "DRAKAN_TITLE_MENU");
-#if defined(PS2X_HAVE_GSR)
+#if defined(PS2X_HAVE_DRAKAN_SETTINGS)
     if (drakan_settings_host::modsNoticeWanted())
         return true;
 #endif
@@ -1986,33 +2013,14 @@ void drakanInstallInput(PS2Runtime& rt) {
         rt.replaceFunction(0x2c94a8u, &hookTabDialogFrame);
     installPauseScreenHooks(rt);
     installMenuScreenHooks(rt);
-    installMapMouseHooks(rt);
-    installInventoryContentHooks(rt);
-    module().menuMouseRw().setMapStateQuery([](IGuest& guest, uint32_t record, int& state) {
-        return static_cast<RecompGuest&>(guest).mapMarkerState(record, state);
-    });
-    g_origInventoryGrid = rt.lookupFunction(0x437170u);
-    g_origInventoryCategory = rt.lookupFunction(0x42b308u);
-    g_origInventoryBorder = rt.lookupFunction(0x2c8ff8u);
-    g_origInventoryMaterial = rt.lookupFunction(0x42a4b0u);
-    if (g_origInventoryBorder)
-        rt.replaceFunction(0x2c8ff8u, &hookInventoryBorder);
-    if (g_origInventoryMaterial)
-        rt.replaceFunction(0x42a4b0u, &hookInventoryMaterial);
-    if (g_origInventoryCategory)
-        rt.replaceFunction(0x42b308u, &hookInventoryCategory);
-    g_origInventorySelect = rt.lookupFunction(0x33eaf8u);
-    if (g_origInventoryGrid && g_origInventorySelect) {
-        rt.replaceFunction(0x437170u, &hookInventoryGrid);
-        rt.replaceFunction(0x33eaf8u, &hookInventorySelect);
-    }
+    installNativeInventoryInteractionHooks(rt);
     g_origPadMgrUpdate = rt.lookupFunction(kPadMgrUpdate);
     const int skip = g_skipBits = std::getenv("DRAKAN_INPUT_SKIP") ? std::atoi(std::getenv("DRAKAN_INPUT_SKIP"))
                                                                    : 0; // debug: 1 = PadMgr hook, 2 = camera hook
     if (!(skip & 1))
         rt.replaceFunction(kPadMgrUpdate, &hookPadMgrUpdate);
     drakanInstallDirectMouse(rt);
-#if defined(PS2X_HAVE_GSR)
+#if defined(PS2X_HAVE_DRAKAN_SETTINGS)
     drakan_world::configure();
     drakan_ghost::install(rt);
     drakan_netplay::install(rt);
@@ -2064,6 +2072,7 @@ void drakanInstallPortableMenuHooks(PS2Runtime& rt) {
     g_origBowLaunch = rt.lookupFunction(kBowLaunch);
     if constexpr (drakan_region::build().identityAddresses &&
                   drakan_region::supports(drakan_region::Feature::AdvancedInput)) {
+        installNativeInventoryInteractionHooks(rt);
         g_origBowAttackReset = rt.lookupFunction(0x307198u);
         if (g_origBowAttackReset)
             rt.replaceFunction(0x307198u, &hookBowAttackReset);
@@ -2077,6 +2086,12 @@ void drakanInstallPortableMenuHooks(PS2Runtime& rt) {
     if (g_origBowLaunch)
         rt.replaceFunction(kBowLaunch, &hookBowLaunch); // modern bow aim, as on Windows
 }
+void drakanPortableDebugShop(drakan_input::IGuest& guest, R5900Context* context, bool gameplay) {
+    static unsigned controlledFrames = 0;
+    controlledFrames = gameplay ? std::min(151u, controlledFrames + 1) : 0u;
+    debugOpenShop(guest, context, controlledFrames > 150);
+}
+
 void drakanPortableMenuBoundary(uint8_t* ram, R5900Context* context, PS2Runtime* runtime) {
     if (const auto request = drakan_menu_screens::shared().uiSound.exchange(0))
         tabPlaySound(ram, context, runtime, request);

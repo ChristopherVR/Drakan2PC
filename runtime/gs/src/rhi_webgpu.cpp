@@ -337,6 +337,19 @@ public:
     }
 
     bool hasSurface() const override { return surface_ != nullptr; }
+#if defined(__ANDROID__)
+    bool replaceSurface(const drakan::gpu::NativeWindow& window, uint32_t w, uint32_t h, bool vsync) override {
+        flush();
+        poll(true);
+        surface_.reset();
+        if (window.kind == drakan::gpu::NativeWindow::Kind::None)
+            return true;
+        if (gone())
+            return false;
+        surface_ = context_.createSurface(window);
+        return configureSurface(w, h, vsync);
+    }
+#endif
     bool configureSurface(uint32_t w, uint32_t h, bool vsync) override {
         if (gone())
             return false;

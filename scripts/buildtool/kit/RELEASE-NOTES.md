@@ -1,4 +1,4 @@
-Windows installer for the Drakan: The Ancients' Gates PC port.
+Drakan: The Ancients' Gates source and builders for Windows, Linux and Android.
 
 
 **You need your own disc image of the PAL release (SCES-500.06).** The download contains source code, build scripts
@@ -11,7 +11,7 @@ the first time). No game files are included or downloaded.
 - **Android preview.** Extract `DrakanPC-Builder.zip` on an x86-64 Windows or Linux PC. Set up the Android SDK, then run
   `pwsh -File scripts/buildtool/Build-LocalGame.ps1 -IsoPath "/path/to/Drakan.iso" -TargetPlatform android -WorkDir build/final-game`.
   This creates a private `build/final-game/DrakanPC-arm64.apk` from your PAL ISO. Install it on an ARM64 device with
-  Android 8 or later, import the same ISO in the app, and use a controller.
+  Android 8 or later and a Vulkan GPU, import the same ISO in the app, and play with touch controls or a controller.
   [Android build guide](https://christophervr.github.io/Drakan2PC/guides/android.html)
 - `DrakanEditor-Setup.exe` / `DrakanEditor-Portable.zip`: the level and mod editor. `DrakanSaveEditor-Setup.exe` /
   `DrakanSaveEditor-Portable.zip`: the save editor. They read your own disc image and saves; no game data is included.

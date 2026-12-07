@@ -6,7 +6,11 @@
 #include "../drakan_config.h"
 #include "../drakan_runtime_profile.h"
 #include "../drakan_fpsmeter.h"
+#if !defined(__ANDROID__)
 #include "../drakan_intro_movie.h"
+#else
+#include <sys/system_properties.h>
+#endif
 #include "../drakan_window.h"
 #include "../drakan_pause.h"
 #include "../drakan_settings_host.h"
@@ -724,6 +728,9 @@ void GsrBridge::Impl::waitForHandoff(uint64_t serial, bool nativeCompletion) {
 GsrBridge::GsrBridge() : m_impl(new Impl) {}
 
 GsrBridge::~GsrBridge() {
+#if defined(__ANDROID__)
+    drakan_win::setSurfaceCallback(nullptr, nullptr);
+#endif
     if (m_impl && m_impl->gs && !m_impl->deviceLostHandled) { // an orderly end of the renderer session
         m_impl->session = gsr::session::cleanEnd(m_impl->session);
         gsr::session::save(rendererSessionPath(), m_impl->session);
@@ -802,6 +809,7 @@ std::unique_ptr<GsrBridge> GsrBridge::create(void* parentHwnd, GSRegisters* priv
         cfg.windowKind = surf.kind == drakan_win::Surface::Kind::Xlib      ? gsr::Config::WindowKind::Xlib
                          : surf.kind == drakan_win::Surface::Kind::Wayland ? gsr::Config::WindowKind::Wayland
                          : surf.kind == drakan_win::Surface::Kind::Canvas  ? gsr::Config::WindowKind::Canvas
+                         : surf.kind == drakan_win::Surface::Kind::Android ? gsr::Config::WindowKind::Android
                                                                            : gsr::Config::WindowKind::Win32;
         if (surf.canvasSelector)
             cfg.canvasSelector = surf.canvasSelector;
@@ -833,7 +841,11 @@ std::unique_ptr<GsrBridge> GsrBridge::create(void* parentHwnd, GSRegisters* priv
             }
         }
         const std::string scs = drakan_cfg::getString("video", "scale", "PS2X_GS_SCALE", "auto");
+#if defined(__ANDROID__)
+        s.autoScale.configure(scs == "auto" ? "1" : scs);
+#else
         s.autoScale.configure(scs);
+#endif
         s.autoScale.update(outW, outH, s.initialAspect, s.initialStretch);
         cfg.scale = s.autoScale.requested;
         cfg.scaleAuto = s.autoScale.enabled;
@@ -942,7 +954,16 @@ std::unique_ptr<GsrBridge> GsrBridge::create(void* parentHwnd, GSRegisters* priv
         gsr::session::save(rendererSessionPath(), s.session);
     }
     drakan_dlss::configure(cfg); // [video] dlss / dlss_preset / dlss_sharpness
+#if defined(__ANDROID__)
+    cfg.api = gsr::Config::Api::WebGpu;
+    cfg.gpuApi = gsr::Config::GpuApi::Vulkan;
+    char emulator[PROP_VALUE_MAX]{};
+    __system_property_get("ro.kernel.qemu", emulator);
+    cfg.allowWarp = emulator[0] == '1'; // Allow the Android emulator's virtual device for runtime verification.
+    cfg.textureBudgetMB = cfg.textureBudgetMB ? cfg.textureBudgetMB : 128;
+#else
     cfg.allowWarp = true;
+#endif
     cfg.logUnsupported = drakan_cfg::diagnosticValue("PS2X_GS_LOG") != nullptr;
     s.gs = gsr::Renderer::create(cfg);
     if (!s.gs || !s.gs->valid()) {
@@ -960,6 +981,15 @@ std::unique_ptr<GsrBridge> GsrBridge::create(void* parentHwnd, GSRegisters* priv
     drakan_win::setModalTick([](void* c) { static_cast<GsrBridge::Impl*>(c)->tickWindow(); }, &s);
     s.curW = w;
     s.curH = h;
+#if defined(__ANDROID__)
+    drakan_win::setSurfaceCallback(
+        [](void* ctx, void* window, int width, int height) {
+            auto& impl = *static_cast<Impl*>(ctx);
+            std::lock_guard lock(impl.rmtx);
+            return impl.gs->setAndroidWindow(window, width, height);
+        },
+        &s);
+#endif
     {
         drakan_settings_host::WindowOps ops;
         ops.ctx = &s;
@@ -1329,8 +1359,10 @@ void GsrBridge::Impl::completedFrameDiagnostics() {
                      (unsigned long long)st.drawCalls, (unsigned long long)st.textureDecodes,
                      (unsigned long long)s.latchProgress.latest(), (unsigned long long)s.duplicateWorldVblanks);
     }
+#if !defined(__ANDROID__)
     if (drakan_intro_movie::renderModeActive())
         drakan_intro_movie::onCompletedFrame(*s.gs, s.frames);
+#endif
     if (!s.shotPath.empty() && !s.shotDone && s.frames >= s.shotAt) {
         s.shotDone = true;
         gsr::Image img;

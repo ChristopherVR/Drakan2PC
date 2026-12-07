@@ -2,11 +2,16 @@
 
 import argparse
 import hashlib
+import json
 import os
 import subprocess
+import sys
 import tempfile
 import zipfile
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from install_private_mods import ootf_save_stamp
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = ROOT / "runtime/android"
@@ -29,7 +34,7 @@ def compile_launcher(work, sdk, java):
     build_tools = sdk / "build-tools" / BUILD_TOOLS
     classes = work / "classes"
     classes.mkdir()
-    run(executable(java, "javac"), "--release", "11", "-cp", platform, "-d", classes, SOURCES / "LauncherActivity.java")
+    run(executable(java, "javac"), "--release", "11", "-cp", platform, "-d", classes, *sorted(SOURCES.glob("*.java")))
     run(
         executable(java, "java"),
         "-cp",
@@ -55,7 +60,7 @@ def compile_launcher(work, sdk, java):
     )
 
 
-def package(work, scratch, sdk, java, iso):
+def package(work, scratch, sdk, java, iso, ootf_pack):
     apk = scratch / "unsigned.apk"
     host = "windows-x86_64" if os.name == "nt" else "linux-x86_64"
     llvm = sdk / "ndk" / NDK / "toolchains/llvm/prebuilt" / host / "bin"
@@ -67,6 +72,16 @@ def package(work, scratch, sdk, java, iso):
         archive.write(library, "lib/arm64-v8a/libdrakan.so")
         archive.write(scratch / "classes.dex", "classes.dex")
         archive.writestr("assets/iso.sha256", digest)
+        for license_name in ("LICENSE.APACHE", "LICENSE.MIT"):
+            archive.write(ROOT / "third_party" / "wgpu-native" / license_name, f"assets/licenses/wgpu-native/{license_name}")
+        if ootf_pack is not None:
+            build, revision = ootf_save_stamp(ootf_pack)
+            with ootf_pack.open("rb") as stream:
+                pack_hash = hashlib.file_digest(stream, "sha256").hexdigest()
+            archive.write(ootf_pack, "assets/ootf-levels.zip")
+            archive.writestr(
+                "assets/ootf-levels.json", json.dumps({"sha256": pack_hash, "build": build, "revision": revision})
+            )
     tools = sdk / "build-tools" / BUILD_TOOLS
     aligned = scratch / "aligned.apk"
     run(executable(tools, "zipalign"), "-P", "16", "-f", "4", apk, aligned)
@@ -124,8 +139,17 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--iso", type=Path, help="The original ISO used to generate this native build")
     mode.add_argument("--check", action="store_true", help="Compile the runtime and launcher without game data")
+    parser.add_argument("--ootf-pack", type=Path, help="Locally converted Order of the Flame pack for this private APK")
     parser.add_argument("--jobs", type=int, default=4)
     args = parser.parse_args()
+    if args.ootf_pack is not None:
+        if args.check:
+            parser.error("--ootf-pack requires --iso")
+        args.ootf_pack = args.ootf_pack.resolve()
+        try:
+            ootf_save_stamp(args.ootf_pack)
+        except ValueError as error:
+            parser.error(str(error))
     sdk_env = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
     java_env = os.environ.get("JAVA_HOME")
     if not sdk_env or not java_env:
@@ -176,7 +200,7 @@ def main():
         scratch = Path(temporary)
         compile_launcher(scratch, sdk, java)
         if args.iso:
-            package(work, scratch, sdk, java, args.iso.resolve(strict=True))
+            package(work, scratch, sdk, java, args.iso.resolve(strict=True), args.ootf_pack)
 
 
 if __name__ == "__main__":

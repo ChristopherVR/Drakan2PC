@@ -6,6 +6,12 @@
 #include "drakan_guest_call.h"
 #include "drakan_quick_inventory.h"
 #include "drakan_settings_host.h"
+#if defined(__ANDROID__)
+#include "drakan_android_touch.h"
+#include "drakan_input_flow.h"
+#include "drakan_pause.h"
+#include <thread>
+#endif
 #include "input/DrakanInput.h"
 #include "input/QuickSlots.h"
 #include "ps2_runtime.h"
@@ -17,6 +23,7 @@
 #include <mutex>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -29,6 +36,7 @@
 void drakanInstallPortableMenuHooks(PS2Runtime&);
 void drakanTickPortableMenuHooks(uint8_t*, R5900Context*, PS2Runtime*);
 void drakanPortableMenuBoundary(uint8_t*, R5900Context*, PS2Runtime*);
+void drakanPortableDebugShop(drakan_input::IGuest&, R5900Context*, bool gameplay);
 
 namespace {
 drakan_input::InputModule g_camera;
@@ -37,6 +45,7 @@ drakan_input::InputAccumulator g_accumulator;
 drakan_input::InputAccumulator g_uiAccumulator;
 std::mutex g_inputMutex;
 drakan_input::FrameInput g_hostInput;
+drakan_input::MenuView g_menuView;
 std::atomic<bool> g_controlsReady{false};
 std::atomic<unsigned> g_postsPending{0};
 drakan_input::QuickInventoryBridge g_quickInventory;
@@ -119,6 +128,10 @@ void snapshot(CameraGuest& guest, uint32_t camera, uint64_t scanoutMode) {
 }
 
 void pad(uint8_t* memory, R5900Context* context, PS2Runtime* runtime) {
+#if defined(__ANDROID__)
+    while (drakan_pause::holdRequested() && !runtime->isStopRequested())
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+#endif
     drakanPortableMenuBoundary(memory, context, runtime);
     ps2BeginHostPadFrame(memory, g_camera.config().lookMode == drakan_input::LookMode::Direct,
                          g_camera.config().captureMouse);
@@ -127,12 +140,13 @@ void pad(uint8_t* memory, R5900Context* context, PS2Runtime* runtime) {
     const auto mouse = ps2HostMouseFrame();
     const uint32_t screen = guest.read32(drakan_layout::kActiveScreenPtr);
     const bool menu = drakan_controlled_actor::ram(screen, 0x1c);
+    const int screenId = menu ? int(guest.read32(screen + 0x18)) : -1;
     const bool scripted = guest.read32(0x4fbafcu) != 0;
     // Physical input is already cleared by the host on blur. Keep ownership
     // of the idle direct view until a controller takes over; otherwise native
     // stick centering would recenter the camera merely because focus was lost.
     g_camera.setSuspended(!mouse.ownsView);
-    g_camera.setActiveScreen(menu ? int(guest.read32(screen + 0x18)) : -1);
+    g_camera.setActiveScreen(screenId);
     g_camera.setMenuActive(menu || scripted);
     drakan_input::FrameInput frame;
     frame.captured = mouse.ownsView && !menu && !scripted;
@@ -142,6 +156,7 @@ void pad(uint8_t* memory, R5900Context* context, PS2Runtime* runtime) {
     g_camera.beginFrame(frame);
     g_camera.beforePadMgrUpdate(guest, actor.dragon);
     drakan_input::FrameInput controls;
+    drakan_input::MenuView menuView;
     {
         std::lock_guard lock(g_inputMutex);
         static uint32_t previousScreen = UINT32_MAX;
@@ -151,20 +166,41 @@ void pad(uint8_t* memory, R5900Context* context, PS2Runtime* runtime) {
             previousScreen = currentScreen;
         }
         controls = g_hostInput;
+        menuView = g_menuView;
         g_accumulator.consume(controls);
     }
+#if defined(__ANDROID__)
+    controls.frameSeconds = mouse.seconds;
+    const uint32_t hpKey = guest.read32(drakan_layout::kHpKey);
+    const auto hp =
+        std::bit_cast<int32_t>(std::rotr(guest.read32(drakan_layout::kPlayerStats + world::stats::kHp) ^ hpKey, 8));
+    const auto maxHp =
+        std::bit_cast<int32_t>(std::rotr(guest.read32(drakan_layout::kPlayerStats + world::stats::kHpMax) ^ hpKey, 8));
+    const drakan_input_flow::Reader flow({memory, PS2_RAM_SIZE});
+    drakanAndroidReadTouch(controls, menu ? screen : 0, screenId, flow.gameplay() && guest.read32(0x4fb730u) != 0,
+                           actor.dragon, hp <= 0 && maxHp > 0, g_controls.config().gamepadEnabled,
+                           g_controls.config().padDirectionalModifier);
+#endif
     controls.captured = mouse.active && !menu && !scripted;
     controls.dx = int(std::lround(mouse.x));
     controls.dy = int(std::lround(mouse.y));
     controls.frameSeconds = mouse.seconds;
     g_controls.setMenuActive(menu || scripted);
     g_controls.setMenuContext(menu);
-    g_controls.setActiveScreen(menu ? int(guest.read32(screen + 0x18)) : -1);
+    g_controls.setActiveScreen(screenId);
     g_controls.setExternalCapture(controls.captured);
-    const float imageHeight = std::min(float(controls.clientH), float(controls.clientW) * 0.75f);
-    const float imageWidth = imageHeight * (4.f / 3.f);
-    g_controls.setMenuView({(controls.clientW - imageWidth) * 0.5f, (controls.clientH - imageHeight) * 0.5f, imageWidth,
-                            imageHeight, 0.5f, 1.0f, true});
+    if (!menuView.valid) {
+        const float imageHeight = std::min(float(controls.clientH), float(controls.clientW) * 0.75f);
+        const float imageWidth = imageHeight * (4.f / 3.f);
+        menuView = {(controls.clientW - imageWidth) * 0.5f,
+                    (controls.clientH - imageHeight) * 0.5f,
+                    imageWidth,
+                    imageHeight,
+                    0.5f,
+                    1.0f,
+                    true};
+    }
+    g_controls.setMenuView(menuView);
     g_controls.beginExternalFrame(controls);
     drakanTickPortableMenuHooks(memory, context, runtime);
     g_controls.beforePadMgrUpdate(guest, actor.dragon, drakan_game::current() == drakan_game::Game::Ootf);
@@ -180,6 +216,7 @@ void pad(uint8_t* memory, R5900Context* context, PS2Runtime* runtime) {
     g_quickOverlay = g_quickSlots.overlay();
     g_quickButtons = g_quickInventory.buttons(guest, gameplay);
     g_pad(memory, context, runtime);
+    drakanPortableDebugShop(guest, context, gameplay);
     drakan_guest::runCurrentSequence(memory, *context, *runtime, g_controls.afterPadMgrUpdate(guest));
 }
 
@@ -260,10 +297,18 @@ void drakanPortablePublishInput(const drakan_input::FrameInput& frame) {
     g_hostInput = frame;
 }
 
+void drakanPortableSetMenuView(const drakan_input::MenuView& view) {
+    std::lock_guard lock(g_inputMutex);
+    g_menuView = view;
+}
+
 drakan_input::FrameInput drakanPortableTakeUiInput() {
     std::lock_guard lock(g_inputMutex);
     auto result = g_hostInput;
     g_uiAccumulator.consume(result);
+#if defined(__ANDROID__)
+    drakanAndroidReadUiTouch(result);
+#endif
     return result;
 }
 

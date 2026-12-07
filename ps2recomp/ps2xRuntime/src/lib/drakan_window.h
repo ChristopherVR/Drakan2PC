@@ -38,7 +38,7 @@ void setPosition(int x, int y); // outer window position (test aid DRAKAN_WINDOW
 // ---- what the renderer needs ----
 // Where a GPU surface is created.
 struct Surface {
-    enum class Kind : uint8_t { None, Win32, Xlib, Wayland, Canvas } kind = Kind::None;
+    enum class Kind : uint8_t { None, Win32, Xlib, Wayland, Canvas, Android } kind = Kind::None;
     void* display = nullptr;              // Xlib: Display*, Wayland: wl_display*
     void* window = nullptr;               // Win32: HWND, Wayland: wl_surface*
     uint64_t xlibWindow = 0;              // Xlib: Window
@@ -65,4 +65,7 @@ constexpr int LeftButton = 0x01, RightButton = 0x02, Backspace = 0x08, Tab = 0x0
               F2 = 0x71, F11 = 0x7A;
 }
 bool keyDown(int vk);
+#if defined(__ANDROID__)
+void setSurfaceCallback(bool (*fn)(void*, void*, int, int), void* ctx);
+#endif
 } // namespace drakan_win

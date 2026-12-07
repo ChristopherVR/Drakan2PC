@@ -30,7 +30,9 @@ public:
     // The prompts of a controller: the face buttons, shoulders, triggers and Start / Select of the original pad are
     // answered with that controller's names; the stick and D-pad directions keep the game's own arrow pictures.
     static Bindings pad(PadStyle style);
+    static Bindings touch();
     bool isPad() const { return pad_ != PadStyle::None; }
+    bool isTouch() const { return touch_; }
 
     // The default bindings of the file the game writes (drakan_input::ini::defaultIniText(); used when the ini is
     // missing or has no [bindings] section).
@@ -53,6 +55,7 @@ private:
     };
     std::vector<Entry> game_, menu_;
     PadStyle pad_ = PadStyle::None;
+    bool touch_ = false;
     bool haveGame_ = false, haveMenu_ = false;
 };
 

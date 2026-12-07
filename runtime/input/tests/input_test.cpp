@@ -385,6 +385,14 @@ static void testPadSamples() {
     g.gamepad.ly = 1.0f; // up-right
     s = sampleOf(m, g);
     CHECK(s.buttons == Pad::CROSS && s.lx == 255 && s.ly == 1);
+    auto touchConfig = Config::defaults();
+    touchConfig.gamepadEnabled = false;
+    m.reloadConfig(touchConfig);
+    s = sampleOf(m, g);
+    CHECK(s.buttons == 0 && s.lx == 128 && s.ly == 128);
+    g.gamepad.touchscreen = true;
+    s = sampleOf(m, g);
+    CHECK(s.buttons == Pad::CROSS && s.lx == 255 && s.ly == 1);
 }
 
 static void testWalkControl() {

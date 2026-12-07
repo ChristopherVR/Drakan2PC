@@ -31,6 +31,9 @@ std::unique_ptr<Surface> Context::createSurface(const NativeWindow& window, std:
     auto win32 = WGPU_SURFACE_SOURCE_WINDOWS_HWND_INIT;
     auto xlib = WGPU_SURFACE_SOURCE_XLIB_WINDOW_INIT;
     auto wayland = WGPU_SURFACE_SOURCE_WAYLAND_SURFACE_INIT;
+#if defined(__ANDROID__)
+    auto android = WGPU_SURFACE_SOURCE_ANDROID_NATIVE_WINDOW_INIT;
+#endif
 #else
     auto canvas = WGPU_EMSCRIPTEN_SURFACE_SOURCE_CANVAS_HTML_SELECTOR_INIT;
 #endif
@@ -69,6 +72,16 @@ std::unique_ptr<Surface> Context::createSurface(const NativeWindow& window, std:
             break;
 #else
             return fail("a canvas surface needs the browser build");
+#endif
+        case NativeWindow::Kind::Android:
+#if defined(__ANDROID__)
+            if (!window.window)
+                return fail("no Android window");
+            android.window = window.window;
+            desc.nextInChain = &android.chain;
+            break;
+#else
+            return fail("an Android surface needs the Android build");
 #endif
         default:
             return fail("no window to present into");

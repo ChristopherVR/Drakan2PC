@@ -68,9 +68,24 @@ inline bool drawWindowImage(WgpuBackend::Impl& s, const rhi::TexturePtr& back, f
     gpu->clearColor(*back, black);
     if (blank)
         return true;
+    float titleWidth = 0.0f, sourceTitleWidth = 0.0f;
+#if defined(__ANDROID__)
+    if (s.latchedTitle) {
+        const float pictureW = std::min(vw, vh * (4.0f / 3.0f));
+        if (pictureW < s.swapW) {
+            titleWidth = pictureW / float(s.swapW);
+            // A wide GS scanout already contains the centered title image and its side bars.
+            sourceTitleWidth = pictureW / vw;
+            if (vx == 0.0f)
+                sourceTitleWidth -= 4.0f / float(s.dispW);
+            vx = 0.0f;
+            vw = float(s.swapW);
+        }
+    }
+#endif
     const PresentConsts pc{{static_cast<float>(s.dispW), static_cast<float>(s.dispH), vw, vh},
                            {s.cfg.deinterlace, s.latchedField, s.cfg.sharpPresent ? 1u : 0u, s.latchedScale},
-                           {s.cfg.brightness, s.cfg.contrast, 0.0f, 0.0f}};
+                           {s.cfg.brightness, s.cfg.contrast, sourceTitleWidth, titleWidth}};
     gpu->setTargets(back.get(), nullptr, 0);
     gpu->setProgram(s.progPresent.get());
     gpu->setBlend({});

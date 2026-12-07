@@ -552,9 +552,9 @@ bool InputModule::bowSightCrosshair(IGuest& g) const {
 }
 
 uint32_t InputModule::ootfBowSightCamera(IGuest& g, uint32_t player) const {
-    const bool padSteering = cfg_.gamepadEnabled && frame_.gamepad.connected &&
-                             (frame_.gamepad.lx != 0.0f || frame_.gamepad.ly != 0.0f || frame_.gamepad.rx != 0.0f ||
-                              frame_.gamepad.ry != 0.0f);
+    const bool padSteering =
+        frame_.gamepad.enabled(cfg_.gamepadEnabled) && (frame_.gamepad.lx != 0.0f || frame_.gamepad.ly != 0.0f ||
+                                                        frame_.gamepad.rx != 0.0f || frame_.gamepad.ry != 0.0f);
     if (cfg_.bowAimModern || cfg_.bowAimNative || dragon_ || !player || !mouseKeyboardOwner_ || padSteering ||
         cfg_.lookMode != LookMode::Direct || nativeLookControlActive() || !g.read32(0x4fb730) || g.read32(0x4fbafc))
         return 0;
@@ -595,7 +595,7 @@ bool InputModule::suppressBowSightForwardLook(IGuest& g, uint32_t player, uint32
     // PS2 Camera_UpdateLook reads forward axis2 as pitch in the sight (44e678). Keyboard W/S must remain
     // movement commands; direct mouse displacement already owns pitch. A physical stick retains its native read.
     const bool padSteering =
-        cfg_.gamepadEnabled && frame_.gamepad.connected && (frame_.gamepad.lx != 0.0f || frame_.gamepad.ly != 0.0f);
+        frame_.gamepad.enabled(cfg_.gamepadEnabled) && (frame_.gamepad.lx != 0.0f || frame_.gamepad.ly != 0.0f);
     return caller == 0x44e680u && axis == 2 && mouseKeyboardOwner_ && !padSteering &&
            cfg_.lookMode == LookMode::Direct && !nativeLookControlActive() && ootfBowSightCamera(g, player);
 }
@@ -607,9 +607,9 @@ bool InputModule::stabilizeBowSightOrientation(IGuest& g, uint32_t camera, uint3
     std::lock_guard<std::mutex> lock(m_);
     if (caller != 0x218794u)
         return false;
-    const bool padSteering = cfg_.gamepadEnabled && frame_.gamepad.connected &&
-                             (frame_.gamepad.lx != 0.0f || frame_.gamepad.ly != 0.0f || frame_.gamepad.rx != 0.0f ||
-                              frame_.gamepad.ry != 0.0f);
+    const bool padSteering =
+        frame_.gamepad.enabled(cfg_.gamepadEnabled) && (frame_.gamepad.lx != 0.0f || frame_.gamepad.ly != 0.0f ||
+                                                        frame_.gamepad.rx != 0.0f || frame_.gamepad.ry != 0.0f);
     if (!mouseKeyboardOwner_ || padSteering || cfg_.lookMode != LookMode::Direct || nativeLookControlActive()) {
         if (std::getenv("DRAKAN_BOW_LOG")) {
             static unsigned logged = 0;
@@ -689,8 +689,8 @@ bool InputModule::updateBowSightLocomotion(IGuest& g, uint32_t player, uint32_t 
         return false;
     // Controller C records forward input from the left stick in +504 while sighted, but skips the locomotion
     // transition just as it does for W. Use that same transition with either input device. The pad keeps its look code.
-    const bool padSight = !cfg_.bowAimModern && cfg_.gamepadEnabled && frame_.gamepad.connected &&
-                          !mouseKeyboardOwner_ && bowSightCrosshair(g);
+    const bool padSight = !cfg_.bowAimModern && frame_.gamepad.enabled(cfg_.gamepadEnabled) && !mouseKeyboardOwner_ &&
+                          bowSightCrosshair(g);
     if (!padSight && !ootfBowSightCamera(g, player)) {
         releaseBowSightLocomotion(g, player);
         return false;

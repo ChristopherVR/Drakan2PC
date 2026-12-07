@@ -408,7 +408,7 @@ bool renderingWorld(int thread) {
 void configure() {
     g_fovScale.store(
         detail::fieldOfViewScale(static_cast<float>(drakan_cfg::getFloat("video", "fov", "DRAKAN_FOV", 80.0))));
-    std::string a = drakan_cfg::getString("video", "aspect", "DRAKAN_WS_ASPECT", "4:3");
+    std::string a = drakan_cfg::getString("video", "aspect", "DRAKAN_WS_ASPECT", nullptr);
     if (!std::getenv("DRAKAN_WS_ASPECT") && std::getenv("PS2X_ASPECT"))
         a = std::getenv("PS2X_ASPECT");
     Mode m;
@@ -597,7 +597,7 @@ void testSequenceTick() {
         setAspectText(seq[next++].second);
 }
 
-void hostTick() {
+float hostTick(float softwareWindowAspect) {
     testSequenceTick();
     Mode mode;
     float fixed;
@@ -612,8 +612,9 @@ void hostTick() {
         hudSizeCfg = g_hudSizeCfg;
         gs = g_gs;
     }
-    if (!gs)
-        return;
+    const bool software = softwareWindowAspect > 0;
+    if (!gs && !software)
+        return k43;
     // --- is a 3D world being presented? Native pause/inventory can hold the
     // camera just like F1; camera silence there does not mean the world ended.
     const uint64_t now = g_vsync ? g_vsync->load(std::memory_order_relaxed) : 0;
@@ -643,8 +644,9 @@ void hostTick() {
     float target = k43; // aspect the world is rendered for
     if (mode == Mode::Fixed)
         target = fixed;
-    else if (mode == Mode::Auto || mode == Mode::Stretch)
-        target = windowAspect();
+    const float outputAspect = software ? softwareWindowAspect : windowAspect();
+    if (mode == Mode::Auto || mode == Mode::Stretch)
+        target = outputAspect;
     const float winAspect = (mode == Mode::Auto || mode == Mode::Stretch) ? target : 0.0f;
     target = std::min(target, kMaxAspect); // sane bounds: beyond 32:9 the picture is pillarboxed instead of stretched
     // A level whose scenes are framed for a narrower picture (a pack's level_aspect) is rendered and pillarboxed at it.
@@ -657,11 +659,14 @@ void hostTick() {
     target = framing.worldAspect;
     g_levelZoom.store(framing.zoom, std::memory_order_relaxed);
     const int layoutScr = g_worldPolicy.layoutScreen(scr);
-    const auto layout = detail::layoutPolicy(layoutScr, g_stateWide, mode != Mode::Native, target, hud);
+    // The CPU GS composes the native GUI into the same image as its background. Draw those screens at 4:3
+    // to keep their foreground and hit regions aligned. The Android host draws its own menus separately.
+    const bool canWiden = mode != Mode::Native && (!software || layoutScr == -1);
+    const auto layout = detail::layoutPolicy(layoutScr, g_stateWide, canWiden, target, hud);
     const bool wide = layout.presentWide || layout.stretchImage;
     float present = k43; // forced presenter aspect (0 = native display aspect)
     bool stretch = false;
-    if (mode == Mode::Native)
+    if (mode == Mode::Native && !software)
         present = 0.0f;
     else if (wide) {
         if (mode == Mode::Fixed || levelFramed)
@@ -696,6 +701,8 @@ void hostTick() {
 
     g_projAspect.store(proj, std::memory_order_relaxed);
     g_wide.store(proj > 1.4f);
+    if (software)
+        return stretch ? outputAspect : present;
     const int menuScreen = layout.menu ? layoutScr : -1; // picks the wide backdrop before the screen's own draw packet
 #ifdef PS2X_HAVE_GSR
     // Before setHudScaleX below: a frame boundary that applies both sees the new value with the new host scale.
@@ -730,5 +737,6 @@ void hostTick() {
                          "[ws] push: wide=%d projection aspect %.3f, present aspect %.3f%s, hud scale %.3f size %.3f\n",
                          wide ? 1 : 0, proj, present, stretch ? " (stretch)" : "", hudScale, hudSize);
     }
+    return stretch ? outputAspect : present;
 }
 } // namespace drakan_ws

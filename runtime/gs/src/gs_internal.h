@@ -300,6 +300,9 @@ public:
     virtual bool captureLastGameplay(Image& out, float& aspect) = 0;
     virtual bool captureFramebuffer(uint32_t fbp, uint32_t fbw, uint32_t psm, uint32_t w, uint32_t h, Image& out) = 0;
     virtual void resize(uint32_t w, uint32_t h) = 0;
+#if defined(__ANDROID__)
+    virtual bool setAndroidWindow(void* window, uint32_t w, uint32_t h) = 0;
+#endif
     virtual void reset() = 0;
     virtual void endFrame() = 0;
     virtual void noteVuUpload(uint32_t vuAddr, uint32_t qwCount, const float* vuRows0to6) = 0;
@@ -379,6 +382,9 @@ public:
     bool captureLastGameplay(Image& out, float& aspect);
     bool captureFramebuffer(uint32_t fbp, uint32_t fbw, uint32_t psm, uint32_t w, uint32_t h, Image& out);
     void resize(uint32_t w, uint32_t h);
+#if defined(__ANDROID__)
+    bool setAndroidWindow(void* window, uint32_t w, uint32_t h) { return m_api->setAndroidWindow(window, w, h); }
+#endif
     void reset();
     void endFrame();
     // temporal upscaler (optional module, temporal.h): scene camera from the VU1 constant block, status text, GPU time

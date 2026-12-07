@@ -482,8 +482,13 @@ if ($SourceOnly) {
 }
 if ($androidBuild) {
     Write-BuildStep 'Compiling and packaging the Android player'
-    Invoke-Checked $Python @((Join-Path $PSScriptRoot 'build_android.py'), '--work-dir', $WorkDir, '--iso', $IsoPath,
+    $androidArgs = @((Join-Path $PSScriptRoot 'build_android.py'), '--work-dir', $WorkDir, '--iso', $IsoPath,
         '--jobs', "$Jobs")
+    if ($ModDirectory) {
+        $ootfPack = Join-Path (Resolve-Path -LiteralPath $ModDirectory).Path 'ootf-levels.zip'
+        $androidArgs += @('--ootf-pack', $ootfPack)
+    }
+    Invoke-Checked $Python $androidArgs
     Write-BuildState $WorkDir @{ status = 'done'; finished = (Get-Date).ToString('s'); error = $null }
     Complete-BuildStep
     return

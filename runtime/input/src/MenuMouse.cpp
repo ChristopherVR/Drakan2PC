@@ -1325,10 +1325,10 @@ MenuMouseResult MenuMouse::updateInventory(IGuest& g, uint32_t scr, const MenuMo
         inventoryTarget_ = -1;
         inventoryActivate_ = false;
         contentTarget_ = -1;
-        if (unsigned(categoryTarget_) >= categoryCount || !currentCategory(unsigned(categoryTarget_)) ||
-            ++categoryWait_ > 24 || section == categoryTarget_)
+        if (unsigned(categoryTarget_) >= categoryCount || ++categoryWait_ > 24 || section == categoryTarget_)
             categoryTarget_ = -1;
-        else if (categoryWait_ % 3 == 1) {
+        // A tab switch can temporarily invalidate the drawn boxes. Wait for the row to settle before the next step.
+        else if (currentCategory(unsigned(categoryTarget_)) && categoryWait_ % 3 == 1) {
             const unsigned forward = (unsigned(categoryTarget_) + categoryCount - unsigned(section)) % categoryCount;
             res.padTap = forward <= categoryCount - forward ? Pad::R1 : Pad::L1;
             ++dbg_.taps;

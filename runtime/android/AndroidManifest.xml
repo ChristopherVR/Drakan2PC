@@ -11,7 +11,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity android:name="android.app.NativeActivity" android:process=":game" android:exported="false"
+        <activity android:name=".GameActivity" android:process=":game" android:exported="false"
                   android:screenOrientation="landscape" android:configChanges="orientation|screenSize|keyboardHidden">
             <meta-data android:name="android.app.lib_name" android:value="drakan" />
         </activity>

@@ -441,7 +441,7 @@ void InputModule::beginFrame(const FrameInput& injected) {
     // Keep input ownership across a pad button's release. An idle connected
     // controller must not turn mouse combat back into controller targeting.
     const auto& gp = frame_.gamepad;
-    if (cfg_.gamepadEnabled && gp.connected && (gp.buttons || gp.lx || gp.ly || gp.rx || gp.ry))
+    if (gp.enabled(cfg_.gamepadEnabled) && (gp.buttons || gp.lx || gp.ly || gp.rx || gp.ry))
         mouseKeyboardOwner_ = false;
     if (frame_.dx || frame_.dy || frame_.wheel || frame_.mouseDown || frame_.mousePressed || frame_.keyDown.any() ||
         frame_.keyPressed.any())
@@ -562,7 +562,7 @@ bool InputModule::fillPadSample(int port, int /*slot*/, uint8_t out[32]) {
         // (Esc, Backspace = START | CIRCLE) must only close it, so a bound START becomes SELECT there, and stays
         // SELECT until released: the screen is gone a frame before the layer switch drops the held key, and a START
         // edge in that gap would still open the pause menu. A real controller's START keeps its native meaning.
-        const uint16_t padStart = (cfg_.gamepadEnabled && f.gamepad.connected) ? (f.gamepad.buttons & Pad::START) : 0;
+        const uint16_t padStart = f.gamepad.enabled(cfg_.gamepadEnabled) ? (f.gamepad.buttons & Pad::START) : 0;
         const bool boundStart = (s.buttons & Pad::START & ~padStart) != 0;
         inventoryBack_ = boundStart && (inventory || inventoryBack_);
         if (inventoryBack_)
@@ -582,7 +582,7 @@ bool InputModule::fillPadSample(int port, int /*slot*/, uint8_t out[32]) {
 }
 
 bool InputModule::nativeLookControlActive() const {
-    if (cfg_.gamepadEnabled && frame_.gamepad.connected && (frame_.gamepad.rx != 0.0f || frame_.gamepad.ry != 0.0f))
+    if (frame_.gamepad.enabled(cfg_.gamepadEnabled) && (frame_.gamepad.rx != 0.0f || frame_.gamepad.ry != 0.0f))
         return true;
     for (const auto& b : cfg_.game)
         if (b.act == Binding::RStick && sourceLevel(b, frame_, true))
@@ -714,7 +714,7 @@ void InputModule::beforeCameraUpdateLook(IGuest& g, bool dragon, uint32_t player
     // Clear them BEFORE native integration, including idle mouse frames. A live
     // right stick/RSTICK binding returned above and retains its native momentum.
     const bool padSteering =
-        cfg_.gamepadEnabled && frame_.gamepad.connected && (frame_.gamepad.lx != 0.0f || frame_.gamepad.ly != 0.0f);
+        frame_.gamepad.enabled(cfg_.gamepadEnabled) && (frame_.gamepad.lx != 0.0f || frame_.gamepad.ly != 0.0f);
     if (player && !padSteering) {
         const uint32_t ctx = g.read32(cfg_.addrCtxPtr);
         const uint32_t handle = ctx ? g.read32(ctx + camera_.layout.contextCamera) : 0;
@@ -1108,7 +1108,7 @@ void InputModule::beforePadMgrUpdate(IGuest& g, bool dragon, bool orderOfTheFlam
     // / 3.2)
     const uint32_t rec = cfg_.addrStickMap;
     const auto& pad = frame_.gamepad;
-    const bool hasPad = cfg_.gamepadEnabled && pad.connected;
+    const bool hasPad = pad.enabled(cfg_.gamepadEnabled);
     const bool padSteering = hasPad && (pad.lx != 0.0f || pad.ly != 0.0f);
     // Native spell gestures read axes 0/2, not the strafe axis 3. The summon state
     // outlives the Circle press, so use the current actor rather than a mouse latch.
@@ -1158,7 +1158,7 @@ void InputModule::beforePadMgrUpdate(IGuest& g, bool dragon, bool orderOfTheFlam
         padScheme_.crouch = nativePadButton(g, cfg_.addrPadMgr, quickslot::kCmdCrouch);
     }
     const bool casting = summon >= 1 && summon <= 4;
-    const bool twinStickLayout = cfg_.gamepadLayout == GamepadLayout::TwinStick ||
+    const bool twinStickLayout = pad.touchscreen || cfg_.gamepadLayout == GamepadLayout::TwinStick ||
                                  (cfg_.gamepadLayout == GamepadLayout::Auto && orderOfTheFlame);
     const bool gameplay = frame_.focused && !layerIsMenu_ && !menuActive_.load() && !hostOwned();
     const bool padTwinStick = twinStickLayout && hasPad && (!mouseKeyboardOwner_ || padSteering || pad.rx != 0.0f) &&
@@ -1418,7 +1418,7 @@ void InputModule::updateWalkCommand(IGuest& g) {
     // The native walk command selects the walking pace. Reducing the analog
     // stick alone only slows the running profile (Game_OnInputCommand 0x4010).
     const bool padSteering =
-        cfg_.gamepadEnabled && frame_.gamepad.connected && (frame_.gamepad.lx != 0.0f || frame_.gamepad.ly != 0.0f);
+        frame_.gamepad.enabled(cfg_.gamepadEnabled) && (frame_.gamepad.lx != 0.0f || frame_.gamepad.ly != 0.0f);
     const bool walk = walkActive_ && !blocked && !layerIsMenu_ && !dragon_ && !padSteering;
     if (walk != walkCommandSent_) {
         const uint32_t ms = g.call(GuestCall(cfg_.addrTimerMs));

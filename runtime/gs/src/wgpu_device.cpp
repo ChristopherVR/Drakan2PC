@@ -99,6 +99,7 @@ bool WgpuBackend::Impl::init() {
         open.window.kind = cfg.windowKind == Config::WindowKind::Xlib      ? Kind::Xlib
                            : cfg.windowKind == Config::WindowKind::Wayland ? Kind::Wayland
                            : cfg.windowKind == Config::WindowKind::Canvas  ? Kind::Canvas
+                           : cfg.windowKind == Config::WindowKind::Android ? Kind::Android
                                                                            : Kind::Win32;
         open.window.display = cfg.windowDisplay;
         open.window.window = cfg.hwnd;
@@ -117,7 +118,7 @@ bool WgpuBackend::Impl::init() {
     open.options.backend = wanted;
     std::string error;
     gpu = rhi::Device::open(open, &error);
-    if (!gpu && wanted != GpuBackend::Auto) {
+    if (!gpu && wanted != GpuBackend::Auto && cfg.windowKind != Config::WindowKind::Android) {
         // No driver, no usable adapter or a device that would not start: the automatic choice may still have one.
         std::fprintf(stderr, "[gsr-webgpu] %s is not available (%s); falling back to the automatic graphics API\n",
                      drakan::gpu::backendName(wanted), error.c_str());

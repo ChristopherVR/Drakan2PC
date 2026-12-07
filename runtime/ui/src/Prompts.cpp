@@ -336,7 +336,7 @@ bool PromptOverride::wants(const hle::ResourceId& id) {
         return false;
     if (id.id != 96 && id.id != 97 && id.id != 124 && id.id != 94)
         return false;
-    if (id.id == 124 && b_.isPad())
+    if (id.id == 124 && (b_.isPad() || b_.isTouch()))
         return false; // the pad diagram keeps the original DualShock picture
     return !(user_ && user_->wants(id));
 }
@@ -400,7 +400,9 @@ GlyphLabels glyphLabels(const Bindings& b) {
         else
             g.name[i] = l.kind == Label::Key && l.cap.size() == 1 ? l.cap : (l.name.empty() ? l.cap : l.name);
     }
-    if (b.isPad())
+    if (b.isTouch())
+        g.stickRun = "movement control";
+    else if (b.isPad())
         g.stickRun = "Left Stick";
     return g;
 }
@@ -446,7 +448,9 @@ std::string install(hle::ResourceService& res, const Options& opt) {
     if (nfiles)
         res.addOverride(dir);
     if (opt.prompts) {
-        Bindings b = opt.pad != PadStyle::None ? Bindings::pad(opt.pad) : Bindings::load(opt.iniPath, &found);
+        Bindings b = opt.touch                   ? Bindings::touch()
+                     : opt.pad != PadStyle::None ? Bindings::pad(opt.pad)
+                                                 : Bindings::load(opt.iniPath, &found);
         found = found || opt.pad != PadStyle::None;
         auto po = std::make_shared<PromptOverride>(b);
         po->setUserOverride(dir);
@@ -459,8 +463,10 @@ std::string install(hle::ResourceService& res, const Options& opt) {
         res.addOverride(text);
     char line[512];
     std::snprintf(line, sizeof line, "ui: prompts %s (bindings: %s), overrides '%s': %zu file(s), %zu text line(s)",
-                  opt.prompts ? "keyboard/mouse" : "original", found ? opt.iniPath.c_str() : "built-in defaults",
-                  opt.overridesDir.c_str(), nfiles, ntext);
+                  opt.touch     ? "touch"
+                  : opt.prompts ? "generated"
+                                : "original",
+                  found ? opt.iniPath.c_str() : "built-in defaults", opt.overridesDir.c_str(), nfiles, ntext);
     return line;
 }
 

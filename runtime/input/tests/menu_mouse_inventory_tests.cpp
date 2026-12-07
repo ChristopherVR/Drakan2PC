@@ -128,6 +128,24 @@ struct Fixture {
 };
 
 static void categoryChecks() {
+    {
+        Fixture f;
+        f.initCategories();
+        f.captureCategories();
+        check(f.mouse.update(f.g, Fixture::categorySample(3), f.view, 0).padTap == Pad::L1,
+              "tapping Map from Equipment starts through Journal");
+        f.g.write32(Fixture::screen + 0x154, 4);
+        f.g.write32(Fixture::screen + 0x3c, 1);
+        for (int i = 0; i < 5; ++i) {
+            f.captureCategories();
+            check(f.mouse.update(f.g, Fixture::categorySample(3, false), f.view, 0).padTap == 0,
+                  "category navigation waits for fresh bounds during the transition");
+        }
+        f.g.write32(Fixture::screen + 0x3c, 0);
+        f.captureCategories();
+        check(f.mouse.update(f.g, Fixture::categorySample(3, false), f.view, 0).padTap == Pad::L1,
+              "one tap reaches Map after Journal finishes moving");
+    }
     // A campaign without spells: the guest draws tabs 2 and 3 2/3 and 1/3 of a slot left of their captured boxes, so
     // the hit test moves those boxes; the old Skills spot is empty, the Spells box swallows its clicks.
     {

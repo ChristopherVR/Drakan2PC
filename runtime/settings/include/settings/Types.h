@@ -36,13 +36,21 @@ struct VideoSettings {
     int windowWidth = 1280, windowHeight = 960;   // window_width / window_height
     bool scaleAuto = true;                        // scale = auto | 1..8
     int scale = 3;                                // used when !scaleAuto
+#if defined(__ANDROID__)
+    Aspect aspect = Aspect::Auto;
+#else
     Aspect aspect = Aspect::Ratio4x3;
+#endif
     float fieldOfView = 80.0f; // fov: horizontal degrees at 4:3; wider aspects extend horizontally
     bool vsync = true;
     TexFilter filter = TexFilter::Game;
     Deinterlace deinterlace = Deinterlace::Weave;
     bool flickerFilter = false;
+#if defined(__ANDROID__)
+    bool sharpPresent = false;
+#else
     bool sharpPresent = true;
+#endif
     // ---- new keys (added to drakan.ini by this library; the runtime owner / gs owner consumes them) ----
     int worldRate = 0;               // world_rate: 0 = uncapped (default), 30 original, 60 capped (restart required)
     std::string renderer = "webgpu"; // renderer: webgpu (default) | vulkan | d3d11 (Windows) | sw (restart required)

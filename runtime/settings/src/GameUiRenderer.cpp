@@ -727,6 +727,20 @@ void GameUiRenderer::drawPrompt(ImDrawList* dl, const Rect& r, uint32_t prompt, 
         const ImVec2 ts = f->CalcTextSizeA(size, FLT_MAX, 0.0f, s);
         dl->AddText(f, size, v(snap(c.x - ts.x * 0.5f), snap(c.y - ts.y * 0.5f)), colour, s);
     };
+    if (touch_) {
+        const ImU32 ink = rgbaA(240, 225, 190, a);
+        if (prompt == Adjust || prompt == Navigate) {
+            arrowPair(dl, c, h, prompt == Adjust, ink);
+        } else if (prompt >= PagePrev) {
+            const int direction = prompt == PagePrev || prompt == FilterPrev ? -1 : 1;
+            arrowHead(dl, c, direction, 0, h * 0.24f, ink);
+        } else {
+            const float radius = h * 0.18f;
+            dl->AddCircle(c, radius * 1.6f, rgbaA(176, 141, 87, a), 18, std::max(1.0f, h * 0.04f));
+            dl->AddCircleFilled(c, radius, ink, 18);
+        }
+        return;
+    }
     if (prompt == Navigate || prompt == Adjust) {
         const bool horizontal = prompt == Adjust;
         const ImU32 ink = rgbaA(240, 225, 190, a);

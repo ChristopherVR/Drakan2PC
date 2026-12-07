@@ -1,13 +1,14 @@
 package org.drakanpc.game;
 
 import android.app.Activity;
-import android.app.NativeActivity;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import java.io.ByteArrayOutputStream;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -18,6 +19,8 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Locale;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 public final class LauncherActivity extends Activity {
     private static final int PICK_ISO = 1;
@@ -43,7 +46,7 @@ public final class LauncherActivity extends Activity {
         });
         play = new Button(this);
         play.setText("Play Drakan");
-        play.setOnClickListener(view -> startActivity(new Intent(this, NativeActivity.class)));
+        play.setOnClickListener(view -> prepareAndPlay());
         layout.addView(status);
         layout.addView(choose);
         layout.addView(play);
@@ -87,10 +90,111 @@ public final class LauncherActivity extends Activity {
         return getFilesDir().toPath().resolve("game.iso");
     }
 
+    private void prepareAndPlay() {
+        choose.setEnabled(false);
+        play.setEnabled(false);
+        status.setText("Preparing Drakan…");
+        new Thread(() -> {
+            try {
+                updateDisplayDefaults();
+                installBundledCampaign();
+                runOnUiThread(() -> {
+                    updateActions();
+                    startActivity(new Intent(this, GameActivity.class));
+                });
+            } catch (IOException | JSONException error) {
+                runOnUiThread(() -> {
+                    updateActions();
+                    status.setText(error.getMessage());
+                });
+            }
+        }, "campaign-install").start();
+    }
+
+    private void updateDisplayDefaults() throws IOException {
+        var prefs = getPreferences(MODE_PRIVATE);
+        if (prefs.getBoolean("widescreenDefaults", false)) {
+            return;
+        }
+        var settings = getFilesDir().toPath().resolve("drakan.ini");
+        if (Files.isRegularFile(settings)) {
+            String previous = new String(Files.readAllBytes(settings), StandardCharsets.UTF_8);
+            String updated = previous.replaceFirst("(?m)^aspect[ \t]*=[ \t]*4:3(?=[ \t]*\r?$)", "aspect = auto")
+                    .replaceFirst("(?m)^sharp_present[ \t]*=[ \t]*1(?=[ \t]*\r?$)", "sharp_present = 0")
+                    .replaceFirst("(?m)^shadow_distance[ \t]*=[ \t]*3(?=[ \t]*\r?$)", "shadow_distance = 1");
+            if (!updated.equals(previous)) {
+                var temporary = settings.resolveSibling("drakan-android.tmp");
+                try {
+                    Files.write(temporary, updated.getBytes(StandardCharsets.UTF_8));
+                    Files.move(temporary, settings, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                } finally {
+                    Files.deleteIfExists(temporary);
+                }
+            }
+        }
+        prefs.edit().putBoolean("widescreenDefaults", true).apply();
+    }
+
+    private void installBundledCampaign() throws IOException, JSONException {
+        JSONObject pack;
+        try (var source = getAssets().open("ootf-levels.json");
+             var bytes = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[1024];
+            for (int count; (count = source.read(buffer)) != -1;) {
+                bytes.write(buffer, 0, count);
+            }
+            pack = new JSONObject(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
+        } catch (FileNotFoundException noBundle) {
+            return;
+        }
+        var prefs = getPreferences(MODE_PRIVATE);
+        var path = getFilesDir().toPath().resolve("mods");
+        var file = path.resolve("ootf-levels.zip");
+        var activation = path.resolve("mods.ini");
+        String hash = pack.getString("sha256");
+        String build = pack.getString("build");
+        int revision = pack.getInt("revision");
+        boolean installed = Files.isRegularFile(file);
+        if (installed && (!build.equals(prefs.getString("ootfBuild", build)) ||
+                          revision < prefs.getInt("ootfRevision", 0))) {
+            return; // Keep the revision already used by this installation's saves.
+        }
+        if (!installed || !hash.equals(prefs.getString("ootfHash", ""))) {
+            Files.createDirectories(path);
+            var temporary = path.resolve("ootf-levels.tmp");
+            try (var source = getAssets().open("ootf-levels.zip")) {
+                Files.copy(source, temporary, StandardCopyOption.REPLACE_EXISTING);
+                Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } finally {
+                Files.deleteIfExists(temporary);
+            }
+            if (!prefs.edit().putString("ootfHash", hash).putString("ootfBuild", build)
+                    .putInt("ootfRevision", revision).commit()) {
+                throw new IOException("Android could not record the installed campaign version.");
+            }
+        }
+        String settings = Files.exists(activation)
+                ? new String(Files.readAllBytes(activation), StandardCharsets.UTF_8)
+                : "[mods]\n";
+        for (String line : settings.split("\\R")) {
+            int separator = line.indexOf('=');
+            if (separator >= 0 && line.substring(0, separator).trim().equalsIgnoreCase("ootf-levels")) {
+                return;
+            }
+        }
+        var temporary = path.resolve("mods.ini.tmp");
+        try {
+            Files.write(temporary, (settings + "\nootf-levels = on\n").getBytes(StandardCharsets.UTF_8));
+            Files.move(temporary, activation, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+    }
+
     private void updateActions() {
         boolean available = Files.isRegularFile(discFile()) &&
                 expectedHash.equals(getPreferences(MODE_PRIVATE).getString("discHash", ""));
-        status.setText(available ? "Disc ready. Connect a game controller to play." :
+        status.setText(available ? "Disc ready. Play with touch controls or a game controller." :
                 "Choose the same PAL ISO used to build this APK.");
         choose.setEnabled(true);
         play.setEnabled(available);

@@ -45,6 +45,7 @@ public:
     void setSkin(const GameSkin* s) { skin_ = s; }
     // Button glyphs: gamepad (Xbox layout) or keyboard caps.
     void setGamepadPrompts(bool gamepad) { gamepad_ = gamepad; }
+    void setTouchPrompts(bool touch) { touch_ = touch; }
     // Text width with the screen fonts (for gameui::ScreenConfig::measure). Valid while the fonts are.
     gameui::TextMeasure measure() const;
     ImFont* font(gameui::FontRole role) const;
@@ -73,6 +74,7 @@ private:
     UiFonts fonts_;
     const GameSkin* skin_ = nullptr;
     bool gamepad_ = false;
+    bool touch_ = false;
 };
 
 } // namespace dsettings

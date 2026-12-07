@@ -9,7 +9,7 @@
 #include "runtime/guest_access.h"
 #include "world/Reader.h"
 
-#ifdef PS2X_HAVE_GSR
+#ifdef PS2X_HAVE_DRAKAN_SETTINGS
 #include "drakan_netplay.h"
 #endif
 
@@ -391,7 +391,7 @@ void finishActorUpdates(uint8_t* ram, R5900Context* ctx, PS2Runtime* runtime) {
         const uint32_t engine = guest::read32(ram, drakan_layout::kEngineContextPtr);
         const uint32_t player = guest::readHeap32(ram, engine + drakan_layout::engine::kControlledActor);
         const auto playerPos = guest::read<world::Vec3>(ram, player + world::handle::kPos);
-#ifdef PS2X_HAVE_GSR
+#ifdef PS2X_HAVE_DRAKAN_SETTINGS
         const auto coop = drakan_netplay::coopLink();
         const bool ownsFight = !coop.active || coop.host;
 #else

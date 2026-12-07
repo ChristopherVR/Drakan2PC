@@ -38,7 +38,7 @@ jobs:
           python-version: '3.12'
       - name: Install the Android SDK packages
         run: sdkmanager --install 'platforms;android-35' 'build-tools;35.0.0' 'cmake;3.22.1' 'ndk;28.2.13676358'
-      - name: Compile the Android runtime and launcher sources
+      - name: Check the Android runtime, Vulkan link and launcher
         run: python scripts/buildtool/build_android.py --work-dir build/android-release-check --check
 
   installer:

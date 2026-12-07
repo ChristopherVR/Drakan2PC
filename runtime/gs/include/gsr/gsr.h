@@ -72,7 +72,7 @@ struct Config {
     // The output window on other platforms (WebGPU renderer): X11 = windowDisplay Display* + xlibWindow, Wayland =
     // windowDisplay wl_display* + hwnd wl_surface*, Canvas = canvasSelector (browser; the renderer's GPU thread takes
     // the canvas over as an OffscreenCanvas).
-    enum class WindowKind : uint8_t { Win32, Xlib, Wayland, Canvas } windowKind = WindowKind::Win32;
+    enum class WindowKind : uint8_t { Win32, Xlib, Wayland, Canvas, Android } windowKind = WindowKind::Win32;
     void* windowDisplay = nullptr;
     uint64_t xlibWindow = 0;
     std::string canvasSelector;
@@ -434,6 +434,9 @@ public:
     // Dump a framebuffer (FBP in 2048 word pages) interpreted as given PSM/FBW/size to RGBA8 (native resolution).
     bool captureFramebuffer(uint32_t fbp, uint32_t fbw, uint32_t psm, uint32_t width, uint32_t height, Image& out);
     void resizeWindow(uint32_t w, uint32_t h);
+#if defined(__ANDROID__)
+    bool setAndroidWindow(void* window, uint32_t w, uint32_t h);
+#endif
 
     // ---- misc -------------------------------------------------------------------------------------------
     void reset();

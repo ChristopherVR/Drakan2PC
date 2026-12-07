@@ -41,7 +41,7 @@
 #ifdef PS2X_HAVE_GSR
 #include <gsr/gsr.h>
 #include "drakan_dlss.h"
-#ifdef PS2X_HAVE_GSR
+#ifdef PS2X_HAVE_DRAKAN_SETTINGS
 #include "drakan_arena.h"
 #include "drakan_crystals.h"
 #include "drakan_dragon_breath.h"
@@ -200,8 +200,8 @@ void hookMovieScreenTick(uint8_t* rdram, R5900Context* ctx, PS2Runtime* runtime)
         const uint32_t entries = kScreenManager + drakan_region::build().movie.screenEntries;
         const bool logo = screen == READ32(entries + 4 * gameui::addr::title::kScreenLogoMovie);
         const bool intro = screen == READ32(entries + 4 * gameui::addr::title::kScreenIntroMovie);
-        // A build without an MPEG decoder can skip the New Game movie the same way as the boot logo.
-        if ((skipStartup && (logo || (intro && !PS2X_HAS_FFMPEG))) || (escape && (logo || intro))) {
+        // The disc movies use the native IPU decoder regardless of whether FFmpeg is available for HD movies.
+        if ((skipStartup && logo) || (escape && (logo || intro))) {
             constexpr uint32_t kStartPending = 0xa4, kStopPending = 0xa8, kJob = 0xac, kFadeOut = 0xbc;
             if (READ32(screen + kJob)) {
                 // The native stop waits for pending frame reads and releases the soundtrack before closing.
@@ -1808,7 +1808,7 @@ void installCreditsArtwork(PS2Runtime& runtime, const hle::mods::ModManager& mod
 }
 
 inline bool swapArenaWorld() {
-#if defined(PS2X_HAVE_GSR)
+#if defined(PS2X_HAVE_DRAKAN_SETTINGS)
     return drakan_arena::active();
 #else
     return false;
@@ -2575,13 +2575,13 @@ void installModPacks(HleHost& host) {
         }
         drakan_input::module().setBowAimFiles(g_mods->bowAimFiles());
         drakan_level_objectives::setPackTables(g_mods->objectiveFiles());
-#ifdef PS2X_HAVE_GSR
+#ifdef PS2X_HAVE_DRAKAN_SETTINGS
         drakan_crystals::setTables(g_mods->crystalFiles());
         drakan_dragon_breath::setIceBreath(g_mods->iceBreath());
 #endif
         g_mods->install(host.iop.res);
         g_mods->installFiles(host.fs); // files/, LVL entry overrides, new/ entries, LEVELLST.TXT
-#ifdef PS2X_HAVE_GSR
+#ifdef PS2X_HAVE_DRAKAN_SETTINGS
         drakan_coop_character::setRetargetedMotion(
             std::any_of(g_mods->status().begin(), g_mods->status().end(), [](const hle::mods::ModStatus& st) {
                 return st.state == hle::mods::ModState::Loaded && st.manifest.id == "drakan-character-motion";
@@ -2593,7 +2593,7 @@ void installModPacks(HleHost& host) {
                      g_mods->textCount());
     }
     installUiSkin();
-#ifdef PS2X_HAVE_GSR
+#ifdef PS2X_HAVE_DRAKAN_SETTINGS
     drakan_settings_host::setModManager(g_mods.get(), modsDir); // the Mods page of the PC settings
 #endif
     drakan_save_guard::configure(g_mods.get()); // saves record the content packs' builds (modding.md)
@@ -2662,7 +2662,7 @@ std::vector<drakan_game::Campaign> collectCampaigns(std::vector<std::pair<std::s
 // and switches the menu skin (drakan_game.h); an arena match filters the level it loads.
 void configureGameChoice(HleHost& host, std::vector<drakan_game::Campaign> campaigns) {
     hle::FileService* gameFiles = &host.iop.file;
-#ifdef PS2X_HAVE_GSR
+#ifdef PS2X_HAVE_DRAKAN_SETTINGS
     gameFiles->setOpenFilter([](const hle::IsoFs& fs, hle::IsoFs::Node& node, std::string& error) {
         if (!drakan_arena::active() || std::getenv("DRAKAN_ARENA_NOFILTER") || node.key.size() < 4 ||
             node.key.compare(node.key.size() - 4, 4, ".LVL"))
@@ -2839,7 +2839,7 @@ void configureCampaigns(PS2Runtime& runtime, HleHost& host) {
                 card.push_back(gi.id);
         bool fromEnv = false;
         const std::string setting = drakan_game::choiceSetting(&fromEnv);
-#ifdef PS2X_HAVE_GSR
+#ifdef PS2X_HAVE_DRAKAN_SETTINGS
         drakan_settings_host::setGameChoice(setting, fromEnv, drakan_game::offerChoice(), card, refused);
 #endif
     }
@@ -2863,7 +2863,7 @@ void installResourceFixes(HleHost& host) {
     }
 }
 
-#ifdef PS2X_HAVE_GSR
+#ifdef PS2X_HAVE_DRAKAN_SETTINGS
 // Multiplayer: a match launched from the title menu loads its level through New Game with the level name redirected at
 // the file layer (docs/reference/netcode.md "Multiplayer menu"); the map list also offers the custom levels the mod
 // packs registered.
@@ -3043,11 +3043,16 @@ void installUiPrompts(HleHost& host) {
                     : up == "ps5" ? drakan_ui::PadStyle::Ps5
                                   : drakan_ui::PadStyle::None;
     }
+#if defined(__ANDROID__)
+    uiOpt.prompts = true;
+    uiOpt.touch = true;
+#endif
     std::fprintf(stderr, "[drakan] %s\n", drakan_ui::install(host.iop.res, uiOpt).c_str());
     // The modern screens read the same strings but have no glyph pictures: they name the controls the original UI
     // shows (keys of drakan_input.ini, the chosen controller, or the PS2 pad names).
     if (uiOpt.prompts) {
-        const drakan_ui::Bindings bindings = uiOpt.pad != drakan_ui::PadStyle::None
+        const drakan_ui::Bindings bindings = uiOpt.touch ? drakan_ui::Bindings::touch()
+                                             : uiOpt.pad != drakan_ui::PadStyle::None
                                                  ? drakan_ui::Bindings::pad(uiOpt.pad)
                                                  : drakan_ui::Bindings::load(uiOpt.iniPath);
         const drakan_ui::GlyphLabels labels = drakan_ui::glyphLabels(bindings);
@@ -3210,7 +3215,7 @@ void applyDrakanOverrides(PS2Runtime& runtime) {
     installModPacks(*host);
     configureCampaigns(runtime, *host);
     installResourceFixes(*host);
-#ifdef PS2X_HAVE_GSR
+#ifdef PS2X_HAVE_DRAKAN_SETTINGS
     configureMultiplayerContent();
 #endif
     installInterfaceText(*host);

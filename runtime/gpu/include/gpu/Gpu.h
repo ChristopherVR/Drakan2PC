@@ -20,7 +20,7 @@ Backend parseBackend(const std::string& text);
 
 // A window to present into. Plain pointers so callers need no platform headers.
 struct NativeWindow {
-    enum class Kind { None, Win32, Xlib, Wayland, Canvas };
+    enum class Kind { None, Win32, Xlib, Wayland, Canvas, Android };
     Kind kind = Kind::None;
     void* display = nullptr;    // Win32: HINSTANCE (may be null), Xlib: Display*, Wayland: wl_display*
     void* window = nullptr;     // Win32: HWND, Wayland: wl_surface*

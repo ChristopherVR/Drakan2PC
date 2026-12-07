@@ -7,6 +7,9 @@
 #include "drakan_config.h"
 #include "drakan_issue.h"
 #include "drakan_tab_screen.h"
+#if defined(__ANDROID__)
+#include "drakan_android_touch.h"
+#endif
 #include "drakan_pause.h"
 #include "drakan_menus.h"
 #include "drakan_portable_camera.h"
@@ -21,14 +24,22 @@
 #include "portable_host_keys.h"
 #include "settings/GameUiRenderer.h"
 #include "settings/ModernSettings.h"
+#include "settings/OverlayRenderer.h"
+#if defined(__ANDROID__) && defined(PS2X_HAVE_GSR)
+#include "drakan_window.h"
+#include "gsr/gsr.h"
+#include "settings/OverlayWebGpu.h"
+#endif
 #include "settings/TxdImage.h"
 #include "hle/IsoFs.h"
+#include "hle/ModPack.h"
 #include "spu2/AudioOutput.h"
 #include "raylib.h"
 #include "rlgl.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <cstdlib>
@@ -58,6 +69,16 @@ PS2Runtime* g_runtime = nullptr; // Window thread only.
 bool g_restart = false;
 bool g_sharp = true;
 dsettings::HudView g_image; // window thread: where drawPortableFrame put the game image
+#if defined(__ANDROID__) && defined(PS2X_HAVE_GSR)
+const gsr::OverlayContext* g_gpuFrame = nullptr;
+gsr::Renderer* g_gpuRenderer = nullptr;
+#endif
+
+double uiTime() {
+    using Clock = std::chrono::steady_clock;
+    static const auto start = Clock::now();
+    return std::chrono::duration<double>(Clock::now() - start).count();
+}
 Shader g_present{};
 bool g_presentAttempted = false;
 
@@ -100,6 +121,12 @@ struct Host final : CommonSettingsHost {
     Host() : CommonSettingsHost(g_audio) {}
     dsettings::MonitorInfo monitor() const override {
         dsettings::MonitorInfo result;
+#if defined(__ANDROID__) && defined(PS2X_HAVE_GSR)
+        if (g_gpuRenderer) {
+            drakan_win::monitorSize(result.nativeWidth, result.nativeHeight);
+            return result;
+        }
+#endif
         const int monitor = GetCurrentMonitor();
         result.nativeWidth = GetMonitorWidth(monitor);
         result.nativeHeight = GetMonitorHeight(monitor);
@@ -109,9 +136,11 @@ struct Host final : CommonSettingsHost {
     dsettings::HostCaps capabilities() const override {
         dsettings::HostCaps caps = commonCapabilities();
         caps.internalResolution = false;
-        caps.unavailableSettings.insert({"video.aspect", "video.smooth_menu_highlight", "video.hud_scale",
-                                         "video.hud_aspect_correct", "video.filter", "video.deinterlace",
-                                         "general.inventory_screen"});
+        caps.unavailableSettings.insert({"video.smooth_menu_highlight", "video.hud_scale", "video.hud_aspect_correct",
+                                         "video.filter", "video.deinterlace", "general.inventory_screen"});
+#if !defined(__ANDROID__)
+        caps.unavailableSettings.insert("video.aspect");
+#endif
 #if defined(__EMSCRIPTEN__)
         caps.audioDeviceSelect = false; // the browser picks the output device
 #else
@@ -122,17 +151,41 @@ struct Host final : CommonSettingsHost {
         caps.unavailableSettings.insert("video.window_size");
         caps.unavailableSettings.insert("video.window_custom");
 #endif
+#if defined(__ANDROID__)
+        caps.touchControls = true;
+        caps.promptStyle = false;
+#endif
         caps.dlssStatus = "DLSS is unavailable on this renderer.";
         caps.rayTracingStatus = "Ray tracing is unavailable on this renderer.";
         return caps;
     }
     void windowSize(int& w, int& h) const override {
+#if defined(__ANDROID__) && defined(PS2X_HAVE_GSR)
+        if (drakan_win::clientSize(w, h))
+            return;
+#endif
         w = GetScreenWidth();
         h = GetScreenHeight();
     }
     dsettings::ApplyResult applyVideo(const dsettings::VideoSettings& n, const dsettings::VideoSettings& p) override {
         if (n.scale != p.scale || n.scaleAuto != p.scaleAuto)
             return {false, false, "Higher-resolution scene rendering is not available yet."};
+#if defined(__ANDROID__) && defined(PS2X_HAVE_GSR)
+        if (g_gpuRenderer) {
+            if (n.vsync != p.vsync)
+                g_gpuRenderer->setVsync(n.vsync);
+            if (n.sharpPresent != p.sharpPresent)
+                g_gpuRenderer->setSharpPresent(n.sharpPresent);
+            if (n.flickerFilter != p.flickerFilter)
+                g_gpuRenderer->setFlickerFilter(n.flickerFilter);
+            g_limit.store(n.frameLimit == dsettings::kFrameLimitAuto ? dsettings::kFrameLimitAuto
+                                                                     : std::max(0, n.frameLimit));
+            if (n.aspect != p.aspect)
+                drakan_ws::setAspectText(std::string(dsettings::toIni(n.aspect)));
+            applyCommonVideo(n, p);
+            return {};
+        }
+#endif
         if (n.windowMode != p.windowMode) {
             const bool fullscreen = n.windowMode != dsettings::WindowMode::Windowed;
             if (fullscreen != IsWindowFullscreen())
@@ -154,6 +207,10 @@ struct Host final : CommonSettingsHost {
                                     : std::max(0, GetMonitorRefreshRate(GetCurrentMonitor()));
         g_limit.store(limit);
         g_sharp = n.sharpPresent;
+#if defined(__ANDROID__)
+        if (n.aspect != p.aspect)
+            drakan_ws::setAspectText(std::string(dsettings::toIni(n.aspect)));
+#endif
         gs_cpu::setFlickerFilter(n.flickerFilter);
         applyCommonVideo(n, p);
         SetTargetFPS(limit);
@@ -179,6 +236,11 @@ struct Host final : CommonSettingsHost {
     }
 };
 
+struct UiTexture {
+    ImTextureID id = 0;
+    int width = 0, height = 0;
+};
+
 struct Ui {
     Host host;
     dsettings::SettingsStore store{[] {
@@ -193,8 +255,11 @@ struct Ui {
     dsettings::UiFont appliedFont = dsettings::UiFont::Builtin;
     std::string customTtf;
     ImGuiContext* context = nullptr;
-    std::vector<Texture2D> textures;
-    Texture2D fontTexture{};
+    std::unique_ptr<dsettings::OverlayRenderer> gpu;
+    std::vector<UiTexture> textures;
+    std::vector<UiTexture> campaignTextures;
+    std::map<std::string, gameui::ImageRef> campaignPictures;
+    UiTexture fontTexture{};
     gameui::TitleScreen title;
     gameui::PauseScreen pause;
     gameui::SaveLoadScreen slots;
@@ -204,7 +269,7 @@ struct Ui {
     uint32_t slotSession = 0, slotReactivated = 0;
     int width = 0, height = 0, top = 0;
     bool settingsWereOpen = false;
-    std::map<int, Texture2D> previews;
+    std::map<int, UiTexture> previews;
     uint64_t previewSerial = UINT64_MAX;
     double lastTime = 0;
     gameui::InputDevice device = gameui::InputDevice::KeyboardMouse;
@@ -218,16 +283,32 @@ struct Ui {
 };
 std::unique_ptr<Ui> g_ui;
 
-Texture2D upload(const dsettings::GameImage& image) {
-    Image raw{const_cast<uint32_t*>(image.rgba.data()), image.w, image.h, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
+UiTexture upload(Ui& ui, void* rgba, int w, int h) {
+    if (ui.gpu)
+        return {ui.gpu->createTexture(rgba, w, h), w, h};
+    Image raw{rgba, w, h, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
     auto texture = LoadTextureFromImage(raw);
     SetTextureFilter(texture, TEXTURE_FILTER_BILINEAR);
-    return texture;
+    return {ImTextureID(texture.id), texture.width, texture.height};
+}
+
+UiTexture upload(Ui& ui, const dsettings::GameImage& image) {
+    return upload(ui, const_cast<uint32_t*>(image.rgba.data()), image.w, image.h);
+}
+
+void release(Ui& ui, UiTexture texture) {
+    if (!texture.id)
+        return;
+    if (ui.gpu)
+        ui.gpu->releaseTexture(texture.id);
+    else
+        UnloadTexture({unsigned(texture.id), texture.width, texture.height, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8});
 }
 
 void fonts(Ui& ui, int w, int h) {
-    if (ui.fontTexture.id)
-        UnloadTexture(ui.fontTexture);
+    release(ui, ui.fontTexture);
+    if (ui.gpu)
+        ui.gpu->invalidateFonts();
     auto& io = ImGui::GetIO();
     io.Fonts->Clear();
     const auto layout = gameui::computeFrame({0, 0, float(w), float(h)});
@@ -238,13 +319,13 @@ void fonts(Ui& ui, int w, int h) {
         screen.px[i] = std::round(sizes[i] * layout.scale);
     ui.appliedFont = dsettings::activeUiFont();
     ui.fonts = dsettings::buildFonts(io, {}, {}, ui.skin.fontImage(), screen, ui.appliedFont, ui.customTtf);
-    unsigned char* data = nullptr;
-    int fw = 0, fh = 0;
-    io.Fonts->GetTexDataAsRGBA32(&data, &fw, &fh);
-    Image raw{data, fw, fh, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
-    ui.fontTexture = LoadTextureFromImage(raw);
-    SetTextureFilter(ui.fontTexture, TEXTURE_FILTER_BILINEAR);
-    io.Fonts->SetTexID(ImTextureID(ui.fontTexture.id));
+    if (!ui.gpu) {
+        unsigned char* data = nullptr;
+        int fw = 0, fh = 0;
+        io.Fonts->GetTexDataAsRGBA32(&data, &fw, &fh);
+        ui.fontTexture = upload(ui, data, fw, fh);
+        io.Fonts->SetTexID(ui.fontTexture.id);
+    }
     ui.skin.font = ui.fonts.game;
     ui.renderer.setFonts(ui.fonts);
     ui.renderer.setSkin(&ui.skin);
@@ -284,7 +365,7 @@ gameui::UiInput input(Ui& ui, int w, int h) {
         {0x21, gameui::UiKey::Tertiary},   {0x10, gameui::UiKey::PagePrev},   {0x12, gameui::UiKey::PageNext},
         {0x2c, gameui::UiKey::FilterPrev}, {0x2e, gameui::UiKey::FilterNext}, {0xc9, gameui::UiKey::PagePrev},
         {0xd1, gameui::UiKey::PageNext}};
-    const double now = GetTime();
+    const double now = uiTime();
     if (result.leftClick) {
         const float dx = result.pointerX - ui.clickX, dy = result.pointerY - ui.clickY;
         result.doubleClick = now - ui.lastClick < .30 && dx * dx + dy * dy < 36;
@@ -423,6 +504,16 @@ void drawPortableUi(PS2Runtime& runtime, int w, int h, unsigned frameTexture) {
         io.IniFilename = nullptr;
         io.BackendRendererName = "drakan-raylib";
         io.BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset;
+#if defined(__ANDROID__) && defined(PS2X_HAVE_GSR)
+        if (g_gpuFrame) {
+            ui.gpu = dsettings::createWebGpuOverlayRenderer(*static_cast<gsr::rhi::Device*>(g_gpuFrame->device));
+            if (!ui.gpu->init()) {
+                ImGui::DestroyContext(ui.context);
+                g_ui.reset();
+                return;
+            }
+        }
+#endif
         ui.store.load();
         auto initial = ui.store.loaded();
         g_sharp = initial.video.sharpPresent;
@@ -452,13 +543,35 @@ void drawPortableUi(PS2Runtime& runtime, int w, int h, unsigned frameTexture) {
         ui.settings.open();
         ui.skin.fetch(ui.host);
         ui.skin.upload([&](const dsettings::GameImage& image) {
-            auto texture = upload(image);
+            auto texture = upload(ui, image);
             ui.textures.push_back(texture);
             return ImTextureID(texture.id);
         });
+        {
+            std::lock_guard lock(g_artMutex);
+            if (g_artMods) {
+                for (const auto& [name, bytes] : g_artMods->previewFiles()) {
+                    if (!name.starts_with("campaign-") && !name.starts_with("background-"))
+                        continue;
+                    auto source = LoadImageFromMemory(".png", bytes.data(), static_cast<int>(bytes.size()));
+                    if (!source.data)
+                        continue;
+                    ImageFormat(&source, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+                    const auto texture = upload(ui, source.data, source.width, source.height);
+                    UnloadImage(source);
+                    if (!texture.id)
+                        continue;
+                    ui.campaignPictures[name] = {gameui::ImageKind::LevelPreview, uint32_t(ui.campaignTextures.size())};
+                    ui.campaignTextures.push_back(texture);
+                }
+            }
+        }
         fonts(ui, w, h);
         gameui::SettingsPagesConfig standalone;
         standalone.screen.measure = ui.renderer.measure();
+#if defined(__ANDROID__)
+        standalone.title = "Settings";
+#endif
         ui.standalone = gameui::SettingsPages(standalone);
         drakan_tab::shared().layerReady.store(true);
         drakan_subtitles::installHudLayer();
@@ -471,7 +584,9 @@ void drawPortableUi(PS2Runtime& runtime, int w, int h, unsigned frameTexture) {
         fonts(ui, w, h);
     auto& io = ImGui::GetIO();
     io.DisplaySize = ImVec2(float(w), float(h));
-    const double now = GetTime();
+    if (ui.gpu)
+        ui.gpu->newFrame();
+    const double now = uiTime();
     io.DeltaTime = ui.lastTime == 0 ? 1.f / 60 : std::clamp(float(now - ui.lastTime), 0.001f, 0.1f);
     ui.lastTime = now;
     ui.physical = drakanPortableTakeUiInput();
@@ -515,6 +630,9 @@ void drawPortableUi(PS2Runtime& runtime, int w, int h, unsigned frameTexture) {
         std::erase_if(in.keys, [](auto key) { return key != gameui::UiKey::Back; });
     const auto captured = capturing ? capturedKey(ui) : std::string();
     ui.renderer.setGamepadPrompts(in.device == gameui::InputDevice::Gamepad);
+#if defined(__ANDROID__)
+    ui.renderer.setTouchPrompts(in.device != gameui::InputDevice::Gamepad);
+#endif
     const gameui::Viewport viewport{0, 0, float(w), float(h)};
     gameui::DrawList draw;
     bool pagesOpen = top == 4;
@@ -533,6 +651,14 @@ void drawPortableUi(PS2Runtime& runtime, int w, int h, unsigned frameTexture) {
             ui.title.reactivate();
         }
         auto state = ms.titleState();
+        for (auto& game : state.games) {
+            if (const auto it = ui.campaignPictures.find("campaign-" + game.id); it != ui.campaignPictures.end())
+                game.cover = it->second;
+            if (const auto it = ui.campaignPictures.find("background-" + game.id); it != ui.campaignPictures.end())
+                game.background = it->second;
+        }
+        if (state.game >= 0 && state.game < static_cast<int>(state.games.size()))
+            state.backdrop = state.games[state.game].background;
 #if defined(__linux__) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
         if (!state.classicGameChoice && ui.title.page() == gameui::TitlePage::Main && ui.physical.focused) {
             using drakan_update_linux::Install;
@@ -667,14 +793,14 @@ void drawPortableUi(PS2Runtime& runtime, int w, int h, unsigned frameTexture) {
         }
         for (const auto& [slot, picture] : pictures) {
             if (auto found = ui.previews.find(slot); found != ui.previews.end()) {
-                UnloadTexture(found->second);
+                release(ui, found->second);
                 ui.previews.erase(found);
             }
             if (picture.key && picture.pixels.size() == 128 * 128) {
                 dsettings::GameImage image;
                 image.w = image.h = 128;
                 image.rgba = picture.pixels;
-                ui.previews.emplace(slot, upload(image));
+                ui.previews.emplace(slot, upload(ui, image));
             }
         }
     }
@@ -683,6 +809,14 @@ void drawPortableUi(PS2Runtime& runtime, int w, int h, unsigned frameTexture) {
     // crop is available the shared renderer uses its explicit fallback art.
     (void)frameTexture;
     const dsettings::IconSource icons = [&](const gameui::ImageRef& ref, dsettings::IconCrop& crop) {
+        if (ref.kind == gameui::ImageKind::LevelPreview && ref.index < ui.campaignTextures.size()) {
+            const auto& texture = ui.campaignTextures[ref.index];
+            crop.texture = ImTextureID(texture.id);
+            crop.uv1 = {1, 1};
+            crop.w = float(texture.width);
+            crop.h = float(texture.height);
+            return true;
+        }
         if (ref.kind != gameui::ImageKind::SavePreview)
             return false;
         const auto found = ui.previews.find(int(ref.index));
@@ -703,9 +837,22 @@ void drawPortableUi(PS2Runtime& runtime, int w, int h, unsigned frameTexture) {
         view.uiScale = dsettings::hudScaleFor(view.h);
         dsettings::hudLayers().draw(view, top != 0);
     }
+#if !defined(__ANDROID__)
     if (top && in.pointerValid)
         ui.skin.cursor(ImGui::GetForegroundDrawList(), {in.pointerX, in.pointerY}, std::max(20.f, h / 36.f));
+#endif
+#if defined(__ANDROID__)
+    drakanAndroidDrawTouch(*ImGui::GetForegroundDrawList(), ui.fonts.body, w, h,
+                           top == 4 || (top == 3 && !ms.slotsChild.load()) || (top == 2 && !ps.childUp.load()) ||
+                               (top == 1 && !ms.titleChild.load() && !ms.titleCovered.load()));
+#endif
     ImGui::Render();
+#if defined(__ANDROID__) && defined(PS2X_HAVE_GSR)
+    if (g_gpuFrame) {
+        ui.gpu->render(g_gpuFrame->rtv, w, h, ImGui::GetDrawData());
+        return;
+    }
+#endif
     renderDrawData(ImGui::GetDrawData(), h);
 }
 
@@ -713,12 +860,16 @@ void shutdownPortableUi() {
     if (!g_ui)
         return;
     drakan_tab::shared().layerReady.store(false);
+    ImGui::SetCurrentContext(g_ui->context);
     for (auto texture : g_ui->textures)
-        UnloadTexture(texture);
+        release(*g_ui, texture);
+    for (auto texture : g_ui->campaignTextures)
+        release(*g_ui, texture);
     for (const auto& [slot, texture] : g_ui->previews)
-        UnloadTexture(texture);
-    if (g_ui->fontTexture.id)
-        UnloadTexture(g_ui->fontTexture);
+        release(*g_ui, texture);
+    release(*g_ui, g_ui->fontTexture);
+    if (g_ui->gpu)
+        g_ui->gpu->shutdown();
     ImGui::DestroyContext(g_ui->context);
     g_ui.reset();
     g_open.store(false);
@@ -812,8 +963,38 @@ void main() {
     if (shader)
         EndShaderMode();
 }
+#if defined(__ANDROID__) && defined(PS2X_HAVE_GSR)
+void setPortableRuntime(PS2Runtime& runtime) {
+    g_runtime = &runtime;
+}
+
+void attachRenderer(gsr::Renderer* gs, void*, const WindowOps&) {
+    g_gpuRenderer = gs;
+    gs->setOverlayCallback([](const gsr::OverlayContext& frame) {
+        if (!g_runtime || !frame.rtv)
+            return;
+        g_image.viewX = frame.viewX;
+        g_image.viewY = frame.viewY;
+        g_image.viewW = frame.viewW;
+        g_image.viewH = frame.viewH;
+        int w = 0, h = 0;
+        if (frame.viewW > 0 && frame.viewH > 0 && drakan_win::clientSize(w, h)) {
+            const float sx = float(w) / frame.width, sy = float(h) / frame.height;
+            drakanPortableSetMenuView({frame.viewX * sx, frame.viewY * sy, frame.viewW * sx, frame.viewH * sy,
+                                       frame.hudAnchorX, frame.hudScaleX, true, frame.hudScaleX});
+        }
+        g_gpuFrame = &frame;
+        drawPortableUi(*g_runtime, frame.width, frame.height, 0);
+        g_gpuFrame = nullptr;
+    });
+}
+void detachRenderer() {
+    g_gpuRenderer = nullptr;
+}
+#else
 void attachRenderer(gsr::Renderer*, void*, const WindowOps&) {}
 void detachRenderer() {}
+#endif
 void setAudio(spu2::AudioOutput* audio) {
     g_audio.store(audio);
 }

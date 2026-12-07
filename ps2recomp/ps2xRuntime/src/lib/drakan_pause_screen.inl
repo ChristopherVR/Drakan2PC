@@ -179,7 +179,7 @@ void hookPauseHandler(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     uint32_t refresh = 0;
     if (c->pc == 0x431f00u) {
         const uint32_t screen = getRegU32(c, 4), msg = getRegU32(c, 6);
-#if defined(PS2X_HAVE_GSR)
+#if defined(PS2X_HAVE_DRAKAN_SETTINGS)
         if (drakan_netplay::coopLink().active) {
             RecompGuest g(ram, c, rt);
             const uint32_t widget = getRegU32(c, 5);
@@ -884,7 +884,7 @@ void installPauseScreenHooks(PS2Runtime& rt) {
 // above). The request lives in drakan_netplay (returnToTitleRequested) until the title is the active screen.
 void autoTitleTick(int screen, bool gameplay) {
     (void)gameplay;
-#if defined(PS2X_HAVE_GSR)
+#if defined(PS2X_HAVE_DRAKAN_SETTINGS)
     static int frames = 0, lastTap = -1000;
     static bool forced = false, wasModern = false;
     auto& sh = drakan_pause_screen::shared();

@@ -44,6 +44,19 @@ constexpr const char* kRayImageSuffix = " (WebGPU compute)";
 
 namespace gsr {
 
+#if defined(__ANDROID__)
+bool WgpuBackend::setAndroidWindow(void* window, uint32_t w, uint32_t h) {
+    drakan::gpu::NativeWindow native;
+    if (window) {
+        native.kind = drakan::gpu::NativeWindow::Kind::Android;
+        native.window = window;
+        m_impl->swapW = w;
+        m_impl->swapH = h;
+    }
+    return m_impl->gpu->replaceSurface(native, w, h, m_impl->vsyncOn);
+}
+#endif
+
 bool WgpuBackend::deviceLost(std::string* reason) const {
     if (!m_impl->gpu || !m_impl->gpu->lost())
         return false;

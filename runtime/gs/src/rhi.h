@@ -154,6 +154,9 @@ public:
     // ---- window surface (devices from open() with a window) ----
     virtual bool hasSurface() const { return false; }
     virtual bool configureSurface(uint32_t w, uint32_t h, bool vsync) { return false; }
+#if defined(__ANDROID__)
+    virtual bool replaceSurface(const drakan::gpu::NativeWindow&, uint32_t, uint32_t, bool) { return false; }
+#endif
     virtual SurfaceInfo surfaceInfo() const { return {}; }
     // This frame's image as a render target (null without a surface). Valid until present().
     virtual TexturePtr acquireSurface() { return {}; }

@@ -18,6 +18,23 @@ if(EMSCRIPTEN)
   target_compile_options(drakan_webgpu_sdk INTERFACE "--use-port=emdawnwebgpu")
   target_link_options(drakan_webgpu_sdk INTERFACE "--use-port=emdawnwebgpu")
   set(DRAKAN_WEBGPU_AVAILABLE ON)
+elseif(ANDROID AND CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a")
+  if(DRAKAN_WGPU_ROOT)
+    set(drakan_wgpu_SOURCE_DIR "${DRAKAN_WGPU_ROOT}")
+  else()
+    include(FetchContent)
+    FetchContent_Declare(drakan_wgpu
+      URL "https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1/wgpu-android-aarch64-release.zip"
+      URL_HASH SHA256=721741f1b05a20c1738166bedf7a5efb2ba4b382da689526d3fc33de22bdd573)
+    FetchContent_MakeAvailable(drakan_wgpu)
+  endif()
+  add_library(drakan_wgpu_android STATIC IMPORTED GLOBAL)
+  set_target_properties(drakan_wgpu_android PROPERTIES
+    IMPORTED_LOCATION "${drakan_wgpu_SOURCE_DIR}/lib/libwgpu_native.a")
+  target_include_directories(drakan_webgpu_sdk INTERFACE "${drakan_wgpu_SOURCE_DIR}/include")
+  target_link_libraries(drakan_webgpu_sdk INTERFACE drakan_wgpu_android android log ${CMAKE_DL_LIBS} m)
+  target_compile_definitions(drakan_webgpu_sdk INTERFACE DRAKAN_WGPU_NATIVE=1)
+  set(DRAKAN_WEBGPU_AVAILABLE ON)
 elseif((DRAKAN_NATIVE_WEBGPU OR DRAKAN_WGPU_ROOT) AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND
        (WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux"))
   if(WIN32)

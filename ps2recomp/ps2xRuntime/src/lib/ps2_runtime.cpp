@@ -11,6 +11,10 @@
 #include "drakan_present_clock.h"
 #include "drakan_region.h"
 #include "drakan_settings_host.h"
+#if defined(__ANDROID__)
+#include "drakan_android_touch.h"
+#include "drakan_widescreen.h"
+#endif
 #if defined(PS2X_HAVE_GSR)
 #include "drakan_window.h"
 #endif
@@ -877,7 +881,29 @@ bool PS2Runtime::initialize(const char* title) {
 #if defined(PLATFORM_VITA)
         InitWindow(HOST_WINDOW_WIDTH, HOST_WINDOW_HEIGHT, title); // raylib vita does not support audio
 #else
-#if defined(PS2X_HAVE_GSR)
+#if defined(PS2X_HAVE_GSR) && defined(__ANDROID__)
+        const auto renderer = drakan_cfg::getString("video", "renderer", "PS2X_GS", "vulkan");
+        if (renderer == "sw" || renderer == "software" || renderer == "cpu") {
+            InitWindow(0, 0, title);
+            drakanAndroidInstallTouch(GetScreenWidth(), GetScreenHeight());
+            SetExitKey(0);
+            SetTargetFPS(60);
+        } else {
+            drakan_settings_host::setPortableRuntime(*this);
+            if (!drakan_win::create(title, 0, 0))
+                return false;
+            m_nativeWindow = true;
+            if (!m_gs.enableD3D11(drakan_win::handle())) {
+                std::cerr << "[gs] Android Vulkan renderer failed to start" << std::endl;
+                drakan_win::destroy();
+                m_nativeWindow = false;
+                return false;
+            }
+            std::cerr << "[gs] backend: gsr (Android Vulkan)" << std::endl;
+        }
+        InitAudioDevice();
+        m_audioBackend.setAudioReady(IsAudioDeviceReady());
+#elif defined(PS2X_HAVE_GSR)
         // Drakan: settings come from drakan.ini (created with defaults on first run); the GS renderer (D3D11 or WebGPU
         // on Windows, WebGPU on Linux) is the default.
         drakan_cfg::enableDpiAwareness();
@@ -934,8 +960,14 @@ bool PS2Runtime::initialize(const char* title) {
         }
 #else
         SetConfigFlags(FLAG_WINDOW_RESIZABLE);
+#if defined(__ANDROID__)
+        // Use the native surface so the game frame, touch controls and Android touch coordinates share a viewport.
+        InitWindow(0, 0, title);
+        drakanAndroidInstallTouch(GetScreenWidth(), GetScreenHeight());
+#else
         InitWindow(std::max(320, drakan_cfg::getInt("video", "window_width", "DRAKAN_WINDOW_WIDTH", 960)),
                    std::max(240, drakan_cfg::getInt("video", "window_height", "DRAKAN_WINDOW_HEIGHT", 720)), title);
+#endif
         SetExitKey(0); // Escape is a guest control, not a host quit shortcut.
 #if !defined(__EMSCRIPTEN__)
         InitAudioDevice();
@@ -945,7 +977,12 @@ bool PS2Runtime::initialize(const char* title) {
         // budget. A 60 Hz host limiter can skip a finished image while its
         // successor is being rendered; this does not change the guest clock.
         const char* presentFps = std::getenv("DRAKAN_SOFTWARE_PRESENT_FPS");
-        SetTargetFPS(presentFps ? std::clamp(std::atoi(presentFps), 30, 240) : 120);
+#if defined(__ANDROID__)
+        constexpr int defaultPresentFps = 60;
+#else
+        constexpr int defaultPresentFps = 120;
+#endif
+        SetTargetFPS(presentFps ? std::clamp(std::atoi(presentFps), 30, 240) : defaultPresentFps);
 #endif
 #endif
         if (m_debugUiInitCallback && !m_nativeWindow) // the debug panel (rlImGui) needs raylib's OpenGL window
@@ -2800,7 +2837,11 @@ void PS2Runtime::presentRaylibFrame(RunLoopState& state) {
     const float screenWidth = static_cast<float>(surfaceWidth);
     const float screenHeight = static_cast<float>(surfaceHeight);
     // PS2 display pixels are not square. The native presentation is 4:3 even when DISPFB contains a 512-square image.
+#if defined(__ANDROID__)
+    const float aspect = drakan_ws::hostTick(screenWidth / std::max(1.0f, screenHeight));
+#else
     const float aspect = 4.0f / 3.0f;
+#endif
     const float dstHeight = std::min(screenHeight, screenWidth / aspect);
     const float dstWidth = dstHeight * aspect;
     const Rectangle srcRect{0.0f, 0.0f, srcWidth, srcHeight};

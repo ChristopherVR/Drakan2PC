@@ -177,6 +177,9 @@ public:
     bool captureLastGameplay(Image& out, float& aspect) override;
     bool captureFramebuffer(uint32_t fbp, uint32_t fbw, uint32_t psm, uint32_t w, uint32_t h, Image& out) override;
     void resize(uint32_t w, uint32_t h) override;
+#if defined(__ANDROID__)
+    bool setAndroidWindow(void* window, uint32_t w, uint32_t h) override;
+#endif
     void reset() override;
     void endFrame() override;
     void noteVuUpload(uint32_t vuAddr, uint32_t qwCount, const float* vuRows0to6) override;
