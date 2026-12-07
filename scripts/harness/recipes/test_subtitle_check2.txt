@@ -1,0 +1,4 @@
+# Capture the game's subtitle bar with a known test line (queued at 1 s).
+0 sync play 120
+5000 shot subtitle
+7000 quit

@@ -2,10 +2,37 @@
 
 #include <cmath>
 #include <cstdio>
+#include <string>
+#include <string_view>
 
 #include "gameui/MenuText.h"
 
 namespace gameui {
+
+namespace {
+
+struct RussianText {
+    const char* english;
+    const char* russian;
+};
+#include "SettingsTextRu.inc"
+
+} // namespace
+
+// Declared in gameui/MenuText.h: Russian settings table first (SettingsTextRu.inc), then the
+// menu catalog. The PC Settings host wraps its own literals with it too.
+std::string settingsText(const std::string& s) {
+    if (s.empty() || menuLanguage() != MenuLanguage::Russian)
+        return s;
+    for (const RussianText& e : kSettingsRu)
+        if (s == e.english)
+            return e.russian;
+    return menuTextOrSelf(s);
+}
+
+void localizeChoice(SettingChoice& c) {
+    c.label = settingsText(c.label);
+}
 
 std::string SettingRow::formatValue(float v) const {
     if (!zeroLabel.empty() && v <= 0.0f)
@@ -43,14 +70,48 @@ void localizeSchema(SettingsSchema& schema) {
     if (menuLanguage() == MenuLanguage::English)
         return;
     for (SettingPage& pg : schema.pages) {
-        pg.title = menuTextOrSelf(pg.title);
+        pg.title = settingsText(pg.title);
+        pg.description = settingsText(pg.description);
+        pg.note = settingsText(pg.note);
         for (SettingSection& sec : pg.sections) {
-            sec.title = menuTextOrSelf(sec.title);
+            sec.title = settingsText(sec.title);
+            sec.hint = settingsText(sec.hint);
+            for (auto& d : sec.details) {
+                d.first = settingsText(d.first);
+                d.second = settingsText(d.second);
+            }
             for (SettingRow& r : sec.rows) {
-                r.label = menuTextOrSelf(r.label);
-                r.currentLabel = menuTextOrSelf(r.currentLabel);
+                r.label = settingsText(r.label);
+                r.help = settingsText(r.help);
+                r.unavailable = settingsText(r.unavailable);
+                r.needs = settingsText(r.needs);
+                r.currentLabel = settingsText(r.currentLabel);
+                r.emptyText = settingsText(r.emptyText);
+                r.format = settingsText(r.format);
+                r.zeroLabel = settingsText(r.zeroLabel);
+                r.linkLabel = settingsText(r.linkLabel);
+                r.text = settingsText(r.text);
+                // onValue / offValue and each choice's `value` are the ini spellings a
+                // SettingChange carries, never shown, so they stay untouched.
                 for (SettingChoice& c : r.choices)
-                    c.label = menuTextOrSelf(c.label);
+                    localizeChoice(c);
+            }
+        }
+    }
+    for (BindingLayerView& layer : schema.bindings) {
+        layer.title = settingsText(layer.title);
+        layer.description = settingsText(layer.description);
+        for (BindingGroup& g : layer.groups) {
+            g.title = settingsText(g.title);
+            for (BindingAction& a : g.actions) {
+                a.label = settingsText(a.label);
+                a.hint = settingsText(a.hint);
+                for (BindingSlot& s : a.slots) {
+                    s.display = settingsText(s.display);
+                    s.reserved = settingsText(s.reserved);
+                    for (std::string& extra : s.alsoBoundTo)
+                        extra = settingsText(extra);
+                }
             }
         }
     }

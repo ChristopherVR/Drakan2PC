@@ -1,7 +1,16 @@
 #include "gameui/GuestMemory.h"
 #include "gameui/GlyphText.h"
+#include <utility>
 
 namespace gameui {
+
+namespace {
+GuestTextDecoder g_guestTextDecoder;
+}
+
+void setGuestTextDecoder(GuestTextDecoder decoder) {
+    g_guestTextDecoder = std::move(decoder);
+}
 
 uint32_t IGuestMemory::read32(uint32_t addr) const {
     return uint32_t(read8(addr)) | (uint32_t(read8(addr + 1)) << 8) | (uint32_t(read8(addr + 2)) << 16) |
@@ -57,7 +66,8 @@ std::string IGuestMemory::readString(uint32_t addr, size_t maxBytes) const {
             break;
         raw.push_back(static_cast<char>(c));
     }
-    return expandGlyphEscapes(latin1ToUtf8(raw.data(), raw.size()));
+    const std::string expanded = expandGlyphEscapes(std::string_view(raw));
+    return g_guestTextDecoder ? g_guestTextDecoder(expanded) : latin1ToUtf8(expanded.data(), expanded.size());
 }
 
 uint8_t FlatGuestMemory::read8(uint32_t addr) const {

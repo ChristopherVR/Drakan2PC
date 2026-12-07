@@ -1,0 +1,13 @@
+# Quick Inventory bar (Q / R1): open it, then wheel both ways and open/step with Q.
+0 sync play 120
+60 key tap F8
+700 shot before
+750 key tap Q
+900 shot bar_open
+950 wheel -1
+1050 shot wheel_down
+1100 wheel 1
+1200 shot wheel_up
+1250 key tap Q
+1350 shot q_again
+1450 quit

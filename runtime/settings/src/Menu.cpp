@@ -5,7 +5,16 @@
 #include "settings/Bindings.h"
 #include "settings/Schema.h"
 
+#include "gameui/MenuText.h"
+
+// The overlay's own texts in the menu language. The settings rows (labels, help texts, choices) are
+// translated in one pass by gameui::localizeSchema; these are the literals this file draws itself.
+static std::string Tr(const char* text) {
+    return gameui::settingsText(text);
+}
+
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cfloat>
@@ -166,7 +175,8 @@ bool Toggle(const char* id, bool* v) {
         const float side = ImGui::GetFrameHeight() * 0.92f;
         const ImVec2 p = ImGui::GetCursorScreenPos();
         ImGui::PushID(id);
-        const float tw = std::max(ImGui::CalcTextSize("On").x, ImGui::CalcTextSize("Off").x);
+        const float tw = std::max(ImGui::CalcTextSize(Tr("On").c_str()).x,
+                                  ImGui::CalcTextSize(Tr("Off").c_str()).x);
         ImGui::InvisibleButton("##t", ImVec2(side + st.ItemInnerSpacing.x * 1.5f + tw, ImGui::GetFrameHeight()));
         bool changed = false;
         if (ImGui::IsItemClicked() ||
@@ -191,7 +201,7 @@ bool Toggle(const char* id, bool* v) {
             g_sk->orb(dl, c, side * 0.20f, IM_COL32(64, 48, 36, 255));
         ImGui::SameLine(0, st.ItemInnerSpacing.x * 1.5f);
         ImGui::AlignTextToFramePadding();
-        ImGui::TextColored(*v ? kGoldHi : kMuted, *v ? "On" : "Off");
+        ImGui::TextColored(*v ? kGoldHi : kMuted, *v ? Tr("On").c_str() : Tr("Off").c_str());
         ImGui::PopID();
         return changed;
     }
@@ -219,7 +229,7 @@ bool Toggle(const char* id, bool* v) {
                         ImGui::GetColorU32(*v ? kGoldHi : kMuted));
     ImGui::SameLine(0, st.ItemInnerSpacing.x);
     ImGui::AlignTextToFramePadding();
-    ImGui::TextColored(*v ? kGoldHi : kMuted, *v ? "On" : "Off");
+    ImGui::TextColored(*v ? kGoldHi : kMuted, *v ? Tr("On").c_str() : Tr("Off").c_str());
     ImGui::PopID();
     return changed;
 }
@@ -263,7 +273,7 @@ struct Row {
             ImGui::SameLine();
             ImGui::TextColored(kAmber, "*");
             if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("Takes effect after a restart");
+                ImGui::SetTooltip(Tr("Takes effect after a restart").c_str());
             }
         }
         ImGui::TableSetColumnIndex(1);
@@ -427,9 +437,10 @@ UiFonts buildFonts(ImGuiIO& io, const std::string& headingTtf, const std::string
     cfg.OversampleH = 2;
     cfg.OversampleV = 2;
     cfg.PixelSnapH = false;
-    // Latin-1 supplement + Latin Extended-A: covers English, French, German, Italian and Spanish language names.
-    static const ImWchar ranges[] = {0x0020, 0x017F, 0x0400, 0x052F, 0x2013, 0x2014, 0x2018,
-                                     0x201D, 0x2022, 0x2022, 0x2026, 0x2026, 0};
+    // Latin-1 supplement, Latin Extended-A and Cyrillic: all disc languages plus translation packs.
+    static const ImWchar ranges[] = {0x0020, 0x017F, 0x0400, 0x052F, 0x2013, 0x2014, 0x2018, 0x201D,
+                                     0x2022, 0x2022, 0x2026, 0x2026, 0};
+    static const ImWchar cyrillicRanges[] = {0x0400, 0x052F, 0};
     const bool custom = choice == UiFont::Custom && !customTtf.empty();
     const std::string& bodyFace = custom ? customTtf : bodyTtf;
     const std::string& headingFace = custom ? customTtf : headingTtf;
@@ -442,10 +453,20 @@ UiFonts buildFonts(ImGuiIO& io, const std::string& headingTtf, const std::string
                 bold ? GelasioBold_compressed_data_base85 : GelasioRegular_compressed_data_base85, px, c, r);
         return font;
     };
+    const auto ensureCyrillic = [&](ImFont* font, float px) {
+        if (font && !font->FindGlyphNoFallback(0x0416)) {
+            ImFontConfig mc;
+            mc.MergeMode = true;
+            mc.OversampleH = 2;
+            mc.OversampleV = 2;
+            io.Fonts->AddFontFromMemoryCompressedBase85TTF(RobotoMedium_compressed_data_base85, px, &mc, cyrillicRanges);
+        }
+    };
     f.body = add(bodyFace, false, f.bakedPx, &cfg, ranges);
     if (!f.body)
         f.body = io.Fonts->AddFontFromMemoryCompressedBase85TTF(RobotoMedium_compressed_data_base85, f.bakedPx, &cfg,
                                                                 ranges);
+    ensureCyrillic(f.body, f.bakedPx);
     f.heading = f.body;
     {
         ImFontConfig hc;
@@ -454,11 +475,13 @@ UiFonts buildFonts(ImGuiIO& io, const std::string& headingTtf, const std::string
         if (ImFont* h = add(headingFace, true, f.bakedPx * 1.45f, &hc, ranges))
             f.heading = h;
     }
+    ensureCyrillic(f.heading, f.bakedPx * 1.45f);
     io.FontDefault = f.body;
     if (screen.any()) {
         // Baked once per output size bucket at the size they are drawn at (no FontGlobalScale blur at 4K). Body,
         // numeric and small text use the body face, headings and titles the heading face.
-        static const ImWchar sr[] = {0x0020, 0x00FF, 0x2013, 0x2014, 0x2018, 0x201D, 0x2022, 0x2022, 0x2026, 0x2026, 0};
+        static const ImWchar sr[] = {0x0020, 0x00FF, 0x0400, 0x052F, 0x2013, 0x2014, 0x2018, 0x201D,
+                                     0x2022, 0x2022, 0x2026, 0x2026, 0};
         for (int i = 0; i < UiFonts::kScreenFonts; ++i) {
             const float px = std::clamp(screen.px[i], 8.0f, 160.0f);
             if (!(screen.px[i] > 0))
@@ -471,6 +494,7 @@ UiFonts buildFonts(ImGuiIO& io, const std::string& headingTtf, const std::string
             ImFont* font = add(bold ? headingFace : bodyFace, bold, px, &sc, custom ? ranges : sr);
             if (!font)
                 font = io.Fonts->AddFontFromMemoryCompressedBase85TTF(RobotoMedium_compressed_data_base85, px, &sc, sr);
+            ensureCyrillic(font, px);
             f.screen[i] = font;
             f.screenPx[i] = font ? px : 0.0f;
         }
@@ -704,11 +728,11 @@ void SettingsMenu::drawHeader(float w) {
         ImVec2 sa, sb;
         GameSkin::plateSlot(p, q, sa, sb);
         GameTextCentered(dl, ImVec2(sa.x, p.y), ImVec2(sb.x, q.y), h * 0.50f, IM_COL32(255, 220, 130, 255),
-                         "PC Settings");
-        const char* sub = "F1 closes this menu";
+                         Tr("PC Settings").c_str());
+        const std::string sub = Tr("F1 closes this menu");
         const float fs = ImGui::GetFontSize();
-        dl->AddText(ImVec2(p.x + w - ImGui::CalcTextSize(sub).x - S(8), p.y + (h - fs) * 0.5f),
-                    ImGui::GetColorU32(kMuted), sub);
+        dl->AddText(ImVec2(p.x + w - ImGui::CalcTextSize(sub.c_str()).x - S(8), p.y + (h - fs) * 0.5f),
+                    ImGui::GetColorU32(kMuted), sub.c_str());
         ImGui::Dummy(ImVec2(w, h));
         return;
     }
@@ -716,12 +740,12 @@ void SettingsMenu::drawHeader(float w) {
         ImGui::PushFont(fonts_.heading);
     ImGui::TextColored(kGoldHi, "DRAKAN");
     ImGui::SameLine(0, S(14));
-    ImGui::TextColored(kCream, "PC Settings");
+    ImGui::TextColored(kCream, Tr("PC Settings").c_str());
     if (fonts_.heading)
         ImGui::PopFont();
-    const char* sub = "F1 closes this menu";
-    ImGui::SameLine(w - ImGui::CalcTextSize(sub).x - S(8));
-    ImGui::TextColored(kMuted, "%s", sub);
+    const std::string sub = Tr("F1 closes this menu");
+    ImGui::SameLine(w - ImGui::CalcTextSize(sub.c_str()).x - S(8));
+    ImGui::TextColored(kMuted, "%s", sub.c_str());
 }
 
 void SettingsMenu::drawSidebar(float h) {
@@ -730,11 +754,14 @@ void SettingsMenu::drawSidebar(float h) {
         Page p;
         const char* name;
     };
-    const Item items[] = {{Page::Display, "Display"},
-                          {Page::Audio, "Audio"},
-                          {Page::Controls, "Controls"},
-                          {Page::General, "Gameplay"},
-                          {Page::Mods, "Mods"}};
+    // The page names are held: Tr() returns a std::string.
+    const std::array<std::string, 5> names = {Tr("Display"), Tr("Audio"), Tr("Controls"),
+                                              Tr("Gameplay"), Tr("Mods")};
+    const Item items[] = {{Page::Display, names[0].c_str()},
+                          {Page::Audio, names[1].c_str()},
+                          {Page::Controls, names[2].c_str()},
+                          {Page::General, names[3].c_str()},
+                          {Page::Mods, names[4].c_str()}};
     for (const Item& it : items) {
         if (it.p == Page::Mods && !host_.mods())
             continue;
@@ -769,21 +796,21 @@ void SettingsMenu::drawSidebar(float h) {
     ImGui::Separator();
     ImGui::Dummy(ImVec2(0, S(6)));
     ImGui::PushTextWrapPos(0);
-    ImGui::TextColored(kMuted, "Pg Up / Pg Dn or L2 / R2 switch pages.");
+    ImGui::TextColored(kMuted, Tr("Pg Up / Pg Dn or L2 / R2 switch pages.").c_str());
     ImGui::Dummy(ImVec2(0, S(4)));
     ImGui::TextColored(kAmber, "*");
     ImGui::SameLine();
-    ImGui::TextColored(kMuted, "unsaved changes, or a setting that needs a restart.");
+    ImGui::TextColored(kMuted, Tr("unsaved changes, or a setting that needs a restart.").c_str());
     ImGui::PopTextWrapPos();
     ImGui::EndChild();
 }
 
 void SettingsMenu::drawFooter() {
     const bool anyDirty = !(p_ == a_);
-    if (PlateButton("Defaults for this page", ImVec2(0, S(46))))
+    if (PlateButton(Tr("Defaults for this page").c_str(), ImVec2(0, S(46))))
         resetPage();
     ImGui::SameLine();
-    if (PlateButton("Quit to Desktop", ImVec2(0, S(46))))
+    if (PlateButton(Tr("Quit to Desktop").c_str(), ImVec2(0, S(46))))
         openQuit_ = true;
     const float bw = S(170), spacing = ImGui::GetStyle().ItemSpacing.x;
     const float buttonsX = ImGui::GetContentRegionMax().x - bw * 3 - spacing * 2;
@@ -791,7 +818,7 @@ void SettingsMenu::drawFooter() {
         // Only in the gap before Cancel; when it is too narrow the * on the page tabs already says so.
         ImGui::SameLine();
         const float room = buttonsX - (ImGui::GetCursorPosX() + spacing);
-        for (const char* note : {"Unsaved changes", "Unsaved"})
+        for (const char* note : {Tr("Unsaved changes").c_str(), Tr("Unsaved").c_str()})
             if (ImGui::CalcTextSize(note).x <= room) {
                 ImGui::AlignTextToFramePadding();
                 ImGui::TextColored(kMuted, "%s", note);
@@ -799,18 +826,18 @@ void SettingsMenu::drawFooter() {
             }
     }
     ImGui::SameLine(buttonsX);
-    if (PlateButton("Cancel", ImVec2(bw, S(46))))
+    if (PlateButton(Tr("Cancel").c_str(), ImVec2(bw, S(46))))
         close();
     ImGui::SameLine();
     if (!anyDirty)
         ImGui::BeginDisabled();
-    if (PlateButton("Apply", ImVec2(bw, S(46))))
+    if (PlateButton(Tr("Apply").c_str(), ImVec2(bw, S(46))))
         apply(false);
     if (!anyDirty)
         ImGui::EndDisabled();
     ImGui::SameLine();
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.45f, 0.32f, 0.10f, 1));
-    if (PlateButton("OK", ImVec2(bw, S(46))))
+    if (PlateButton(Tr("OK").c_str(), ImVec2(bw, S(46))))
         apply(true);
     ImGui::PopStyleColor();
 }
@@ -827,7 +854,8 @@ SchemaEnv SettingsMenu::schemaEnv() const {
 }
 
 void SettingsMenu::drawSchemaPage(const char* pageId, bool controllerView) {
-    const gameui::SettingsSchema sc = buildSettingsSchema(p_, schemaEnv());
+    gameui::SettingsSchema sc = buildSettingsSchema(p_, schemaEnv());
+    gameui::localizeSchema(sc); // the menu language: row labels, help texts and choices
     const gameui::SettingPage* pg = nullptr;
     for (const gameui::SettingPage& x : sc.pages)
         if (x.id == pageId)
@@ -869,7 +897,7 @@ void SettingsMenu::drawSchemaRow(const gameui::SettingRow& r, bool controllerVie
     auto set = [&](const std::string& key, const std::string& value) {
         if (isModsKey(key)) { // the Mods page: saved to mods/mods.ini at once, applies after a restart
             if (key == kKeyModsRestart) {
-                host_.requestRestart({"Mod list changed"});
+                host_.requestRestart({Tr("Mod list changed").c_str()});
             } else if (ModsModel* mods = host_.mods()) {
                 std::string err;
                 if (!mods->apply(key, value, &err)) {
@@ -887,7 +915,9 @@ void SettingsMenu::drawSchemaRow(const gameui::SettingRow& r, bool controllerVie
         return std::string(b);
     };
     // The controller view words the pad switch for a pad-only player.
-    const char* help = controllerView && r.key == "input.gamepad.enabled" ? "Read an XInput pad." : r.help.c_str();
+    const std::string padHelp = Tr("Read an XInput pad.");
+    const char* help = controllerView && r.key == "input.gamepad.enabled" ? padHelp.c_str()
+                                                                          : r.help.c_str();
     switch (r.kind) {
         case SettingKind::Toggle: {
             Row row(cw, r.label.c_str(), help, r.restart, r.enabled, r.unavailable.c_str());
@@ -991,11 +1021,11 @@ void SettingsMenu::drawBindingTable(bool gameLayer) {
 
     if (ImGui::BeginTable(gameLayer ? "##bg" : "##bm", 1 + kSlots,
                           ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {
-        ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthStretch, 1.5f);
+        ImGui::TableSetupColumn(Tr("Action").c_str(), ImGuiTableColumnFlags_WidthStretch, 1.5f);
         for (int i = 0; i < kSlots; ++i)
-            ImGui::TableSetupColumn(i == 0   ? "Primary"
-                                    : i == 1 ? "Secondary"
-                                             : "Extra",
+            ImGui::TableSetupColumn(i == 0   ? Tr("Primary").c_str()
+                                    : i == 1 ? Tr("Secondary").c_str()
+                                             : Tr("Extra").c_str(),
                                     ImGuiTableColumnFlags_WidthStretch, 1.0f);
         ImGui::TableHeadersRow();
         const char* lastGroup = "";
@@ -1005,19 +1035,22 @@ void SettingsMenu::drawBindingTable(bool gameLayer) {
                 ImGui::TableNextRow(ImGuiTableRowFlags_None);
                 ImGui::TableSetColumnIndex(0);
                 ImGui::Dummy(ImVec2(0, S(2)));
-                ImGui::TextColored(kGold, "%s", d.group);
+                ImGui::TextColored(kGold, "%s", Tr(d.group).c_str());
             }
             ImGui::TableNextRow();
             ImGui::TableSetColumnIndex(0);
             ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted(actionLabel(d));
-            const std::string hint = gameLayer ? actionHint(d) : std::string(d.hint ? d.hint : "");
+            const std::string label = Tr(actionLabel(d));
+            ImGui::TextUnformatted(label.c_str());
+            const std::string rawHint = gameLayer ? actionHint(d) : std::string(d.hint ? d.hint : "");
+            const std::string hint = Tr(rawHint.c_str());
             if (ImGui::IsItemHovered() && !hint.empty())
                 ImGui::SetTooltip("%s", hint.c_str());
             if (const char* air = gameLayer ? actionLabelOnArokh(d) : nullptr) {
                 // The game swaps to its own Arokh table while she rides him: the same key then does this.
                 ImGui::SameLine();
-                ImGui::TextColored(kMuted, "(on Arokh: %s)", air);
+                const std::string airLabel = Tr(air);
+                ImGui::TextColored(kMuted, Tr("(on Arokh: %s)").c_str(), airLabel.c_str());
             }
             const auto srcs = layer.sourcesFor(d.id);
             for (int s = 0; s < kSlots; ++s) {
@@ -1032,21 +1065,21 @@ void SettingsMenu::drawBindingTable(bool gameLayer) {
                     const auto& acts = bySource[srcs[static_cast<size_t>(s)]];
                     if (acts.size() > 1) {
                         conflict = true;
-                        tip = "Also bound to:";
+                        tip = Tr("Also bound to:").c_str();
                         for (const auto& a : acts) {
                             if (a == d.id)
                                 continue;
-                            const char* nm = a.c_str();
+                            std::string nm = a;
                             for (const auto& dd : defs)
                                 if (a == dd.id)
-                                    nm = actionLabel(dd);
+                                    nm = Tr(actionLabel(dd));
                             tip += std::string("\n  ") + nm;
                         }
                     }
                     const std::string rr = reservedReason(srcs[static_cast<size_t>(s)], p_.controls.toggleKey);
                     if (!rr.empty()) {
                         reserved = true;
-                        tip += (tip.empty() ? "" : "\n") + std::string("Note: ") + rr;
+                        tip += (tip.empty() ? "" : "\n") + std::string(Tr("Note: ").c_str()) + rr;
                     }
                 }
                 if (conflict) {
@@ -1074,7 +1107,7 @@ void SettingsMenu::drawBindingTable(bool gameLayer) {
                         ImGui::TextColored(conflict ? kAmber : kRed, "%s", tip.c_str());
                         ImGui::Separator();
                     }
-                    ImGui::TextDisabled("Click to rebind, right click to clear");
+                    ImGui::TextDisabled(Tr("Click to rebind, right click to clear").c_str());
                     ImGui::EndTooltip();
                 }
                 if (pressed) {
@@ -1112,7 +1145,7 @@ void SettingsMenu::drawBindingTable(bool gameLayer) {
     }
     if (!unknown.empty()) {
         ImGui::Dummy(ImVec2(0, S(8)));
-        if (ImGui::CollapsingHeader("Other bindings in the file")) {
+        if (ImGui::CollapsingHeader(Tr("Other bindings in the file").c_str())) {
             for (const BindingLine* l : unknown) {
                 std::string acts;
                 for (const auto& a : l->actions)
@@ -1122,7 +1155,7 @@ void SettingsMenu::drawBindingTable(bool gameLayer) {
                 ImGui::TextColored(kMuted, "%s", acts.c_str());
                 ImGui::SameLine(S(520));
                 ImGui::PushID(l->source.c_str());
-                if (ImGui::SmallButton("Remove")) {
+                if (ImGui::SmallButton(Tr("Remove").c_str())) {
                     layer.clearSource(l->source);
                     ImGui::PopID();
                     break;
@@ -1132,10 +1165,10 @@ void SettingsMenu::drawBindingTable(bool gameLayer) {
         }
     }
     ImGui::Dummy(ImVec2(0, S(8)));
-    if (ImGui::Button(gameLayer ? "Reset gameplay keys to defaults" : "Reset menu keys to defaults"))
+    if (ImGui::Button(gameLayer ? Tr("Reset gameplay keys to defaults").c_str() : Tr("Reset menu keys to defaults").c_str()))
         resetBindings(gameLayer);
     ImGui::SameLine();
-    ImGui::TextColored(kMuted, "Amber = key used for several actions. Red = key reserved by the port.");
+    ImGui::TextColored(kMuted, Tr("Amber = key used for several actions. Red = key reserved by the port.").c_str());
 }
 
 void SettingsMenu::drawMouseGamepad() {
@@ -1146,7 +1179,7 @@ void SettingsMenu::drawMouseGamepad() {
 // gamepad options.
 void SettingsMenu::drawControllerView() {
     ImGui::PushTextWrapPos(0);
-    ImGui::TextColored(kMuted, "The original PlayStation 2 controls. Button prompts in the game show the pad icons.");
+    ImGui::TextColored(kMuted, Tr("The original PlayStation 2 controls. Button prompts in the game show the pad icons.").c_str());
     ImGui::TextColored(kMuted,
                        "Controller scheme %c (change it in the game's Options > Controls). Riding Arokh the game uses "
                        "its own flight layout, shown in the last column.",
@@ -1157,13 +1190,13 @@ void SettingsMenu::drawControllerView() {
     ImGui::Dummy(ImVec2(0, S(6)));
     for (int layer = 0; layer < 2; ++layer) {
         const bool gameLayer = layer == 0;
-        SectionTitle(gameLayer ? "In gameplay" : "In menus, inventory and cutscenes");
+        SectionTitle(gameLayer ? Tr("In gameplay").c_str() : Tr("In menus, inventory and cutscenes").c_str());
         if (ImGui::BeginTable(gameLayer ? "##pg" : "##pm", gameLayer ? 3 : 2,
                               ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {
-            ImGui::TableSetupColumn(gameLayer ? "On foot" : "Action", ImGuiTableColumnFlags_WidthStretch, 1.5f);
+            ImGui::TableSetupColumn(gameLayer ? Tr("On foot").c_str() : Tr("Action").c_str(), ImGuiTableColumnFlags_WidthStretch, 1.5f);
             if (gameLayer)
-                ImGui::TableSetupColumn("On Arokh", ImGuiTableColumnFlags_WidthStretch, 1.5f);
-            ImGui::TableSetupColumn("Pad", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+                ImGui::TableSetupColumn(Tr("On Arokh").c_str(), ImGuiTableColumnFlags_WidthStretch, 1.5f);
+            ImGui::TableSetupColumn(Tr("Pad").c_str(), ImGuiTableColumnFlags_WidthStretch, 1.0f);
             ImGui::TableHeadersRow();
             for (const ActionDef& d : gameLayer ? gameActions() : menuActions()) {
                 const char* btn = padButtonName(d.id);
@@ -1171,14 +1204,15 @@ void SettingsMenu::drawControllerView() {
                     continue;
                 ImGui::TableNextRow();
                 ImGui::TableSetColumnIndex(0);
-                ImGui::TextUnformatted(actionLabel(d));
+                const std::string label = Tr(actionLabel(d));
+                ImGui::TextUnformatted(label.c_str());
                 int col = 1;
                 if (gameLayer) {
                     ImGui::TableSetColumnIndex(col++);
                     if (const char* air = actionLabelOnArokh(d))
-                        ImGui::TextColored(kAmber, "%s", air);
+                        ImGui::TextColored(kAmber, "%s", Tr(air).c_str());
                     else if (padCommand(d.id, controllerScheme(), PadMode::OnArokh))
-                        ImGui::TextColored(kMuted, "same"); // a scheme button the flight table leaves alone
+                        ImGui::TextColored(kMuted, Tr("same").c_str()); // a scheme button the flight table leaves alone
                 }
                 ImGui::TableSetColumnIndex(col);
                 ImGui::TextColored(kCream, "%s", btn);
@@ -1196,23 +1230,23 @@ void SettingsMenu::drawControls() {
     {
         const bool kb = view == PromptStyle::Keyboard;
         if (skinned()) {
-            if (PlateWidget("Keyboard and mouse###cv0", ImVec2(S(340), S(46)), kb))
+            if (PlateWidget((Tr("Keyboard and mouse") + "###cv0").c_str(), ImVec2(S(340), S(46)), kb))
                 view = PromptStyle::Keyboard;
             ImGui::SameLine();
-            if (PlateWidget("Controller###cv1", ImVec2(S(250), S(46)), !kb))
+            if (PlateWidget((Tr("Controller") + "###cv1").c_str(), ImVec2(S(250), S(46)), !kb))
                 view = kb ? PromptStyle::Ps2 : view;
         } else {
-            if (ImGui::RadioButton("Keyboard and mouse", kb))
+            if (ImGui::RadioButton(Tr("Keyboard and mouse").c_str(), kb))
                 view = PromptStyle::Keyboard;
             ImGui::SameLine();
-            if (ImGui::RadioButton("Controller", !kb))
+            if (ImGui::RadioButton(Tr("Controller").c_str(), !kb))
                 view = kb ? PromptStyle::Ps2 : view;
         }
         if (caps_.promptStyle) {
             ImGui::SameLine();
             ImGui::TextColored(kAmber, "*");
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("The button prompts in the game change after a restart");
+                ImGui::SetTooltip(Tr("The button prompts in the game change after a restart").c_str());
         }
         ImGui::Dummy(ImVec2(0, S(4)));
     }
@@ -1224,11 +1258,12 @@ void SettingsMenu::drawControls() {
         if (forceTab_ >= 0)
             controlsTab_ = forceTab_;
         forceTab_ = -1;
-        static const char* names[3] = {"Gameplay keys###ct0", "Menu keys###ct1", "Mouse and gamepad###ct2"};
+        const std::string names[3] = {Tr("Gameplay keys") + "###ct0", Tr("Menu keys") + "###ct1",
+                                          Tr("Mouse and gamepad") + "###ct2"};
         for (int i = 0; i < 3; ++i) {
             if (i)
                 ImGui::SameLine();
-            if (PlateWidget(names[i], ImVec2(S(i == 0 ? 285 : i == 1 ? 250 : 340), S(46)), controlsTab_ == i))
+            if (PlateWidget(names[i].c_str(), ImVec2(S(i == 0 ? 285 : i == 1 ? 250 : 340), S(46)), controlsTab_ == i))
                 controlsTab_ = i;
         }
         ImGui::Dummy(ImVec2(0, S(4)));
@@ -1236,9 +1271,10 @@ void SettingsMenu::drawControls() {
             drawBindingTable(true);
         else if (controlsTab_ == 1) {
             ImGui::PushTextWrapPos(0);
-            ImGui::TextColored(kMuted,
-                               "Active whenever the game is not in gameplay: title, pause, inventory, cutscenes. Esc "
-                               "normally gives Circle and Start together (back, and resume from the pause menu).");
+            ImGui::TextColored(kMuted, "%s",
+                               Tr("Active whenever the game is not in gameplay: title, pause, inventory, cutscenes. "
+                                  "Esc normally gives Circle and Start together (back, and resume from the pause menu).")
+                                   .c_str());
             ImGui::PopTextWrapPos();
             ImGui::Dummy(ImVec2(0, S(4)));
             drawBindingTable(false);
@@ -1247,23 +1283,24 @@ void SettingsMenu::drawControls() {
         return;
     }
     if (ImGui::BeginTabBar("##ctab")) {
-        if (ImGui::BeginTabItem("Gameplay keys", nullptr, forceTab_ == 0 ? ImGuiTabItemFlags_SetSelected : 0)) {
+        if (ImGui::BeginTabItem(Tr("Gameplay keys").c_str(), nullptr, forceTab_ == 0 ? ImGuiTabItemFlags_SetSelected : 0)) {
             controlsTab_ = 0;
             drawBindingTable(true);
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Menu keys", nullptr, forceTab_ == 1 ? ImGuiTabItemFlags_SetSelected : 0)) {
+        if (ImGui::BeginTabItem(Tr("Menu keys").c_str(), nullptr, forceTab_ == 1 ? ImGuiTabItemFlags_SetSelected : 0)) {
             controlsTab_ = 1;
             ImGui::PushTextWrapPos(0);
-            ImGui::TextColored(kMuted,
-                               "Active whenever the game is not in gameplay: title, pause, inventory, cutscenes. Esc "
-                               "normally gives Circle and Start together (back, and resume from the pause menu).");
+            ImGui::TextColored(kMuted, "%s",
+                               Tr("Active whenever the game is not in gameplay: title, pause, inventory, cutscenes. "
+                                  "Esc normally gives Circle and Start together (back, and resume from the pause menu).")
+                                   .c_str());
             ImGui::PopTextWrapPos();
             ImGui::Dummy(ImVec2(0, S(4)));
             drawBindingTable(false);
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Mouse and gamepad", nullptr, forceTab_ == 2 ? ImGuiTabItemFlags_SetSelected : 0)) {
+        if (ImGui::BeginTabItem(Tr("Mouse and gamepad").c_str(), nullptr, forceTab_ == 2 ? ImGuiTabItemFlags_SetSelected : 0)) {
             controlsTab_ = 2;
             drawMouseGamepad();
             ImGui::EndTabItem();
@@ -1280,17 +1317,17 @@ void SettingsMenu::drawMods() {
 void SettingsMenu::drawGeneral() {
     drawSchemaPage("gameplay");
     ImGui::Dummy(ImVec2(0, S(14)));
-    SectionTitle("Hotkeys");
+    SectionTitle(Tr("Hotkeys").c_str());
     ImGui::TextColored(kCream, "F1");
     ImGui::SameLine(S(200));
-    ImGui::TextColored(kMuted, "Open / close this menu (also Back + LB + RB on a gamepad)");
-    ImGui::TextColored(kCream, "Alt+Enter / F11");
+    ImGui::TextColored(kMuted, Tr("Open / close this menu (also Back + LB + RB on a gamepad)").c_str());
+    ImGui::TextColored(kCream, Tr("Alt+Enter / F11").c_str());
     ImGui::SameLine(S(200));
-    ImGui::TextColored(kMuted, "Toggle fullscreen");
+    ImGui::TextColored(kMuted, Tr("Toggle fullscreen").c_str());
     ImGui::TextColored(kCream, "%s",
-                       p_.controls.toggleKey.empty() ? "F10" : sourceDisplayName(p_.controls.toggleKey).c_str());
+                       p_.controls.toggleKey.empty() ? Tr("F10").c_str() : sourceDisplayName(p_.controls.toggleKey).c_str());
     ImGui::SameLine(S(200));
-    ImGui::TextColored(kMuted, "Free / capture the mouse");
+    ImGui::TextColored(kMuted, Tr("Free / capture the mouse").c_str());
     ImGui::Dummy(ImVec2(0, S(10)));
     ImGui::PushTextWrapPos(0);
     ImGui::TextColored(kMuted, "Settings are stored in drakan.ini and drakan_input.ini next to the game. Comments and "
@@ -1317,13 +1354,13 @@ void SettingsMenu::drawPopups() {
         if (!cap_.active)
             ImGui::CloseCurrentPopup();
         const auto& defs = cap_.game ? gameActions() : menuActions();
-        const char* label = cap_.action.c_str();
+        std::string label = cap_.action;
         for (const auto& d : defs)
             if (cap_.action == d.id)
-                label = actionLabel(d);
+                label = Tr(actionLabel(d));
         if (fonts_.heading)
             ImGui::PushFont(fonts_.heading);
-        ImGui::TextColored(kGoldHi, "%s", label);
+        ImGui::TextColored(kGoldHi, "%s", label.c_str());
         if (fonts_.heading)
             ImGui::PopFont();
         if (!cap_.conflictAsk) {
@@ -1338,7 +1375,8 @@ void SettingsMenu::drawPopups() {
                               4.0f);
             dl->AddRect(p, ImVec2(p.x + sz.x, p.y + sz.y),
                         ImGui::GetColorU32(ImVec4(kGold.x, kGold.y, kGold.z, 0.5f + 0.5f * pulse)), 4.0f, 0, 2.0f);
-            const char* t = "Waiting for input...";
+            const std::string wait = Tr("Waiting for input...");
+            const char* t = wait.c_str();
             ImVec2 ts = ImGui::CalcTextSize(t);
             dl->AddText(ImVec2(p.x + (sz.x - ts.x) * 0.5f, p.y + (sz.y - ts.y) * 0.5f), ImGui::GetColorU32(kGoldHi), t);
             ImGui::InvisibleButton("##box", sz,
@@ -1383,35 +1421,35 @@ void SettingsMenu::drawPopups() {
                 ImGui::CloseCurrentPopup();
             }
             ImGui::SameLine();
-            if (PlateButton("Cancel", ImVec2(bw, S(46))) || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+            if (PlateButton(Tr("Cancel").c_str(), ImVec2(bw, S(46))) || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
                 cap_ = Capture();
                 ImGui::CloseCurrentPopup();
             }
-            ImGui::TextColored(kMuted, "Esc cancels.");
+            ImGui::TextColored(kMuted, Tr("Esc cancels.").c_str());
         } else {
             BindingLayer& layer = cap_.game ? p_.controls.game : p_.controls.menu;
-            ImGui::TextColored(kCream, "%s is already used for:", sourceDisplayName(cap_.pendingSource).c_str());
+            ImGui::TextColored(kCream, Tr("%s is already used for:").c_str(), sourceDisplayName(cap_.pendingSource).c_str());
             for (const auto& a : layer.actionsFor(cap_.pendingSource)) {
                 if (a == cap_.action)
                     continue;
-                const char* nm = a.c_str();
+                std::string nm = a;
                 for (const auto& d : defs)
                     if (a == d.id)
-                        nm = actionLabel(d);
-                ImGui::TextColored(kAmber, "   %s", nm);
+                        nm = Tr(actionLabel(d));
+                ImGui::TextColored(kAmber, "   %s", nm.c_str());
             }
             ImGui::Dummy(ImVec2(0, S(8)));
-            if (PlateButton("Replace", ImVec2(S(200), S(46)))) {
+            if (PlateButton(Tr("Replace").c_str(), ImVec2(S(200), S(46)))) {
                 commitCapture(cap_.pendingSource, true);
                 ImGui::CloseCurrentPopup();
             }
             ImGui::SameLine();
-            if (PlateButton("Use for both", ImVec2(S(200), S(46)))) {
+            if (PlateButton(Tr("Use for both").c_str(), ImVec2(S(200), S(46)))) {
                 commitCapture(cap_.pendingSource, false);
                 ImGui::CloseCurrentPopup();
             }
             ImGui::SameLine();
-            if (PlateButton("Cancel", ImVec2(S(200), S(46)))) {
+            if (PlateButton(Tr("Cancel").c_str(), ImVec2(S(200), S(46)))) {
                 cap_ = Capture();
                 ImGui::CloseCurrentPopup();
             }
@@ -1423,67 +1461,67 @@ void SettingsMenu::drawPopups() {
 
     // ---- quit to desktop ----
     if (openQuit_) {
-        ImGui::OpenPopup("Quit to Desktop");
+        ImGui::OpenPopup(Tr("Quit to Desktop").c_str());
         openQuit_ = false;
     }
     ImGui::SetNextWindowPos(center, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    if (BeginSkinModal("Quit to Desktop", ImGuiWindowFlags_AlwaysAutoResize, "Quit to Desktop")) {
-        ImGui::TextColored(kCream, "Close the game and return to the desktop?");
-        ImGui::TextColored(kMuted, "Progress since your last save is lost.");
+    if (BeginSkinModal(Tr("Quit to Desktop").c_str(), ImGuiWindowFlags_AlwaysAutoResize, Tr("Quit to Desktop").c_str())) {
+        ImGui::TextColored(kCream, Tr("Close the game and return to the desktop?").c_str());
+        ImGui::TextColored(kMuted, Tr("Progress since your last save is lost.").c_str());
         ImGui::Dummy(ImVec2(0, S(10)));
-        if (PlateButton("Quit", ImVec2(S(200), S(46)))) {
+        if (PlateButton(Tr("Quit").c_str(), ImVec2(S(200), S(46)))) {
             ImGui::CloseCurrentPopup();
             host_.requestQuit();
             close();
         }
         ImGui::SameLine();
-        if (PlateButton("Cancel", ImVec2(S(200), S(46))) || ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+        if (PlateButton(Tr("Cancel").c_str(), ImVec2(S(200), S(46))) || ImGui::IsKeyPressed(ImGuiKey_Escape, false))
             ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
 
     // ---- restart ----
     if (openRestart_) {
-        ImGui::OpenPopup("Restart required");
+        ImGui::OpenPopup(Tr("Restart required").c_str());
         openRestart_ = false;
     }
     ImGui::SetNextWindowPos(center, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    if (BeginSkinModal("Restart required", ImGuiWindowFlags_AlwaysAutoResize, "Restart required")) {
-        ImGui::TextColored(kCream, "These settings take effect after a restart:");
+    if (BeginSkinModal(Tr("Restart required").c_str(), ImGuiWindowFlags_AlwaysAutoResize, Tr("Restart required").c_str())) {
+        ImGui::TextColored(kCream, Tr("These settings take effect after a restart:").c_str());
         for (const auto& r : restartReasons_)
             ImGui::TextColored(kAmber, "   %s", r.c_str());
         ImGui::Dummy(ImVec2(0, S(10)));
-        if (PlateButton("Restart now", ImVec2(S(200), S(46)))) {
+        if (PlateButton(Tr("Restart now").c_str(), ImVec2(S(200), S(46)))) {
             ImGui::CloseCurrentPopup();
             host_.requestRestart(restartReasons_);
             close();
         }
         ImGui::SameLine();
-        if (PlateButton("Later", ImVec2(S(200), S(46))))
+        if (PlateButton(Tr("Later").c_str(), ImVec2(S(200), S(46))))
             ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
 
     // ---- display change confirmation ----
     if (openRevert_) {
-        ImGui::OpenPopup("Keep display settings?");
+        ImGui::OpenPopup(Tr("Keep display settings?").c_str());
         openRevert_ = false;
     }
     ImGui::SetNextWindowPos(center, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    if (BeginSkinModal("Keep display settings?", ImGuiWindowFlags_AlwaysAutoResize, "Keep display settings?")) {
+    if (BeginSkinModal(Tr("Keep display settings?").c_str(), ImGuiWindowFlags_AlwaysAutoResize, Tr("Keep display settings?").c_str())) {
         const double left = revertDeadline_ - ImGui::GetTime();
-        ImGui::TextColored(kCream, "The display settings were applied.");
-        ImGui::TextColored(kCream, "If you can read this, keep them.");
-        ImGui::TextColored(kAmber, "Reverting in %d seconds...", std::max(0, static_cast<int>(std::ceil(left))));
+        ImGui::TextColored(kCream, Tr("The display settings were applied.").c_str());
+        ImGui::TextColored(kCream, Tr("If you can read this, keep them.").c_str());
+        ImGui::TextColored(kAmber, Tr("Reverting in %d seconds...").c_str(), std::max(0, static_cast<int>(std::ceil(left))));
         ImGui::Dummy(ImVec2(0, S(10)));
         bool revert = left <= 0.0;
-        if (PlateButton("Keep", ImVec2(S(200), S(46)))) {
+        if (PlateButton(Tr("Keep").c_str(), ImVec2(S(200), S(46)))) {
             ImGui::CloseCurrentPopup();
             if (!restartReasons_.empty() && !openRestart_)
                 openRestart_ = true;
         }
         ImGui::SameLine();
-        if (PlateButton("Revert", ImVec2(S(200), S(46))))
+        if (PlateButton(Tr("Revert").c_str(), ImVec2(S(200), S(46))))
             revert = true;
         if (revert) {
             ImGui::CloseCurrentPopup();
@@ -1494,17 +1532,17 @@ void SettingsMenu::drawPopups() {
 
     // ---- errors ----
     if (openError_) {
-        ImGui::OpenPopup("Problem");
+        ImGui::OpenPopup(Tr("Problem").c_str());
         openError_ = false;
     }
     ImGui::SetNextWindowPos(center, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    if (BeginSkinModal("Problem", ImGuiWindowFlags_AlwaysAutoResize, "Problem")) {
-        ImGui::TextColored(kRed, "Something did not work:");
+    if (BeginSkinModal(Tr("Problem").c_str(), ImGuiWindowFlags_AlwaysAutoResize, Tr("Problem").c_str())) {
+        ImGui::TextColored(kRed, Tr("Something did not work:").c_str());
         ImGui::PushTextWrapPos(S(520));
         ImGui::TextUnformatted(errorText_.c_str());
         ImGui::PopTextWrapPos();
         ImGui::Dummy(ImVec2(0, S(10)));
-        if (PlateButton("OK", ImVec2(S(200), S(46))))
+        if (PlateButton(Tr("OK").c_str(), ImVec2(S(200), S(46))))
             ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }

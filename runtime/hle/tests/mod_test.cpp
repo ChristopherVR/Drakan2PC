@@ -1411,6 +1411,82 @@ int main() {
         CHECK(mapping && mapping->glyphFor(U'Ж') == 125);
     }
 
+    // ---- SDB subtitles.ini: pack GlyphMap, exact id/sub, install registration and later-pack conflict winner
+    {
+        auto descriptor = [](const std::string& text, size_t capacity) {
+            std::string name = "001AR05";
+            name.resize(10, '\0');
+            std::vector<u8> d = {(u8)name.size(), 0};
+            d.insert(d.end(), name.begin(), name.end());
+            const u32 fields[] = {0x2002, 0x00100001, 22050, (u32)-100, 0, 0x41700000, 0, 0x55};
+            for (u32 w : fields)
+                for (int k = 0; k < 4; ++k)
+                    d.push_back((u8)(w >> (8 * k)));
+            d.push_back((u8)capacity);
+            d.push_back((u8)(capacity >> 8));
+            d.insert(d.end(), text.begin(), text.end());
+            d.resize(d.size() + capacity - text.size(), 0);
+            d.insert(d.end(), 12, 0xaa);
+            return d;
+        };
+        fs::path mods = root / "mods_subtitles";
+        writeZip(mods / "ru.zip",
+                 {stored("ru/mod.toml", toml("ru")),
+                  stored("ru/overrides/INTERFCE.TXD/glyphs.ini", "U+0416 = 125\n"),
+                  stored("ru/overrides/LEVEL0RO.SDB/subtitles.ini",
+                         "encoding = utf-8\n48/4 = \xD0\x96\\\\3.5\n")});
+        writeZip(mods / "plain.zip",
+                 {stored("plain/mod.toml", toml("plain")),
+                  stored("plain/overrides/LEVEL0RO.SDB/subtitles.ini", "48/4 = Later\n")});
+        ResourceId sid = rid("LEVEL0RO.SDB", 0x302, 48, 4);
+        std::vector<u8> d = descriptor("old", 14);
+        const size_t textAt = 2 + 10 + 34;
+
+        ModManager ru(pal);
+        CHECK(ru.load(mods.string(), {{"ru", true}}) == 1);
+        CHECK(ru.subtitleCount() == 1 && ru.status()[0].subtitles == 1);
+        auto subtitles = ru.subtitles();
+        CHECK(subtitles && subtitles->wants(sid) && subtitles->apply(sid, d));
+        CHECK(std::string(d.begin() + (std::ptrdiff_t)textAt, d.begin() + (std::ptrdiff_t)(textAt + 5)) ==
+              "\xC0\\3.5");
+        struct Sink {
+            std::vector<std::shared_ptr<IResourceOverride>> list;
+            void addOverride(std::shared_ptr<IResourceOverride> o) { list.push_back(std::move(o)); }
+        } sink;
+        CHECK(ru.install(sink) && sink.list.size() == 1 &&
+              std::dynamic_pointer_cast<SdbSubtitleOverride>(sink.list[0]) != nullptr);
+
+        ModManager both(pal);
+        CHECK(both.load(mods.string(), {{"ru", true}, {"plain", true}}) == 2);
+        CHECK(both.subtitleCount() == 2 && both.conflicts().size() == 1);
+        CHECK(both.conflicts()[0].what.find("LEVEL0RO.SDB subtitle 48/4") != std::string::npos &&
+              both.conflicts()[0].winner == "plain");
+        d = descriptor("old", 14);
+        subtitles = both.subtitles();
+        CHECK(subtitles && subtitles->apply(sid, d));
+        CHECK(std::string(d.begin() + (std::ptrdiff_t)textAt, d.begin() + (std::ptrdiff_t)(textAt + 6)) ==
+              std::string("Later\0", 6));
+
+        // The full Russian LEVEL1ON sheet is larger than the 64 KiB side-file cap; subtitle files have their own cap.
+        std::string many = "encoding = raw\n";
+        for (size_t i = 0; i < 8000; ++i)
+            many += std::to_string(i) + "/0 = x\n";
+        many += "65535/1 = Last\n";
+        CHECK(many.size() > (64u << 10));
+        writeZip(mods / "large.zip",
+                 {stored("large/mod.toml", toml("large")),
+                  stored("large/overrides/LEVEL1ON.SDB/subtitles.ini", many)});
+        ModManager large(pal);
+        CHECK(large.load(mods.string(), {{"large", true}}) == 1);
+        CHECK(large.subtitleCount() == 8001 && large.status()[0].rejected == 0);
+        ResourceId largeId = rid("LEVEL1ON.SDB", 0x302, 65535, 1);
+        d = descriptor("old", 14);
+        subtitles = large.subtitles();
+        CHECK(subtitles && subtitles->apply(largeId, d));
+        CHECK(std::string(d.begin() + (std::ptrdiff_t)textAt, d.begin() + (std::ptrdiff_t)(textAt + 5)) ==
+              std::string("Last\0", 5));
+    }
+
     // ---- mods.ini: unknown packs are appended as "new" (off, ModStatus::isNew); order and enabled flags honoured
     {
         fs::path mods = root / "mods2";

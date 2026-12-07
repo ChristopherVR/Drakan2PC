@@ -1,0 +1,7 @@
+# Load the only save on the card (slot 9) from the title and shoot the sky spot.
+0 key tap ENTER
+120 shot t_after_enter
+600 shot sky_1
+900 shot sky_2
+1200 shot sky_3
+1500 quit

@@ -1,0 +1,14 @@
+# PC Settings check: open F1 and page through the overlay's pages.
+0 sync play 120
+60 key tap F1
+240 shot settings_display
+400 key tap PGDN
+440 shot settings_audio
+600 key tap PGDN
+640 shot settings_controls
+800 key tap PGDN
+840 shot settings_gameplay
+1000 key tap PGDN
+1040 shot settings_page4
+1200 key tap F1
+1300 quit

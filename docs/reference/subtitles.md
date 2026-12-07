@@ -84,6 +84,13 @@ Longest string 175 characters, average 76. 39 lines contain page breaks.
 (`FUN_004053f0` skips the digits/dot after the backslash (token string at `0x54c6a8` = `\`), stores `now + seconds` in `controller+0x120` and the page index in `+0x124`; `FUN_004051e0` shows the next page when the game clock passes `+0x120`).
 This is the only timing information; there is no per-word timing.
 
+The port's mod packs can replace these strings without rebuilding the SDB: `overrides/<FILE>/subtitles.ini` maps the
+sound's exact `<id>/<sub>` to new text. UTF-8 is transcoded through the pack's `GlyphMap`, then written back into the
+declared text area only, NUL-padded and clamped without splitting a timing token. The u16 capacity is not changed;
+sound ids/subs, names, audio fields before the text, the 12 per-sound bytes after the text and descriptor sizes are
+untouched. See
+[modding.md](modding.md#pack-layout).
+
 ### 3.2 The functions
 | Address | Role |
 |---|---|

@@ -93,40 +93,40 @@ bool matchesFilter(ItemCategory c, CategoryFilter f) {
     return true;
 }
 
-const char* categoryLabel(ItemCategory c) {
+std::string categoryLabel(ItemCategory c) {
     switch (c) {
         case ItemCategory::Melee:
-            return "Weapon";
+            return menuTextOrSelf("Weapon");
         case ItemCategory::Bow:
-            return "Bow";
+            return menuTextOrSelf("Bow");
         case ItemCategory::Ammo:
-            return "Ammunition";
+            return menuTextOrSelf("Ammunition");
         case ItemCategory::Armour:
-            return "Armour";
+            return menuTextOrSelf("Armour");
         case ItemCategory::Consumable:
-            return "Consumable";
+            return menuTextOrSelf("Consumable");
         case ItemCategory::SpellScroll:
-            return "Spell Scroll";
+            return menuTextOrSelf("Spell Scroll");
         case ItemCategory::Other:
             break;
     }
-    return "Item";
+    return menuTextOrSelf("Item");
 }
 
-const char* filterLabel(CategoryFilter f) {
+std::string filterLabel(CategoryFilter f) {
     switch (f) {
         case CategoryFilter::All:
-            return "All";
+            return menuTextOrSelf("All");
         case CategoryFilter::Weapons:
-            return "Weapons";
+            return menuTextOrSelf("Weapons");
         case CategoryFilter::Armour:
-            return "Armour";
+            return menuTextOrSelf("Armour");
         case CategoryFilter::Consumables:
-            return "Consumables";
+            return menuTextOrSelf("Consumables");
         case CategoryFilter::Other:
-            return "Other";
+            return menuTextOrSelf("Other");
     }
-    return "";
+    return {};
 }
 
 bool isEquippable(ItemCategory c) {
@@ -150,18 +150,18 @@ QuantityKind quantityKindFor(ItemCategory c) {
     return QuantityKind::None;
 }
 
-const char* quantityLabel(QuantityKind k) {
+std::string quantityLabel(QuantityKind k) {
     switch (k) {
         case QuantityKind::Durability:
-            return "Durability";
+            return menuTextOrSelf("Durability");
         case QuantityKind::Ammo:
-            return "Arrows";
+            return menuTextOrSelf("Arrows");
         case QuantityKind::Charges:
-            return "Charges";
+            return menuTextOrSelf("Charges");
         case QuantityKind::None:
             break;
     }
-    return "";
+    return {};
 }
 
 QuantityKind ItemEntry::quantityKind() const {
@@ -184,7 +184,7 @@ std::string ItemEntry::cellBadge() const {
 bool ItemEntry::isQuantityStat(std::string_view label, std::string_view value) const {
     // The native bow details label the +14/+18 pair "Arrows" even when the bow consumes a separate quiver.
     return label == quantityLabel(quantityKind()) ||
-           (externalAmmoBow && label == "Arrows" && value.find('/') != std::string_view::npos);
+           (externalAmmoBow && label == menuTextOrSelf("Arrows") && value.find('/') != std::string_view::npos);
 }
 
 // ---- Snapshot ----
@@ -257,27 +257,27 @@ dualwield::Use handUse(const Snapshot& s, const ItemEntry& it) {
     return dualwield::useOf(q);
 }
 
-const char* handUseLabel(dualwield::Use u) {
+std::string handUseLabel(dualwield::Use u) {
     switch (u) {
         case dualwield::Use::EquipLeft:
-            return "Equip Left Hand";
+            return menuTextOrSelf("Equip Left Hand");
         case dualwield::Use::EquipRight:
-            return "Equip Right Hand";
+            return menuTextOrSelf("Equip Right Hand");
         case dualwield::Use::UnequipLeft:
-            return "Unequip Left Hand";
+            return menuTextOrSelf("Unequip Left Hand");
         default:
-            return nullptr;
+            return {};
     }
 }
 
-const char* handName(ItemEntry::Hand h) {
+std::string handName(ItemEntry::Hand h) {
     switch (h) {
         case ItemEntry::Hand::Right:
-            return "Right hand";
+            return menuTextOrSelf("Right hand");
         case ItemEntry::Hand::Left:
-            return "Left hand";
+            return menuTextOrSelf("Left hand");
         default:
-            return "";
+            return {};
     }
 }
 
@@ -323,13 +323,13 @@ int currentRegion(const Snapshot& s) {
 std::string regionName(const Snapshot& s, int index) {
     for (const MapRegion& r : s.regions)
         if (r.index == index)
-            return r.name;
+            return menuTextOrSelf(r.name);
     return {};
 }
 
 std::string locationName(const Snapshot& s, const std::string& override) {
     if (!override.empty())
-        return override;
+        return menuTextOrSelf(override);
     return regionName(s, currentRegion(s));
 }
 

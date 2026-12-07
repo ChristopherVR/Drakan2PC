@@ -4,10 +4,15 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <string_view>
 
 namespace gameui {
+
+using GuestTextDecoder = std::function<std::string(std::string_view)>;
+// Set once at startup. Empty restores the disc's Latin-1 decoding.
+void setGuestTextDecoder(GuestTextDecoder decoder);
 
 class IGuestMemory {
 public:

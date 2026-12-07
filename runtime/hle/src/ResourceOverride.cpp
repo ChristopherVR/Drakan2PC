@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <stdexcept>
 #include <system_error>
 #include "common/Text.h"
 
@@ -353,6 +354,174 @@ bool XdbTextOverride::apply(const ResourceId& id, std::vector<u8>& data) {
     if (changed)
         data = xdb::encode(slots);
     return changed;
+}
+
+// ---- SDB sound-descriptor subtitles
+// ----------------------------------------------------------------------------------------------------------
+bool SdbSubtitleOverride::Key::operator<(const Key& o) const {
+    if (file != o.file)
+        return file < o.file;
+    if (id != o.id)
+        return id < o.id;
+    return sub < o.sub;
+}
+
+const std::string* SdbSubtitleOverride::find(const ResourceId& id) const {
+    const auto it = patches_.find(Key{id.file, id.id, id.sub});
+    return it == patches_.end() ? nullptr : &it->second;
+}
+
+size_t SdbSubtitleOverride::loadIni(const std::string& file, const std::string& content, const GlyphMap* glyphs) {
+    size_t n = 0, lineNo = 0;
+    size_t pos = content.compare(0, 3, "\xEF\xBB\xBF") == 0 ? 3 : 0;
+    bool utf8 = false;
+    std::string badEncoding;
+    if (textIniEncoding(content, utf8, &badEncoding) && !badEncoding.empty())
+        logf("override: %s/subtitles.ini: unknown encoding '%s', reading the bytes as written", file.c_str(),
+             badEncoding.c_str());
+    if (utf8 && !glyphs) {
+        logf("override: %s/subtitles.ini: utf-8 needs overrides/INTERFCE.TXD/glyphs.ini; file skipped", file.c_str());
+        return 0;
+    }
+    size_t unmapped = 0, invalid = 0, skipped = 0;
+    while (pos <= content.size()) {
+        size_t e = content.find('\n', pos);
+        std::string line = content.substr(pos, e == std::string::npos ? std::string::npos : e - pos);
+        pos = e == std::string::npos ? content.size() + 1 : e + 1;
+        ++lineNo;
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
+        const std::string t = trim(line);
+        if (t.empty() || t[0] == ';' || t[0] == '#')
+            continue;
+        const size_t eq = line.find('=');
+        if (eq == std::string::npos)
+            continue;
+        const std::string key = trim(line.substr(0, eq));
+        if (isTextIniDirective(key))
+            continue;
+        const size_t slash = key.find('/');
+        try {
+            if (slash == std::string::npos || slash == 0 || slash + 1 == key.size() ||
+                key.find('/', slash + 1) != std::string::npos)
+                throw std::invalid_argument("key");
+            size_t usedA = 0, usedB = 0;
+            const std::string a = key.substr(0, slash), b = key.substr(slash + 1);
+            const unsigned long iv = std::stoul(a, &usedA, 10), sv = std::stoul(b, &usedB, 10);
+            if (usedA != a.size() || usedB != b.size() || iv > 0xFFFF || sv > 0xFFFF)
+                throw std::invalid_argument("key");
+            std::string val = line.substr(eq + 1);
+            if (!val.empty() && val[0] == ' ')
+                val.erase(0, 1); // one separating blank
+            std::string text = unescape(val);
+            if (text.find('\0') != std::string::npos) {
+                ++skipped;
+                logf("override: %s/subtitles.ini: %s skipped (embedded NUL)", file.c_str(), key.c_str());
+                continue;
+            }
+            if (utf8) {
+                TranscodeStats st;
+                text = transcodeUtf8(text, glyphs, &st, 0xFFFF);
+                unmapped += st.unmapped;
+                invalid += st.invalid;
+                if (st.unmapped || st.invalid) {
+                    ++skipped;
+                    logf("override: %s/subtitles.ini: %s skipped (%zu unmapped, %zu invalid UTF-8 byte(s))",
+                         file.c_str(), key.c_str(), st.unmapped, st.invalid);
+                    continue;
+                }
+            }
+            patches_[Key{asciiUpper(file), (u16)iv, (u16)sv}] = std::move(text);
+            ++n;
+        } catch (...) {
+            ++skipped;
+            logf("override: %s/subtitles.ini: ignoring line %zu (want <id>/<sub> = text)", file.c_str(), lineNo);
+        }
+    }
+    if (utf8)
+        logf("override: %s/subtitles.ini: utf-8, %zu line(s), glyph map %zu entries, %zu unmapped, %zu invalid, %zu skipped",
+             file.c_str(), n, glyphs->size(), unmapped, invalid, skipped);
+    return n;
+}
+
+bool SdbSubtitleOverride::wants(const ResourceId& id) {
+    return id.type == 0x302 && find(id) != nullptr;
+}
+
+namespace {
+// The speech controller treats both "\ooo" glyph escapes and "\<seconds>" page delays as backslash tokens. A byte cut
+// through either would change what the guest displays or when it advances, so move the cut back to the token's start.
+bool clampSubtitleText(std::string& text, size_t maxBytes) {
+    if (text.size() <= maxBytes)
+        return false;
+    size_t cut = maxBytes;
+    for (size_t p = cut; p-- > 0;) {
+        if (text[p] != '\\')
+            continue;
+        size_t end = p + 1;
+        if (end < text.size() && text[end] == '.')
+            ++end; // the disc also uses "\.9" for a sub-second page delay
+        if (end < text.size() && text[end] >= '0' && text[end] <= '9') {
+            while (end < text.size() && text[end] >= '0' && text[end] <= '9')
+                ++end;
+            if (end < text.size() && text[end] == '.') {
+                ++end;
+                while (end < text.size() && text[end] >= '0' && text[end] <= '9')
+                    ++end;
+            }
+            if (end > cut)
+                cut = p;
+        }
+        break; // only the nearest backslash can cross the cut
+    }
+    text.resize(cut);
+    return true;
+}
+} // namespace
+
+bool SdbSubtitleOverride::apply(const ResourceId& id, std::vector<u8>& data) {
+    const std::string* patch = find(id);
+    if (!patch)
+        return false;
+    if (data.size() < 2) {
+        logf("subtitles: %s %04x/%u/%u skipped (truncated descriptor)", id.file.c_str(), id.type, id.id, id.sub);
+        return false;
+    }
+    const size_t nameLen = data[0] | ((size_t)data[1] << 8);
+    if (nameLen > data.size() - 2) {
+        logf("subtitles: %s %04x/%u/%u skipped (name outside descriptor)", id.file.c_str(), id.type, id.id, id.sub);
+        return false;
+    }
+    const size_t base = 2 + nameLen;
+    if (base > data.size() || data.size() - base < 34) {
+        logf("subtitles: %s %04x/%u/%u skipped (truncated sound fields)", id.file.c_str(), id.type, id.id, id.sub);
+        return false;
+    }
+    const u32 flags = (u32)data[base] | ((u32)data[base + 1] << 8) | ((u32)data[base + 2] << 16) |
+                      ((u32)data[base + 3] << 24);
+    if (!(flags & 0x2000)) {
+        logf("subtitles: %s %04x/%u/%u skipped (descriptor has no subtitle field)", id.file.c_str(), id.type, id.id,
+             id.sub);
+        return false;
+    }
+    const size_t textAt = base + 34;
+    const size_t capacity = data[base + 32] | ((size_t)data[base + 33] << 8);
+    if (capacity < 2 || capacity > data.size() - textAt) {
+        logf("subtitles: %s %04x/%u/%u skipped (invalid text capacity %zu)", id.file.c_str(), id.type, id.id, id.sub,
+             capacity);
+        return false;
+    }
+    // Capacity ends at the declared NUL-padded text field. The following 12 bytes
+    // in a sound record are NOT padding: they hold per-sound offsets/lengths and
+    // must remain byte-for-byte intact or the sound manager repeats/breaks audio.
+    std::string text = *patch;
+    if (clampSubtitleText(text, capacity - 1))
+        logf("subtitles: %s %04x/%u/%u cut to %zu bytes (capacity %zu, NUL reserved)", id.file.c_str(), id.type,
+             id.id, id.sub, text.size(), capacity);
+    std::fill(data.begin() + (std::ptrdiff_t)textAt, data.begin() + (std::ptrdiff_t)(textAt + capacity), u8{0});
+    if (!text.empty())
+        memcpy(data.data() + textAt, text.data(), text.size());
+    return true;
 }
 
 // ---- campaign title music

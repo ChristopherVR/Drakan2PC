@@ -1,0 +1,12 @@
+# Quick Inventory bar with command trace: open (Q), wheel immediately, Q again.
+0 sync play 120
+60 key tap F8
+700 key tap Q
+720 shot bar_open
+730 wheel -1
+760 shot wheel_down
+770 wheel 1
+800 shot wheel_up
+810 key tap Q
+840 shot q_again
+900 quit

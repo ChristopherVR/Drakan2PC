@@ -154,7 +154,9 @@ void drawBand(const std::string& s, float alpha, float w, float h, float sizeFac
     if (!(w > 0 && h > 0))
         return;
     const float factor = std::isfinite(sizeFactor) && sizeFactor > 0 ? std::clamp(sizeFactor, 0.5f, 3.0f) : 1.0f;
-    float fs = std::max(12.0f, h * 0.036f * factor);
+    // Whole-pixel size and positions: ImGui snaps glyphs to the pixel grid, so a
+    // fractional size/position puts letters on different phases and they look jumpy.
+    float fs = std::floor(std::max(12.0f, h * 0.040f * factor));
     std::vector<std::string> lines;
     auto wrap = [&]() {
         lines.clear();
@@ -192,7 +194,10 @@ void drawBand(const std::string& s, float alpha, float w, float h, float sizeFac
     }
     const float padY = fs * 0.55f;
     const float bandH = lines.empty() ? 2 * padY : fs + (lines.size() - 1) * fs * 1.25f + 2 * padY;
-    const float y0 = top ? h * 0.06f : h * 0.965f - bandH, y1 = y0 + bandH;
+    // Leave a little air under the last line: the host font's descenders and its 1 px
+    // shadow reach below the nominal line box, and the clip rect was cutting them.
+    const float bandLift = fs * 0.18f;
+    const float y0 = top ? h * 0.06f : h * 0.965f - bandH - bandLift, y1 = y0 + bandH + bandLift;
     const int a = static_cast<int>(255.0f * std::clamp(alpha, 0.0f, 1.0f));
     dl->AddRectFilled(ImVec2(0.0f, y0), ImVec2(w, y1), IM_COL32(0, 0, 0, a * 165 / 255));
     // centre every line on its own
@@ -202,8 +207,8 @@ void drawBand(const std::string& s, float alpha, float w, float h, float sizeFac
         const char* p = line.c_str();
         const char* le = p + line.size();
         const ImVec2 ls = font->CalcTextSizeA(fs, 100000.0f, 0.0f, p, le);
-        const ImVec2 pos((w - ls.x) * 0.5f, y);
-        dl->AddText(font, fs, ImVec2(pos.x + 1.5f, pos.y + 1.5f), IM_COL32(0, 0, 0, a), p, le);
+        const ImVec2 pos(std::floor((w - ls.x) * 0.5f), std::floor(y));
+        dl->AddText(font, fs, ImVec2(pos.x + 2.0f, pos.y + 2.0f), IM_COL32(0, 0, 0, a), p, le);
         dl->AddText(font, fs, pos, IM_COL32(245, 245, 240, a), p, le);
         y += fs * 1.25f;
     }

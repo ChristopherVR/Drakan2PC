@@ -1,0 +1,37 @@
+# Settings gameplay page: walk its rows and capture the lower half.
+0 sync play 120
+60 key tap ESC
+260 cursor 128 258
+270 cursor 130 260
+280 button tap 1
+460 shot g_top
+520 key tap E
+700 key tap E
+880 key tap E
+1000 key tap DOWN
+1020 key tap DOWN
+1040 key tap DOWN
+1060 key tap DOWN
+1080 key tap DOWN
+1100 key tap DOWN
+1120 key tap DOWN
+1140 key tap DOWN
+1160 key tap DOWN
+1180 key tap DOWN
+1200 key tap DOWN
+1220 key tap DOWN
+1240 shot g_mid
+1260 key tap DOWN
+1280 key tap DOWN
+1300 key tap DOWN
+1320 key tap DOWN
+1340 key tap DOWN
+1360 key tap DOWN
+1380 key tap DOWN
+1400 key tap DOWN
+1420 key tap DOWN
+1440 key tap DOWN
+1460 key tap DOWN
+1480 key tap DOWN
+1500 shot g_bottom
+1600 quit

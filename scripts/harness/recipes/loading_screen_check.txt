@@ -1,0 +1,9 @@
+# Loading screen check: shots while the level loads, then a clean quit.
+0 shot loading_0
+40 shot loading_1
+80 shot loading_2
+140 sync play 60
+200 key tap ESC
+240 shot pause_menu
+300 key tap ESC
+360 quit

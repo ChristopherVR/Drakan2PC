@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace hle {
@@ -33,6 +34,8 @@ public:
     size_t parse(const std::string& content, std::vector<std::string>* errors = nullptr);
     // Glyph index for a code point, -1 when the map has no entry.
     int glyphFor(char32_t cp) const;
+    // First code point assigned to a glyph, 0 when the map has no inverse entry.
+    char32_t codepointForGlyph(int glyph) const;
     size_t size() const { return map_.size(); }
     bool empty() const { return map_.empty(); }
     const std::map<char32_t, int>& entries() const { return map_; }
@@ -57,5 +60,8 @@ std::string transcodeUtf8(const std::string& utf8, const GlyphMap* map, Transcod
 // one leaves a stray backslash glyph).
 // Returns true when it cut.
 bool clampXdbText(std::string& text, size_t maxBytes = kXdbTextMaxBytes);
+// Game bytes -> UTF-8 for host-drawn screens. Uses the map inverse when present,
+// then ASCII / Latin-1 / Windows-1252 punctuation. Literal glyph escapes must already be expanded.
+std::string transcodeGuestToUtf8(std::string_view bytes, const GlyphMap* map);
 
 } // namespace hle

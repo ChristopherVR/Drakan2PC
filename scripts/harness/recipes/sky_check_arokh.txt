@@ -1,0 +1,10 @@
+# Load the Shiverbane Arokh save (from Slot5), climb, look up, capture the sky.
+0 sync play 120
+60 key tap F8
+700 key down W
+720 key down SPACE
+1050 key up SPACE
+1150 key up W
+1200 mouse 0 -300
+1300 shot sky
+1400 quit

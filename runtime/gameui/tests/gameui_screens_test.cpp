@@ -234,6 +234,14 @@ void testStripNavigationAndActions() {
     o = scr.frame(s, keys({UiKey::PageNext, UiKey::FilterNext}), vp);
     CHECK(o.actions.empty() || (o.actions.size() == 1 && o.actions[0].kind == ActionKind::SelectItem));
     CHECK(scr.focus() == (TargetId{TargetKind::GridCell, 2}));
+    // The wheel walks the grid.
+    UiInput wheel;
+    wheel.wheel = -1;
+    scr.frame(s, wheel, vp);
+    CHECK(scr.focus() != (TargetId{TargetKind::GridCell, 2}));
+    wheel.wheel = 1;
+    scr.frame(s, wheel, vp);
+    CHECK(scr.focus() == (TargetId{TargetKind::GridCell, 2}));
 
     // A refusal shows a toast.
     scr.onResult({7, ActionKind::Drop, 2, Outcome::Refused});

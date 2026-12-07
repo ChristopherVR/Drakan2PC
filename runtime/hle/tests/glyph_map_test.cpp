@@ -82,6 +82,8 @@ int main() {
         CHECK(transcodeUtf8("\xE2\x82\xAC\xD0\x96", nullptr, &st) == "??" && st.unmapped == 2); // euro: no glyph
         st = {};
         CHECK(transcodeUtf8("\xD0\x96\xD0\x94 a", &m, &st) == "\xC0\xC1 a" && !st.unmapped);
+        CHECK(transcodeGuestToUtf8("\xC0\xC1 a", &m) == "\xD0\x96\xD0\x94 a");
+        CHECK(transcodeGuestToUtf8("\x92", nullptr) == "\xE2\x80\x99");
         CHECK(transcodeUtf8("\xE2\x86\x90\\", &m) == "\\034\\134"); // glyph 220 -> \034, backslash -> \134
         st = {};
         // truncated lead, surrogate, stray continuations, overlong: each bad byte becomes one '?'

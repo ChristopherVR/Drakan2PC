@@ -1,7 +1,7 @@
 // Mod packs: a folder or .zip with a manifest (mod.toml or mod.json) and overrides/<FILE>/<type>_<id>_<sub>.bin
-// entries (plus optional overrides/<FILE>/text.ini). The ModManager scans a mods folder, applies the enabled list and
-// load order from mods.ini, validates every pack against the running disc profile and merges the packs into two
-// resource overrides (later mods win per entry; conflicts are logged). Format: docs/reference/modding.md.
+// entries (plus optional overrides/<FILE>/text.ini and subtitles.ini). The ModManager scans a mods folder, applies the
+// enabled list and load order from mods.ini, validates every pack against the running disc profile and merges the packs
+// into resource overrides (later mods win per entry; conflicts are logged). Format: docs/reference/modding.md.
 //
 // Beyond entry overrides a pack may also ship whole files (`files/<disc path>`, served by the HLE file service as if on
 // the disc), new SRSC entries (`new/<FILE>/<type>_<id>_<sub>.bin`) and register new levels (manifest `levels`, merged
@@ -36,6 +36,9 @@ constexpr int kManifestFormat = 1;
 struct Manifest {
     int format = 1;
     std::string id, name, version, author, description;
+    // top-level `menu_language = "russian"`: language of the modern host-drawn menus.
+    // Empty = keep the disc language. Later loaded packs override earlier ones.
+    std::string menuLanguage;
     // top-level `build = "<id>"`: the pack's save compatibility id (1-64 of letters, digits, '.', '_', '-'; the editor
     // writes the content hash, see packContentHash in SaveRecord.h). Empty = not declared.
     std::string build;
@@ -165,7 +168,7 @@ struct ModStatus {
     // The pack's own picture for the Mods page: `previews/pack.png` (else `previews/campaign-<id>.png`), <= 8 MiB, PNG
     // bytes. Read for every readable pack, enabled or not, so a pack can be looked at before it is turned on.
     std::vector<u8> cover;
-    size_t entries = 0, texts = 0, rejected = 0;
+    size_t entries = 0, texts = 0, subtitles = 0, rejected = 0;
     size_t files = 0, added = 0, levels = 0; // whole files, new SRSC entries, registered levels (files/new/levels)
     // Loaded packs: the save compatibility id the game stores with every save (SaveRecord.h). The manifest's `build`
     // when it declares one, else the content hash of the pack's files/, new/ and overrides/ (packContentHash).
@@ -222,6 +225,7 @@ public:
     const std::vector<Conflict>& conflicts() const { return conflicts_; }
     size_t entryCount() const;
     size_t textCount() const { return textCount_; }
+    size_t subtitleCount() const { return subtitleCount_; }
     // One line per pack and conflict, ready for a log or a UI list.
     std::vector<std::string> report() const;
     // Serves what the packs put on the disc: `files/<path>` whole files (replacement or new, later pack wins), entry
@@ -264,18 +268,23 @@ public:
     // show, gameui/Objectives.h), in enabled pack load order; `first` = the pack id.
     const std::vector<std::pair<std::string, std::string>>& objectiveFiles() const { return objectiveFiles_; }
 
-    // Register in this order (entries first, then texts) before the first resource request. Null when empty.
+    // Register in this order (entries first, then texts, then subtitles) before the first resource request. Null when empty.
     std::shared_ptr<IResourceOverride> entries() const;
     // Applies the winning menu atlas replacement and returns the glyph mapping from that same pack.
     std::shared_ptr<const GlyphMap> applyInterfaceFont(u16 id, u16 sub, std::vector<u8>& bytes) const;
     std::shared_ptr<XdbTextOverride> texts() const { return textCount_ ? texts_ : nullptr; }
-    // Convenience: registers both on a service. Returns false when nothing was loaded.
+    std::shared_ptr<SdbSubtitleOverride> subtitles() const { return subtitleCount_ ? subtitles_ : nullptr; }
+    // Last loaded pack glyph map, for host screens that read guest text back as Unicode.
+    std::shared_ptr<GlyphMap> glyphMap() const { return glyphMap_; }
+    // Convenience: registers the entry, text and subtitle overrides on a service. Returns false when nothing was loaded.
     template <class Service>
     bool install(Service& res) const {
         if (auto e = entries())
             res.addOverride(e);
         if (auto t = texts())
             res.addOverride(t);
+        if (auto s = subtitles())
+            res.addOverride(s);
         return e_nonEmpty();
     }
 
@@ -291,10 +300,12 @@ private:
                              size_t modIndex);
     void mergeTextIni(PackCandidate& c, const ModArchive::Item& item, const std::string& file, const GlyphMap* glyphs,
                       std::map<std::string, std::string>& textOwner);
+    void mergeSubtitleIni(PackCandidate& c, const ModArchive::Item& item, const std::string& file,
+                          const GlyphMap* glyphs, std::map<std::string, std::string>& textOwner);
     void mergeOverrideEntry(PackCandidate& c, const ModArchive::Item& item, const std::string& file,
                             const std::string& name, size_t modIndex, const std::shared_ptr<GlyphMap>& glyphs);
     std::shared_ptr<Prefetch> prefetch_;
-    bool e_nonEmpty() const { return entryCount() != 0 || textCount_ != 0; }
+    bool e_nonEmpty() const { return entryCount() != 0 || textCount_ != 0 || subtitleCount_ != 0; }
     DiscProfile profile_;
     ModLimits limits_;
     std::vector<ModStatus> status_;
@@ -313,7 +324,9 @@ private:
     std::string iceBreath_;
     std::vector<std::pair<std::string, std::string>> objectiveFiles_;
     std::shared_ptr<XdbTextOverride> texts_;
-    size_t textCount_ = 0;
+    std::shared_ptr<SdbSubtitleOverride> subtitles_;
+    std::shared_ptr<GlyphMap> glyphMap_;
+    size_t textCount_ = 0, subtitleCount_ = 0;
 };
 
 } // namespace hle::mods

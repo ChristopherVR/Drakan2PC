@@ -1,0 +1,20 @@
+# Settings pages: display, controls, audio, game tabs.
+0 sync play 120
+60 key tap ESC
+260 cursor 128 258
+270 cursor 130 260
+280 button tap 1
+460 shot s_display
+520 cursor 132 95
+530 cursor 134 96
+540 button tap 1
+700 shot s_controls
+760 cursor 92 95
+770 cursor 94 96
+780 button tap 1
+940 shot s_audio
+1000 cursor 173 95
+1010 cursor 175 96
+1020 button tap 1
+1180 shot s_game
+1300 quit

@@ -58,6 +58,7 @@ int main() {
         {"french", "Charger une partie", "Sauvegarder", "Reprendre", "Quitter le jeu ?"},
         {"italian", "Carica partita", "Salva partita", "Riprendi", "Uscire dal gioco?"},
         {"spanish", "Cargar partida", "Guardar partida", "Reanudar", "¿Salir del juego?"},
+        {"russian", "Загрузить игру", "Сохранить игру", "Продолжить", "Выйти из игры?"},
     };
     for (const auto& expected : locales) {
         setMenuLanguage(expected.language);
@@ -199,7 +200,7 @@ int main() {
             "story of sword, magic and dragonflight.",
             "The first Drakan, rebuilt on this engine. Rynn, a warrior, and her dragon Arokh fight through the lands "
             "on foot and in the air. Its own levels and saves."};
-        const char* const languages[] = {"english", "german", "french", "italian", "spanish"};
+        const char* const languages[] = {"english", "german", "french", "italian", "spanish", "russian"};
         for (const char* key : cardKeys) {
             setMenuLanguage("english");
             assert(std::string(menuText(key)) == key);
@@ -243,6 +244,7 @@ int main() {
             {"french", "Choisissez votre jeu", "Le premier Drakan", "La suite présente sur"},
             {"italian", "Scegli il gioco", "Il primo Drakan", "Il seguito sul tuo"},
             {"spanish", "Elige tu juego", "El primer Drakan", "La secuela de tu"},
+            {"russian", "Выберите игру", "Первая Drakan", "Продолжение на вашем"},
         };
         for (const auto& e : cardLocales) {
             setMenuLanguage(e.language);
@@ -263,6 +265,10 @@ int main() {
     setMenuLanguage("GERMAN");
     assert(menuLanguage() == MenuLanguage::German);
     assert(std::string(menuText("Overwrite")) == "Überschreiben");
+    setMenuLanguage("RUSSIAN");
+    assert(menuLanguage() == MenuLanguage::Russian);
+    assert(std::string(menuText("Overwrite")) == "Перезаписать");
+    assert(std::string(menuText("Load Game")) == "Загрузить игру");
     // Explicit skin strings remain verbatim, even when they equal an English catalog key.
     UiSkin skin;
     parseUiSkin("[strings]\ntitle.row.new_game = Back\n", skin);

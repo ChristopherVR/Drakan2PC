@@ -1,0 +1,20 @@
+# Settings pages: walk every tab with E and capture each page.
+0 sync play 120
+60 key tap ESC
+260 cursor 128 258
+270 cursor 130 260
+280 button tap 1
+460 shot page_display
+520 key tap E
+700 shot page_next1
+760 key tap E
+940 shot page_next2
+1000 key tap E
+1180 shot page_next3
+1240 key tap E
+1420 shot page_next4
+1480 key tap E
+1660 shot page_next5
+1720 key tap E
+1900 shot page_next6
+2000 quit

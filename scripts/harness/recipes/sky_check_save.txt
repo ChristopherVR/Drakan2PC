@@ -1,0 +1,7 @@
+# Quick-load the Shiverbane save (outdoors), look up, capture the sky.
+0 sync play 120
+60 key tap F8
+700 mouse 0 -260
+720 mouse 0 -260
+760 shot sky
+820 quit

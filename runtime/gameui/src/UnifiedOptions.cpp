@@ -145,17 +145,24 @@ void foldGameOptions(const SettingsSchema& pc, const PauseOptionsState& o, Setti
             if (gameOptionPage(opt) == pg.id && (!pc.touchControls || opt != PauseOption::Vibration))
                 game.rows.push_back(gameRow(opt, o));
         game.title = menuTextOrSelf(game.title);
-        for (SettingRow& r : game.rows)
-            r.label = menuTextOrSelf(r.label);
+        for (SettingRow& r : game.rows) {
+            r.label = settingsText(r.label);
+            r.help = settingsText(r.help);
+            r.unavailable = settingsText(r.unavailable);
+            r.needs = settingsText(r.needs);
+        }
         pg.sections.insert(pg.sections.begin(), std::move(game));
         if (audio) {
-            pg.description = "The game's volumes, subtitles and stereo, the output volume of the whole mix and the "
-                             "output device.";
-            pg.note = "Output volume scales the whole mix after the game's own volumes.";
+            pg.description = settingsText(
+                "The game's volumes, subtitles and stereo, the output volume of the whole mix and the output device.");
+            pg.note = settingsText("Output volume scales the whole mix after the game's own volumes.");
             for (SettingSection& s : pg.sections)
                 for (SettingRow& r : s.rows)
                     if (r.key == "audio.volume")
                         r.label = menuText("Output volume");
+        } else {
+            pg.description = settingsText(
+                "The game's control scheme, vibration and pitch, mouse look, keyboard movement and the gamepad.");
         }
     }
 }
