@@ -73,7 +73,9 @@ def package(work, scratch, sdk, java, iso, ootf_pack):
         archive.write(scratch / "classes.dex", "classes.dex")
         archive.writestr("assets/iso.sha256", digest)
         for license_name in ("LICENSE.APACHE", "LICENSE.MIT"):
-            archive.write(ROOT / "third_party" / "wgpu-native" / license_name, f"assets/licenses/wgpu-native/{license_name}")
+            archive.write(
+                ROOT / "third_party" / "wgpu-native" / license_name, f"assets/licenses/wgpu-native/{license_name}"
+            )
         if ootf_pack is not None:
             build, revision = ootf_save_stamp(ootf_pack)
             with ootf_pack.open("rb") as stream:
