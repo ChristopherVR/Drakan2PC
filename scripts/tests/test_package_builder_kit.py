@@ -81,6 +81,20 @@ class BuilderKitTests(unittest.TestCase):
         entries = [(path, (ROOT / path).read_bytes()) for path in paths]
         self.assertEqual(set(kit.select(entries, kit.load_guard())), set(paths))
 
+    def test_android_wizard_option_routes_to_the_private_builder(self):
+        wizard = (kit.KIT / "DrakanPC-Setup.iss").read_text(encoding="utf-8")
+        options = re.findall(r"OptionsPage.Add\(CustomMessage\('([^']+)'\)\)", wizard)
+        index = options.index("OptionsAndroid")
+        self.assertIn(f"OptionsPage.Values[{index}] := GetPreviousData('Android', 'off')", wizard)
+        self.assertIn(f"if OptionsPage.Values[{index}] then\n    Arguments := Arguments + ' -Android on'", wizard)
+        guided = (ROOT / "scripts/buildtool/Build-Drakan.ps1").read_text(encoding="utf-8")
+        self.assertIn("android = $Android", guided)
+        self.assertIn("if ($saved.android -eq 'on')", guided)
+        self.assertIn("TargetPlatform = 'android'; IsoPath = $IsoPath; WorkDir = $androidWork", guided)
+        self.assertIn('$androidWork = "$WorkDir-android"', guided)
+        self.assertIn("if ($androidRegion -and $androidRegion -ne 'pal')", guided)
+        self.assertLess(guided.index("Invoke-BuildWithRetry (Join-Path"), guided.index("TargetPlatform = 'android'"))
+
     def test_android_builder_inputs_are_included(self):
         paths = [
             "docs/guides/android.md",

@@ -21,13 +21,15 @@ platform-tools
 
 ## Build and install the APK
 
-From the extracted builder folder or source checkout, run the build command with the path to your PAL ISO.
+**Windows release installer:** Run `DrakanPC-Setup.exe`, select your PAL ISO, and tick **Also build a private Android APK** under **Other options**. Leave **Build now** selected. Setup builds Windows first and then the APK, without a PowerShell command. Android is off by default. The normal Windows play folder is unchanged; the private APK and signing key are in `build/game-android` in the builder installation. Keep the key for future updates. After fixing missing SDK tools, run the **Rebuild Drakan** shortcut to retry.
+
+**Command-line alternative:** From the extracted builder folder or source checkout, run the build command with the path to your PAL ISO.
 
 ```sh
 pwsh -File scripts/buildtool/Build-LocalGame.ps1 -IsoPath "/path/to/Drakan.iso" -TargetPlatform android -WorkDir build/final-game -Jobs 4
 ```
 
-Enable USB debugging on your Android device, connect it to your PC, and install the APK with `adb`.
+Copy the APK to your device and open it to install it privately (allow installation from the file manager if prompted). Alternatively, enable USB debugging, connect your device to your PC, and install with `adb`. The command below uses the CLI output path; for the Windows installer use `build/game-android` instead.
 
 ```sh
 adb install -r build/final-game/DrakanPC-arm64.apk

@@ -347,6 +347,8 @@ begin
   OptionsPage.Add(CustomMessage('OptionsPriority'));
   OptionsPage.Add(CustomMessage('OptionsLaunch'));
   OptionsPage.Add(CustomMessage('OptionsVuWhole'));
+  OptionsPage.Add(CustomMessage('OptionsAndroid'));
+  OptionsPage.Values[4] := GetPreviousData('Android', 'off') = 'on';
   // DrakanPC-Setup.exe /VUBLOCKS=whole ticks it; otherwise the last install's choice.
   OptionsPage.Values[3] := (CompareText(ExpandConstant('{param:VUBLOCKS|}'), 'whole') = 0) or
     ((ExpandConstant('{param:VUBLOCKS|}') = '') and (GetPreviousData('VuBlocks', '') = 'Whole'));
@@ -397,6 +399,10 @@ begin
     SetPreviousData(PreviousDataKey, 'CheckForUpdates', '1')
   else
     SetPreviousData(PreviousDataKey, 'CheckForUpdates', '0');
+  if OptionsPage.Values[4] then
+    SetPreviousData(PreviousDataKey, 'Android', 'on')
+  else
+    SetPreviousData(PreviousDataKey, 'Android', 'off');
   if OptionsPage.Values[3] then
     SetPreviousData(PreviousDataKey, 'VuBlocks', 'Whole')
   else
@@ -635,6 +641,10 @@ begin
     Arguments := Arguments + ' -CpuAffinity "' + Trim(CpuPage.Values[1]) + '"'
   else
     Arguments := Arguments + ' -CpuAffinity default';
+  if OptionsPage.Values[4] then
+    Arguments := Arguments + ' -Android on'
+  else
+    Arguments := Arguments + ' -Android off';
   if OptionsPage.Values[1] then
     Arguments := Arguments + ' -Priority Low'
   else

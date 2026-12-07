@@ -54,6 +54,7 @@ DefaultsUpdates=Controlla automaticamente gli aggiornamenti di Drakan PC.
 OptionsTitle=Altre opzioni
 OptionsSubtitle=Versione browser, priorità e compilazione VU1.
 OptionsDescription=La versione browser richiede WSL con Ubuntu (wsl --install -d Ubuntu). Il browser usa la cartella compilata e l’ISO in locale. VU1 usa circa 2 GB per compilatore. I blocchi interi richiedono fino a 17 GB e non cambiano le prestazioni.
+OptionsAndroid=Crea anche un APK Android privato (richiede disco PAL, JDK 17+ e SDK Android)
 OptionsWeb=Compila anche la versione browser (serve WSL con Ubuntu)
 OptionsPriority=Compila a bassa priorità per mantenere il PC reattivo
 OptionsLaunch=Avvia il gioco al termine della compilazione

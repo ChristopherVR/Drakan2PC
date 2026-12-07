@@ -175,6 +175,45 @@ throw "stub failure in $step"
 
 
 @unittest.skipUnless(PWSH, "PowerShell 7 (pwsh) not on PATH")
+class BuildHardwareTests(unittest.TestCase):
+    def run_policy(self, body):
+        result = pwsh(f". {quote(BUILDTOOL / 'powershell/Build-Policy.ps1')}; {body}")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_windows_cim_values_are_kept_when_available(self):
+        self.run_policy(
+            """
+            function Get-CimInstance($ClassName, $ErrorAction) {
+                if ($ErrorAction -ne 'Stop') { throw 'Expected a terminating error policy' }
+                if ($ClassName -eq 'Win32_ComputerSystem') {
+                    [pscustomobject]@{ TotalPhysicalMemory = 16GB + 200MB }
+                } elseif ($ClassName -eq 'Win32_VideoController') {
+                    [pscustomobject]@{ Name = 'Sample GPU'; PNPDeviceID = 'PCI/VEN_10DE' }
+                } else { throw "Unexpected CIM class: $ClassName" }
+            }
+            if ((Get-BuildMemoryGb) -ne 16) { throw 'CIM memory was not respected' }
+            if ((Get-BuildVideoControllers).Name -ne 'Sample GPU') { throw 'Missing CIM video controller' }
+            """
+        )
+
+    def test_cim_initialization_failure_does_not_stop_build_planning(self):
+        self.run_policy(
+            """
+            function Get-CimInstance($ClassName, $ErrorAction) {
+                throw [TypeInitializationException]::new(
+                    'Microsoft.Management.Infrastructure.Native.ApplicationMethods',
+                    [Exception]::new('Synthetic CIM initialization failure'))
+            }
+            $memoryGb = Get-BuildMemoryGb
+            if ($memoryGb -lt 0) { throw 'Negative fallback memory' }
+            if (@(Get-BuildVideoControllers).Count) { throw 'Unexpected auto-detected video controller' }
+            $plan = Get-BuildParallelism -Cores 0 -LogicalCores 8 -MemoryGb $memoryGb
+            if ($plan.Jobs -lt 1 -or $plan.CompilerProcesses -lt 1) { throw 'No usable compiler plan' }
+            """
+        )
+
+
+@unittest.skipUnless(PWSH, "PowerShell 7 (pwsh) not on PATH")
 class RetryPolicyTests(unittest.TestCase):
     def run_policy(self, plan, prepared=True):
         with tempfile.TemporaryDirectory() as temp:
@@ -301,6 +340,25 @@ class CheckOnlyTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, output)
             self.assertIn("Bundled with the builder", output)
             self.assertNotIn("Git on PATH", output)
+            self.assertIn("Ready to build.", output)
+
+    def test_zip_kit_preflight_when_cim_initialization_fails(self):
+        with tempfile.TemporaryDirectory() as temp:
+            copy = self.kit_copy(temp, bundled=True)
+            iso = synthetic_iso(temp)
+            result = pwsh(
+                f"""
+                function Get-CimInstance($ClassName, $ErrorAction) {{
+                    throw [TypeInitializationException]::new(
+                        'Microsoft.Management.Infrastructure.Native.ApplicationMethods',
+                        [Exception]::new('Synthetic CIM initialization failure'))
+                }}
+                & {quote(copy / 'scripts/buildtool/Build-Drakan.ps1')} -IsoPath {quote(iso)} -CheckOnly
+                """
+            )
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 0, output)
+            self.assertIn("Build plan", output)
             self.assertIn("Ready to build.", output)
 
     def test_setup_choices_are_saved_before_the_first_build_and_reused(self):

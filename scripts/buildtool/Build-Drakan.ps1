@@ -27,6 +27,8 @@ param(
     [switch]$EnableDlss,
     # Also build the browser version (needs WSL with Ubuntu); play it on the project's browser player page.
     [switch]$Web,
+    # Optionally build a private Android APK alongside Windows. Setup remembers this choice for rebuilds.
+    [ValidateSet('', 'on', 'off')][string]$Android = '',
     # Drakan: Order of the Flame (Drakan 1, PC), optional: its install folder, disc folder (SETUP\DATA1.CAB), disc image
     # (.mdx / .iso) or the Drakan.zip that holds one. It is converted into a campaign mod pack before the build and
     # installed in the play folder (the title menu then offers "Drakan: Order of the Flame"). 'none' removes a remembered
@@ -93,6 +95,7 @@ $rememberedIso = Join-Path $RepoRoot 'build/iso-path.txt'
 $saved = if (Test-Path -LiteralPath $optionsFile -PathType Leaf) {
     try { Get-Content -LiteralPath $optionsFile -Raw | ConvertFrom-Json } catch { $null }
 }
+if (-not $Android) { $Android = if ($saved.android -eq 'on') { 'on' } else { 'off' } }
 $languagePreference = if ($Language) { $Language } else { $saved.language }
 
 if ($Cores -lt 0) { $Cores = if ($null -ne $saved.cores) { [int]$saved.cores } else { 0 } }
@@ -113,7 +116,7 @@ $dlssKnown = $PSBoundParameters.ContainsKey('EnableDlss') -or [bool]($saved -and
 if (-not ($TransactionalUpdate -or $PSBoundParameters.ContainsKey('EnableDlss'))) { $EnableDlss = [bool]$saved.enableDlss }
 
 $saveOptions = {
-    $options = @{ cores = $Cores; priority = $Priority; cpuAffinity = $CpuAffinity; vuBlocks = $VuBlocks; hdGpu = $HdGpu }
+    $options = @{ cores = $Cores; priority = $Priority; cpuAffinity = $CpuAffinity; vuBlocks = $VuBlocks; hdGpu = $HdGpu; android = $Android }
     # A missing key keeps an unanswered question open for a later interactive run.
     if ($playKnown) { $options.playFolder = $DistDirectory }
     if ($extrasKnown) { $options.ootfSource = $OotfSource; $options.ootfSubtitles = $OotfSubtitles }
@@ -192,7 +195,7 @@ function Show-BuilderRelease([string]$Python, [string]$PlayFolder) {
 
 # Optional extras (scripts/buildtool/extras.py): what they cost on this PC, printed before anything long starts.
 function Get-GpuNames {
-    @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | ForEach-Object { $_.Name } | Where-Object { $_ }) -join '|'
+    @(Get-BuildVideoControllers | ForEach-Object { $_.Name } | Where-Object { $_ }) -join '|'
 }
 
 function Format-ExtrasDuration([double]$Low, [double]$High) {
@@ -396,7 +399,7 @@ try {
     $logicalCores = [Environment]::ProcessorCount
     # The compilers only run on the mask's processors, so size the build for those, not for the whole CPU.
     $usableCores = Get-BuildAffinityCount $CpuAffinity $logicalCores
-    $memoryGb = [Math]::Floor((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
+    $memoryGb = Get-BuildMemoryGb
     $sizing = Get-BuildParallelism -Cores $Cores -LogicalCores $logicalCores -MemoryGb $memoryGb -UsableCores $usableCores -WholeVuBlocks:$wholeVu
     $jobs = $sizing.Jobs
     $compilerProcesses = $sizing.CompilerProcesses
@@ -442,8 +445,7 @@ try {
     $dlssSdk = Join-Path $RepoRoot 'tools/dlss/dlss_sdk/include/nvsdk_ngx.h'
     if (-not ($CheckOnly -or $TransactionalUpdate -or $NoNvidia -or $dlssKnown) -and
         -not (Test-Path -LiteralPath $dlssSdk -PathType Leaf)) {
-        $nvidiaGpu = @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue |
-            Where-Object { $_.PNPDeviceID -match 'VEN_10DE' }).Count -gt 0
+        $nvidiaGpu = @(Get-BuildVideoControllers | Where-Object { $_.PNPDeviceID -match 'VEN_10DE' }).Count -gt 0
         if ($nvidiaGpu -and [Environment]::UserInteractive) {
             $lock = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'dlss.lock.json') -Raw | ConvertFrom-Json
             Write-BuildHeading (Get-BuildText 'dlss_optional')
@@ -637,6 +639,34 @@ try {
         } catch {
             Write-Warning (Get-BuildText 'browser_failed')
             Write-Host "  $_"
+        }
+    }
+    if ($Android -eq 'on' -and -not $TransactionalUpdate) {
+        # Keep the signing key and incremental Android tree outside the Windows work tree
+        # (a fresh Windows build may remove that entire directory).
+        $androidWork = "$WorkDir-android"
+        try {
+            # Older prepared manifests omit region and are PAL, as in the shared builder.
+            $androidRegion = (Get-Content -LiteralPath $prepared -Raw | ConvertFrom-Json).region
+            if ($androidRegion -and $androidRegion -ne 'pal') {
+                throw 'Android preview requires your PAL SCES-500.06 disc.'
+            }
+            if (-not $env:JAVA_HOME -or (-not $env:ANDROID_HOME -and -not $env:ANDROID_SDK_ROOT)) {
+                throw 'Configure a JDK 17+ and Android SDK as described in docs/guides/android.md, then rebuild.'
+            }
+            $androidArgs = @{
+                TargetPlatform = 'android'; IsoPath = $IsoPath; WorkDir = $androidWork
+                Python = $python; Jobs = $jobs; CpuAffinity = $CpuAffinity
+                Incremental = (Test-Path -LiteralPath (Join-Path $androidWork 'local-input.json') -PathType Leaf)
+            }
+            if ($textureSource) { $androidArgs.TextureDirectory = $textureSource }
+            if ($ootfPack) { $androidArgs.ModDirectory = $ootfMods }
+            & (Join-Path $PSScriptRoot 'Build-LocalGame.ps1') @androidArgs
+            $apk = Join-Path $androidWork 'DrakanPC-arm64.apk'
+            if (-not (Test-Path -LiteralPath $apk -PathType Leaf)) { throw "No APK was produced at $apk." }
+            Write-BuildValue 'Private Android APK' $apk
+        } catch {
+            $extraNotes.Add("Android APK was not built; your PC build is ready. $($_.Exception.Message)")
         }
     }
     $play = $DistDirectory
