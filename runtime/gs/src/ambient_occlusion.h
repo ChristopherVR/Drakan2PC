@@ -46,9 +46,9 @@ inline bool setup(Constants& k, AmbientOcclusion mode, const SceneGuideCamera& c
 }
 
 // A plane is affine in screen-space reciprocal depth. Fit each axis over four pixels on a continuous surface,
-// falling back to the side whose depth extrapolates to the centre at an edge. Recover the view-space normal
-// directly from that plane so small depth errors do not get amplified by subtracting distant positions. If neither
-// side extrapolates to the centre, omit that axis slope rather than inventing a tilted plane across a silhouette.
+// using only sides whose depths extrapolate to the centre, even if the other side has no depth. Recover the
+// view-space normal directly from that plane so small depth errors do not get amplified by subtracting distant
+// positions. If neither side fits, omit that axis slope rather than fitting across a silhouette.
 inline constexpr char hlsl[] = R"HLSL(
 cbuffer Ao : register(b0) { uint4 dims; float4 camera; float4 zmap; };
 Texture2D<float> Depth : register(t0);
@@ -60,15 +60,14 @@ float depthAt(int2 p) {
 float depthSlope(int2 p, int2 axis, float depth) {
     float l1 = depthAt(p - axis), l2 = depthAt(p - 2 * axis);
     float r1 = depthAt(p + axis), r2 = depthAt(p + 2 * axis);
-    bool left = min(l1, l2) > 0, right = min(r1, r2) > 0;
-    if (!left) return right ? (r2 - depth) * 0.5 : 0;
-    if (!right) return (depth - l2) * 0.5;
     float errL = abs((l1 - l2) - (depth - l1));
     float errR = abs((r1 - depth) - (r2 - r1));
     float tolerance = 4.8e-7 * max(abs(zmap.x), depth);
-    if (max(errL, errR) <= tolerance) return (r2 - l2) * 0.25;
-    if (min(errL, errR) > tolerance) return 0;
-    return errL <= errR ? (depth - l2) * 0.5 : (r2 - depth) * 0.5;
+    bool left = min(l1, l2) > 0 && errL <= tolerance;
+    bool right = min(r1, r2) > 0 && errR <= tolerance;
+    if (left && right) return (r2 - l2) * 0.25;
+    if (left) return (depth - l2) * 0.5;
+    return right ? (r2 - depth) * 0.5 : 0;
 }
 float3 positionAt(int2 p, float z) {
     return float3((float2(p) + 0.5 - camera.xy) * (z / camera.zw), z);
@@ -128,16 +127,14 @@ fn depthSlope(p: vec2i, axis: vec2i, depth: f32) -> f32 {
     let l2 = depthAt(p - 2 * axis);
     let r1 = depthAt(p + axis);
     let r2 = depthAt(p + 2 * axis);
-    let left = min(l1, l2) > 0.0;
-    let right = min(r1, r2) > 0.0;
-    if (!left) { return select(0.0, (r2 - depth) * 0.5, right); }
-    if (!right) { return (depth - l2) * 0.5; }
     let errL = abs((l1 - l2) - (depth - l1));
     let errR = abs((r1 - depth) - (r2 - r1));
     let tolerance = 4.8e-7 * max(abs(ao.zmap.x), depth);
-    if (max(errL, errR) <= tolerance) { return (r2 - l2) * 0.25; }
-    if (min(errL, errR) > tolerance) { return 0.0; }
-    return select((r2 - depth) * 0.5, (depth - l2) * 0.5, errL <= errR);
+    let left = min(l1, l2) > 0.0 && errL <= tolerance;
+    let right = min(r1, r2) > 0.0 && errR <= tolerance;
+    if (left && right) { return (r2 - l2) * 0.25; }
+    if (left) { return (depth - l2) * 0.5; }
+    return select(0.0, (r2 - depth) * 0.5, right);
 }
 fn positionAt(p: vec2i, z: f32) -> vec3f {
     return vec3f((vec2f(p) + 0.5 - ao.camera.xy) * (z / ao.camera.zw), z);

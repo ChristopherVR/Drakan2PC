@@ -2977,16 +2977,22 @@ static void ambientOcclusionSilhouetteTest(Config cfg) {
                   {PRMODECONT, 1},
                   {COLCLAMP, 1},
                   {TEST_1, mkTest(0, 1, 0, 0, 0, 0, 1, 2)}});
-        auto plane = [&](float left, float right, float top, float bottom, uint32_t z, uint64_t colour) {
+        auto plane = [&](float left, float right, float top, float bottom, uint32_t z, uint64_t colour,
+                         uint32_t rise = 0) {
             world.tag(4, true, true, mkPrim(4, 0, 0, 0, 0, 0), 0, 2, 0x51);
             for (unsigned i = 0; i < 4; ++i) {
                 world.qw(colour | (colour << 32), colour | (128ull << 32));
-                world.qw(xy(i & 1 ? right : left, i & 2 ? bottom : top), z);
+                world.qw(xy(i & 1 ? right : left, i & 2 ? bottom : top), z + (i & 1 ? rise : 0));
             }
         };
-        // Two physical foreground pixels; every axial neighbour beyond the silhouette is farther away.
-        plane(0, 512, 0, 512, 52861136, 120);
-        plane(255.125f, 255.75f, 112, 400, 57266231, 180);
+        // Two physical foreground pixels. The middle has farther geometry on both sides;
+        // the upper and lower sections border a gap on opposite sides.
+        plane(255.75f, 512, 0, 192, 52861136, 120);
+        plane(0, 512, 192, 320, 52861136, 120);
+        plane(0, 255.125f, 320, 512, 52861136, 120);
+        plane(255.125f, 255.75f, 32, 480, 57266231, 180);
+        // An intact sloping plane bordering the same gap still has a valid inward fit.
+        plane(40, 140, 24, 176, 57266231, 150, 20000000);
         gs->submitGifPacket(GifPath::Path3, world.d.data(), static_cast<uint32_t>(world.d.size()));
         camera = {};
         camera.flags = SceneGuideCamera::EndWorld;
@@ -3002,6 +3008,11 @@ static void ambientOcclusionSilhouetteTest(Config cfg) {
         }
         expectPixel(image, 765, 768, 180, 180, 180, 1, "near silhouette does not shade itself (left edge)");
         expectPixel(image, 766, 768, 180, 180, 180, 1, "near silhouette does not shade itself (right edge)");
+        expectPixel(image, 765, 300, 180, 180, 180, 1, "near silhouette stays lit with a gap on the left");
+        expectPixel(image, 766, 300, 180, 180, 180, 1, "near silhouette stays lit next to farther right geometry");
+        expectPixel(image, 765, 1230, 180, 180, 180, 1, "near silhouette stays lit next to farther left geometry");
+        expectPixel(image, 766, 1230, 180, 180, 180, 1, "near silhouette stays lit with a gap on the right");
+        expectPixel(image, 120, 300, 150, 150, 150, 1, "edge of a sloping plane uses its valid inward fit");
         expectPixel(image, 450, 768, 120, 120, 120, 1, "far open plane keeps its colour");
     }
 }
