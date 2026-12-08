@@ -1,7 +1,7 @@
 import importlib.util
 import pathlib
-from unittest import mock
 import unittest
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location(
     "scanner", pathlib.Path(__file__).with_name("scan-github-content.py"))
