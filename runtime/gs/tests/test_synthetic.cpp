@@ -2951,6 +2951,60 @@ static void ambientOcclusionGrazingTest(Config cfg) {
     }
 }
 
+static void ambientOcclusionSilhouetteTest(Config cfg) {
+    cfg.scale = 3;
+    for (const auto mode : {AmbientOcclusion::Off, AmbientOcclusion::Hbao}) {
+        cfg.ambientOcclusion = mode;
+        auto gs = Renderer::create(cfg);
+        expectTrue(gs != nullptr, "thin-silhouette ambient occlusion renderer");
+        if (!gs)
+            return;
+        SceneGuideCamera camera{};
+        camera.flags = SceneGuideCamera::Valid | SceneGuideCamera::World | SceneGuideCamera::HaveViewport |
+                       SceneGuideCamera::InfiniteFar;
+        camera.frameWidth = camera.frameHeight = 512;
+        camera.projectionScale[0] = camera.projectionScale[1] = 1;
+        camera.viewportScale[0] = camera.viewportScale[1] = 400.0f;
+        camera.viewportScale[2] = 268435456.0f;
+        camera.viewportOffset[0] = camera.viewportOffset[1] = 2048 + 256;
+        gs->noteSceneCamera(camera);
+
+        Gif world;
+        world.ad({{FRAME_1, 8ull << 16},
+                  {ZBUF_1, 140ull},
+                  {XYOFFSET_1, kOfs},
+                  {SCISSOR_1, 511ull << 16 | 511ull << 48},
+                  {PRMODECONT, 1},
+                  {COLCLAMP, 1},
+                  {TEST_1, mkTest(0, 1, 0, 0, 0, 0, 1, 2)}});
+        auto plane = [&](float left, float right, float top, float bottom, uint32_t z, uint64_t colour) {
+            world.tag(4, true, true, mkPrim(4, 0, 0, 0, 0, 0), 0, 2, 0x51);
+            for (unsigned i = 0; i < 4; ++i) {
+                world.qw(colour | (colour << 32), colour | (128ull << 32));
+                world.qw(xy(i & 1 ? right : left, i & 2 ? bottom : top), z);
+            }
+        };
+        // Two physical foreground pixels; every axial neighbour beyond the silhouette is farther away.
+        plane(0, 512, 0, 512, 52861136, 120);
+        plane(255.125f, 255.75f, 112, 400, 57266231, 180);
+        gs->submitGifPacket(GifPath::Path3, world.d.data(), static_cast<uint32_t>(world.d.size()));
+        camera = {};
+        camera.flags = SceneGuideCamera::EndWorld;
+        gs->noteSceneCamera(camera);
+        Gif hud;
+        hud.ad({{ZBUF_1, 140ull | (1ull << 32)}, {TEST_1, mkTest(0, 1, 0, 0, 0, 0, 0, 1)}});
+        sprite(hud, 44, 48, 49, 54, 220, 40, 50, 128, 0, static_cast<int>(mkPrim(6, 0, 0, 0, 0, 0)));
+        gs->submitGifPacket(GifPath::Path3, hud.d.data(), static_cast<uint32_t>(hud.d.size()));
+        Image image;
+        if (!gs->captureFramebuffer(0, 8, 0, 512, 512, image)) {
+            expectTrue(false, "thin-silhouette ambient occlusion readback");
+            continue;
+        }
+        expectPixel(image, 765, 768, 180, 180, 180, 1, "near silhouette does not shade itself (left edge)");
+        expectPixel(image, 766, 768, 180, 180, 180, 1, "near silhouette does not shade itself (right edge)");
+        expectPixel(image, 450, 768, 120, 120, 120, 1, "far open plane keeps its colour");
+    }
+}
 int main(int argc, char** argv) {
     // --device-loss-only [--device-loss-site <site>]: the forced-loss case alone (deviceLossTest). The switches are
     // set before the first renderer reads them.
@@ -3042,6 +3096,7 @@ int main(int argc, char** argv) {
         if (!std::strcmp(argv[i], "--ambient-occlusion-only")) {
             ambientOcclusionTest(cfg);
             ambientOcclusionGrazingTest(cfg);
+            ambientOcclusionSilhouetteTest(cfg);
             return g_fail ? 1 : 0;
         }
     for (int i = 1; i < argc; ++i)
@@ -3299,6 +3354,7 @@ int main(int argc, char** argv) {
     loadingCanvasTest(cfg);
     ambientOcclusionTest(cfg);
     ambientOcclusionGrazingTest(cfg);
+    ambientOcclusionSilhouetteTest(cfg);
     mipChainLimitTest(cfg, 1);
     mipChainLimitTest(cfg, 4);
 
