@@ -29,7 +29,13 @@ def quote(path):
 
 def pwsh(body, cwd=None, timeout=120, env=None):
     return subprocess.run(
-        [PWSH, "-NoProfile", "-NonInteractive", "-Command", f"$ErrorActionPreference = 'Stop'; {body}"],
+        [
+            PWSH,
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            f"$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); {body}",
+        ],
         capture_output=True,
         encoding="utf-8",
         timeout=timeout,
