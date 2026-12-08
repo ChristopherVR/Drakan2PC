@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import os
+import struct
 import subprocess
 import sys
 import tempfile
@@ -16,6 +17,7 @@ from install_private_mods import ootf_save_stamp
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = ROOT / "runtime/android"
+ICON = ROOT / "ps2recomp/ps2xRuntime/src/res/drakan.ico"
 NDK = "28.2.13676358"
 CMAKE = "3.22.1"
 BUILD_TOOLS = "35.0.0"
@@ -25,6 +27,24 @@ CAMPAIGN_COVERS = {"d2": "d2-cover.png", "ootf": "ootf-cover.png"}
 
 def run(*args):
     subprocess.run([str(arg) for arg in args], check=True)
+
+
+def write_launcher_icon(path):
+    # Reuse the same artwork as Windows without adding game assets or image dependencies to the kit.
+    data = ICON.read_bytes()
+    reserved, kind, count = struct.unpack_from("<HHH", data)
+    if (reserved, kind) != (0, 1):
+        raise ValueError("Expected a Windows icon for the Drakan launcher")
+    for index in range(count):
+        width, height, _, _, _, _, size, offset = struct.unpack_from("<BBBBHHII", data, 6 + 16 * index)
+        # ICO encodes a 256-pixel dimension as zero.
+        if (width, height) == (0, 0):
+            png = data[offset : offset + size]
+            if len(png) == size and png.startswith(b"\x89PNG\r\n\x1a\n"):
+                path.parent.mkdir(parents=True)
+                path.write_bytes(png)
+                return
+    raise ValueError("The Drakan icon has no 256 x 256 PNG frame")
 
 
 def compile_launcher(work, sdk, java):
@@ -46,8 +66,13 @@ def compile_launcher(work, sdk, java):
         work,
         *sorted(classes.rglob("*.class")),
     )
+    aapt2 = executable(build_tools, "aapt2")
+    res = work / "res"
+    write_launcher_icon(res / "mipmap-nodpi/drakan_launcher.png")
+    resources = work / "launcher-resources.zip"
+    run(aapt2, "compile", "--dir", res, "-o", resources)
     run(
-        executable(build_tools, "aapt2"),
+        aapt2,
         "link",
         "-I",
         platform,
@@ -55,6 +80,7 @@ def compile_launcher(work, sdk, java):
         SOURCES / "AndroidManifest.xml",
         "-o",
         work / "unsigned.apk",
+        resources,
     )
 
 
