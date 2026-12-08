@@ -11,6 +11,7 @@ on:
       - Commit policy and release notes
       - Documentation and browser player
       - Editor assets
+      - Repository malware scan
       - Release
     types: [completed]
     branches: [main]

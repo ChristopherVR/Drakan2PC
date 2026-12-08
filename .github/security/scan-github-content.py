@@ -1,4 +1,5 @@
 """Report possible social-engineering content without visiting links or executing text."""
+
 import http.client
 import json
 import os
@@ -19,18 +20,30 @@ DOWNLOAD = re.compile(r"\b(?:download|retrieve|grab)\b", re.I)
 EXECUTE = re.compile(r"\b(?:run|execute|launch|double[- ]click)\b", re.I)
 EXECUTABLE = re.compile(r"\.(?:exe|msi|bat|cmd|ps1|scr|vbs|hta|apk)\b", re.I)
 ARCHIVE = re.compile(r"\.(?:zip|7z|rar)\b|\barchive\b", re.I)
-BYPASS = re.compile(r"\b(?:disable|turn off|bypass|ignore)\b[^\n]{0,65}\b(?:antivirus|defender|smartscreen|security warnings?)\b", re.I)
+BYPASS = re.compile(
+    r"\b(?:disable|turn off|bypass|ignore)\b[^\n]{0,65}\b(?:antivirus|defender|smartscreen|security warnings?)\b", re.I
+)
 PASSWORD_ARCHIVE = re.compile(r"\b(?:password[- ]protected|archive password|zip password)\b", re.I)
-SECRET = re.compile(r"\b(?:personal access token|recovery code|one[- ]time code|verification code|password|seed phrase)\b", re.I)
+SECRET = re.compile(
+    r"\b(?:personal access token|recovery code|one[- ]time code|verification code|password|seed phrase)\b", re.I
+)
 SUBMIT = re.compile(r"\b(?:enter|paste|submit|provide|upload|send)\b", re.I)
 COMMAND_PIPE = re.compile(r"\b(?:curl|wget)\b[^\n|]{0,400}\|\s*(?:sudo\s+)?(?:bash|sh|zsh)\b", re.I)
 
 # Keep transfer and execution signals on the same bounded line. Never decode or run text.
-PS_FETCH = re.compile(r"\b(?:irm|iwr|invoke-restmethod|invoke-webrequest)\b|\b(?:downloadstring|downloadfile)\s*\(", re.I)
+PS_FETCH = re.compile(
+    r"\b(?:irm|iwr|invoke-restmethod|invoke-webrequest)\b|\b(?:downloadstring|downloadfile)\s*\(", re.I
+)
 PS_EVAL = re.compile(r"\b(?:iex|invoke-expression)\b|\bscriptblock\s*\]\s*::\s*create", re.I)
 NETWORK_URI = re.compile(r"https?://[^\s<>()]+", re.I)
-ENCODED_SHELL = re.compile(r"\b(?:powershell(?:\.exe)?|pwsh(?:\.exe)?)\b[^\r\n]{0,240}(?:^|[ \t])-(?:enc|encodedcommand)(?=[\s:=]|$)", re.I)
-NATIVE_TRANSFER = re.compile(r"\b(?:certutil(?:\.exe)?[^\r\n]{0,160}-urlcache\b|bitsadmin(?:\.exe)?[^\r\n]{0,160}/transfer\b|mshta(?:\.exe)?[ \t]+https?://)", re.I)
+ENCODED_SHELL = re.compile(
+    r"\b(?:powershell(?:\.exe)?|pwsh(?:\.exe)?)\b[^\r\n]{0,240}(?:^|[ \t])-(?:enc|encodedcommand)(?=[\s:=]|$)", re.I
+)
+NATIVE_TRANSFER = re.compile(
+    r"\b(?:certutil(?:\.exe)?[^\r\n]{0,160}-urlcache\b|bitsadmin(?:\.exe)?[^\r\n]{0,160}/transfer\b|mshta(?:\.exe)?[ \t]+https?://)",
+    re.I,
+)
+
 
 def scan(value):
     if not isinstance(value, str):
@@ -47,16 +60,19 @@ def scan(value):
             flags.add("M05")
     for hit in EXTERNAL.finditer(value):
         start, end = hit.span()
-        vicinity = value[max(0, start - 180):min(len(value), end + 180)]
+        vicinity = value[max(0, start - 180) : min(len(value), end + 180)]
         if DOWNLOAD.search(vicinity) and EXECUTE.search(vicinity) and EXECUTABLE.search(vicinity):
             flags.add("M01")
-        if DOWNLOAD.search(vicinity) and ARCHIVE.search(vicinity) and (
-            BYPASS.search(vicinity) or (PASSWORD_ARCHIVE.search(vicinity) and EXECUTE.search(vicinity))
+        if (
+            DOWNLOAD.search(vicinity)
+            and ARCHIVE.search(vicinity)
+            and (BYPASS.search(vicinity) or (PASSWORD_ARCHIVE.search(vicinity) and EXECUTE.search(vicinity)))
         ):
             flags.add("M02")
         if SECRET.search(vicinity) and SUBMIT.search(vicinity):
             flags.add("M03")
     return flags
+
 
 def positive_id(value):
     # Reject strings, bools and unbounded values, even from an unexpected payload.
@@ -64,9 +80,11 @@ def positive_id(value):
         return str(value)
     raise ValueError("invalid id")
 
+
 def validate_repo(repo):
     if not REPO.fullmatch(repo) or repo.split("/")[1] in {".", ".."}:
         raise ValueError("invalid repository")
+
 
 def inspect(event_name, payload, repo):
     validate_repo(repo)
@@ -97,12 +115,12 @@ def inspect(event_name, payload, repo):
     truncated = any(isinstance(field, str) and len(field) > MAX_TEXT for field in fields)
     return f"https://github.com/{repo}/{page}/{number}{anchor}", ids, truncated
 
+
 def render(link, ids, truncated):
     status = "Review recommended" if ids else "No matching indicators"
     if truncated:
         status += " (scan truncated)"
-    lines = ["## GitHub content malware indicators", "", f"**{status}**.",
-             f"[Open the GitHub item]({link})"]
+    lines = ["## GitHub content malware indicators", "", f"**{status}**.", f"[Open the GitHub item]({link})"]
     if ids:
         lines.append("Rule IDs: " + ", ".join(ids) + ".")
         lines.append("Inspect in GitHub without opening unknown links. No content was changed.")
@@ -110,22 +128,26 @@ def render(link, ids, truncated):
         lines.append("Only the first 65,536 characters of each field were scanned.")
     return "\n".join(lines) + "\n"
 
+
 def review_page(repo, page, token):
     validate_repo(repo)
     if type(page) is not int or not 1 <= page <= REVIEW_PAGES:
         raise ValueError("invalid page")
-    query = urlencode({"sort": "updated", "direction": "desc",
-                       "per_page": REVIEW_PAGE_SIZE, "page": page})
+    query = urlencode({"sort": "updated", "direction": "desc", "per_page": REVIEW_PAGE_SIZE, "page": page})
     # Fixed TLS origin and REST route. http.client never follows redirects.
     # Never use API-provided pagination links, URLs or comment text as destinations.
     conn = http.client.HTTPSConnection(API_HOST, timeout=15)
     try:
-        conn.request("GET", f"/repos/{repo}/pulls/comments?{query}", headers={
-            "Authorization": "Bearer " + token,
-            "Accept": "application/vnd.github-commitcomment.raw+json",
-            "X-GitHub-Api-Version": "2026-03-10",
-            "User-Agent": "github-content-malware-indicators",
-        })
+        conn.request(
+            "GET",
+            f"/repos/{repo}/pulls/comments?{query}",
+            headers={
+                "Authorization": "Bearer " + token,
+                "Accept": "application/vnd.github-commitcomment.raw+json",
+                "X-GitHub-Api-Version": "2026-03-10",
+                "User-Agent": "github-content-malware-indicators",
+            },
+        )
         response = conn.getresponse()
         if response.status != 200:
             raise ValueError("unexpected API status")
@@ -138,6 +160,7 @@ def review_page(repo, page, token):
         return result
     finally:
         conn.close()
+
 
 def review_window(repo, token, fetch=review_page):
     validate_repo(repo)
@@ -172,15 +195,20 @@ def review_window(repo, token, fetch=review_page):
             break
     return reports, len(seen), skipped, truncated
 
+
 def render_review_window(reports, scanned, skipped, truncated):
     status = "Review recommended" if reports else "No matching indicators"
-    lines = ["## Recent inline review malware indicators", "", f"**{status}**.",
-             f"Scanned {scanned} inline review comments; "
-             f"skipped {skipped} with invalid metadata; truncated {truncated}."]
+    lines = [
+        "## Recent inline review malware indicators",
+        "",
+        f"**{status}**.",
+        f"Scanned {scanned} inline review comments; skipped {skipped} with invalid metadata; truncated {truncated}.",
+    ]
     for link, ids in reports:
         lines.append(f"- [Open inline comment]({link}): " + ", ".join(ids))
     lines.append("Recent window only. No content was changed.")
     return "\n".join(lines) + "\n"
+
 
 def main():
     try:
@@ -197,12 +225,12 @@ def main():
             raise ValueError("unsupported argument")
         with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
             summary.write(report)
-    except (KeyError, ValueError, TypeError, AttributeError, OSError, RecursionError,
-            http.client.HTTPException):
+    except (KeyError, ValueError, TypeError, AttributeError, OSError, RecursionError, http.client.HTTPException):
         # Do not include payloads, paths, headers or exception context in logs.
         print("::error::Unable to complete the GitHub content scan safely.")
         return 1
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())

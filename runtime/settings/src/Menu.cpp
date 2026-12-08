@@ -1167,7 +1167,8 @@ void SettingsMenu::drawBindingTable(bool gameLayer) {
                                 : Tr("Reset menu keys to defaults").c_str()))
         resetBindings(gameLayer);
     ImGui::SameLine();
-    ImGui::TextColored(kMuted, "%s", Tr("Amber = key used for several actions. Red = key reserved by the port.").c_str());
+    ImGui::TextColored(kMuted, "%s",
+                       Tr("Amber = key used for several actions. Red = key reserved by the port.").c_str());
 }
 
 void SettingsMenu::drawMouseGamepad() {
@@ -1179,7 +1180,8 @@ void SettingsMenu::drawMouseGamepad() {
 void SettingsMenu::drawControllerView() {
     ImGui::PushTextWrapPos(0);
     ImGui::TextColored(
-        kMuted, "%s", Tr("The original PlayStation 2 controls. Button prompts in the game show the pad icons.").c_str());
+        kMuted, "%s",
+        Tr("The original PlayStation 2 controls. Button prompts in the game show the pad icons.").c_str());
     ImGui::TextColored(kMuted,
                        "Controller scheme %c (change it in the game's Options > Controls). Riding Arokh the game uses "
                        "its own flight layout, shown in the last column.",
@@ -1213,7 +1215,8 @@ void SettingsMenu::drawControllerView() {
                     if (const char* air = actionLabelOnArokh(d))
                         ImGui::TextColored(kAmber, "%s", Tr(air).c_str());
                     else if (padCommand(d.id, controllerScheme(), PadMode::OnArokh))
-                        ImGui::TextColored(kMuted, "%s", Tr("same").c_str()); // a scheme button the flight table leaves alone
+                        ImGui::TextColored(kMuted, "%s",
+                                           Tr("same").c_str()); // a scheme button the flight table leaves alone
                 }
                 ImGui::TableSetColumnIndex(col);
                 ImGui::TextColored(kCream, "%s", btn);

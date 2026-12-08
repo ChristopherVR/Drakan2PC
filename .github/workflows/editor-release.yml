@@ -41,7 +41,8 @@ jobs:
     timeout-minutes: 75
     outputs:
       tag: ${{ steps.pick.outputs.tag }}
-    if: github.repository == 'ChristopherVR/Drakan2PC'
+    # Keep the publish guard stable across repository transfers or renames; forks have a different ID.
+    if: github.repository_id == '1436831481'
     # One refresh per release at a time; the newest request for a release replaces a queued older one.
     concurrency:
       group: editor-assets-${{ inputs.tag || 'latest' }}
