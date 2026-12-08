@@ -258,7 +258,7 @@ const kAlpha = 0u;     // alpha-tested occluders, not `self`, never non-shadow g
 const kLevel = 1u;     // kAlpha on level geometry only (no model triangles, flag 128)
 const kReflect = 2u;   // kAlpha (no self) except water-scope layers lying on the water (waterLayer)
 const kOpaque = 3u;    // every triangle (RAY_FLAG_FORCE_OPAQUE)
-const kCoverage = 4u;  // every candidate counted (max vertex opacity), none committed
+const kCoverage = 4u;  // max vertex opacity of alpha-test-passing candidates, none committed
 const kShadow = 5u;    // kAlpha, ending the walk at a hit that alone blocks the light (traceBlocked)
 const kBounce = 6u;    // kAlpha except cutout/blended native model materials (diffuse bounce, see ray_water.hlsl)
 struct Hit { t: f32, primitive: u32, instance: u32, bary: vec2f, hit: bool }
@@ -285,6 +285,13 @@ fn accept(kind: u32, primitive: u32, instance: u32, bary: vec2f, t: f32, dir: ve
     }
     if (kind == kCoverage) {
         let i = primitive * kAttributes;
+        let flags = materialFlags(primitive);
+        let test = flags & 7u;
+        let texture = Materials[i + 5u].y;
+        let haveAlpha = (flags & 16u) == 0u || (texture >= 0.0 && texture < f32(L.scene.x));
+        if (test == 0u || (test != 1u && haveAlpha && materialAlpha(primitive, bary) < 0.0)) {
+            return false;
+        }
         coverageSeen = true;
         coverageOpacity = max(coverageOpacity, saturate(dot(vec3f(1.0 - bary.x - bary.y, bary),
                                                             vec3f(Materials[i].a, Materials[i + 1u].a, Materials[i + 2u].a))));

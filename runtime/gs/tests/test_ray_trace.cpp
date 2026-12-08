@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <string_view>
 #include <vector>
 
 using namespace gsr;
@@ -74,7 +75,8 @@ void bvhChecks() {
 }
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    const bool waterCoverageOnly = argc > 1 && std::string_view(argv[1]) == "--water-coverage-only";
     check(surface::rayDiagnosticEffects("") == 0 && surface::rayDiagnosticEffects("off") == 0 &&
               surface::rayDiagnosticEffects("AO") == 0 && surface::rayDiagnosticEffects("direct,ao") == 0,
           "invalid/unset diagnostics preserve normal shader flags");
@@ -162,6 +164,41 @@ int main() {
         check(device->readTexture(*pass.output(), 0, 0, 0, W, H, out), "reconstructed reflector readback");
         check(out == reflectionReference, "excluding an opaque batch from receiver queries preserves water reflection");
     }
+    {
+        auto layers = scene;
+        surface::Texture cutout;
+        cutout.pixels.resize(surface::Texture::size * surface::Texture::size);
+        for (unsigned y = 0; y < surface::Texture::size; ++y)
+            for (unsigned x = 0; x < surface::Texture::size; ++x)
+                cutout.pixels[y * surface::Texture::size + x] =
+                    x < surface::Texture::size / 2 ? 0x00ffffff : 0x80ffffff;
+        for (unsigned i = 0; i < 2; ++i) {
+            auto cover = scene[i];
+            cover.shadowGeometry = false;
+            cover.texture = 0;
+            cover.textureAlpha = cover.transparent = true;
+            cover.alphaTest = 6;
+            for (unsigned corner = 0; corner < 3; ++corner)
+                cover.uv[corner][0] = .5f + cover.p[corner].x / 12000.f;
+            layers.push_back(cover);
+        }
+        auto maskedOptions = ro;
+        maskedOptions.requireWaterCoverage = true;
+        check(pass.render(f, layers, std::span<const surface::Texture>(&cutout, 1), nullptr, maskedOptions),
+              "water cutout coverage pass runs");
+        check(device->readTexture(*pass.output(), 0, 0, 0, W, H, out) && out.size() == W * H * 4,
+              "water cutout coverage readback");
+        if (out.size() == W * H * 4) {
+            const uint8_t* dry = out.data() + (34 * W + 12) * 4;
+            const uint8_t* wet = out.data() + (34 * W + 51) * 4;
+            check(dry[0] == 128 && dry[1] == 128 && dry[2] == 128 && dry[3] == 128,
+                  "water cutout holes must leave the original dry bank");
+            check((wet[0] != 128 || wet[1] != 128 || wet[2] != 128) && wet[3] == 128,
+                  "valid water still shades and preserves GS alpha");
+        }
+    }
+    if (waterCoverageOnly)
+        return g_failures ? 1 : 0;
     // Shadows: ground at y = -100 behind which a wall (x in [-300, 300], z = -1500) blocks a low sun from -z. The
     // ground's depth is in the depth texture; shadows are traced at half resolution and upsampled.
     {

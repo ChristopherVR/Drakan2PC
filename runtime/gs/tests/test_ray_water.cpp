@@ -462,6 +462,37 @@ int main(int argc, char** argv) {
         water.setStaticWorld({}, 0, 0);
         std::cout << "Dry ray lighting ignores reconstructed geometry without visible water\n";
     }
+    // A broad water-scope draw can have cutout holes at the bank. Coverage must not shade the dry pixels behind it.
+    {
+        using namespace gsr::surface;
+        auto coverage = std::vector<Triangle>(triangles.end() - 2, triangles.end());
+        Texture cutout;
+        cutout.pixels.resize(Texture::size * Texture::size);
+        for (unsigned y = 0; y < Texture::size; ++y)
+            for (unsigned x = 0; x < Texture::size; ++x)
+                cutout.pixels[y * Texture::size + x] = x < Texture::size / 2 ? 0x00ffffff : 0x80ffffff;
+        for (auto& piece : coverage) {
+            piece.shadowGeometry = false;
+            piece.texture = 0;
+            piece.textureAlpha = piece.transparent = true;
+            piece.alphaTest = 6;
+            for (unsigned corner = 0; corner < 3; ++corner)
+                piece.uv[corner][0] = .5f + piece.p[corner].x / 700.f;
+        }
+        RayOptions effects;
+        effects.requireWaterCoverage = true;
+        water.setStaticWorld(triangles, 5, 5);
+        assert(water.render(color.Get(), depth.Get(), output.Get(), c, coverage, 1, false,
+                            std::span<const Texture>(&cutout, 1), nullptr, effects));
+        const auto masked = read(), original = read(color.Get());
+        const auto pixel = [&](unsigned x) { return size_t(40 * w + x) * 4; };
+        const auto dry = pixel(12), wet = pixel(51);
+        assert(std::equal(masked.begin() + dry, masked.begin() + dry + 4, original.begin() + dry));
+        assert(!std::equal(masked.begin() + wet, masked.begin() + wet + 3, original.begin() + wet));
+        assert(masked[wet + 3] == original[wet + 3]);
+        water.setStaticWorld({}, 0, 0);
+        std::cout << "Alpha-tested water coverage keeps dry bank pixels unchanged\n";
+    }
     // A water-scope pass reconstructed as fallback reflection geometry lies tilted through the water plane (its GS
     // depth scale differs). Rays leaving the surface must not reflect off it where it rises above the water.
     {

@@ -548,8 +548,15 @@ bool coverageOpacity(RayDesc ray,out float opacity) {
     opacity=0;bool covered=false;
     RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> layers;layers.TraceRayInline(Scene,RAY_FLAG_NONE,2,ray);
     while(layers.Proceed()){
-        uint i=((layers.CandidateInstanceID()&0x7ffff)+layers.CandidatePrimitiveIndex())*kAttributes;
-        float2 bary=layers.CandidateTriangleBarycentrics();covered=true;
+        uint primitive=(layers.CandidateInstanceID()&0x7ffff)+layers.CandidatePrimitiveIndex();
+        uint i=primitive*kAttributes;
+        float2 bary=layers.CandidateTriangleBarycentrics();
+        // A GS-discarded texel cannot prove that water covers a dry bank pixel.
+        uint flags=uint(Materials[i+5].z),test=flags&7;
+        float texture=Materials[i+5].y;
+        bool haveAlpha=!(flags&16) || (texture>=0 && texture<SceneInfo.y);
+        if(test==0 || (test!=1 && haveAlpha && materialAlpha(primitive,bary)<0))continue;
+        covered=true;
         opacity=max(opacity,saturate(dot(float3(1-bary.x-bary.y,bary),float3(Materials[i].a,Materials[i+1].a,Materials[i+2].a))));
     }
     return covered;

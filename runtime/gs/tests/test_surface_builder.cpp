@@ -97,6 +97,27 @@ bool sameTriangles(const std::vector<Triangle>& a, const std::vector<Triangle>& 
 } // namespace
 
 int main() {
+    // AFAIL FB_ONLY and RGB_ONLY retain water colour, unlike KEEP or ZB_ONLY.
+    {
+        DrawInput input;
+        input.nativeWaterPass = true;
+        input.s.flags = DF_ABE;
+        input.camera = camera(.3f, .1f);
+        DrawVertex vertices[] = {project(input.camera, 0, {0, 4, 0}), project(input.camera, 0, {100, 4, 0}),
+                                 project(input.camera, 0, {0, 4, 100})};
+        CachedRasterToWorld projector;
+        projector.configure(input.camera, 0);
+        ResidentScene resident;
+        for (unsigned afail = 0; afail < 4; ++afail) {
+            input.s.test = 1 | (6 << 1) | (afail << 12);
+            DrawSurfaceParams params;
+            assert(drawParams(input, vertices, 3, params));
+            std::vector<Triangle> coverage;
+            reconstructDraw(params, vertices, 3, projector, resident, coverage);
+            assert(coverage.size() == 1 && coverage.front().water);
+            assert(coverage.front().alphaTest == (afail == 1 || afail == 3 ? 1 : 6));
+        }
+    }
     {
         // The world drawn behind the pause menu (screen 0x17) keeps its world camera and is reconstructed; without a
         // world camera only gameplay draws after EndWorld are.

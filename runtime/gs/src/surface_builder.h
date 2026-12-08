@@ -5,6 +5,7 @@
 // one owner and follow submission order. At a reader's drain, the GS worker can take over the unstarted tail
 // after the active batch finishes. Both execution paths produce the same lists and material projections.
 #include "cpu_profile.h"
+#include "gs_alpha.h"
 #include "gs_internal.h"
 #include "resident_scene.h"
 #include "surface_geometry.h"
@@ -49,6 +50,7 @@ struct SurfaceList {
 struct DrawSurfaceParams {
     bool waterState = false, nativeWaterPass = false, opaqueEligible = false, materialEligible = false;
     bool transparent = false, textureAlpha = false, fst = false;
+    bool failedWaterWritesColor = false;
     uint32_t alphaTest = 1, textureFunction = 0;
     float alphaReference = 0;
     uint32_t texture = ~0u;
@@ -157,7 +159,7 @@ inline void reconstructDraw(const DrawSurfaceParams& d, const DrawVertex* v, uin
         // attributes only for geometry that will actually be appended to the frame.
         tri.vertexLit = true;
         tri.shadowGeometry = false;
-        tri.alphaTest = d.alphaTest;
+        tri.alphaTest = tri.water && d.failedWaterWritesColor ? 1 : d.alphaTest;
         tri.alphaReference = d.alphaReference;
         tri.textureAlpha = d.textureAlpha;
         tri.textureFunction = d.textureFunction;
@@ -490,6 +492,7 @@ inline bool drawParams(const DrawInput& in, const DrawVertex* v, uint32_t count,
     d.textureAlpha = textureAlpha;
     d.fst = (s.flags & DF_FST) != 0;
     d.alphaTest = (s.test & 1) ? alphaTest : 1;
+    d.failedWaterWritesColor = alpha::failurePass(uint32_t(bitsOf(s.test, 12, 2)), 7, false).colorMask != 0;
     d.alphaReference = float(alphaRef);
     d.textureFunction = uint32_t(bitsOf(s.tex0, 35, 2));
     if (in.haveTex && !in.texIsRT)
