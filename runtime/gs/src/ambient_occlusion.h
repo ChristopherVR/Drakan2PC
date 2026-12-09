@@ -49,6 +49,9 @@ inline bool setup(Constants& k, AmbientOcclusion mode, const SceneGuideCamera& c
 // using only sides whose depths extrapolate to the centre, even if the other side has no depth. Recover the
 // view-space normal directly from that plane so small depth errors do not get amplified by subtracting distant
 // positions. If neither side fits, omit that axis slope rather than fitting across a silhouette.
+// A sample only occludes within the world-space radius the kernel actually covers at this pixel: the screen radius
+// is capped (maxRadius), so far surfaces sample a much smaller sphere than the 900-unit reach. Weighting by that
+// radius keeps a figure standing hundreds of units in front of a wall from printing its silhouette onto the wall.
 inline constexpr char hlsl[] = R"HLSL(
 cbuffer Ao : register(b0) { uint4 dims; float4 camera; float4 zmap; };
 Texture2D<float> Depth : register(t0);
@@ -82,6 +85,7 @@ float4 main(float4 pixel : SV_Position) : SV_Target {
     float2 slope = float2(depthSlope(p, int2(1,0), depth), depthSlope(p, int2(0,1), depth));
     float3 plane = float3(slope * camera.zw, depth - dot(pixel.xy - camera.xy, slope));
     float inverseNormalLength = rsqrt(dot(plane, plane));
+    float falloff = max(radius.x / camera.z, radius.y / camera.w) * center.z;
     int steps = dims.z == 2 ? 4 : 2;
     float occ = 0;
     [unroll] for (int i = 0; i < 8; ++i) {
@@ -98,7 +102,7 @@ float4 main(float4 pixel : SV_Position) : SV_Target {
             float dist = length(delta);
             float height = ((sampleDepth - depth) - dot(float2(q - p), slope)) * sampleZ * inverseNormalLength;
             float sine = saturate((height - 8.0) / max(1.0, dist));
-            float weight = saturate(1.0 - dist / reach);
+            float weight = saturate(1.0 - dist / falloff);
             float sampleOcclusion = sine * weight;
             if (dims.z == 2) horizon = max(horizon, sampleOcclusion);
             else horizon += sampleOcclusion / steps;
@@ -149,6 +153,7 @@ fn positionAt(p: vec2i, z: f32) -> vec3f {
     let slope = vec2f(depthSlope(p, vec2i(1,0), depth), depthSlope(p, vec2i(0,1), depth));
     let plane = vec3f(slope * ao.camera.zw, depth - dot(pixel.xy - ao.camera.xy, slope));
     let inverseNormalLength = inverseSqrt(dot(plane, plane));
+    let falloff = max(radius.x / ao.camera.z, radius.y / ao.camera.w) * center.z;
     let hbao = ao.dims.z == 2;
     let steps = select(2, 4, hbao);
     var occ = 0.0;
@@ -166,7 +171,7 @@ fn positionAt(p: vec2i, z: f32) -> vec3f {
             let dist = length(delta);
             let height = ((sampleDepth - depth) - dot(vec2f(q - p), slope)) * sampleZ * inverseNormalLength;
             let sine = saturate((height - 8.0) / max(1.0, dist));
-            let weight = saturate(1.0 - dist / reach);
+            let weight = saturate(1.0 - dist / falloff);
             let sampleOcclusion = sine * weight;
             if (hbao) { horizon = max(horizon, sampleOcclusion); }
             else { horizon += sampleOcclusion / f32(steps); }

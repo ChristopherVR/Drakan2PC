@@ -391,7 +391,11 @@ depth to shade close surfaces before the HUD draws. A plane fit in reciprocal de
 On a continuous surface the fit spans four render pixels. At an edge it uses the side whose depth extrapolates
 most closely to the centre pixel. Occlusion samples are measured above that plane in world units. The sampling
 radius scales with the render target and the taps cluster nearer each pixel to pick up small contact shadows.
-SSAO averages nearby depth samples. HBAO follows the highest
+The screen radius is capped (72 GS pixels times the internal scale) and the world radius at most 900 units, so a
+sample's weight falls off linearly over the world radius the kernel actually covers at that pixel, not over the
+900-unit cap. Without that, a figure several hundred units in front of a far wall darkened the wall in the shape of
+its silhouette (issue #46, `docs/journal/2026-12-10/issue46-hbao-halo.md`). SSAO averages nearby depth samples.
+HBAO follows the highest
 occluding horizon in each sampled direction. The setting takes effect live and stores `[video] ambient_occlusion =
 off | ssao | hbao` in `drakan.ini`. Ray-traced shadows already include ambient occlusion. Enabling both effects can
 darken the same contacts twice. [HBAO reference](https://developer.download.nvidia.com/presentations/2008/SIGGRAPH/HBAO_SIG08b.pdf)

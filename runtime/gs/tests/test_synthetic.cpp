@@ -3016,6 +3016,66 @@ static void ambientOcclusionSilhouetteTest(Config cfg) {
         expectPixel(image, 450, 768, 120, 120, 120, 1, "far open plane keeps its colour");
     }
 }
+
+// Issue #46: a figure standing well in front of a wall must not print a dark halo of its silhouette onto the wall.
+// The gap (600 units) is beyond the sampling kernel's world radius at the wall (216 px * 2400 / 1200 px = 432 units)
+// but inside the old fixed 900-unit falloff, which let samples landing on the figure occlude the wall.
+static void ambientOcclusionHaloTest(Config cfg) {
+    cfg.scale = 3;
+    for (const auto mode : {AmbientOcclusion::Ssao, AmbientOcclusion::Hbao}) {
+        cfg.ambientOcclusion = mode;
+        auto gs = Renderer::create(cfg);
+        expectTrue(gs != nullptr, "silhouette halo ambient occlusion renderer");
+        if (!gs)
+            return;
+        SceneGuideCamera camera{};
+        camera.flags = SceneGuideCamera::Valid | SceneGuideCamera::World | SceneGuideCamera::HaveViewport |
+                       SceneGuideCamera::InfiniteFar;
+        camera.frameWidth = camera.frameHeight = 512;
+        camera.projectionScale[0] = camera.projectionScale[1] = 1;
+        camera.viewportScale[0] = camera.viewportScale[1] = 400.0f;
+        camera.viewportScale[2] = 268435456.0f;
+        camera.viewportOffset[0] = camera.viewportOffset[1] = 2048 + 256;
+        gs->noteSceneCamera(camera);
+
+        Gif world;
+        world.ad({{FRAME_1, 8ull << 16},
+                  {ZBUF_1, 140ull},
+                  {XYOFFSET_1, kOfs},
+                  {SCISSOR_1, 511ull << 16 | 511ull << 48},
+                  {PRMODECONT, 1},
+                  {COLCLAMP, 1},
+                  {TEST_1, mkTest(0, 1, 0, 0, 0, 0, 1, 2)}});
+        auto plane = [&](int left, int right, int top, int bottom, uint32_t z, uint64_t colour) {
+            world.tag(4, true, true, mkPrim(4, 0, 0, 0, 0, 0), 0, 2, 0x51);
+            for (unsigned i = 0; i < 4; ++i) {
+                world.qw(colour | (colour << 32), colour | (128ull << 32));
+                world.qw(xy(i & 1 ? right : left, i & 2 ? bottom : top), z);
+            }
+        };
+        // Far wall at view depth 2400, a figure-sized panel at depth 1800 in front of it (z = 2^32 * 32 / depth).
+        plane(0, 512, 0, 512, 57266231, 180);
+        plane(200, 300, 96, 416, 76354975, 120);
+        gs->submitGifPacket(GifPath::Path3, world.d.data(), static_cast<uint32_t>(world.d.size()));
+        camera = {};
+        camera.flags = SceneGuideCamera::EndWorld;
+        gs->noteSceneCamera(camera);
+        Gif hud; // the world pass, and its occlusion, completes when post-world drawing starts
+        hud.ad({{ZBUF_1, 140ull | (1ull << 32)}, {TEST_1, mkTest(0, 1, 0, 0, 0, 0, 0, 1)}});
+        sprite(hud, 0, 0, 8, 8, 240, 40, 50, 128, 0, static_cast<int>(mkPrim(6, 0, 0, 0, 0, 0)));
+        gs->submitGifPacket(GifPath::Path3, hud.d.data(), static_cast<uint32_t>(hud.d.size()));
+        Image image;
+        if (!gs->captureFramebuffer(0, 8, 0, 512, 512, image)) {
+            expectTrue(false, "silhouette halo ambient occlusion readback");
+            continue;
+        }
+        expectPixel(image, 906, 768, 180, 180, 180, 1, "far wall right beside the silhouette has no halo");
+        expectPixel(image, 960, 768, 180, 180, 180, 1, "far wall near the silhouette has no halo");
+        expectPixel(image, 580, 768, 180, 180, 180, 1, "far wall left of the silhouette has no halo");
+        expectPixel(image, 750, 270, 180, 180, 180, 1, "far wall above the silhouette has no halo");
+        expectPixel(image, 750, 768, 120, 120, 120, 1, "near silhouette stays lit");
+    }
+}
 int main(int argc, char** argv) {
     // --device-loss-only [--device-loss-site <site>]: the forced-loss case alone (deviceLossTest). The switches are
     // set before the first renderer reads them.
@@ -3108,6 +3168,7 @@ int main(int argc, char** argv) {
             ambientOcclusionTest(cfg);
             ambientOcclusionGrazingTest(cfg);
             ambientOcclusionSilhouetteTest(cfg);
+            ambientOcclusionHaloTest(cfg);
             return g_fail ? 1 : 0;
         }
     for (int i = 1; i < argc; ++i)
@@ -3366,6 +3427,7 @@ int main(int argc, char** argv) {
     ambientOcclusionTest(cfg);
     ambientOcclusionGrazingTest(cfg);
     ambientOcclusionSilhouetteTest(cfg);
+    ambientOcclusionHaloTest(cfg);
     mipChainLimitTest(cfg, 1);
     mipChainLimitTest(cfg, 4);
 
