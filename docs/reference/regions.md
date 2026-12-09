@@ -231,7 +231,7 @@ USA baseline observed on 2026-10-29 (Windows, D3D11), with profile/movie changes
 | Memory-card warning auto-skip | yes | no (press confirm) |
 | Sound | yes | HLE active; stereo-option synchronization enabled; not listened to |
 | HD textures, DLSS, scene enhancements | yes | HD pack staged, not checked; scene hooks no |
-| Linux / browser builds | yes | not validated; boot filename now comes from the selected profile |
+| Linux / browser builds | yes | refused by the builders (`bootstrap_linux.py`, `Build-LocalGame.ps1`) until validated: a Linux USA build stalled at the memory card warning ([#39](https://github.com/ChristopherVR/Drakan2PC/issues/39)) |
 | Wrong-disc guard | yes | ran (USA build + PAL ISO) |
 
 ## Validation

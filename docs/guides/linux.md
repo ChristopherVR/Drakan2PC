@@ -8,7 +8,7 @@ The Linux builder produces a local x86-64 play folder at `dist/DrakanPC-linux`. 
 
 ## Before you start
 
-You need your own **PAL SCES-500.06** release as a plain `.iso`. The USA release (SCUS-971.28) is an experimental Windows-only build for now: see [USA disc support](install.md#usa-disc-support-experimental).
+You need your own **PAL SCES-500.06** release as a plain `.iso`. The USA release (SCUS-971.28) is an experimental Windows-only build for now: see [USA disc support](install.md#usa-disc-support-experimental). The Linux builder checks the disc and stops before compiling if it is the USA release.
 
 ### Build specs (one time)
 
@@ -46,9 +46,14 @@ Install Git if your system does not already have it. On Debian/Ubuntu:
 ```sh
 sudo apt update
 sudo apt install git
-git clone https://github.com/ChristopherVR/Drakan2PC.git
+git clone --recursive https://github.com/ChristopherVR/Drakan2PC.git
 cd Drakan2PC
 ```
+
+`--recursive` also checks out `editor/packages/formats`, which the build uses to prepare character motion.
+The builder initialises it if a checkout lacks it. GitHub's **Source code** downloads leave it out as well, so the
+builder downloads the revision pinned for that release. That needs internet access during the build; the builder ZIP
+already contains it.
 
 If you already have a checkout, use it instead of cloning a second copy. Keep the ISO in a stable location; the game continues to read it during play.
 
@@ -83,7 +88,19 @@ Do not run simultaneous target builds against the same work directory.
 
 Launch from the deployed folder through this script rather than a bare executable in the build tree. Modern title, pause, save/load and PC Settings screens have a portable rendering path; full Windows inventory/map overlay parity remains unfinished.
 
+A first launch from a fresh card goes straight to the title screen. If the game stops at a memory card screen that asks you to press X, it was built from a USA disc; rebuild from the PAL release.
+
 The portable controls include WASD movement, mouse look, Shift to walk, Space to jump, E to use, Q for Quick Inventory, Tab for inventory and arrows for menus. F10 releases mouse capture. Use the in-game controls and key prompts for the current portable mapping; some bindings differ from Windows.
+
+### Controllers
+
+Controllers work through GLFW's built-in copy of the [SDL game controller database](https://github.com/mdqinc/SDL_GameControllerDB).
+Plug the controller in before or during play; the first one with a mapping drives the game. `drakan.log` lists every
+controller found, with its GUID, and says when one has no mapping. For a controller the game does not recognise, such
+as a newer model or one paired over Bluetooth, save the
+[current database](https://raw.githubusercontent.com/mdqinc/SDL_GameControllerDB/master/gamecontrollerdb.txt) as
+`gamecontrollerdb.txt` next to `drakan_input.ini` and restart the game. The game also reads the
+`SDL_GAMECONTROLLERCONFIG` environment variable, which Steam sets for its controller configurations.
 
 ![Display settings in the native Linux player](https://github.com/ChristopherVR/Drakan2PC/releases/download/site-media-20261028/display-settings.jpg)
 
@@ -97,14 +114,17 @@ bash scripts/buildtool/Build-Drakan.sh "/path/to/Drakan.iso" --appimage
 ./build/final-game/DrakanPC-x86_64.AppImage "/path/to/Drakan.iso"
 ```
 
+When you open the image from a file manager without a remembered ISO, it asks for the disc with the desktop's
+file picker (`zenity` or `kdialog`). Without either it needs a terminal for the first launch.
+
 The AppImage still needs the external PAL ISO and the host libraries used for the native build.
 The build writes the image under `build/final-game` and leaves the loose Linux play folder alone.
 If FUSE is unavailable, run the image with `--appimage-extract-and-run` before the ISO path.
 The launcher remembers that path for subsequent launches. Pass a new path if you move the ISO.
 
-Saves, settings and mods live under `$XDG_DATA_HOME/drakanpc/appimage`, or
+Saves, settings, `drakan.log` and mods live under `$XDG_DATA_HOME/drakanpc/appimage`, or
 `~/.local/share/drakanpc/appimage` when `XDG_DATA_HOME` is unset. Use that directory's `mods`
-folder for additional packs. For an optional HD texture pack, set `texture_dir` in the AppImage's
+folder for additional packs and put a `gamecontrollerdb.txt` there for extra controller mappings. For an optional HD texture pack, set `texture_dir` in the AppImage's
 `drakan.ini` to the absolute path of the external texture folder.
 To update, rerun the build command with `--appimage`. Replacing the image keeps these files.
 
@@ -148,6 +168,13 @@ Keep the local server running during play. Follow [Play in your browser](browser
 
 ## Common Linux setup problems
 
+- **`ERR_MODULE_NOT_FOUND` for `editor/packages/formats`:** older builders did not fetch the formats sources for a
+  GitHub **Source code** download or a checkout made without `--recursive`. Use the builder ZIP, or run
+  `git submodule update --init` in a checkout.
+- **Stuck at "press X" on the memory card screen:** the build came from a USA disc, which Linux does not support. Rebuild
+  from the PAL release in a new work directory.
+- **Controller does nothing:** check `drakan.log` for a controller line without a mapping and add a
+  `gamecontrollerdb.txt` as described under [Controllers](#controllers).
 - **Unsupported architecture:** the bootstrap currently requires x86-64; ARM devices need a separate porting effort.
 - **Missing packages on another distribution:** automatic installation is Debian/Ubuntu-specific. Install equivalent compiler, OpenGL/X11, ALSA and FFmpeg development packages; use [Build from source](../../BUILDING.md) for the supported build layout.
 - **Compiler killed or out of memory:** retry with `--jobs 1`, close memory-heavy applications and check available RAM/swap. Reuse the same work directory.

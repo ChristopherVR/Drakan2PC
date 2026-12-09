@@ -126,7 +126,7 @@ remains the supported one. The full feature table is in [disc regions](../refere
   integration and input isolation. Controls requiring unported features are disabled.
 - **Not available on the USA build:** the native in-game key binding screen, widescreen and field of view, the frame-rate options and PC frame pacing, modern bow aim, the modern Tab inventory and M map screens, quick slots, quicksave and quickload, the 16
   save pages and the title Quit row, subtitles, the automatic skip of the memory-card warning (press the confirm key),
-  DLSS and the scene enhancements, Linux and browser builds.
+  DLSS and the scene enhancements, Linux and browser builds (the builders stop with a message for a USA disc).
 - **Not tested yet:** gamepads, saving and loading, sound quality, later levels and movies, HD textures.
 - **Where it goes:** `Build-LocalGame.ps1` puts a USA build in `dist/DrakanPC-usa`, next to the PAL `dist/DrakanPC`.
   The installer and `Build-Drakan.cmd` build whichever disc you choose into `dist\DrakanPC`; choosing the other
