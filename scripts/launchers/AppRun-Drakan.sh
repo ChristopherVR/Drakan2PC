@@ -10,13 +10,25 @@ if [ -n "${1:-}" ] && [ "${1#-}" = "$1" ]; then
 elif [ -z "$disc" ] && [ -r "$state/iso-path" ]; then
     IFS= read -r disc < "$state/iso-path" || true
 fi
+# Opened from a file manager there is no terminal to ask in: use the desktop's file picker when one is installed.
+title="Choose your PAL Drakan: The Ancients' Gates ISO"
 if [ ! -f "$disc" ] || [ ! -r "$disc" ]; then
     if [ -t 0 ]; then
         printf 'Path to your PAL Drakan ISO: '
         IFS= read -r disc || exit 2
+    elif command -v zenity >/dev/null 2>&1; then
+        disc=$(zenity --file-selection --title="$title" --file-filter='Disc images | *.iso *.ISO') || exit 2
+    elif command -v kdialog >/dev/null 2>&1; then
+        disc=$(kdialog --title "$title" --getopenfilename "$HOME" '*.iso *.ISO|Disc images') || exit 2
     fi
     if [ ! -f "$disc" ] || [ ! -r "$disc" ]; then
-        printf 'Usage: %s /path/to/Drakan.iso\n' "${APPIMAGE:-$0}" >&2
+        usage="Usage: ${APPIMAGE:-$0} /path/to/Drakan.iso"
+        printf '%s\n' "$usage" >&2
+        if [ ! -t 0 ] && command -v zenity >/dev/null 2>&1; then
+            zenity --error --title='Drakan PC' --text="No readable ISO was chosen. $usage" || true
+        elif [ ! -t 0 ] && command -v kdialog >/dev/null 2>&1; then
+            kdialog --title 'Drakan PC' --error "No readable ISO was chosen. $usage" || true
+        fi
         exit 2
     fi
 fi

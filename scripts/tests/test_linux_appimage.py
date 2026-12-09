@@ -115,6 +115,30 @@ class LinuxAppImageTests(unittest.TestCase):
         self.assertEqual(config.read_text(), "custom settings")
         self.assertFalse(list(state.glob(".launch.*")))
 
+    @unittest.skipUnless(os.name == "posix", "AppRun uses Linux shell tools")
+    def test_launcher_without_a_terminal_asks_for_the_iso_with_the_desktop_picker(self):
+        self.game.write_text('#!/bin/sh\nprintf "%s\\n" "$DRAKAN_ISO"\n', encoding="utf-8")
+        stage = self.root / "AppDir"
+        appimage.stage_appdir(self.generated, stage)
+        iso = self.root / "Picked.iso"
+        iso.touch()
+        tools = self.root / "tools"
+        tools.mkdir()
+        picker = tools / "zenity"
+        picker.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{self.root}/picker.log"\necho "{iso}"\n')
+        picker.chmod(0o755)
+        env = {"PATH": f"{tools}{os.pathsep}{os.defpath}", "HOME": str(self.root), "XDG_DATA_HOME": str(self.root)}
+        result = subprocess.run(
+            ["sh", stage / "AppRun"], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=True
+        )
+        self.assertEqual(result.stdout.splitlines(), [str(iso.resolve())])
+        self.assertIn("--file-selection", (self.root / "picker.log").read_text())
+
+        picker.write_text("#!/bin/sh\nexit 1\n")
+        (self.root / "drakanpc/appimage/iso-path").unlink()
+        cancelled = subprocess.run(["sh", stage / "AppRun"], env=env, stdin=subprocess.DEVNULL, capture_output=True)
+        self.assertEqual(cancelled.returncode, 2)
+
 
 if __name__ == "__main__":
     unittest.main()
