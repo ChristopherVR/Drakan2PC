@@ -185,6 +185,18 @@ def tools(cache):
     return pwsh, python, node
 
 
+USA_DISC = (
+    "This disc is the USA release (SCUS-971.28). Linux, AppImage and browser builds need the PAL release "
+    "(SCES-500.06); the USA release builds on Windows only. See docs/reference/regions.md."
+)
+
+
+def disc_region(python, iso):
+    """pal or usa, from the disc's SYSTEM.CNF (prepare_iso.py needs Python 3.11, so it runs on the bootstrap's)."""
+    command = [str(python), "-I", str(HERE / "prepare_iso.py"), "--detect", "--iso", str(iso)]
+    return subprocess.run(command, check=True, capture_output=True, text=True).stdout.strip()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("iso", type=Path)
@@ -221,6 +233,9 @@ def main():
         print(f"{label}: " + message.format(status["installed"], status["latest"], status["url"]), flush=True)
     dependencies(args.web, allow_install=not args.installed_release)
     pwsh, python, node = tools(args.tool_cache.resolve())
+    # Fail before the long build: the region-specific PC features only exist for PAL outside Windows.
+    if disc_region(python, iso) != "pal":
+        sys.exit(USA_DISC)
     work = args.work_dir.resolve()
     command = [
         pwsh,

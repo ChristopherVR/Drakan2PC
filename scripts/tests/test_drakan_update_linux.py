@@ -36,6 +36,7 @@ class BuilderReleaseTests(unittest.TestCase):
                 patch.dict(os.environ, {"DRAKAN_CHECK_FOR_UPDATES": ""}),
                 patch.object(bootstrap_linux, "dependencies"),
                 patch.object(bootstrap_linux, "tools", return_value=("pwsh", "python", "node")),
+                patch.object(bootstrap_linux, "disc_region", return_value="pal"),
                 patch.object(bootstrap_linux, "run"),
                 patch.object(bootstrap_linux, "builder_release_status", return_value=None) as check_release,
             ):
@@ -47,6 +48,24 @@ class BuilderReleaseTests(unittest.TestCase):
                 ini.write_text("[general]\ncheck_for_updates = 1\n", encoding="utf-8")
                 bootstrap_linux.main()
                 check_release.assert_called_once_with(bootstrap_linux.ROOT)
+
+    def test_bootstrap_stops_on_a_usa_disc_before_building(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            iso = Path(temporary) / "Drakan.iso"
+            iso.touch()
+            with (
+                patch.object(sys, "argv", ["bootstrap_linux.py", str(iso), "--appimage"]),
+                patch.object(sys, "platform", "linux"),
+                patch.object(bootstrap_linux.platform, "machine", return_value="x86_64"),
+                patch.object(bootstrap_linux, "dependencies"),
+                patch.object(bootstrap_linux, "tools", return_value=("pwsh", "python", "node")),
+                patch.object(bootstrap_linux, "disc_region", return_value="usa"),
+                patch.object(bootstrap_linux, "run") as build,
+                self.assertRaises(SystemExit) as stopped,
+            ):
+                bootstrap_linux.main()
+            self.assertIn("PAL release", str(stopped.exception.code))
+            build.assert_not_called()
 
     def test_checks_only_versioned_builders_and_compares_stable_tags_numerically(self):
         with tempfile.TemporaryDirectory() as temporary:

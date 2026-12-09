@@ -367,6 +367,9 @@ function Invoke-Checked([string]$Program, [string[]]$Arguments, [int]$CompileTot
     & $Program @Arguments
     if ($LASTEXITCODE) { throw "$Program failed ($LASTEXITCODE)" }
 }
+# A checkout cloned without --recursive, or GitHub's 'Source code' archive, has no formats submodule
+# (character_motion.py needs it); fetch_formats.py checks it out or downloads the pinned revision.
+Invoke-Checked $Python @('-I',(Join-Path $PSScriptRoot 'fetch_formats.py'),'--repo-root',$RepoRoot)
 Write-BuildStep 'Reading the game from the ISO'
 $prepare =@((Join-Path $PSScriptRoot 'prepare_iso.py'),'--iso',$IsoPath,'--output-directory',$WorkDir,'--repo-root',$RepoRoot)
 if ($ConfigTemplate) { $prepare += @('--config-template',$ConfigTemplate) }
@@ -377,6 +380,9 @@ Invoke-Checked $Python $prepare
 $localInput = Get-Content -LiteralPath (Join-Path $WorkDir 'local-input.json') -Raw | ConvertFrom-Json
 $gameRegion = if ($localInput.region) { [string]$localInput.region } else { 'pal' }
 if ($androidBuild -and $gameRegion -ne 'pal') { throw 'The Android build requires a PAL SCES-500.06 ISO.' }
+if (($webBuild -or -not $windowsHost) -and $gameRegion -ne 'pal') {
+    throw 'Linux and browser builds require a PAL SCES-500.06 ISO; the USA release builds on Windows only (docs/reference/regions.md).'
+}
 $regionProfile = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'regions.json') -Raw | ConvertFrom-Json).regions.$gameRegion
 if (-not $regionProfile) { throw "Unknown disc region '$gameRegion' in $WorkDir/local-input.json" }
 $bootElf = Join-Path $WorkDir $regionProfile.boot

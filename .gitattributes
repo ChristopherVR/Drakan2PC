@@ -7,3 +7,6 @@
 *.png binary
 *.ico binary
 *.dll binary
+
+# GitHub source archives fill in the archived commit (scripts/buildtool/fetch_formats.py reads it).
+scripts/buildtool/source-archive.txt export-subst
