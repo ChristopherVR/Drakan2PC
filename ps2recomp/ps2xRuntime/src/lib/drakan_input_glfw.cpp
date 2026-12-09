@@ -1,6 +1,7 @@
 // Drakan: drakan_input's host input on GLFW, see drakan_input_glfw.h. GLFW's callbacks and queries run on the window
 // thread; HostInput::poll runs on the game thread and only reads the snapshot taken by mainThreadTick().
 #include "drakan_input_glfw.h"
+#include "drakan_config.h"
 #include "drakan_glfw_keys.h"
 
 #include <input/FrameInput.h>
@@ -8,8 +9,14 @@
 
 #include <atomic>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <mutex>
+#include <string>
 
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
@@ -20,6 +27,24 @@ using namespace drakan_input;
 
 class GlfwHostInput;
 GlfwHostInput* g_active = nullptr; // window thread callbacks and mainThreadTick act on it
+
+// GLFW knows the controllers in its built-in copy of SDL_GameControllerDB; a controller it does not know is a plain
+// joystick and is ignored. Newer mappings come from SDL_GAMECONTROLLERCONFIG (Steam sets it) and from a
+// gamecontrollerdb.txt next to drakan_input.ini (or the game), in SDL's format. Window thread, after glfwInit.
+void loadGamepadMappings() {
+    if (const char* env = std::getenv("SDL_GAMECONTROLLERCONFIG"); env && *env)
+        std::fprintf(stderr, "[input] SDL_GAMECONTROLLERCONFIG gamepad mappings %s\n",
+                     glfwUpdateGamepadMappings(env) ? "loaded" : "rejected");
+    std::filesystem::path file = drakan_cfg::exeDirPath() / "gamecontrollerdb.txt";
+    if (const char* ini = std::getenv("DRAKAN_INPUT_INI"); ini && *ini)
+        file = std::filesystem::path(ini).parent_path() / "gamecontrollerdb.txt";
+    std::ifstream in(file, std::ios::binary);
+    if (!in)
+        return;
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::fprintf(stderr, "[input] gamepad mappings from %s %s\n", file.string().c_str(),
+                 glfwUpdateGamepadMappings(text.c_str()) ? "loaded" : "rejected (see the GLFW error above)");
+}
 
 class GlfwHostInput final : public HostInputBackend {
 public:
@@ -106,10 +131,36 @@ public:
         const bool focused = glfwGetWindowAttrib(window_, GLFW_FOCUSED) != 0;
         if (focused_ != focused && !focused)
             acc_->releaseAll();
+        if (!mappingsLoaded_) {
+            mappingsLoaded_ = true;
+            loadGamepadMappings();
+        }
         GLFWgamepadstate pad{};
         bool connected = false;
-        for (int j = GLFW_JOYSTICK_1; j <= GLFW_JOYSTICK_LAST && !connected; ++j)
-            connected = glfwJoystickIsGamepad(j) && glfwGetGamepadState(j, &pad);
+        for (int j = GLFW_JOYSTICK_1; j <= GLFW_JOYSTICK_LAST; ++j) {
+            const unsigned bit = 1u << (j - GLFW_JOYSTICK_1);
+            if (!glfwJoystickPresent(j)) {
+                reported_ &= ~bit;
+                continue;
+            }
+            const bool gamepad = glfwJoystickIsGamepad(j);
+            if (!(reported_ & bit)) {
+                // Once per connection: an unknown controller otherwise does nothing with no hint why.
+                reported_ |= bit;
+                const char* name = glfwGetJoystickName(j);
+                const char* guid = glfwGetJoystickGUID(j);
+                if (gamepad)
+                    std::fprintf(stderr, "[input] controller %d: %s (%s)\n", j, glfwGetGamepadName(j),
+                                 guid ? guid : "");
+                else
+                    std::fprintf(stderr,
+                                 "[input] controller %d: '%s' (GUID %s) has no gamepad mapping and is ignored; add its "
+                                 "SDL_GameControllerDB line to gamecontrollerdb.txt next to drakan_input.ini\n",
+                                 j, name ? name : "?", guid ? guid : "?");
+            }
+            if (!connected && gamepad)
+                connected = glfwGetGamepadState(j, &pad);
+        }
         double cx = 0, cy = 0;
         glfwGetCursorPos(window_, &cx, &cy);
         int w = 0, h = 0;
@@ -187,6 +238,8 @@ private:
     std::atomic<bool> wantCapture_{false}, wantMenuHidden_{false};
     bool appliedCapture_ = false, appliedMenuHidden_ = false;
     // window thread only
+    bool mappingsLoaded_ = false;
+    unsigned reported_ = 0; // joystick slots whose connection has been logged
     bool haveLast_ = false;
     double lastX_ = 0, lastY_ = 0, restX_ = 0, restY_ = 0, restWheel_ = 0;
     // snapshot for poll()
