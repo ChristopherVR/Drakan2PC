@@ -197,6 +197,64 @@ int main(int argc, char** argv) {
                   "valid water still shades and preserves GS alpha");
         }
     }
+    // Depth of the bed under each pixel: near / view distance along -z of `distance(ndcY, x)`.
+    auto bedDepth = [&](auto distance) {
+        std::vector<float> depths(W * H, 0.0f);
+        for (uint32_t y = 0; y < H; ++y)
+            for (uint32_t x = 0; x < W; ++x) {
+                const float ndcY = 1.0f - 2.0f * (float(y) + 0.5f) / float(H), s = distance(ndcY, x);
+                depths[y * W + x] = s > 0 ? 10.0f / s : 0.0f;
+            }
+        device->writeTexture(*depth, 0, 0, 0, W, H, depths.data());
+    };
+    // Issue #47: a water-scope layer drawn under a low bank fails the GS depth test there and leaves the bank dry,
+    // while the native water plane (y = -100) lies above the bank (y = -120). Coverage must repeat that depth test.
+    {
+        auto layers = scene;
+        const auto layer = [&](float x0, float x1, float y) {
+            auto a = triangle({x0, y, -1}, {x1, y, -1}, {x1, y, -5000}, .2f, .3f, .5f, true);
+            auto b = triangle({x0, y, -1}, {x1, y, -5000}, {x0, y, -5000}, .2f, .3f, .5f, true);
+            a.shadowGeometry = b.shadowGeometry = false;
+            layers.push_back(a);
+            layers.push_back(b);
+        };
+        layer(-5000, 0, -150); // hidden under the bank
+        layer(0, 5000, -100);  // drawn over it
+        bedDepth([](float ndcY, uint32_t) { return ndcY < 0 ? -120.0f / ndcY : 0.0f; });
+        auto maskedOptions = ro;
+        maskedOptions.requireWaterCoverage = true;
+        check(pass.render(f, layers, {}, nullptr, maskedOptions), "hidden water coverage pass runs");
+        check(device->readTexture(*pass.output(), 0, 0, 0, W, H, out) && out.size() == W * H * 4,
+              "hidden water coverage readback");
+        if (out.size() == W * H * 4) {
+            const uint8_t* dry = out.data() + (34 * W + 12) * 4;
+            const uint8_t* wet = out.data() + (34 * W + 51) * 4;
+            check(dry[0] == 128 && dry[1] == 128 && dry[2] == 128 && dry[3] == 128,
+                  "water coverage hidden under a bank by the GS depth test keeps the bank dry");
+            check((wet[0] != 128 || wet[1] != 128 || wet[2] != 128) && wet[3] == 128,
+                  "water drawn over the bank still shades");
+        }
+    }
+    // Shoreline foam (coverage debug 7: vertical band in red, the band left after the bed slope limit in green). Left
+    // columns: a bed rising away from the camera that meets the surface 1400 units out (slope .3). Right columns: a
+    // flat bank 10 units under the surface, which the vertical band alone covered with a sheet of foam.
+    {
+        bedDepth([](float ndcY, uint32_t x) {
+            return x < W / 2 ? 520.0f / (0.3f - ndcY) : ndcY < 0 ? -110.0f / ndcY : 0.0f;
+        });
+        auto band = f;
+        band.coverageDebug = 7;
+        check(pass.render(band, scene, {}, nullptr, ro), "foam band pass runs");
+        check(device->readTexture(*pass.output(), 0, 0, 0, W, H, out) && out.size() == W * H * 4, "foam band readback");
+        if (out.size() == W * H * 4) {
+            const uint8_t* sloped = out.data() + (34 * W + 16) * 4;
+            const uint8_t* flat = out.data() + (34 * W + 48) * 4;
+            std::fprintf(stderr, "foam band sloped %u %u, flat %u %u\n", sloped[0], sloped[1], flat[0], flat[1]);
+            check(sloped[0] > 180 && sloped[1] > 180, "a sloped shore keeps its foam band");
+            check(flat[0] > 150 && flat[1] < 5, "a flat bank under the surface gets no sheet of foam");
+        }
+    }
+    device->writeTexture(*depth, 0, 0, 0, W, H, sky.data());
     if (waterCoverageOnly)
         return g_failures ? 1 : 0;
     // Shadows: ground at y = -100 behind which a wall (x in [-300, 300], z = -1500) blocks a low sun from -z. The

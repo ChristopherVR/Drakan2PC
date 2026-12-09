@@ -60,6 +60,7 @@ const kNoInstance = 0xffffffffu;
 const kAttributes = 7u;
 const kWaterExtinction = 0.35 / kMetre;
 const kFoamDepth = 0.06 * kMetre;
+const kFoamWidth = 0.5 * kMetre; // horizontal reach of shoreline foam from the waterline
 const kCausticStrength = 0.9;
 const kRefraction = 0.12;
 const kWind = 0.6;
@@ -264,6 +265,7 @@ const kBounce = 6u;    // kAlpha except cutout/blended native model materials (d
 struct Hit { t: f32, primitive: u32, instance: u32, bary: vec2f, hit: bool }
 var<private> coverageOpacity: f32;
 var<private> coverageSeen: bool;
+var<private> coverageSceneDepth: f32; // kCoverage: the raster depth of the pixel (rays start at the camera)
 var<private> traceBlocked: bool;
 var<private> shadowSun: bool; // kShadow: a directional light's ray (distance fade applies)
 var<private> shadowTravelled: f32; // kShadow: the distance travelled before this segment, and the receiver normal
@@ -290,6 +292,13 @@ fn accept(kind: u32, primitive: u32, instance: u32, bary: vec2f, t: f32, dir: ve
         let texture = Materials[i + 5u].y;
         let haveAlpha = (flags & 16u) == 0u || (texture >= 0.0 && texture < f32(L.scene.x));
         if (test == 0u || (test != 1u && haveAlpha && materialAlpha(primitive, bary) < 0.0)) {
+            return false;
+        }
+        // A layer counts only where the GS depth test let it draw. Its reconstructed position carries the draw's own
+        // GS depth, so comparing it with the raster depth repeats that test (issue #47).
+        let clip = C.projection * vec4f(viewPosition(dir * t), 1.0);
+        let depth = clip.z / clip.w;
+        if (coverageSceneDepth > depth + max(1e-6, abs(depth) * 0.002)) {
             return false;
         }
         coverageSeen = true;
@@ -657,6 +666,33 @@ fn worldPosition(pixel: vec2f, depth: f32) -> vec3f {
     let p = q.xyz / q.w;
     return p.x * C.right.xyz + p.y * C.up.xyz - p.z * C.forward.xyz;
 }
+// Shoreline foam band: thin water against the bed, limited to a strip along the waterline. Over a bed almost parallel
+// to the surface a thin vertical band spans metres: the native grid's waves lift a whole tile just clear of a flat bank
+// and the band filled it with a sheet of foam (issue #47). The bed slope comes from the neighbouring raster depths.
+fn shoreBand(pixel: vec2i, sceneDepth: f32, depth: f32, geometric: vec3f) -> f32 {
+    let band = 1.0 - smoothstep(0.0, kFoamDepth, depth);
+    if (band <= 0.0 || sceneDepth <= 0.0) {
+        return band;
+    }
+    let limit = vec2i(size());
+    let px = pixel + vec2i(select(-1, 1, pixel.x + 1 < limit.x), 0);
+    let py = pixel + vec2i(0, select(-1, 1, pixel.y + 1 < limit.y));
+    let dx = depthAt(px);
+    let dy = depthAt(py);
+    if (dx <= 0.0 || dy <= 0.0) {
+        return band;
+    }
+    let bed = worldPosition(vec2f(pixel), sceneDepth);
+    let n = cross(worldPosition(vec2f(px), dx) - bed, worldPosition(vec2f(py), dy) - bed);
+    let len = length(n);
+    if (!(len > 0.0) || !finite(len)) {
+        return band;
+    }
+    let c = abs(dot(n, geometric)) / len;
+    let rise = sqrt(saturate(1.0 - c * c));
+    let reach = depth * c / max(rise, 1e-4); // horizontal distance to where the bed meets the surface
+    return band * (1.0 - smoothstep(0.5 * kFoamWidth, kFoamWidth, reach));
+}
 fn faceNormal(h: Hit) -> vec3f { return normalize(toWorld(localFace(h.primitive), h.instance)); }
 struct Surface { p: vec3f, normal: vec3f, shading: vec3f, confidence: f32, self_: u32, ok: bool, hit: Hit }
 // Anchors a shadow receiver to its actual triangle (see primarySurface in ray_water.hlsl).
@@ -873,7 +909,7 @@ fn opaqueTransport(s: Surface, direction: vec3f, pixel: vec2u) -> vec4f {
     return vec4f(max(incomingLight, vec3f(0.0)), specularEnergy) * s.confidence;
 }
 struct Water { distance: f32, normal: vec3f, opacity: f32, ok: bool }
-fn waterSurface(o: vec3f, d: vec3f, tmin: f32) -> Water {
+fn waterSurface(o: vec3f, d: vec3f, tmin: f32, sceneDepth: f32) -> Water {
     var w = Water(0.0, vec3f(0.0), 0.0, false);
     let flags = L.effects.w;
     if ((flags & 3u) == 0u || ((flags & 4u) != 0u && (flags & 2u) == 0u)) {
@@ -893,6 +929,7 @@ fn waterSurface(o: vec3f, d: vec3f, tmin: f32) -> Water {
         // CPU-clipped water layers prove screen coverage and opacity only: the strongest layer covering the pixel.
         coverageOpacity = 0.0;
         coverageSeen = false;
+        coverageSceneDepth = sceneDepth;
         _ = trace(o, d, tmin, 1e7, 2u, kCoverage, kNoInstance);
         w.opacity = coverageOpacity;
         w.ok = coverageSeen;
@@ -1003,7 +1040,7 @@ fn lowMain(@builtin(global_invocation_id) id: vec3u) {
     let sceneDepth = depthAt(pixel);
     if (L.effects.x != 0u) {
         let ray = viewRay(vec2f(pixel));
-        let w = waterSurface(vec3f(0.0), ray.xyz, ray.w);
+        let w = waterSurface(vec3f(0.0), ray.xyz, ray.w, sceneDepth);
         if (ray.w > 0.0 && w.ok) {
             water = 1.0;
             let p = ray.xyz * w.distance;
@@ -1158,7 +1195,7 @@ fn transportMain(@builtin(global_invocation_id) id: vec3u) {
         let ray = viewRay(vec2f(pixel));
         var onWater = false;
         if (L.effects.x != 0u && waterNear(pixel)) {
-            let water = waterSurface(vec3f(0.0), ray.xyz, ray.w);
+            let water = waterSurface(vec3f(0.0), ray.xyz, ray.w, depth);
             if (water.ok) {
                 let clip = C.projection * vec4f(viewPosition(ray.xyz * water.distance), 1.0);
                 let waterDepth = clip.z / clip.w;
@@ -1251,7 +1288,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     let tmin = max(0.5, C.limits.x / max(1e-5, dot(direction, C.forward.xyz)));
     var water = Water(0.0, vec3f(0.0), 0.0, false);
     if (L.effects.x != 0u && waterNear(pixel)) {
-        water = waterSurface(vec3f(0.0), direction, tmin);
+        water = waterSurface(vec3f(0.0), direction, tmin, sceneDepth);
     }
     var haveWater = water.ok;
     let distance = water.distance;
@@ -1399,7 +1436,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
                     (1.0 - fresnel) * (1.0 - saturate(l.y));
         }
     }
-    let band = 1.0 - smoothstep(0.0, kFoamDepth, depth);
+    let band = shoreBand(pixel, sceneDepth, depth, geometric);
     if (band > 0.0) {
         let f = world / (0.18 * kMetre);
         let drift = C.sizeTime.z * 0.15;
@@ -1412,6 +1449,10 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     result = vec4f(mix(result.rgb, toDisplay(base), coverage), original.a);
     if (L.scene.z == 3u) {
         result = vec4f(water.opacity, saturate(thickness / 96.0), fresnel, original.a);
+    }
+    // 7: the vertical foam band and the shoreline band left after the bed slope limit.
+    if (L.scene.z == 7u) {
+        result = vec4f(1.0 - smoothstep(0.0, kFoamDepth, depth), band, 0.0, original.a);
     }
     textureStore(Output, id.xy, result);
 }

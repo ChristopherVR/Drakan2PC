@@ -255,6 +255,12 @@ matched to the resident grid vertically
 ([ray-shadow-facets.md](../journal/2026-10-24/ray-shadow-facets.md)). World scale is about 500 units per metre. Details, test changes and
 matched gameplay frames: [water-shadow-upgrade.md](../journal/2026-10-23/water-shadow-upgrade.md).
 
+Reconstructed (CPU-clipped) water layers prove coverage only where their own GS depth passes the raster depth, so
+a layer the GS hid under a low bank no longer marks the bank as water. Shoreline foam is limited to about 0.5 m
+of horizontal reach from the waterline, estimated from the bed slope of neighbouring raster depths, so a flat
+bank just under a wave-lifted native water tile gets no sheet of foam
+([issue47-water-square.md](../journal/2026-12-10/issue47-water-square.md)).
+
 On opaque surfaces, ray-traced shadows retain some of the native picture as indirect fill when the frame
 lights are heavily blocked. The fill eases in as more direct light is blocked, up to 35% of the native
 display color under complete direct occlusion. Ambient occlusion still uses the native ambient term.

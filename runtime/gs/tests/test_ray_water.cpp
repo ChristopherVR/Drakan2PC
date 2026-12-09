@@ -43,6 +43,11 @@ int main(int argc, char** argv) {
            gsr::surface::rayDiagnosticEffects("receiver") == 128);
     // Runtime flags are read once, on first use: set the lost-signal hooks before anything reads them.
     const bool lostSignal = argc > 1 && std::strcmp(argv[1], "--lost-signal") == 0;
+    // GSR_WATER_COVERAGE_DEBUG=7 writes the vertical foam band (red) and the shoreline band left after the bed slope
+    // limit (green) of each water pixel.
+    const bool foamBand = argc > 1 && std::strcmp(argv[1], "--foam-band") == 0;
+    if (foamBand)
+        _putenv_s("GSR_WATER_COVERAGE_DEBUG", "7");
     if (lostSignal) {
         _putenv_s("GSR_RAY_TEST_DROP_SIGNAL", "2");
         _putenv_s("GSR_RAY_WATCHDOG_MS", "300");
@@ -299,6 +304,39 @@ int main(int argc, char** argv) {
                   << " samples=" << samples.size() << "\n";
         return 0;
     }
+    // Depth of the bed under each pixel row: view distance along -z of `distance(ndcY)` (near 32, reverse Z).
+    auto bedDepth = [&](auto distance) {
+        std::vector<float> depths(w * h, 0.f);
+        for (unsigned y = 0; y < h; ++y)
+            for (unsigned x = 0; x < w; ++x) {
+                const float ndcY = 1 - 2 * (y + .5f) / h, s = distance(ndcY, x);
+                depths[y * w + x] = s > 0 ? 32.f / s : 0.f;
+            }
+        context->UpdateSubresource(depth.Get(), 0, nullptr, depths.data(), w * 4, 0);
+    };
+    auto halfToFloat = [](uint16_t v) {
+        const int e = (v >> 10) & 31, m = v & 1023;
+        const float f = e ? std::ldexp(1.f + m / 1024.f, e - 15) : std::ldexp(m / 1024.f, -14);
+        return v & 0x8000 ? -f : f;
+    };
+    if (foamBand) {
+        // Water at y = -20. Left columns: a bed rising away from the camera that meets the surface at z = -100 (slope
+        // .3). Right columns: a flat bank 5 units under the surface, which the vertical band alone covers with foam.
+        bedDepth([&](float ndcY, unsigned x) {
+            return x < w / 2 ? 50.f / (.3f - ndcY) : ndcY < 0 ? -25.f / ndcY : 0.f;
+        });
+        assert(water.render(color.Get(), depth.Get(), output.Get(), c, triangles, 1, false));
+        const auto band = read();
+        const auto at = [&](unsigned x, unsigned y) { return size_t(y * w + x) * 4; };
+        const size_t sloped = at(16, 40), flat = at(48, 40);
+        std::cout << "foam band sloped " << halfToFloat(band[sloped]) << ' ' << halfToFloat(band[sloped + 1])
+                  << ", flat " << halfToFloat(band[flat]) << ' ' << halfToFloat(band[flat + 1]) << '\n';
+        assert(halfToFloat(band[sloped]) > .8f && halfToFloat(band[sloped + 1]) > .8f); // a shore keeps its foam
+        assert(halfToFloat(band[flat]) > .8f &&
+               halfToFloat(band[flat + 1]) < .01f); // a flat bank under the surface does not
+        std::cout << "Shoreline foam stays on sloped shores and leaves flat shallow banks\n";
+        return 0;
+    }
     if (lostSignal) {
         // Pass 2 never signals D3D11 (a lost cross-API signal). The readback after it waits for that value on the
         // GPU and would block forever; the watchdog must release the shared fences and turn the pass off.
@@ -492,6 +530,39 @@ int main(int argc, char** argv) {
         assert(masked[wet + 3] == original[wet + 3]);
         water.setStaticWorld({}, 0, 0);
         std::cout << "Alpha-tested water coverage keeps dry bank pixels unchanged\n";
+    }
+    // Issue #47: a water-scope layer drawn under a low bank fails the GS depth test there and leaves the bank dry,
+    // while the native water plane (y = -20) lies above the bank (y = -50). Coverage must repeat that depth test.
+    {
+        using namespace gsr::surface;
+        std::vector<Triangle> coverage;
+        const auto layer = [&](float x0, float x1, float y) {
+            Triangle t;
+            t.water = true;
+            t.shadowGeometry = false;
+            t.p[0] = {x0, y, -1};
+            t.p[1] = {x1, y, -1};
+            t.p[2] = {x1, y, -1000};
+            coverage.push_back(t);
+            t.p[1] = {x1, y, -1000};
+            t.p[2] = {x0, y, -1000};
+            coverage.push_back(t);
+        };
+        layer(-1000, 0, -90); // hidden under the bank
+        layer(0, 1000, -20);  // drawn over it
+        bedDepth([](float ndcY, unsigned) { return ndcY < 0 ? -50.f / ndcY : 0.f; });
+        RayOptions effects;
+        effects.requireWaterCoverage = true;
+        water.setStaticWorld(triangles, 6, 6);
+        assert(water.render(color.Get(), depth.Get(), output.Get(), c, coverage, 1, false, {}, nullptr, effects));
+        const auto masked = read(), original = read(color.Get());
+        const auto pixel = [&](unsigned x) { return size_t(40 * w + x) * 4; };
+        const auto dry = pixel(12), wet = pixel(51);
+        assert(std::equal(masked.begin() + dry, masked.begin() + dry + 4, original.begin() + dry));
+        assert(!std::equal(masked.begin() + wet, masked.begin() + wet + 3, original.begin() + wet));
+        water.setStaticWorld({}, 0, 0);
+        clear(depth.Get(), {.001f, 0, 0, 0});
+        std::cout << "Water coverage hidden under a bank by the GS depth test keeps the bank dry\n";
     }
     // A water-scope pass reconstructed as fallback reflection geometry lies tilted through the water plane (its GS
     // depth scale differs). Rays leaving the surface must not reflect off it where it rises above the water.

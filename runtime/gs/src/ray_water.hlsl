@@ -45,6 +45,7 @@ static const uint kAttributes=7; // float4 material attributes per triangle (kTr
 static const uint kMaterialGlossy=65536; // kRayMaterialGlossy in attribute 6.w
 static const float kWaterExtinction=.35/kMetre;  // Beer-Lambert extinction outside the water's own colour
 static const float kFoamDepth=.06*kMetre;        // vertical depth over which shoreline foam forms
+static const float kFoamWidth=.5*kMetre;         // horizontal reach of shoreline foam from the waterline
 static const float kCausticStrength=.9;
 static const float kRefraction=.12;              // screen-space refraction per unit of wave slope
 // Directional wave spectrum: wavelength (m), slope amplitude, direction relative to the wind (rad).
@@ -544,12 +545,19 @@ float4 opaqueTransport(float3 p,float3 geometric,float3 normal,SurfaceHit surfac
 // passes (a sheen near 0.38, a darkening pass of 0.1-0.5, ...). CPU-clipped layers carry different GS depth scales,
 // so whichever layer the nearest hit lands on changes from triangle to triangle; its alpha then stamped hard-edged
 // regions of half-faded water. The strongest layer covering the pixel is the surface's own opacity.
-bool coverageOpacity(RayDesc ray,out float opacity) {
+// A layer counts only where the GS depth test let it draw. Its reconstructed position carries the draw's own GS depth,
+// so comparing it with the raster depth repeats that test; a layer hidden under a low bank proves nothing (issue #47).
+bool behindScene(float3 p,float sceneDepth) {
+    float4 clip=mul(float4(viewPosition(p),1),Projection);float depth=clip.z/clip.w;
+    return sceneDepth>depth+max(1e-6,abs(depth)*.002);
+}
+bool coverageOpacity(RayDesc ray,float sceneDepth,out float opacity) {
     opacity=0;bool covered=false;
     RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> layers;layers.TraceRayInline(Scene,RAY_FLAG_NONE,2,ray);
     while(layers.Proceed()){
         uint primitive=(layers.CandidateInstanceID()&0x7ffff)+layers.CandidatePrimitiveIndex();
         uint i=primitive*kAttributes;
+        if(behindScene(ray.Origin+ray.Direction*layers.CandidateTriangleRayT(),sceneDepth))continue;
         float2 bary=layers.CandidateTriangleBarycentrics();
         // A GS-discarded texel cannot prove that water covers a dry bank pixel.
         uint flags=uint(Materials[i+5].z),test=flags&7;
@@ -561,7 +569,7 @@ bool coverageOpacity(RayDesc ray,out float opacity) {
     }
     return covered;
 }
-bool waterSurface(RayDesc ray,out float distance,out float3 normal,out float opacity) {
+bool waterSurface(RayDesc ray,float sceneDepth,out float distance,out float3 normal,out float opacity) {
     distance=0;normal=0;opacity=0;
     if(!(Effects.w&3) || ((Effects.w&4) && !(Effects.w&2)))return false;
     RayQuery<RAY_FLAG_FORCE_OPAQUE> water;
@@ -573,7 +581,7 @@ bool waterSurface(RayDesc ray,out float distance,out float3 normal,out float opa
     if(Effects.w&2){
         // CPU-clipped water uses a different GS depth scale. Its triangles
         // prove screen coverage and opacity only; native grids own world XYZ.
-        return coverageOpacity(ray,opacity);
+        return coverageOpacity(ray,sceneDepth,opacity);
     }
     float2 bary=water.CommittedTriangleBarycentrics();
     opacity=saturate(dot(float3(1-bary.x-bary.y,bary),float3(Materials[wi].a,Materials[wi+1].a,Materials[wi+2].a)));
@@ -604,6 +612,22 @@ WaterSurface waterWaves(float2 world,float3 geometric,float footprint) {
 bool waterLayer(uint primitive,float height,float3 geometric) {
     uint i=primitive*kAttributes;if(!(uint(Materials[i+5].z)&256))return false;
     return abs(dot(float3(Materials[i+4].zw,Materials[i+5].x),geometric))>.966 && height<.25*kMetre;
+}
+// Shoreline foam band: thin water against the bed, limited to a strip along the waterline. Over a bed almost parallel
+// to the surface a thin vertical band spans metres: the native grid's waves lift a whole tile just clear of a flat bank
+// and the band filled it with a sheet of foam (issue #47). The bed slope comes from the neighbouring raster depths.
+float shoreBand(int2 pixel,float sceneDepth,float depth,float3 geometric) {
+    float band=1-smoothstep(0,kFoamDepth,depth);
+    if(band<=0 || sceneDepth<=0)return band;
+    int2 size=int2(SizeTime.xy),px=pixel+int2(pixel.x+1<size.x?1:-1,0),py=pixel+int2(0,pixel.y+1<size.y?1:-1);
+    float dx=Depth.Load(int3(px,0)),dy=Depth.Load(int3(py,0));
+    if(dx<=0 || dy<=0)return band;
+    float3 bed=worldPosition(float2(pixel),sceneDepth);
+    float3 n=cross(worldPosition(float2(px),dx)-bed,worldPosition(float2(py),dy)-bed);float len=length(n);
+    if(!(len>0) || !isfinite(len))return band;
+    float c=abs(dot(n,geometric))/len,rise=sqrt(saturate(1-c*c));
+    float reach=depth*c/max(rise,1e-4); // horizontal distance to where the bed meets the surface
+    return band*(1-smoothstep(.5*kFoamWidth,kFoamWidth,reach));
 }
 // Caustic web on the bed: bright lines along the zero crossings of two drifting wave fields.
 float caustic(float2 p) {
@@ -750,7 +774,7 @@ void main(uint3 id : SV_DispatchThreadID,uint3 local : SV_GroupThreadID,uint lan
     RayDesc ray;ray.Origin=0;ray.Direction=direction;
     ray.TMin=max(.5,Limits.x/max(1e-5,dot(direction,CameraForward.xyz)));ray.TMax=1e7;
     float distance,waterOpacity;float3 geometric;
-    bool haveWater=waterSurface(ray,distance,geometric,waterOpacity);float3 p=direction*distance;
+    bool haveWater=waterSurface(ray,sceneDepth,distance,geometric,waterOpacity);float3 p=direction*distance;
     float4 waterClip=mul(float4(viewPosition(p),1),Projection);
     float waterDepth=haveWater?waterClip.z/waterClip.w:0;
     bool coveredWater=haveWater;
@@ -903,7 +927,7 @@ void main(uint3 id : SV_DispatchThreadID,uint3 local : SV_GroupThreadID,uint lan
         }
     }
     // Shoreline and intersection foam: thin water against the bed, broken up by drifting world-space noise.
-    float band=1-smoothstep(0,kFoamDepth,depth);
+    float band=shoreBand(int2(id.xy),sceneDepth,depth,geometric);
     if(band>0){
         float2 f=world/(.18*kMetre);float drift=SizeTime.z*.15;
         float n=.65*valueNoise(f+drift)+.35*valueNoise(f*2.7-drift*1.7);
@@ -917,5 +941,7 @@ void main(uint3 id : SV_DispatchThreadID,uint3 local : SV_GroupThreadID,uint lan
     // Otherwise nearly transparent water restores full brightness at banks.
     Output[id.xy]=float4(lerp(Output[id.xy].rgb,toDisplay(base),coverage),original.a);
     if(SceneInfo.w==3)Output[id.xy]=float4(waterOpacity,saturate(thickness/96),fresnel,original.a);
+    // 7: the vertical foam band and the shoreline band left after the bed slope limit.
+    if(SceneInfo.w==7)Output[id.xy]=float4(1-smoothstep(0,kFoamDepth,depth),band,0,original.a);
 #endif
 }
