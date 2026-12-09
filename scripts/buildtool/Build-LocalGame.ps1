@@ -367,9 +367,6 @@ function Invoke-Checked([string]$Program, [string[]]$Arguments, [int]$CompileTot
     & $Program @Arguments
     if ($LASTEXITCODE) { throw "$Program failed ($LASTEXITCODE)" }
 }
-# A checkout cloned without --recursive, or GitHub's 'Source code' archive, has no formats submodule
-# (character_motion.py needs it); fetch_formats.py checks it out or downloads the pinned revision.
-Invoke-Checked $Python @('-I',(Join-Path $PSScriptRoot 'fetch_formats.py'),'--repo-root',$RepoRoot)
 Write-BuildStep 'Reading the game from the ISO'
 $prepare =@((Join-Path $PSScriptRoot 'prepare_iso.py'),'--iso',$IsoPath,'--output-directory',$WorkDir,'--repo-root',$RepoRoot)
 if ($ConfigTemplate) { $prepare += @('--config-template',$ConfigTemplate) }
@@ -394,6 +391,12 @@ if ($androidBuild -and -not ($GenerateOnly -or $SourceOnly)) {
     $androidBuilder = Join-Path $PSScriptRoot 'build_android.py'
     & $Python -u $androidBuilder --provision --work-dir $WorkDir
     if ($LASTEXITCODE) { throw 'Android build tools are not ready. Check the setup output above and retry.' }
+}
+if ($gameRegion -eq 'pal' -and -not ($GenerateOnly -or $SourceOnly)) {
+    # A checkout cloned without --recursive, or GitHub's 'Source code' archive, has no formats submodule
+    # (character_motion.py needs it for a PAL play folder); fetch_formats.py checks it out or downloads the
+    # pinned revision. Checked here, before the long compile, so a missing submodule fails fast.
+    Invoke-Checked $Python @('-I',(Join-Path $PSScriptRoot 'fetch_formats.py'),'--repo-root',$RepoRoot)
 }
 if (-not ($androidBuild -or $NoDist -or $GenerateOnly -or $SourceOnly)) {
     # A non-PAL build gets its own play folder so it never replaces the PAL one (dist/DrakanPC-usa).
