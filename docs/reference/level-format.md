@@ -231,7 +231,10 @@ cell   = u16 flags, u32 texture, 8 x u16 uv      // row-major, top-left first, l
   view in the outdoor layer also stops the player in the interior. This is the Surdana cellar fault of issue #6: the
   PC camera follow carries the camera round Rynn on an arc, through the corner of a room and past the layer edge. The
   port answers a follow-camera point with no layer from the controlled actor's layer (`drakan_view_layer.h`, view
-  only, [journal](../journal/2026-11-12/issue6-cellar-glitch.md)) [game, 2026-11-12]. A level
+  only, [journal](../journal/2026-11-12/issue6-cellar-glitch.md)) [game, 2026-11-12], and since 2026-12-10 also a
+  point in a layer whose list does not hold hers: in the Surdana alchemist's shop the lower hall 273 lists the landing
+  277, but the outdoor ground 272 lists neither the landing nor the workroom 276, so a view stepped landing -> 273 ->
+  272 kept the landing floor and Rynn undrawn and unmoved ([issue 37](../journal/2026-12-10/issue37-alchemist-corner.md)). A level
   should list every layer an actor can walk into, and walls should not let the sphere centre or the camera reach past
   the layer they bound.
 * **Inline blob [?]**: each definition is followed by a variable-length blob (92 bytes for a flat 3x4 layer, 7 KB for 21x47)

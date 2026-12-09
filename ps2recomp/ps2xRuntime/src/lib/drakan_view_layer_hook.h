@@ -417,12 +417,11 @@ inline void lookupHook(uint8_t* ram, R5900Context* ctx, PS2Runtime* rt) {
     if (l.actorLayer < 0 || l.actorLayer >= count)
         l.actorLayer = kNoLayer;
     l.cameraNearActor = nearActor(x - position[0], y - position[1], z - position[2]);
-    l.nativeRelated = l.native == l.actorLayer || lists(ram, layers, count, l.native, l.actorLayer) ||
-                      lists(ram, layers, count, l.actorLayer, l.native);
+    l.nativeShowsActor = l.native == l.actorLayer || lists(ram, layers, count, l.native, l.actorLayer);
     const Action action = decide(l);
     if (action == Action::Native)
         return;
-    int32_t fromActor = kNoLayer;
+    FromActorResult fromActor;
     if (action == Action::FromActor) {
         ctx->f[12] = x;
         ctx->f[13] = y;
@@ -433,8 +432,11 @@ inline void lookupHook(uint8_t* ram, R5900Context* ctx, PS2Runtime* rt) {
         SET_GPR_U32(ctx, 31, ra);
         ctx->pc = kCellLookup;
         lookupOriginal(ram, ctx, rt);
-        if (ctx->pc == ra)
-            fromActor = static_cast<int32_t>(GPR_U32(ctx, 2));
+        if (ctx->pc == ra) {
+            fromActor.layer = static_cast<int32_t>(GPR_U32(ctx, 2));
+            fromActor.showsActor =
+                fromActor.layer == l.actorLayer || lists(ram, layers, count, fromActor.layer, l.actorLayer);
+        }
     }
     const int32_t result = resolve(action, l, fromActor);
     // The call's outcome: v0 = the layer, the argument registers as the caller left them, return to ra.

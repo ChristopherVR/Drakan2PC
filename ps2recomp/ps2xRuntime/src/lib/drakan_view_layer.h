@@ -10,11 +10,21 @@
 // camera reaches such points far more often than the PS2 pad camera: the mouse turns Rynn at once and the camera
 // follow carries the camera round her on an arc, through the corner of a room.
 //
-// Rule (view only; nothing here moves an actor): while the camera point is near the controlled actor, a lookup that
-// finds no layer, and a search over all layers that ends in a layer unrelated to the actor's, are answered from the
-// actor's layer instead: the lookup is repeated from her layer, and when that finds nothing either the view uses her
-// layer itself. A camera far from her (a cut scene elsewhere, a camera in flight) keeps the engine's handling, and so
-// does every frame for a while after she was placed rather than moved (Settle below).
+// Rule (view only; nothing here moves an actor): while the camera point is near the controlled actor, the view must
+// be drawn from a layer whose `visible` list holds her layer. A lookup that finds no layer, or that finds a layer
+// which does not list hers, is answered from her layer instead: the lookup is repeated from her layer, and when that
+// finds nothing that lists her either, the view uses her layer itself. A camera far from her (a cut scene elsewhere,
+// a camera in flight) keeps the engine's handling, and so does every frame for a while after she was placed rather
+// than moved (Settle below).
+//
+// The second half is issue #37 (the Surdana alchemist's shop). The lists of a house's layers are not symmetric: the
+// lower hall (273) lists the upper landing (277), the workroom (276) and the outdoor ground (272), but the outdoor
+// ground lists neither the landing nor the workroom, and the landing does not list the outdoor ground. A camera point
+// in a wall or below the stair ramp moves the view one listed step at a time (landing -> lower hall -> outdoor
+// ground) and ends in a layer that is valid but does not list Rynn's. Then the landing floor is not drawn (the grass
+// below the house shows through), Rynn is not drawn (only her shadow is) and the world update, which runs from the
+// view layer's list, stops moving her. From the outdoor ground the lookup cannot find the landing again, so this
+// lasts until the camera point happens to cross the lower hall's rectangle.
 #include <cstdint>
 
 namespace drakan_view_layer {
@@ -65,7 +75,13 @@ struct Lookup {
     int32_t native = kNoLayer;     // what the engine's lookup returned
     int32_t actorLayer = kNoLayer; // the controlled actor's layer (-1: none, or no controlled actor)
     bool cameraNearActor = false;  // nearActor(camera point - actor position)
-    bool nativeRelated = false;    // native lists the actor's layer as visible, or is listed by it (or is it)
+    bool nativeShowsActor = false; // native is the actor's layer or lists it as visible
+};
+
+// The repeated lookup from the actor's layer, for FromActor.
+struct FromActorResult {
+    int32_t layer = kNoLayer;
+    bool showsActor = false; // the layer is the actor's or lists it
 };
 
 inline Action decide(const Lookup& l) {
@@ -76,18 +92,17 @@ inline Action decide(const Lookup& l) {
         // over all layers on that tick.
         return l.native == kNoLayer && l.oldLayer != kNoLayer ? Action::KeepOld : Action::Native;
     }
-    if (l.native == kNoLayer)
-        return Action::FromActor;
-    if (l.oldLayer == kNoLayer && !l.nativeRelated)
+    if (l.native == kNoLayer || !l.nativeShowsActor)
         return Action::FromActor;
     return Action::Native;
 }
 
-// The view layer after `action`. fromActor is the lookup repeated from the actor's layer (only used by FromActor).
-inline int32_t resolve(Action action, const Lookup& l, int32_t fromActor) {
+// The view layer after `action`. fromActor is the lookup repeated from the actor's layer (only used by FromActor);
+// a result that does not list her either is not taken.
+inline int32_t resolve(Action action, const Lookup& l, FromActorResult fromActor) {
     switch (action) {
         case Action::FromActor:
-            return fromActor != kNoLayer ? fromActor : l.actorLayer;
+            return fromActor.layer != kNoLayer && fromActor.showsActor ? fromActor.layer : l.actorLayer;
         case Action::KeepOld:
             return l.oldLayer;
         case Action::Native:
