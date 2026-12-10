@@ -3,6 +3,14 @@ set -eu
 
 appdir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 state=${XDG_DATA_HOME:-$HOME/.local/share}/drakanpc/appimage
+edition=PAL
+if [ -r "$appdir/disc-region" ]; then
+    IFS= read -r region < "$appdir/disc-region"
+    if [ "$region" = usa ]; then
+        state=$state-usa
+        edition=USA
+    fi
+fi
 disc=${DRAKAN_ISO:-}
 if [ -n "${1:-}" ] && [ "${1#-}" = "$1" ]; then
     disc=$1
@@ -11,10 +19,10 @@ elif [ -z "$disc" ] && [ -r "$state/iso-path" ]; then
     IFS= read -r disc < "$state/iso-path" || true
 fi
 # Opened from a file manager there is no terminal to ask in: use the desktop's file picker when one is installed.
-title="Choose your PAL Drakan: The Ancients' Gates ISO"
+title="Choose your $edition Drakan: The Ancients' Gates ISO"
 if [ ! -f "$disc" ] || [ ! -r "$disc" ]; then
     if [ -t 0 ]; then
-        printf 'Path to your PAL Drakan ISO: '
+        printf 'Path to your %s Drakan ISO: ' "$edition"
         IFS= read -r disc || exit 2
     elif command -v zenity >/dev/null 2>&1; then
         disc=$(zenity --file-selection --title="$title" --file-filter='Disc images | *.iso *.ISO') || exit 2

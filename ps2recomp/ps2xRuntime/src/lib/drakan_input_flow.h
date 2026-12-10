@@ -2,6 +2,7 @@
 #pragma once
 #include "drakan_region.h"
 #include <bit>
+#include <chrono>
 #include <cstring>
 #include <span>
 
@@ -12,6 +13,7 @@ inline bool inMask(int id, uint32_t mask) {
 constexpr bool autostartReady(unsigned lookCalls, unsigned playFrames) {
     return (lookCalls >= 100 && playFrames >= 80) || playFrames >= 240;
 }
+void skipMemoryCardWarning(uint8_t (&sample)[32], std::chrono::steady_clock::time_point inputStarted);
 template <class Guest>
 bool worldActive(Guest& g) {
     return g.read32(drakan_region::guestAddress(0x4fb730u)) != 0 &&

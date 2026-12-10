@@ -39,7 +39,7 @@
     }
   },
   "hd": {
-    "comment": "Optional extras (scripts/buildtool/extras.py). The converter's fflate archive is bundled in the kits. NumPy, Pillow and Real-ESRGAN are fetched on demand. Wheels are selected by Windows CPython ABI.",
+    "comment": "Optional extras (scripts/buildtool/extras.py). The converter's fflate archive is bundled in the kits. NumPy, Pillow and Real-ESRGAN are fetched on demand for Windows or Linux.",
     "python_wheels": {
       "cp311-win_amd64": {
         "numpy": {
@@ -85,6 +85,22 @@
     "realesrgan": {
       "url": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip",
       "sha256": "abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d"
+    },
+    "linux": {
+      "realesrgan": {
+        "url": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-ubuntu.zip",
+        "sha256": "e5aa6eb131234b87c0c51f82b89390f5e3e642b7b70f2b9bbe95b6a285a40c96"
+      },
+      "cp312_wheels": {
+        "numpy": {
+          "url": "https://files.pythonhosted.org/packages/28/95/b56fc6b2abe37c03923b50415df483cf93e09e7438872280a5486131d804/numpy-2.0.0-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "sha256": "49d9f7d256fbc804391a7f72d4a617302b1afac1112fac19b6c6cec63fe7fe8a"
+        },
+        "pillow": {
+          "url": "https://files.pythonhosted.org/packages/9d/21/84c9f287d17180f26263b5f5c8fb201de0f88b1afddf8a2597a5c9fe787f/pillow-11.0.0-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "sha256": "f02541ef64077f22bf4924f225c0fd1248c168f86e4b7abdedd87d6ebaceab0f"
+        }
+      }
     },
     "fflate": {
       "url": "https://registry.npmjs.org/fflate/-/fflate-0.8.3.tgz",

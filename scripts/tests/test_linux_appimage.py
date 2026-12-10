@@ -44,6 +44,7 @@ class LinuxAppImageTests(unittest.TestCase):
             set(p.name for p in stage.iterdir()),
             {
                 "AppRun",
+                "disc-region",
                 "drakan",
                 "drakan.desktop",
                 "drakan.png",
@@ -55,6 +56,7 @@ class LinuxAppImageTests(unittest.TestCase):
             },
         )
         self.assertEqual(set(p.name for p in (stage / "mods").iterdir()), {"drakan-character-motion.zip", "mods.ini"})
+        self.assertEqual((stage / "disc-region").read_text(encoding="ascii").strip(), "pal")
         self.assertFalse((stage / "previews/user.png").exists())
 
     def test_package_replaces_the_existing_image_after_success(self):
@@ -91,11 +93,11 @@ class LinuxAppImageTests(unittest.TestCase):
             encoding="utf-8",
         )
         stage = self.root / "AppDir"
-        appimage.stage_appdir(self.generated, stage)
+        appimage.stage_appdir(self.generated, stage, region="usa")
         iso = self.root / "My Drakan.iso"
         iso.touch()
         data = self.root / "data"
-        state = data / "drakanpc/appimage"
+        state = data / "drakanpc/appimage-usa"
 
         def launch(*args):
             return subprocess.check_output(
@@ -114,6 +116,7 @@ class LinuxAppImageTests(unittest.TestCase):
         self.assertEqual(launch("--resume"), [f"{iso.resolve()}|{state / 'mc0'}|--resume"])
         self.assertEqual(config.read_text(), "custom settings")
         self.assertFalse(list(state.glob(".launch.*")))
+        self.assertFalse((data / "drakanpc/appimage").exists())
 
     @unittest.skipUnless(os.name == "posix", "AppRun uses Linux shell tools")
     def test_launcher_without_a_terminal_asks_for_the_iso_with_the_desktop_picker(self):

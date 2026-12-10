@@ -6,14 +6,15 @@ function Test-BuildTextureDirectory([string]$Path) {
     return [bool]$replacement
 }
 
-function Find-BuildTextureDirectory([string]$RepoRoot, [string]$PlayFolder, [string]$ExplicitDirectory) {
+function Find-BuildTextureDirectory([string]$RepoRoot, [string]$PlayFolder, [string]$ExplicitDirectory, [string]$Region = 'pal') {
     if ($ExplicitDirectory -and -not (Test-Path -LiteralPath $ExplicitDirectory -PathType Container)) {
         throw (Get-BuildText 'hd_missing' @($ExplicitDirectory))
     }
+    $suffix = if ($Region -eq 'pal') { '' } else { "-$Region" }
     $candidates = if ($ExplicitDirectory) { $ExplicitDirectory } else {
-        Join-Path $RepoRoot 'local/textures'
+        Join-Path $RepoRoot "local/textures$suffix"
         if ($PlayFolder) { Join-Path $PlayFolder 'textures' }
-        Join-Path $RepoRoot 'dist/DrakanPC/textures'
+        Join-Path $RepoRoot "dist/DrakanPC$suffix/textures"
     }
     foreach ($candidate in $candidates | Select-Object -Unique) {
         if (Test-BuildTextureDirectory $candidate) { return (Resolve-Path -LiteralPath $candidate).Path }

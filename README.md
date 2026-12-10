@@ -81,13 +81,10 @@ A short excerpt from the locally generated 4x HD intro pack. The movie pack itse
 
 ## Supported disc
 
-**PAL release, SCES-500.06**, as a plain `.iso` image. The builder checks the disc and stops on any other version.
-
-**USA release, SCUS-971.28 (experimental, Windows):** builds into `dist/DrakanPC-usa` and plays with keyboard,
-direct mouse look, PC settings and the game's own menus. Settings/pause and mouse sensitivity reloads have harness coverage;
-widescreen, frame-rate options, modern Tab/map screens, quicksave, save pages and subtitles remain unavailable. Saves are region-specific, and a build refuses the
-other release's disc. Details: [USA disc support](docs/guides/install.md#usa-disc-support-experimental) and
-[disc regions](docs/reference/regions.md).
+Use your own **PAL (SCES-500.06)** or **USA (SCUS-971.28)** disc as a plain `.iso` image. The builder checks the
+disc's boot executable and selects its profile automatically. USA support is experimental on Windows, native Linux
+and AppImage. Browser and Android builds require PAL. Saves are region-specific.
+[USA disc support](docs/guides/install.md#usa-disc-support-experimental) · [Feature matrix](docs/reference/regions.md#feature-matrix)
 
 ## Getting started
 
@@ -121,14 +118,14 @@ to install a newer release or switch from the builder ZIP to Setup while keeping
 
 ### Linux
 
-On x86-64 Ubuntu 22.04+ or Debian, clone this repository and run the ISO bootstrap from its root:
+On x86-64 Ubuntu 22.04+ or Debian, run guided setup from the builder folder:
 
 ```sh
-bash scripts/buildtool/Build-Drakan.sh "/path/to/Drakan.iso"
-./dist/DrakanPC-linux/Play-Drakan.sh
+bash scripts/buildtool/Build-Drakan.sh
 ```
 
-The bootstrap installs missing public dependencies and reuses `build/final-game` for incremental rebuilds.
+Choose a PAL or USA ISO. The builder offers HD textures for either disc and Order of the Flame with PAL. Start the
+native build with `dist/DrakanPC-linux/Play-Drakan.sh` for PAL or `dist/DrakanPC-usa-linux/Play-Drakan.sh` for USA.
 See **[Install on Linux](docs/guides/linux.md)** for requirements, controls, saves and troubleshooting.
 
 ### Android preview

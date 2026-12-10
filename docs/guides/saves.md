@@ -6,7 +6,12 @@ Save files are part of your local game data. Back them up before moving to anoth
 
 ## Windows and Linux save locations
 
-On Windows, open the **play folder** shown in the build summary. This is the folder with `drakan.exe`. The default is `dist\DrakanPC` inside the builder folder. If you chose a custom play folder, use that location. Look for `mc0`, `mc1`, and campaign cards such as `mc0_ootf` for Order of the Flame. On Linux, card folders sit beside the deployed executable in `dist/DrakanPC-linux`. Custom launch overrides (`DRAKAN_MEMCARD_DIR`) can change the location.
+On Windows, open the **play folder** shown in the build summary. This is the folder with `drakan.exe`. The default is `dist\DrakanPC` inside the builder folder. If you chose a custom play folder, use that location. Look for `mc0`, `mc1`, and campaign cards such as `mc0_ootf` for Order of the Flame.
+
+On native Linux, the default play folders are `dist/DrakanPC-linux` for PAL and `dist/DrakanPC-usa-linux` for USA.
+AppImage saves are in `drakanpc/appimage` for PAL and `drakanpc/appimage-usa` for USA under `$XDG_DATA_HOME`
+(defaults to `~/.local/share`). Use the matching disc edition when restoring saves. `DRAKAN_MEMCARD_DIR` can override
+the card location.
 
 Windows versions up to v0.1.11 saved into the builder's work folder instead (`build/game/mc0`, `mc1` and `mc0_<campaign>` inside the folder the builder was installed to), while the `mc0` and `mc1` folders next to `drakan.exe` stayed empty. This was the case in every release, not only in v0.1.11. If you want a backup before updating from one of those versions, copy every `mc*` folder in `build/game`. Do not uninstall one of those versions before updating: their uninstaller deletes `build`, and your saves with it. From the next version on the game saves next to `drakan.exe`. The update copies your existing saves there by itself: nothing is deleted, the old folder gets a note named `saves-copied-to-play-folder.txt`, and if a save slot exists in both places the newer one is used and the other one is kept in `save-backups` next to `drakan.exe` (its `README.txt` lists what is there). The game also copies saves that are missing from the play folder on its first start, in case the build could not.
 

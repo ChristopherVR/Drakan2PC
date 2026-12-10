@@ -29,7 +29,7 @@ def write_icon(target: Path) -> None:
     target.write_bytes(png)
 
 
-def stage_appdir(generated: Path, appdir: Path) -> None:
+def stage_appdir(generated: Path, appdir: Path, *, region: str = "pal") -> None:
     appdir.mkdir()
     shutil.copy2(generated / "drakan", appdir / "drakan")
     # Include the renderer library when this build links it.
@@ -56,15 +56,16 @@ def stage_appdir(generated: Path, appdir: Path) -> None:
     launcher = appdir / "AppRun"
     shutil.copyfile(ROOT / "scripts/launchers/AppRun-Drakan.sh", launcher)
     launcher.chmod(0o755)
+    (appdir / "disc-region").write_text(region + "\n", encoding="ascii")
     (appdir / "drakan.desktop").write_text(DESKTOP_ENTRY, encoding="utf-8")
     write_icon(appdir / "drakan.png")
 
 
-def package(generated: Path, output: Path, tool: Path) -> None:
+def package(generated: Path, output: Path, tool: Path, *, region: str = "pal") -> None:
     with tempfile.TemporaryDirectory(prefix=".appimage-", dir=output.parent) as directory:
         scratch = Path(directory)
         appdir = scratch / "DrakanPC.AppDir"
-        stage_appdir(generated, appdir)
+        stage_appdir(generated, appdir, region=region)
         # Use the runtime from the checksum-pinned tool instead of fetching a moving runtime release.
         offset = int(subprocess.check_output([tool, "--appimage-offset"], text=True))
         image = tool.read_bytes()

@@ -95,6 +95,8 @@ The pack is generated **from the disc**, offline, with `analysis/scripts/hd_pack
 The guided builder does this for you: `Build-Drakan.ps1 -HdTextures on` (installer option "Make HD textures after the build") downloads
 the pinned tools once and runs the same `extract` / `modextract` / `upscale` steps into `<play folder>/textures`, including the
 converted Order of the Flame pack when chosen, and prints an estimate first (`BUILDING.md`, "Optional extras"; `scripts/buildtool/extras.py`).
+The Linux builder offers the same generation step for native and AppImage builds. It downloads a pinned Linux
+Real-ESRGAN archive and uses the existing Python environment or pinned Linux wheels. See [HD textures on Linux](../guides/linux.md#hd-textures).
 By hand:
 ```
 python -I analysis\scripts\hd_pack.py extract --iso <disc.iso>  # ISO (or set DRAKAN_ISO) -> build\hdpack\src\<hash>.png + index.json (2962 unique textures, ~15 s)

@@ -30,7 +30,8 @@ python -I analysis/scripts/hd_pack.py upscale
 
 Extraction writes to `build/hdpack`; upscaling writes replacements to `dist/DrakanPC/textures` and can be resumed.
 
-Turn **HD texture replacement** on or off in PC Settings. Rebuilds keep the pack. Linux and browser builds can use it too.
+Turn **HD texture replacement** on or off in PC Settings. Rebuilds keep the pack. See [HD textures on Linux](linux.md#hd-textures)
+for native generation and AppImage setup. Browser builds can use the same pack.
 
 The same build step also fits every upscaled image to its original (colour, grain, soft transparency) and writes material maps (normal, roughness, height) into `textures/materials`. **Material detail** in PC Settings uses them on the Direct3D 11 renderer; the maps are ordinary PNG files named by the same hash as the textures, so other tools can read them too.
 

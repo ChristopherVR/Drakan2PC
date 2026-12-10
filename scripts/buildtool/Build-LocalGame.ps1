@@ -377,8 +377,8 @@ Invoke-Checked $Python $prepare
 $localInput = Get-Content -LiteralPath (Join-Path $WorkDir 'local-input.json') -Raw | ConvertFrom-Json
 $gameRegion = if ($localInput.region) { [string]$localInput.region } else { 'pal' }
 if ($androidBuild -and $gameRegion -ne 'pal') { throw 'The Android build requires a PAL SCES-500.06 ISO.' }
-if (($webBuild -or -not $windowsHost) -and $gameRegion -ne 'pal') {
-    throw 'Linux and browser builds require a PAL SCES-500.06 ISO; the USA release builds on Windows only (docs/reference/regions.md).'
+if ($webBuild -and $gameRegion -ne 'pal') {
+    throw 'The browser build requires a PAL SCES-500.06 ISO (docs/reference/regions.md).'
 }
 $regionProfile = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'regions.json') -Raw | ConvertFrom-Json).regions.$gameRegion
 if (-not $regionProfile) { throw "Unknown disc region '$gameRegion' in $WorkDir/local-input.json" }
@@ -671,7 +671,7 @@ if ($gameRegion -eq 'pal') {
 if (-not $NoDist) {
     # Saves, user settings and hand-staged assets survive the clean; everything else is a build product or stale.
     $keep = 'mc0','mc1','mc0_*','mc1_*','saves','save-backups','save-migrations','mods','textures','previews','movies','subtitles','nr','ngx_data','*.ini','Play*.cmd','Play*.sh','PLAY.txt'
-    $textureSource = Find-BuildTextureDirectory $RepoRoot $DistDirectory $TextureDirectory
+    $textureSource = Find-BuildTextureDirectory $RepoRoot $DistDirectory $TextureDirectory $gameRegion
     if ($textureSource) {
         $relative = [IO.Path]::GetRelativePath($DistDirectory, $textureSource)
         $firstPart = ($relative -split '[/\\]')[0]

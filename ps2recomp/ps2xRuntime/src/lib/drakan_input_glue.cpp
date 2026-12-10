@@ -264,7 +264,6 @@ struct LiveStatus {
 LiveStatus g_liveStatus;
 bool g_live = false;
 bool g_steady = false;
-bool g_skipMemcard = true;
 bool g_wasMenu = true;
 QuickInventoryBridge g_quickInventory;
 QuickSlotDriver g_quickSlots; // QUICK1..QUICK9 keys through the native Quick Inventory bar (input/QuickSlots.h)
@@ -565,17 +564,8 @@ void hookPadRead(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         ret(c, 0);
         return;
     }
-    if (port == 0 && g_skipMemcard && !g_drakanMovieSeen.load()) {
-        // memory card warning screen ("Press X to continue"): tap Cross until the game starts the logo movie
-        const double t = nowS();
-        if (t > 2.0 && t < 120.0 && std::fmod(t, 0.4) < 0.12)
-            s[3] &= static_cast<uint8_t>(~(0x40u));
-        static bool said = false;
-        if (!said && t > 2.0) {
-            said = true;
-            ilog("[input] skipping the memory card warning: tapping Cross until the game starts the logo movie\n");
-        }
-    }
+    if (port == 0)
+        drakan_input_flow::skipMemoryCardWarning(s, g_t0);
     if (port == 0 && g_tapPad) {
         s[2] &= static_cast<uint8_t>(~((g_tapPad >> 8) & 0xff));
         s[3] &= static_cast<uint8_t>(~(g_tapPad & 0xff));
@@ -1825,6 +1815,20 @@ double clockSeconds() {
 } // namespace drakan_menu_screens
 
 #if defined(PS2X_HAVE_DRAKAN_INPUT)
+void drakanInitHostInput(const std::string& ini) {
+#if defined(_WIN32)
+    // The module receives raw input in its own window. The host window is for cursor clipping and hiding.
+    init(nullptr, ini.c_str());
+    module().setCaptureWindow(hostHwnd());
+#elif defined(__EMSCRIPTEN__)
+    drakan_input_web::install();
+    init(drakan_win::handle(), ini.c_str());
+#else
+    drakan_input_glfw::install();
+    init(drakan_win::handle(), ini.c_str());
+#endif
+}
+
 // Both input integrations install the same audited camera hooks.
 void drakanInstallDirectMouse(PS2Runtime& rt) {
     using namespace drakan_region;
@@ -1913,30 +1917,6 @@ void drakanInstallInput(PS2Runtime& rt) {
         g_logEvery = std::atoi(e);
         g_hookLog = 400;
     }
-    {
-        // drakan.ini next to the exe: [general] skip_memcard_warning = 1   (env DRAKAN_SKIP_MEMCARD_WARNING overrides)
-        const std::string cfg = drakan_cfg::exeDir() + "drakan.ini";
-        std::FILE* f = std::fopen(cfg.c_str(), "rb");
-        if (!f) {
-            if (std::FILE* o = std::fopen(cfg.c_str(), "wb")) {
-                std::fputs("; drakan.ini - Drakan port settings\r\n[general]\r\n; auto-dismiss the memory card warning "
-                           "(Press X to continue) at boot; card emulation is untouched\r\nskip_memcard_warning = 1\r\n",
-                           o);
-                std::fclose(o);
-            }
-        } else {
-            char line[256];
-            while (std::fgets(line, sizeof line, f)) {
-                const char* k = std::strstr(line, "skip_memcard_warning");
-                const char* eq = k ? std::strchr(k, '=') : nullptr;
-                if (k && eq && line[0] != ';')
-                    g_skipMemcard = std::atoi(eq + 1) != 0;
-            }
-            std::fclose(f);
-        }
-        if (const char* e = std::getenv("DRAKAN_SKIP_MEMCARD_WARNING"))
-            g_skipMemcard = std::atoi(e) != 0;
-    }
     std::string ini;
     if (const char* e = std::getenv("DRAKAN_INPUT_INI"))
         ini = e;
@@ -1976,20 +1956,7 @@ void drakanInstallInput(PS2Runtime& rt) {
             ilog("[input] live input from '%s' (status block in %s)\n", live, statusPath.c_str());
         }
     } else {
-        // raw input comes from the module's own message-only window; the host (raylib / D3D child) window is only
-        // used for cursor clipping and hiding
-#if defined(_WIN32)
-        init(nullptr, ini.c_str());
-        module().setCaptureWindow(hostHwnd());
-#elif defined(__EMSCRIPTEN__)
-        // The page's DOM events (drakan_input_web)
-        drakan_input_web::install();
-        init(drakan_win::handle(), ini.c_str());
-#else
-        // GLFW: callbacks on the game window (drakan_input_glfw)
-        drakan_input_glfw::install();
-        init(drakan_win::handle(), ini.c_str());
-#endif
+        drakanInitHostInput(ini);
     }
     if (const char* wp = std::getenv("DRAKAN_WINDOW_POS")) // test aid: put the window somewhere nobody else covers it
     {

@@ -9,6 +9,10 @@ PC features read PAL addresses and PAL object layouts and stay disabled for othe
 the source of truth for the player-facing summaries ([install guide](../guides/install.md#usa-disc-support-experimental),
 `README.md`, the installer text). Investigation notes: [initial USA work](../journal/2026-10-29/usa-region.md), [profile migration](../journal/2026-10-30/disc-profiles.md).
 
+Native Linux and AppImage builds accept either ISO. USA builds use the shared host input setup for their profile's
+pad hooks and have separate work, play and AppImage data folders. USA Linux gameplay remains experimental.
+Browser and Android builds require PAL. The Order of the Flame campaign pack targets PAL.
+
 | | PAL | USA |
 | --- | --- | --- |
 | Boot ELF (`SYSTEM.CNF BOOT2`) | `SCES_500.06`, 4,566,488 bytes, `VER=1.04`, `VMODE=PAL` | `SCUS_971.28`, 4,563,544 bytes, `VER=0.10`, `VMODE=NTSC` |
@@ -228,10 +232,11 @@ USA baseline observed on 2026-10-29 (Windows, D3D11), with profile/movie changes
 | Quicksave / quickload, 16 save pages, title Quit | yes | no |
 | Native saving / loading | yes | created and loaded a native USA save in an isolated card |
 | Subtitles | yes | no |
-| Memory-card warning auto-skip | yes | no (press confirm) |
+| Memory-card warning auto-skip | yes | enabled by the profile input hook |
 | Sound | yes | HLE active; stereo-option synchronization enabled; not listened to |
 | HD textures, DLSS, scene enhancements | yes | HD pack staged, not checked; scene hooks no |
-| Linux / browser builds | yes | refused by the builders (`bootstrap_linux.py`, `Build-LocalGame.ps1`) until validated: a Linux USA build stalled at the memory card warning ([#39](https://github.com/ChristopherVR/Drakan2PC/issues/39)) |
+| Native Linux / AppImage builds | yes | experimental, with region-specific input enabled and launch testing still open |
+| Browser builds | yes | PAL ISO required |
 | Wrong-disc guard | yes | ran (USA build + PAL ISO) |
 
 ## Validation

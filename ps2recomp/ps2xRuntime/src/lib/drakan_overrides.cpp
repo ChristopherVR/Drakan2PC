@@ -104,9 +104,6 @@
 #include "ps2_syscalls.h"
 #include "drakan_movie_policy.h"
 #include "drakan_input_flow.h"
-#if defined(PS2X_HAVE_DRAKAN_INPUT) && defined(_WIN32)
-#include "drakan_window.h"
-#endif
 #if defined(PS2X_HAVE_DRAKAN_INPUT) || defined(PS2X_HAVE_PORTABLE_UI)
 #include "input/DrakanInput.h"
 #endif
@@ -121,6 +118,7 @@
 #include <charconv>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <cstdarg>
 #include <cstdio>
@@ -141,6 +139,7 @@ bool drakanOpenAndroidDisc(hle::IsoFs& iso, std::string* error);
 #endif
 
 #if defined(PS2X_HAVE_DRAKAN_INPUT)
+void drakanInitHostInput(const std::string& ini);
 void drakanInstallDirectMouse(PS2Runtime& rt);
 void drakanInputAfterMovement(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
 bool drakanInputGameplay(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
@@ -155,6 +154,27 @@ void drakanInstallPortableCamera(PS2Runtime& runtime);
 
 std::atomic<bool> g_drakanMovieSeen{
     false}; // the memory card warning was dismissed and the logo was requested or bypassed
+
+void drakan_input_flow::skipMemoryCardWarning(uint8_t (&sample)[32],
+                                              std::chrono::steady_clock::time_point inputStarted) {
+    static const bool enabled =
+        drakan_cfg::getBool("general", "skip_memcard_warning", "DRAKAN_SKIP_MEMCARD_WARNING", true);
+    if (!enabled || g_drakanMovieSeen.load())
+        return;
+    const double elapsedSeconds =
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - inputStarted).count();
+    if (elapsedSeconds <= 2.0 || elapsedSeconds >= 120.0)
+        return;
+    if (std::fmod(elapsedSeconds, 0.4) < 0.12)
+        sample[3] &= static_cast<uint8_t>(~0x40u); // Cross, active low
+    static bool logged = false;
+    if (!logged) {
+        logged = true;
+        std::fprintf(stderr,
+                     "[input] skipping the memory card warning: tapping Cross until the game starts the logo movie\n");
+    }
+}
+
 uint32_t g_drakanWrite4[8] = {};
 std::atomic<uint32_t> g_drakanWrite4Next{0};
 
@@ -2135,7 +2155,7 @@ void applyTraceEnv(PS2Runtime& rt) {
     installTraceHooks(rt, addrs, std::make_integer_sequence<int, kMaxTraceFns>{});
 }
 
-#if defined(PS2X_HAVE_DRAKAN_INPUT) && defined(_WIN32)
+#if defined(PS2X_HAVE_DRAKAN_INPUT)
 // Shared SDK input path for profiles without the advanced camera/menu hooks.
 // The audited PadMgr frame boundary owns polling, flow publication and host pause.
 drakan_input::InputModule* g_regionInput = nullptr;
@@ -2212,6 +2232,8 @@ void hookRegionPadRead(uint8_t* rdram, R5900Context* c, PS2Runtime*) {
         returnS32(c, 0);
         return;
     }
+    if (port == 0)
+        drakan_input_flow::skipMemoryCardWarning(s, g_regionInputStart);
     if (port == 0 && g_regionAutoPressMs > 0 && !(g_regionAutoStart && (g_regionSteady || g_regionPlayRun > 0)) &&
         !drakan_settings_host::isOpen()) { // DRAKAN_AUTOPRESS test aid, as the stock pad stub
         const long t =
@@ -2244,12 +2266,11 @@ void installRegionInput(PS2Runtime& runtime) {
                                      error);
         std::fprintf(stderr, "[input] SCRIPTED host input from '%s'\n", script);
     } else {
-        module.init(nullptr, ini);
+        drakanInitHostInput(ini);
     }
     drakanInstallDirectMouse(runtime);
     if constexpr (drakan_region::supports(drakan_region::Feature::DebugMenu))
         drakan_debug_menu::install(runtime);
-    module.setCaptureWindow(drakan_win::handle());
     g_regionInput = &module;
     g_regionInputStart = std::chrono::steady_clock::now();
     if (const char* e = std::getenv("DRAKAN_AUTOPRESS"))
@@ -2415,7 +2436,7 @@ void installEngineModules(PS2Runtime& runtime) {
     // Wide terrain chunk records: before any module wraps one of the functions it swaps (PAL).
     drakan_terrain_chunks::install(runtime);
     applyTraceEnv(runtime); // DRAKAN_TRACE_FN lists addresses of the running executable, any region
-#if defined(PS2X_HAVE_DRAKAN_INPUT) && defined(_WIN32)
+#if defined(PS2X_HAVE_DRAKAN_INPUT)
     if constexpr (supports(Feature::BasicInput))
         installRegionInput(runtime);
 #endif

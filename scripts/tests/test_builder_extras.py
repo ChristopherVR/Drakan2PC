@@ -1148,6 +1148,27 @@ class HdToolsTests(unittest.TestCase):
             )
         self.assertIn("again", str(caught.exception))
 
+    def test_linux_resume_reindexes_the_disc_and_the_installed_campaign(self):
+        work = self.root / "build/hdpack-linux"
+        (work / "src").mkdir(parents=True)
+        (work / "index.json").write_text("{}", encoding="utf-8")
+        run = mock.Mock(return_value=subprocess.CompletedProcess([], 0))
+        with mock.patch.object(extras, "provision_linux_hd_tools", return_value=extras.HdTools(Path("upscaler"), None)):
+            extras.run_hd(
+                self.dir / "game.iso",
+                self.dir / "play",
+                work,
+                [self.dir / "ootf-levels.zip"],
+                "python3",
+                root=self.root,
+                run=run,
+                linux=True,
+            )
+
+        commands = [call.args[0] for call in run.call_args_list]
+        self.assertEqual([command[3] for command in commands], ["extract", "upscale", "modextract", "upscale", "build"])
+        self.assertIn("--force", commands[2])
+
     def test_hd_pack_reads_the_private_site_folder(self):
         text = (ROOT / "analysis/scripts/hd_pack.py").read_text(encoding="utf-8")
         self.assertIn("DRAKAN_PY_SITE", text)
@@ -1172,6 +1193,42 @@ class PolicyTests(unittest.TestCase):
                     self.assertTrue(spec["url"].startswith("https://"))
                     self.assertTrue(spec["url"].endswith(f"-{interpreter}-{interpreter}-{platform}.whl"))
                     self.assertRegex(spec["sha256"], r"^[0-9a-f]{64}$")
+
+    def test_linux_tools_use_the_pinned_native_archive_and_matching_python_wheels(self):
+        lock = extras.load_lock()
+        spec = lock["hd"]["linux"]
+        self.assertRegex(spec["realesrgan"]["sha256"], r"^[0-9a-f]{64}$")
+        files = {"realesrgan-ncnn-vulkan": b"executable"}
+        for name in ("realesrgan-x4plus", "realesrgan-x4plus-anime"):
+            for extension in ("bin", "param"):
+                files[f"models/{name}.{extension}"] = b"model"
+        with tempfile.TemporaryDirectory() as folder:
+            cache = Path(folder)
+            archive = cache / "real-esrgan.zip"
+            with zipfile.ZipFile(archive, "w") as output:
+                for name, content in files.items():
+                    output.writestr(name, content)
+            wheels = cache / "packages.whl"
+            with zipfile.ZipFile(wheels, "w") as output:
+                output.writestr("numpy/__init__.py", "")
+                output.writestr("PIL/__init__.py", "")
+            fetch = mock.Mock(side_effect=lambda spec, cache: archive if spec["url"].endswith(".zip") else wheels)
+            with (
+                mock.patch.object(extras.subprocess, "check_output", return_value="cpython-312\n"),
+                mock.patch.object(
+                    extras, "python_has_modules", side_effect=lambda python, site=None: bool(site and site.exists())
+                ),
+            ):
+                tools = extras.provision_linux_hd_tools(lock, cache, "python3.12", fetch)
+                self.assertEqual(tools, extras.provision_linux_hd_tools(lock, cache, "python3.12", fetch))
+            self.assertEqual(tools.exe.name, "realesrgan-ncnn-vulkan")
+            self.assertTrue((tools.exe.parent / "models/realesrgan-x4plus-anime.param").is_file())
+            self.assertTrue((tools.site / "PIL/__init__.py").is_file())
+            self.assertEqual(fetch.call_count, 3)
+            for name, wheel in spec["cp312_wheels"].items():
+                self.assertIn(f"/{name}-", wheel["url"])
+                self.assertIn("-cp312-cp312-manylinux_", wheel["url"])
+                self.assertRegex(wheel["sha256"], r"^[0-9a-f]{64}$")
 
     def test_wizard_text_matches_the_estimates(self):
         text = ENGLISH_SETUP.read_text(encoding="utf-8")

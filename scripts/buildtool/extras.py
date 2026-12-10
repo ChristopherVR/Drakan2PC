@@ -952,6 +952,39 @@ def hd_tools_ready(root: Path = ROOT, python: str | None = None) -> bool:
     )
 
 
+def provision_linux_hd_tools(lock: dict, cache: Path, python: str, fetch) -> HdTools:
+    spec = lock["hd"]["linux"]
+    folder = cache / "realesrgan-linux"
+    exe = folder / "realesrgan-ncnn-vulkan"
+    models = [
+        folder / "models" / f"{name}.{ext}"
+        for name in ("realesrgan-x4plus", "realesrgan-x4plus-anime")
+        for ext in ("bin", "param")
+    ]
+    if not exe.is_file() or not all(path.is_file() for path in models):
+        safe_extract_zip(fetch(spec["realesrgan"], cache), folder)
+        if not exe.is_file() or not all(path.is_file() for path in models):
+            raise ExtrasError("The Linux Real-ESRGAN archive did not contain the upscaler and its models.")
+    exe.chmod(0o755)
+    if python_has_modules(python):
+        return HdTools(exe, None)
+    # The guided builder switches to its pinned CPython 3.12 when the system interpreter lacks either module.
+    wheel_abi = subprocess.check_output(
+        [python, "-I", "-c", "import sys; print(sys.implementation.cache_tag)"], text=True
+    )
+    if wheel_abi.strip() != "cpython-312":
+        raise ExtrasError(
+            "Use the Linux builder or install NumPy and Pillow for your Python before running extras.py hd."
+        )
+    site = cache / "hd-site-cp312-linux"
+    if not python_has_modules(python, site):
+        for wheel in spec["cp312_wheels"].values():
+            safe_extract_zip(fetch(wheel, cache), site)
+        if not python_has_modules(python, site):
+            raise ExtrasError("The pinned NumPy and Pillow wheels could not be loaded on this Linux system.")
+    return HdTools(exe, site)
+
+
 def provision_hd_tools(root: Path, lock: dict, cache: Path, python: str | None = None, fetch=download) -> HdTools:
     """Real-ESRGAN, numpy and Pillow, each pinned by SHA-256. A Python that already has numpy and Pillow is used as it is."""
     python = python or sys.executable
@@ -995,16 +1028,19 @@ def hd_command(python: str, script: Path, sub: str, *args: str) -> list[str]:
 
 def run_hd(
     iso: Path, play: Path, work: Path, packs: list[Path], python: str | None = None, gpu_index: int | None = None,
-    root: Path = ROOT, fetch=download, run=subprocess.run,
+    root: Path = ROOT, fetch=download, run=subprocess.run, *, linux: bool = False,
 ) -> Path:  # fmt: skip
     """Index the disc's and the packs' textures, then upscale what the play folder's textures folder does not have yet."""
     python = python or sys.executable
     timings = Timings(work.parent / "extras-timings.json")
     textures = play / "textures"
     mark = time.time()
-    tools = provision_hd_tools(
-        root, load_lock(root / "scripts/buildtool/kit/installer.lock.json"), work.parent / "extras-cache", python, fetch
-    )
+    lock = load_lock(root / "scripts/buildtool/kit/installer.lock.json")
+    cache = work.parent / "extras-cache"
+    if linux:
+        tools = provision_linux_hd_tools(lock, cache, python, fetch)
+    else:
+        tools = provision_hd_tools(root, lock, cache, python, fetch)
     timings.record("hd-tools", time.time() - mark)
     env = dict(os.environ)
     if tools.site:
@@ -1026,7 +1062,8 @@ def run_hd(
             )
 
     mark = time.time()
-    if not (work / "index.json").is_file() or not (work / "src").is_dir():
+    # Reindex on Linux so a changed disc or removed campaign cannot carry old entries into a new build.
+    if linux or not (work / "index.json").is_file() or not (work / "src").is_dir():
         print("Decoding every Drakan 2 texture (about 15 s)", flush=True)
         if hd_run("extract", "--iso", str(iso), "--work", str(work)):
             raise ExtrasError("Decoding the disc's textures failed.")
@@ -1038,7 +1075,10 @@ def run_hd(
         mark = time.time()
         for pack in packs:
             print(f"Indexing the textures of {pack.name}", flush=True)
-            if hd_run("modextract", "--zip", str(pack), "--work", str(work)):
+            options = ["--zip", str(pack), "--work", str(work)]
+            if linux:
+                options.append("--force")
+            if hd_run("modextract", *options):
                 raise ExtrasError(f"Indexing the textures of {pack.name} failed.")
         timings.record("hd-index", timings.load().get("hd-index", 0) + time.time() - mark)
         mark = time.time()
@@ -1152,7 +1192,14 @@ def cmd_hd(args) -> int:
         print(f"Pack not found: {missing[0]}", file=sys.stderr)
         return 1
     try:
-        textures = run_hd(Path(args.iso), Path(args.play), Path(args.work), packs, gpu_index=args.gpu_index)
+        textures = run_hd(
+            Path(args.iso),
+            Path(args.play),
+            Path(args.work),
+            packs,
+            gpu_index=args.gpu_index,
+            linux=sys.platform == "linux",
+        )
     except ExtrasError as error:
         print(f"HD textures were not finished: {error}", file=sys.stderr)
         return 1

@@ -601,12 +601,14 @@ assets `DrakanEditor-Setup.exe`, `DrakanEditor-Portable.zip`, `DrakanSaveEditor-
 
 ## Linux and browser ISO builds
 
-The Linux bootstrap accepts the same verified PAL ISO as Windows. It installs missing public
+The native Linux and AppImage builds accept verified PAL (SCES-500.06) and experimental USA (SCUS-971.28) ISOs.
+Browser and Android builds require PAL. The Linux bootstrap installs missing public
 Debian/Ubuntu build dependencies, downloads checksum-pinned Python, PowerShell and Node.js when needed, and calls
 `Build-LocalGame.ps1`. No ELF, VU image, BIOS or separately extracted game assets are required.
 The current native target is **x86-64 Linux**; Ubuntu 22.04 or newer is the local validation environment.
 An initial build requires network access, several GB of disk space and substantial compilation time.
-The bootstrap reuses `build/final-game` automatically on subsequent runs.
+The bootstrap reuses `build/final-game` for PAL and `build/final-game-usa` for USA on subsequent runs.
+Omit the ISO argument to use interactive setup, or pass the ISO and `--non-interactive` for unattended builds.
 
 ```sh
 bash scripts/buildtool/Build-Drakan.sh "/path/to/Drakan.iso"
@@ -619,8 +621,10 @@ bash scripts/buildtool/Build-Drakan.sh "/path/to/Drakan.iso" --web
 ./dist/DrakanPC-web/Play-Browser.sh
 ```
 
-The AppImage keeps its saves, settings and mods under `$XDG_DATA_HOME/drakanpc/appimage`
-or `~/.local/share/drakanpc/appimage`. It uses your external ISO and the native Linux
+The commands above show the PAL paths. USA deploys to `dist/DrakanPC-usa-linux` and packages
+`build/final-game-usa/DrakanPC-usa-x86_64.AppImage`. AppImage saves, settings and mods live under
+`$XDG_DATA_HOME/drakanpc/appimage` for PAL and `$XDG_DATA_HOME/drakanpc/appimage-usa` for USA.
+The default for `$XDG_DATA_HOME` is `~/.local/share`. The AppImage uses your matching external ISO and the native Linux
 build's host libraries. The command produces the image directly from the build output.
 If FUSE is unavailable, place `--appimage-extract-and-run` before the ISO argument when
 launching the image.

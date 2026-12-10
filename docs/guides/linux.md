@@ -1,14 +1,16 @@
 # Install on Linux
 
-Build and play the native Linux version from your own PAL disc image. Use `DrakanPC-Builder.zip` or a Git checkout and run the Linux bootstrap directly in your terminal. The bootstrap uses native Linux tools and requires no Wine. `DrakanPC-Setup.exe` is the Windows installer and invokes the Windows build toolchain.
+Build and play the native Linux version from your own PAL or USA disc image. Use `DrakanPC-Builder.zip` or a Git checkout and run the Linux bootstrap directly in your terminal. The bootstrap uses native Linux tools and requires no Wine. `DrakanPC-Setup.exe` is the Windows installer and invokes the Windows build toolchain.
 
-The Linux builder produces a local x86-64 play folder at `dist/DrakanPC-linux`. The release builder ZIP can also package your local build as an AppImage. The [Android preview](android.md) uses a separate ARM64 build from the same builder kit.
+The Linux builder produces an x86-64 play folder at `dist/DrakanPC-linux` for PAL or `dist/DrakanPC-usa-linux` for USA. The release builder ZIP can also package your local build as an AppImage. The [Android preview](android.md) uses a separate ARM64 build from the same builder kit.
 
 ![Rynn in Surdana in the native Linux player](https://github.com/ChristopherVR/Drakan2PC/releases/download/site-media-20261028/linux-gameplay.jpg)
 
 ## Before you start
 
-You need your own **PAL SCES-500.06** release as a plain `.iso`. The USA release (SCUS-971.28) is an experimental Windows-only build for now: see [USA disc support](install.md#usa-disc-support-experimental). The Linux builder checks the disc and stops before compiling if it is the USA release.
+Use your own **PAL (SCES-500.06)** or **USA (SCUS-971.28)** release as a plain `.iso` file. The builder detects the
+edition and verifies the boot executable. USA support is experimental. Use PAL for the Order of the Flame campaign,
+browser builds and Android. See [Disc regions](../reference/regions.md).
 
 ### Build specs (one time)
 
@@ -59,18 +61,33 @@ If you already have a checkout, use it instead of cloning a second copy. Keep th
 
 ## Build from your ISO
 
-Run this from the repository root, replacing the path with your own disc image:
+Run this from the builder folder to start guided setup:
 
 ```sh
-bash scripts/buildtool/Build-Drakan.sh "/path/to/Drakan.iso"
+bash scripts/buildtool/Build-Drakan.sh
 ```
+
+The builder asks for your ISO and whether to **generate HD textures**. With PAL it also asks for an optional
+**Order of the Flame** source. Press Enter to skip either extra. Supplying an option skips its question. For example,
+this selects both extras with a PAL ISO:
+
+```sh
+bash scripts/buildtool/Build-Drakan.sh "/path/to/Drakan.iso" \
+  --ootf-source "/path/to/Order of the Flame" --hd-textures on
+```
+
+For unattended builds, supply the ISO and pass `--non-interactive`. Unspecified extras are skipped when input is redirected.
+You can also answer individual questions on the command line with `--ootf-source none`, `--hd-textures auto` to reuse
+available textures, or `--texture-dir "/path/to/textures"` to select a specific pack.
 
 The bootstrap checks for the compiler, CMake, Ninja, Python, PowerShell, Node.js and runtime dependencies. On Debian/Ubuntu it installs missing public packages through `apt-get`, including the audio, graphics and FFmpeg development libraries. It downloads checksum-pinned Python, PowerShell and Node.js tools when required.
 
 When run from a release ZIP, the builder checks its own version against GitHub and shows the release page if a newer
 builder is available. The local build continues.
 
-It validates the disc, prepares the generated game code, compiles the Linux runtime and stages the playable installation at `dist/DrakanPC-linux`. The default work directory is `build/final-game`. Allow substantial time for the first compilation and leave the terminal open until it finishes.
+It validates the disc, prepares the generated game code, compiles the Linux runtime and stages the playable installation.
+The default work directory is `build/final-game` for PAL or `build/final-game-usa` for USA. Allow substantial time for the
+first compilation and leave the terminal open until it finishes.
 
 The default is two build jobs. If memory is tight, or to leave the PC free for other work, use one:
 
@@ -86,9 +103,11 @@ Do not run simultaneous target builds against the same work directory.
 ./dist/DrakanPC-linux/Play-Drakan.sh
 ```
 
+For USA, run `./dist/DrakanPC-usa-linux/Play-Drakan.sh` with the USA ISO still available.
+
 Launch from the deployed folder through this script rather than a bare executable in the build tree. Modern title, pause, save/load and PC Settings screens have a portable rendering path; full Windows inventory/map overlay parity remains unfinished.
 
-A first launch from a fresh card goes straight to the title screen. If the game stops at a memory card screen that asks you to press X, it was built from a USA disc; rebuild from the PAL release.
+If you see the memory card screen, press Enter on the keyboard or Cross on the controller to continue.
 
 The portable controls include WASD movement, mouse look, Shift to walk, Space to jump, E to use, Q for Quick Inventory, Tab for inventory and arrows for menus. F10 releases mouse capture. Use the in-game controls and key prompts for the current portable mapping; some bindings differ from Windows.
 
@@ -110,23 +129,92 @@ Use a checkout with `--appimage` support or a builder ZIP that includes it. On x
 add `--appimage` to the same build command and pass your ISO on the first launch.
 
 ```sh
-bash scripts/buildtool/Build-Drakan.sh "/path/to/Drakan.iso" --appimage
+bash scripts/buildtool/Build-Drakan.sh --appimage
 ./build/final-game/DrakanPC-x86_64.AppImage "/path/to/Drakan.iso"
 ```
+
+The AppImage build asks the same setup questions. It stores optional packs in the AppImage data folder so they are
+available when you replace the image. `--texture-dir` points the AppImage at an existing external pack.
 
 When you open the image from a file manager without a remembered ISO, it asks for the disc with the desktop's
 file picker (`zenity` or `kdialog`). Without either it needs a terminal for the first launch.
 
-The AppImage still needs the external PAL ISO and the host libraries used for the native build.
-The build writes the image under `build/final-game` and leaves the loose Linux play folder alone.
+The AppImage needs the matching external ISO and the host libraries used for the native build. The example above
+uses the PAL output. For USA, run `./build/final-game-usa/DrakanPC-usa-x86_64.AppImage "/path/to/USA.iso"`.
 If FUSE is unavailable, run the image with `--appimage-extract-and-run` before the ISO path.
 The launcher remembers that path for subsequent launches. Pass a new path if you move the ISO.
 
-Saves, settings, `drakan.log` and mods live under `$XDG_DATA_HOME/drakanpc/appimage`, or
-`~/.local/share/drakanpc/appimage` when `XDG_DATA_HOME` is unset. Use that directory's `mods`
-folder for additional packs and put a `gamecontrollerdb.txt` there for extra controller mappings. For an optional HD texture pack, set `texture_dir` in the AppImage's
-`drakan.ini` to the absolute path of the external texture folder.
+Saves, settings, `drakan.log` and mods live under `$XDG_DATA_HOME/drakanpc/appimage` for PAL and
+`$XDG_DATA_HOME/drakanpc/appimage-usa` for USA. The default for `XDG_DATA_HOME` is `~/.local/share`. Put `gamecontrollerdb.txt` there for extra controller
+mappings. The same data folder is used to configure [HD textures](#hd-textures) and install
+[Order of the Flame](#order-of-the-flame).
 To update, rerun the build command with `--appimage`. Replacing the image keeps these files.
+
+## HD textures
+
+Select HD texture generation when prompted or pass `--hd-textures on`. The builder downloads the upscaler and any
+missing Python dependencies, then generates the pack from the selected ISO. It also upscales the installed Order of the
+Flame campaign when present. Generation needs a Vulkan-capable GPU and can be resumed by running the builder again
+with HD generation selected. You can also reuse the `textures` folder from a Windows build of the same disc edition.
+
+To generate a pack separately, use Python 3.11 or newer with NumPy and Pillow, and unpack the Linux
+`realesrgan-ncnn-vulkan` release with its `models` directory beside the executable. Run these commands from the builder folder:
+
+```sh
+python3 -I analysis/scripts/hd_pack.py extract --iso "/path/to/Drakan.iso"
+python3 -I analysis/scripts/hd_pack.py upscale --exe "/path/to/realesrgan-ncnn-vulkan" --out "$PWD/local/textures"
+```
+
+To use a pack in an existing installation, close the game and edit `drakan.ini` in your native play folder
+(`dist/DrakanPC-linux` by default) or in the AppImage data folder. Set these keys in the existing `[video]` section:
+
+```ini
+[video]
+texture_dir = /absolute/path/to/textures
+hd_textures = 1
+```
+
+Point `texture_dir` to the folder that directly contains the pack's images. The setting is **HD texture replacement**
+in PC Settings. If you are already rebuilding the native version, you can also pass `--texture-dir "/path/to/textures"`
+to `Build-Drakan.sh`. This stages the pack in the play folder so the default `texture_dir = textures` will find it.
+
+## Order of the Flame
+
+You can play the original PC game's campaign in the same launcher. Use your own **Drakan: Order of the Flame** install
+folder (the one containing `Dragon.rrc`) and your **The Ancients' Gates** PAL ISO to create a local campaign pack.
+Enter the source when prompted or pass `--ootf-source "/path/to/Order of the Flame"`. The builder converts the campaign,
+installs the ZIP and enables it. For a manual install without rebuilding, set `play_dir` from the builder folder:
+
+```sh
+# Native Linux (use your actual path if you built with --play-dir)
+play_dir="$PWD/dist/DrakanPC-linux"
+```
+
+```sh
+# AppImage
+play_dir="${XDG_DATA_HOME:-$HOME/.local/share}/drakanpc/appimage"
+```
+
+Run the converter with Python 3.11 or newer and Node.js 24. If the Linux builder downloaded Node.js, pass `--node`
+with the path to its `bin/node` under `build/tools`. Supported disc images and archives are listed in
+[Optional extras](../../BUILDING.md#optional-extras-order-of-the-flame-and-hd-textures).
+
+```sh
+python3 scripts/buildtool/extras.py ootf --iso "/path/to/Drakan.iso" \
+  --source "/path/to/Order of the Flame" --play "$play_dir"
+```
+
+With the game closed, install and enable the generated pack. If you already converted your copy on Windows, use the
+path to that build's `mods/ootf-levels.zip` as `--source` instead.
+
+```sh
+python3 scripts/buildtool/install_private_mods.py --source build/ootf/mods/ootf-levels.zip \
+  --target "$play_dir/mods" --activate ootf-levels
+```
+
+Launch the game and choose **Switch Campaigns → Drakan: Order of the Flame**. Both campaigns stay selectable and keep
+separate saves. The base HD pack covers The Ancients' Gates. Instructions for generating replacements for
+Order of the Flame are in [Converted levels](../reference/hd-textures.md#converted-order-of-the-flame-levels).
 
 ## Rebuild and keep your saves
 
@@ -149,15 +237,9 @@ folder, which later updates can reuse. The current game stays available if the r
 carry over when the replacement is ready. The build log is next to the play folder, at `dist/DrakanPC-linux.update.log`
 with the default layout.
 
-To use an existing optional texture pack, supply its location:
-
-```sh
-bash scripts/buildtool/Build-Drakan.sh "/path/to/Drakan.iso" --texture-dir "/path/to/textures"
-```
-
 ## Build the browser version on Linux
 
-The same bootstrap can prepare WebAssembly instead:
+The same bootstrap can prepare WebAssembly from a PAL ISO:
 
 ```sh
 bash scripts/buildtool/Build-Drakan.sh "/path/to/Drakan.iso" --web
@@ -171,8 +253,8 @@ Keep the local server running during play. Follow [Play in your browser](browser
 - **`ERR_MODULE_NOT_FOUND` for `editor/packages/formats`:** older builders did not fetch the formats sources for a
   GitHub **Source code** download or a checkout made without `--recursive`. Use the builder ZIP, or run
   `git submodule update --init` in a checkout.
-- **Stuck at "press X" on the memory card screen:** the build came from a USA disc, which Linux does not support. Rebuild
-  from the PAL release in a new work directory.
+- **Stuck at "press X" on the memory card screen:** rebuild with the current Linux builder. If Enter or Cross still
+  fails on a USA build, include the disc edition and `drakan.log` in your report.
 - **Controller does nothing:** check `drakan.log` for a controller line without a mapping and add a
   `gamecontrollerdb.txt` as described under [Controllers](#controllers).
 - **Unsupported architecture:** the bootstrap currently requires x86-64; ARM devices need a separate porting effort.
