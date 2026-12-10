@@ -440,7 +440,8 @@ void MapScreen::draw(const Snapshot& s, DrawList& d) const {
     const float x = pd.x + 32, w = pd.w - 64;
     p.crest(d, p.map(pd).cx(), p.map(pd).y, 30);
     p.label(d, {x, pd.y + 22, w, 28}, menuTextOrSelf("Location"), th.brass);
-    p.text(d, {x, pd.y + 50, w, 56}, location_.empty() ? std::string("Map") : location_, FontRole::Title, th.heading);
+    p.text(d, {x, pd.y + 50, w, 56}, location_.empty() ? menuTextOrSelf("Map") : location_, FontRole::Title,
+           th.heading);
     p.rule(d, x, pd.y + 128, w);
 
     // The current objective: what to do next, in its own card above the list.

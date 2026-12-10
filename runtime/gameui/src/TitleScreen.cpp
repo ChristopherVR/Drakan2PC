@@ -83,7 +83,7 @@ std::string rowDescription(TitleRow r, bool enabled, const TitleState& st) {
             if (st.continueQuick) // the quicksave (F5) is newer than every manual save: say so (issue 10)
                 s = menuText("Quicksave");
             if (!st.continueLocation.empty())
-                s += ": " + st.continueLocation;
+                s += ": " + menuTextOrSelf(st.continueLocation);
             const std::string d = formatSaveDate(st.continueTime, st.dateOrder);
             if (!d.empty())
                 s += ", " + d + " " + formatSaveTime(st.continueTime, st.clock24);
@@ -1150,8 +1150,9 @@ void TitleScreen::draw(const TitleState& st, DrawList& d) const {
 
     if (loading_) {
         p.confirmCard(d, design::title::cardPanel(), menuText("Loading..."),
-                      st.continueLocation.empty() ? std::string(menuText("Continuing your last game."))
-                                                  : menuFormat("Continuing at {0}.", {st.continueLocation}));
+                      st.continueLocation.empty()
+                          ? std::string(menuText("Continuing your last game."))
+                          : menuFormat("Continuing at {0}.", {menuTextOrSelf(st.continueLocation)}));
         return;
     }
     const bool card = isCard(page_);
@@ -1173,7 +1174,7 @@ void TitleScreen::draw(const TitleState& st, DrawList& d) const {
                 if (!st.continueLocation.empty())
                     saveDetail += ": ";
             }
-            saveDetail += st.continueLocation;
+            saveDetail += menuTextOrSelf(st.continueLocation);
         }
         p.button(d, rd, titleRowLabel(r), foc, hov, en, TextAlign::Center, saveDetail);
         if (foc)
