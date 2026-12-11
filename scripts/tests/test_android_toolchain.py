@@ -17,6 +17,29 @@ import build_android
 
 
 class AndroidBuildProfileTests(unittest.TestCase):
+    def test_x86_64_uses_its_own_cache_library_and_package(self):
+        with tempfile.TemporaryDirectory() as temp:
+            work = Path(temp).resolve()
+            iso = work / "game.iso"
+            iso.touch()
+            with (
+                patch.object(
+                    sys, "argv", ["build_android.py", "--work-dir", str(work), "--iso", str(iso), "--abi", "x86_64"]
+                ),
+                patch.object(build_android, "read_verified_boot", return_value=("usa", {}, b"")),
+                patch.object(build_android, "prepared_region", return_value=("usa", {})),
+                patch.object(build_android, "resolve_toolchain", return_value=(work, work)),
+                patch.object(build_android, "run") as run,
+                patch.object(build_android, "compile_launcher"),
+                patch.object(build_android, "package") as package,
+            ):
+                build_android.main()
+            configure = run.call_args_list[0].args
+            self.assertIn("-DANDROID_ABI=x86_64", configure)
+            self.assertIn(work / "runtime-build-android-x86_64", configure)
+            self.assertIn(f"-DPS2X_OUTPUT_DIR={work / 'bin-android-x86_64'}", configure)
+            self.assertEqual(package.call_args.args[-1], "x86_64")
+
     def test_cmake_and_packaging_use_the_verified_disc_profile(self):
         with tempfile.TemporaryDirectory() as temp:
             work = Path(temp).resolve()
@@ -38,6 +61,7 @@ class AndroidBuildProfileTests(unittest.TestCase):
                 self.assertIn(f"-DDRAKAN_GAME_REGION={region}", run.call_args_list[0].args)
                 self.assertEqual(launcher.call_args.args[3], region)
                 self.assertEqual(package.call_args.args[4], iso)
+                self.assertEqual(package.call_args.args[-1], "arm64-v8a")
 
 
 class AndroidToolchainTests(unittest.TestCase):

@@ -9,7 +9,7 @@
     <div class="flow-picker" role="group" aria-label="Where do you want to play?">
       <button type="button" class="flow-platform" data-platform="windows" aria-pressed="false"><strong>Windows</strong><span>Installer, native player</span></button>
       <button type="button" class="flow-platform" data-platform="linux" aria-pressed="false"><strong>Linux</strong><span>Ubuntu or Debian, native player</span></button>
-      <button type="button" class="flow-platform" data-platform="android" aria-pressed="false"><strong>Android</strong><span>ARM64 preview</span></button>
+      <button type="button" class="flow-platform" data-platform="android" aria-pressed="false"><strong>Android</strong><span>ARM64 or x86-64</span></button>
       <button type="button" class="flow-platform" data-platform="browser" aria-pressed="false"><strong>Browser</strong><span>Chrome or Edge, local files</span></button>
     </div>
 
@@ -22,11 +22,12 @@
       <li class="flow-step"><h2>Check your disc</h2>
         <p>You need your own <strong>PAL SCES-500.06</strong> or <strong>USA SCUS-971.28</strong> (English only) disc image as a plain <code>.iso</code>. The builder checks it and stops if it does not match. Keep the file in a stable folder, because the game keeps reading it while you play.</p></li>
       <li class="flow-step"><h2>Check your PC</h2>
-        <p><strong>To build</strong> (once): Windows 10 or 11 (64-bit), at least 16 GB of memory (24 GB recommended), about 10 GB of free disk space and an internet connection for the first tool downloads. The installer lets you choose how many CPU cores the build uses.</p>
+        <p><strong>To build</strong> (once): Windows 10 or 11 (64-bit), at least 8 GB of memory (16 GB recommended), about 10 GB of free disk space and an internet connection for the first tool downloads. The installer lets you choose how many CPU cores the build uses.</p>
         <p><strong>To play</strong>: 8 GB of memory, a 4-core CPU and a GPU with Vulkan or Direct3D 12 drivers (older Direct3D 11 cards can switch to the Direct3D 11 renderer).</p></li>
       <li class="flow-step"><h2>Download and run the installer</h2>
         <!-- media:art-installer -->
-        <p>Download <strong>DrakanPC-Setup.exe</strong> from the <a href="https://github.com/ChristopherVR/Drakan2PC/releases/latest">latest release</a>, run it, then choose an install folder and your ISO. Leave <strong>Build the game now</strong> ticked. Optional components such as NVIDIA DLSS and the browser version are listed on the same screen.</p></li>
+        <p>Download <a href="https://github.com/chrisvjrooyen/Drakan2PC/releases/latest/download/DrakanPC-Setup.exe">DrakanPC-Setup.exe</a> from the <a href="https://github.com/chrisvjrooyen/Drakan2PC/releases/latest">latest release</a>, run it, then choose an install folder and your ISO. Leave <strong>Build the game now</strong> ticked. Setup runs the build for you. To start it from PowerShell in your Downloads folder, run</p>
+        <pre><code>.\DrakanPC-Setup.exe</code></pre></li>
       <li class="flow-step"><h2>Wait for the build</h2>
         <!-- media:art-build -->
         <p>Leave the build window open until it says it has finished. Some large steps print nothing for about ten minutes. Windows may ask permission to install Microsoft's C++ Build Tools.</p></li>
@@ -41,27 +42,40 @@
         <p>You need your own <strong>PAL SCES-500.06</strong> or <strong>USA SCUS-971.28</strong> (English only) disc image as a plain <code>.iso</code>. Keep it somewhere permanent: the game reads it during play.</p></li>
       <li class="flow-step"><h2>Check your system</h2>
         <p><strong>To build</strong>: x86-64 Ubuntu or Debian with build tools, 16 GB of memory or more and about 10 GB of free disk space. <strong>To play</strong>: 8 GB of memory and a GPU with Vulkan drivers. The Linux guide lists the exact packages.</p></li>
-      <li class="flow-step"><h2>Get the source</h2>
+      <li class="flow-step"><h2>Download the builder</h2>
         <!-- media:art-terminal -->
-        <p>Clone the repository from GitHub and install the packages named in the guide. Everything runs from a terminal in the project folder.</p></li>
+        <p>Save <a href="https://github.com/chrisvjrooyen/Drakan2PC/releases/latest/download/DrakanPC-Builder.zip">DrakanPC-Builder.zip</a> in Downloads. Open a terminal there and extract it.</p>
+        <pre><code>unzip DrakanPC-Builder.zip
+cd DrakanPC-Builder</code></pre></li>
       <li class="flow-step"><h2>Build from your ISO</h2>
         <!-- media:art-build -->
-        <p>Run the Linux build script with the path to your ISO. The first build takes one to two hours; later rebuilds are much faster and keep your saves.</p></li>
+        <p>Run this command in the folder containing <code>scripts</code>. Enter the ISO path when prompted and follow the dependency prompts.</p>
+        <pre><code>bash scripts/buildtool/Build-Drakan.sh</code></pre></li>
       <li class="flow-step"><h2>Play</h2>
         <!-- media:linux-gameplay -->
-        <p>Start the player from <code>dist/DrakanPC-linux</code>. Press <kbd>F1</kbd> for PC Settings.</p>
+        <p>Run the command for your disc in the same terminal. Press <kbd>F1</kbd> for PC Settings.</p>
+        <p>PAL</p><pre><code>./dist/DrakanPC-linux/Play-Drakan.sh</code></pre>
+        <p>USA</p><pre><code>./dist/DrakanPC-usa-linux/Play-Drakan.sh</code></pre>
         <p><a class="button" href="guides/linux.html">Read the full Linux guide</a> <a class="button-quiet" href="guides/controls.html">Learn the controls</a></p></li>
     </ol>
 
     <ol class="flow-steps" data-platform="android" aria-label="Android install steps">
       <li class="flow-step"><h2>Check your disc and device</h2>
-        <p><strong>Android is in preview. You may encounter issues while playing.</strong> Use your own <strong>PAL SCES-500.06</strong> ISO and an ARM64 phone or tablet with Android 8 or later and a Vulkan GPU.</p></li>
-      <li class="flow-step"><h2>Set up the builder on your PC</h2>
-        <p>On an x86-64 Windows or Linux PC, extract <strong>DrakanPC-Builder.zip</strong> from a release that lists Android support, or use a source checkout. Follow the <a href="guides/android.html#set-up-the-builder">Android SDK setup steps</a>.</p></li>
-      <li class="flow-step"><h2>Build and install the APK</h2>
-        <p>Run <code>Build-LocalGame.ps1</code> with your PAL ISO and <code>-TargetPlatform android</code>. Install <code>DrakanPC-arm64.apk</code> on your device. <a href="guides/android.html#build-and-install-the-apk">Build and install commands</a></p></li>
-      <li class="flow-step"><h2>Open the app and play</h2>
-        <p>The private APK contains your disc image. Open <strong>Drakan PC (Preview)</strong> to start the game with touch controls or a controller.</p>
+        <p>Use your own <strong>PAL SCES-500.06</strong> or <strong>USA SCUS-971.28</strong> (English only) ISO. You need Android 8 or later, Vulkan and a 64-bit ARM or x86 device.</p>
+        <p>Most phones use ARM64. To check with USB debugging enabled and Android platform tools installed, run</p>
+        <pre><code>adb shell getprop ro.product.cpu.abilist</code></pre></li>
+      <li class="flow-step"><h2>Download the builder</h2>
+        <!-- media:art-installer -->
+        <p>For ARM64 on Windows, run <a href="https://github.com/chrisvjrooyen/Drakan2PC/releases/latest/download/DrakanPC-Setup.exe">DrakanPC-Setup.exe</a>. Select your ISO and <strong>Also build a private Android APK</strong>. Setup builds Windows first. Skip to installation when it prints the APK path.</p>
+        <p>For either architecture on Windows or Linux, extract <a href="https://github.com/chrisvjrooyen/Drakan2PC/releases/latest/download/DrakanPC-Builder.zip">DrakanPC-Builder.zip</a>. Open a terminal in the folder containing <code>scripts</code>. Install PowerShell 7 and Python 3.11 or later.</p></li>
+      <li class="flow-step"><h2>Build your APK</h2>
+        <p>Replace the ISO path with yours. Change <code>arm64-v8a</code> to <code>x86_64</code> for an x86-64 device. Review the Android SDK licence prompts.</p>
+        <pre><code>pwsh -File scripts/buildtool/Build-LocalGame.ps1 -IsoPath "/path/to/Drakan.iso" -TargetPlatform android -AndroidAbi arm64-v8a -WorkDir build/final-game -Jobs 4</code></pre></li>
+      <li class="flow-step"><h2>Install and play</h2>
+        <p>Copy the APK to your device and tap it to install, or use USB debugging and the matching command below. For Windows Setup use the path printed by the installer.</p>
+        <pre><code>adb install -r build/final-game/DrakanPC-arm64.apk</code></pre>
+        <pre><code>adb install -r build/final-game/DrakanPC-x86_64.apk</code></pre>
+        <p>Open <strong>Drakan PC</strong>. Keep the APK private because it contains your ISO.</p>
         <p><a class="button" href="guides/android.html">Read the full Android guide</a></p></li>
     </ol>
 
@@ -73,10 +87,12 @@
         <p>You need your own <strong>PAL SCES-500.06</strong> or <strong>USA SCUS-971.28</strong> (English only) disc image as a plain <code>.iso</code>.</p></li>
       <li class="flow-step"><h2>Create the browser build</h2>
         <!-- media:art-build -->
-        <p>The browser build is made locally, on Windows with WSL or on Linux, from the same disc. The browser guide walks through it.</p></li>
+        <p>On Windows, run <a href="https://github.com/chrisvjrooyen/Drakan2PC/releases/latest/download/DrakanPC-Setup.exe">DrakanPC-Setup.exe</a> with Ubuntu in WSL installed. Select <strong>Browser version</strong> and your ISO.</p>
+        <p>On Ubuntu or Debian, extract <a href="https://github.com/chrisvjrooyen/Drakan2PC/releases/latest/download/DrakanPC-Builder.zip">DrakanPC-Builder.zip</a>. In the folder containing <code>scripts</code>, substitute your ISO path and run</p>
+        <pre><code>bash scripts/buildtool/Build-Drakan.sh "/path/to/Drakan.iso" --web</code></pre></li>
       <li class="flow-step"><h2>Open your local files</h2>
-        <!-- media:art-folder -->
-        <p>Open the browser player and choose your build folder and ISO when asked. Keep using the same browser profile: saves live in that profile's storage.</p></li>
+        <!-- media:browser-launcher -->
+        <p>Open the <a href="browser.html">browser player</a>. Select <code>dist/DrakanPC-web</code> for PAL or <code>dist/DrakanPC-usa-web</code> for USA, then choose the same ISO. Keep using the same browser profile: saves live in that profile's storage.</p></li>
       <li class="flow-step"><h2>Play</h2>
         <!-- media:browser-gameplay -->
         <p><a class="button" href="browser.html">Open the browser player</a> <a class="button-quiet" href="guides/browser.html">Read the browser guide</a></p></li>

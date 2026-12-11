@@ -40,7 +40,7 @@ host replaced ([webgpu-linux.md](../journal/2026-10-29/webgpu-linux.md)). The no
 raylib UI on Linux describe the previous path. Since phase 5 the browser runs it too
 ([webgpu-browser.md](../journal/2026-10-29/webgpu-browser.md)).
 
-The Android ARM64 preview uses the same GS bridge and WebGPU renderer with the Vulkan backend. The native window host
+Android on ARM64 and x86-64 uses the same GS bridge and WebGPU renderer with the Vulkan backend. The native window host
 (`drakan_window_android.cpp`) swaps the Android surface on background and return while keeping the GPU device
 and guest state. It feeds physical gamepad input and the touch overlay through the portable input and menu code.
 The private APK stores the supplied ISO uncompressed so the runtime can seek inside the asset by file descriptor.

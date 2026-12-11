@@ -270,6 +270,8 @@ int main() {
         Feature::PeerSessions,
         Feature::CampaignCoop,
         Feature::Arena,
+        Feature::FoliageWind,
+        Feature::OotfEncounters,
     });
     if (std::strcmp(build().id, "pal") == 0) {
         expectedFeatures[static_cast<unsigned>(Feature::AdvancedInput)] = true;

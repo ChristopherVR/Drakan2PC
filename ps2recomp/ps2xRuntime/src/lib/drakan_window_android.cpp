@@ -29,6 +29,10 @@ int32_t g_controller = -1;
 
 void command(android_app* app, int32_t cmd) {
     switch (cmd) {
+        case APP_CMD_WINDOW_RESIZED:
+            if (!g_window || app->window != g_window)
+                break;
+            [[fallthrough]];
         case APP_CMD_INIT_WINDOW:
             g_window = app->window;
             if (g_surfaceChanged && g_window &&
@@ -171,7 +175,7 @@ bool create(const char*, int, int) {
 
 void pump() {
     pollEvent(minimized() ? 30 : 0);
-    while (pollEvent(0)) {
+    for (int remaining = 63; remaining > 0 && !closeRequested() && pollEvent(0); --remaining) {
     }
     FrameInput frame;
     frame.focused = focused();

@@ -118,6 +118,27 @@ int main() {
         return serverSawDisconnect;
     }));
 
+    // A stalled receiver cannot accumulate more than a send window plus 512 KiB of reliable payload.
+    {
+        UdpTransport sender;
+        const PeerId dest = sender.connect("127.0.0.1", port);
+        CHECK(dest != kInvalidPeer);
+        CHECK(waitFor([&] {
+            TransportEvent ev;
+            while (server.poll(ev)) {
+            }
+            while (sender.poll(ev))
+                if (ev.type == TransportEventType::Connected)
+                    return true;
+            return false;
+        }));
+        for (size_t i = 0; i < 128 + (512 * 1024) / kMaxPacketPayload; ++i)
+            CHECK(sender.send(dest, Channel::Reliable, big, kMaxPacketPayload));
+        CHECK(!sender.send(dest, Channel::Reliable, big, kMaxPacketPayload));
+        TransportEvent ev;
+        CHECK(sender.poll(ev) && ev.type == TransportEventType::Disconnected && ev.peer == dest);
+    }
+
     // Full match handshake over real sockets.
     {
         UdpTransport st, ct;

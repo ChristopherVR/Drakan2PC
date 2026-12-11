@@ -4,6 +4,9 @@ import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.view.Gravity;
+import android.view.WindowInsets;
 import android.widget.TextView;
 import java.io.ByteArrayOutputStream;
 import java.io.FileNotFoundException;
@@ -25,15 +28,29 @@ public final class LauncherActivity extends Activity {
         layout.setOrientation(LinearLayout.VERTICAL);
         int inset = Math.round(24 * getResources().getDisplayMetrics().density);
         layout.setPadding(inset, inset, inset, inset);
-        var preview = new TextView(this);
-        preview.setText("Android preview. You may encounter issues while playing.");
-        preview.setTextSize(22);
+        layout.setGravity(Gravity.CENTER);
+        var heading = new TextView(this);
+        heading.setText("Drakan PC");
+        heading.setTextSize(26);
+        heading.setGravity(Gravity.CENTER);
         status = new TextView(this);
         status.setTextSize(18);
+        status.setGravity(Gravity.CENTER);
         status.setText("Preparing Drakan…");
-        layout.addView(preview);
+        layout.addView(heading);
         layout.addView(status);
-        setContentView(layout);
+        var scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(layout);
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+                var safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+                return insets;
+            });
+        }
+        setContentView(scroll);
         try (var disc = getAssets().openFd("game.iso")) {
             prepareAndPlay();
         } catch (IOException error) {
@@ -60,6 +77,13 @@ public final class LauncherActivity extends Activity {
         }, "campaign-install").start();
     }
 
+    private static String readSettings(Path path) throws IOException {
+        if (Files.size(path) > 1024 * 1024) {
+            throw new IOException(path.getFileName() + " exceeds 1 MiB. Back up and reset this file.");
+        }
+        return new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
+    }
+
     private void updateDisplayDefaults() throws IOException {
         var prefs = getPreferences(MODE_PRIVATE);
         if (prefs.getBoolean("widescreenDefaults", false)) {
@@ -67,7 +91,7 @@ public final class LauncherActivity extends Activity {
         }
         var settings = getFilesDir().toPath().resolve("drakan.ini");
         if (Files.isRegularFile(settings)) {
-            String previous = new String(Files.readAllBytes(settings), StandardCharsets.UTF_8);
+            String previous = readSettings(settings);
             String updated = previous.replaceFirst("(?m)^aspect[ \t]*=[ \t]*4:3(?=[ \t]*\r?$)", "aspect = auto")
                     .replaceFirst("(?m)^sharp_present[ \t]*=[ \t]*1(?=[ \t]*\r?$)", "sharp_present = 0")
                     .replaceFirst("(?m)^shadow_distance[ \t]*=[ \t]*3(?=[ \t]*\r?$)", "shadow_distance = 1");
@@ -90,6 +114,9 @@ public final class LauncherActivity extends Activity {
              var bytes = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[1024];
             for (int count; (count = source.read(buffer)) != -1;) {
+                if (bytes.size() + count > 65536) {
+                    throw new IOException("Campaign metadata is too large. Rebuild the APK.");
+                }
                 bytes.write(buffer, 0, count);
             }
             pack = new JSONObject(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
@@ -111,6 +138,11 @@ public final class LauncherActivity extends Activity {
         if (!installed || !hash.equals(prefs.getString("ootfHash", ""))) {
             Files.createDirectories(path);
             var temporary = path.resolve("ootf-levels.tmp");
+            try (var asset = getAssets().openFd("ootf-levels.zip")) {
+                if (asset.getLength() > getFilesDir().getUsableSpace()) {
+                    throw new IOException("Free space for the bundled campaign and reopen Drakan PC.");
+                }
+            }
             try (var source = getAssets().open("ootf-levels.zip")) {
                 Files.copy(source, temporary, StandardCopyOption.REPLACE_EXISTING);
                 Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
@@ -123,7 +155,7 @@ public final class LauncherActivity extends Activity {
             }
         }
         String settings = Files.exists(activation)
-                ? new String(Files.readAllBytes(activation), StandardCharsets.UTF_8)
+                ? readSettings(activation)
                 : "[mods]\n";
         for (String line : settings.split("\\R")) {
             int separator = line.indexOf('=');

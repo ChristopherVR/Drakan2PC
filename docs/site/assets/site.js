@@ -120,7 +120,7 @@ document.querySelectorAll('.prose table').forEach(table => {
   wrapper.append(table);
 });
 
-if (navigator.clipboard) document.querySelectorAll('.prose pre').forEach(pre => {
+if (navigator.clipboard) document.querySelectorAll('.prose pre, .flow-step pre').forEach(pre => {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'copy-code';

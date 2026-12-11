@@ -93,7 +93,8 @@ constexpr int64_t kKeepAliveMs = 1000;
 constexpr int64_t kTimeoutMs = 10000;
 constexpr size_t kWindow = 128;
 constexpr size_t kMaxBacklog = 2048;
-constexpr size_t kHeaderSize = 3; // kMagic0, kMagic1, PacketType
+constexpr size_t kMaxBacklogBytes = 512 * 1024; // Per peer, excluding the fixed reliable send window.
+constexpr size_t kHeaderSize = 3;               // kMagic0, kMagic1, PacketType
 // recvfrom buffer: a larger datagram is dropped (Windows: WSAEMSGSIZE) or truncated (POSIX), so every protocol
 // message must stay below it (a full 16-player Snapshot is about 1.2 KB).
 constexpr size_t kSequenceSize = sizeof(uint32_t);
@@ -150,6 +151,7 @@ struct UdpTransport::Impl {
         uint32_t nextSeq = 1;
         uint32_t expectedSeq = 1;
         bool ackPending = false;
+        size_t backlogBytes = 0;
         std::deque<InFlight> inflight;
         std::deque<std::vector<uint8_t>> backlog; // payloads waiting for window space
     };
@@ -414,6 +416,7 @@ struct UdpTransport::Impl {
                     p->inflight.pop_front();
                 while (!p->backlog.empty() && p->inflight.size() < kWindow) {
                     queueReliable(*p, p->backlog.front());
+                    p->backlogBytes -= p->backlog.front().size();
                     p->backlog.pop_front();
                 }
                 break;
@@ -539,10 +542,11 @@ bool UdpTransport::send(PeerId peer, Channel channel, const uint8_t* data, size_
     const std::span<const uint8_t> payload(data, size);
     if (p.inflight.size() < kWindow && p.backlog.empty()) {
         impl_->queueReliable(p, payload);
-    } else if (p.backlog.size() < kMaxBacklog) {
+    } else if (p.backlog.size() < kMaxBacklog && size <= kMaxBacklogBytes - p.backlogBytes) {
         auto& queued = p.backlog.emplace_back();
         if (!payload.empty())
             queued.assign(payload.begin(), payload.end());
+        p.backlogBytes += size;
     } else {
         // The peer has stopped acking or is being flooded. Dropping this one message would silently break the in-order
         // exactly-once promise (a lost Death or Score), so the connection is treated as broken: the remote side is

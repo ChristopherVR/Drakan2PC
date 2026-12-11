@@ -292,6 +292,9 @@ td { background: var(--td); }
 .flow-step { counter-increment: flow; padding: 24px 28px; margin: 0 0 18px; background: linear-gradient(var(--doc-a), var(--doc-b)); border: 1px solid var(--line); box-shadow: inset 0 0 0 3px var(--surface); }
 .flow-step h2 { margin: 0 0 6px; font-size: 28px; color: var(--heading); }
 .flow-step h2::before { content: counter(flow) ". "; color: var(--accent); }
+.flow-step pre { padding: 14px; }
+.flow-step pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.flow-step p, .flow-step a { overflow-wrap: anywhere; }
 .flow-step p { color: var(--prose); }
 .flow-step p:last-child { margin-bottom: 0; }
 .button-quiet { display: inline-block; padding: 9px 20px; margin-left: 8px; border: 1px solid var(--bronze); color: var(--text); text-decoration: none; font-size: 16px; }

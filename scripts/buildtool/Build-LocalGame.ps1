@@ -2,6 +2,7 @@ param(
     [Parameter(Mandatory=$true)][string]$IsoPath,
     [string]$RepoRoot = (Join-Path $PSScriptRoot '../..'),
     [ValidateSet('native','windows','linux','web','android')][string]$TargetPlatform = 'native',
+    [ValidateSet('arm64-v8a','x86_64')][string]$AndroidAbi = 'arm64-v8a',
     # Applied when the build folder is configured; pass it again to switch an existing WorkDir.
     [string]$RuntimeSource,
     [string]$ConfigTemplate,
@@ -498,7 +499,7 @@ if ($androidBuild) {
         $androidTextureStage = Join-Path $WorkDir 'android-hd/textures'
         Invoke-Checked $Python @((Join-Path $PSScriptRoot 'stage_texture_pack.py'), $androidTextures, $androidTextureStage)
     }
-    $androidArgs = @((Join-Path $PSScriptRoot 'build_android.py'), '--work-dir', $WorkDir, '--iso', $IsoPath,
+    $androidArgs = @((Join-Path $PSScriptRoot 'build_android.py'), '--work-dir', $WorkDir, '--iso', $IsoPath, '--abi', $AndroidAbi,
         '--jobs', "$Jobs")
     if ($ModDirectory) {
         $ootfPack = Join-Path (Resolve-Path -LiteralPath $ModDirectory).Path 'ootf-levels.zip'

@@ -21,6 +21,25 @@ class PagesTests(unittest.TestCase):
         self.output = Path(self.temp.name) / "site"
         pages.build(self.output)
 
+    def test_install_steps_cover_downloads_and_both_disc_editions(self):
+        flow = (self.output / "get-started.html").read_text("utf8")
+        for text in (
+            "latest/download/DrakanPC-Setup.exe",
+            "latest/download/DrakanPC-Builder.zip",
+            "cd DrakanPC-Builder",
+            "bash scripts/buildtool/Build-Drakan.sh",
+            "--web",
+            "DrakanPC-usa-linux/Play-Drakan.sh",
+            "-AndroidAbi arm64-v8a",
+            "DrakanPC-x86_64.apk",
+            "adb install -r",
+            "DrakanPC-usa-web",
+        ):
+            self.assertIn(text, flow)
+        android = flow.split('<ol class="flow-steps" data-platform="android"')[1].split("</ol>")[0]
+        for disc in ("SCES-500.06", "SCUS-971.28"):
+            self.assertIn(disc, android)
+
     def test_published_artifact_and_player_compatibility(self):
         manifest = json.loads((ROOT / "docs/site/pages.json").read_text(encoding="utf-8"))
         expected = {page["url"] for page in manifest} | {

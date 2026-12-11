@@ -30,7 +30,9 @@ Datagram = `'D' 'K'` + type byte. Types: Connect, ConnectAck, Disconnect (empty)
 (`seq u32` + payload), Ack (`next expected seq u32`, cumulative, doubles as keep-alive every 1 s), Query (7) and
 QueryReply (8) (v5, no connection: an encoded `Query` / `ServerInfo` message, see "LAN discovery"). Reliable channel:
 per-peer sequence, receiver accepts only the next sequence, sender resends unacked packets every 150 ms (window 128,
-excess queued). Connect retried every 250 ms for 5 s; a peer silent for 10 s is dropped.
+excess queued). Each peer can queue at most 2,048 reliable messages or 512 KiB of waiting payload,
+whichever comes first. A full queue disconnects that peer so ordered messages cannot silently disappear.
+The send window holds up to 128 × 1,280 bytes of payload separately. Connect retried every 250 ms for 5 s; a peer silent for 10 s is dropped.
 
 A UDP drain loop reads up to 512 datagrams per tick, then returns to the caller. The transport validates packet lengths
 before updating peer liveness, accepts cumulative acknowledgements within the sent window, and builds unreliable packet

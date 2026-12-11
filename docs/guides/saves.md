@@ -29,6 +29,8 @@ It contains the verified conversions for specific historical saves. Rebuilds pre
 
 ## Convert English saves between PAL and USA
 
+<!-- media:save-editor-inventory -->
+
 Close the game and back up your slot. In the save editor, choose **Convert slot** and select the
 entire slot folder. Extract the new ZIP into the destination game's `mc0` directory. Check that
 the numbered slot is free before extracting. The original folder stays intact.

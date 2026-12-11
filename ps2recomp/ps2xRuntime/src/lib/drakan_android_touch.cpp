@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cfloat>
 #include <deque>
 #include <mutex>
 #include <utility>
@@ -118,7 +119,10 @@ Vector2 center(Rectangle rect) {
     return {rect.x + rect.width * .5f, rect.y + rect.height * .5f};
 }
 Layout makeLayout(int width, int height) {
-    const float w = float(width), h = float(height), u = std::min(h, w / 1.55f) * 0.10f;
+    const float w = float(std::max(1, width)), h = float(std::max(1, height));
+    // Keep the two thumb clusters inside the short edges on wide, cutout displays.
+    const float inset = std::clamp((w - h * 1.6f) * .16f, 0.f, h * .08f);
+    const float u = std::min(h, (w - 2 * inset) / 1.55f) * .10f;
     Layout result{};
     result.width = w;
     result.height = h;
@@ -141,6 +145,14 @@ Layout makeLayout(int width, int height) {
     result.next = {w - 1.78f * u, h - 5.59f * u, 1.22f * u, .82f * u};
     result.inventory = {w - 3.60f * u, .45f * u, 1.68f * u, .82f * u};
     result.pause = {w - 1.78f * u, .45f * u, 1.29f * u, .82f * u};
+    result.movement.x += inset;
+    for (auto* left : {&result.crouch, &result.trayButton, &result.trayPanel})
+        left->x += inset;
+    for (auto& slot : result.traySlots)
+        slot.x += inset;
+    for (auto* right : {&result.attack, &result.jump, &result.interact, &result.lock, &result.next, &result.inventory,
+                        &result.pause, &result.back})
+        right->x -= inset;
     return result;
 }
 
@@ -254,7 +266,8 @@ struct TouchState {
                     back();
             } else if (current == Mode::Menu && CheckCollisionPointRec(pos, layout.back))
                 back();
-            else if (pointer.id < 0) {
+            // Reserve space for both edges of a tap during slow frames, including the eventual release.
+            else if (pointer.id < 0 && pointer.edges.size() <= 30) {
                 pointer.id = id;
                 pointer.point = pos;
                 pointer.edges.push_back({pos, true});
@@ -422,8 +435,11 @@ struct TouchDraw {
         } else {
             capsule(rect, fill);
         }
-        const auto extent = font->CalcTextSizeA(size, rect.width, 0, text);
-        draw.AddText(font, size, {mid.x - extent.x * .5f, mid.y - extent.y * .5f}, kIvory, text);
+        const auto measured = font->CalcTextSizeA(size, FLT_MAX, 0, text);
+        const float fitted = size * std::min({1.f, rect.width * .87f / std::max(measured.x, 1.f),
+                                              rect.height * .78f / std::max(measured.y, 1.f)});
+        const auto extent = font->CalcTextSizeA(fitted, FLT_MAX, 0, text);
+        draw.AddText(font, fitted, {mid.x - extent.x * .5f, mid.y - extent.y * .5f}, kIvory, text);
     }
 };
 } // namespace

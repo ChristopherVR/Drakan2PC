@@ -31,9 +31,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # Last commit before the policy; it and its ancestors are legacy and keep their free-form subjects.
 POLICY_BASE = "8ae96142c1d9542fae6cbd733506320af7ac0d54"
 
-# The scanner setup already landed on public history with a free-form subject.
-# Keep its immutable commit in history without relaxing the policy on new commits.
+# Match both SHA and subject for published exceptions. New commits still use the current scopes.
 HISTORICAL_SUBJECTS = {
+    "0a8b26e447bdb0b16cce323cdbf1c9760895f1c4": "test(runtime): Expect pitch hold in both disc profiles",
     "2e38d326313c77f7636c4b5b7e60e0ef0c0f2ecb": "test(runtime): Match disc profile feature arrays",
     "1ae85312713e0b91225ca280f73ead423b3cae8d": "ci: scan the pinned formats submodule in Drakan builds",
     "38485e684d1640e14f01d0bdafd66857f83c2d1b": "Add defensive malware checks for files and GitHub comments",
@@ -92,10 +92,11 @@ def git(*args: str) -> str:
 
 
 def check_range(revision_range: str) -> int:
-    commits = git("rev-list", "--reverse", revision_range).split()
+    # One Git invocation for the entire range. NUL separators preserve multiline messages.
+    fields = git("log", "--reverse", "-z", "--format=%H%x00%B", revision_range).split("\0")
+    commits = fields[0:-1:2]
     failures = 0
-    for commit in commits:
-        message = git("log", "-1", "--format=%B", commit)
+    for commit, message in zip(commits, fields[1::2], strict=True):
         errors = check_message(message)
         if errors and HISTORICAL_SUBJECTS.get(commit) == message.strip():
             print(f"Historical commit subject retained: {commit[:10]}")

@@ -2,6 +2,9 @@
 
 The PC version adds multiplayer that the PS2 game never had: **deathmatch** and **team deathmatch** on arena maps, and **co-op**, where friends play the campaign together. It runs over your local network or the internet with no account or online service. Every player needs their own copy of the PC version, the same release, built from the same disc region.
 
+**Play with people you trust.** Use a trusted LAN or a private VPN for both co-op and arena games.
+Lobby passwords and game traffic travel in plaintext. [See the hosting instructions](#hosting-over-the-internet).
+
 Multiplayer is new and still growing. Some menu rows are placeholders that are greyed out.
 
 ## Play against each other (deathmatch)

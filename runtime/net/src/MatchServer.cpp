@@ -1549,6 +1549,7 @@ std::vector<uint8_t> MatchServer::answerQuery(const std::vector<uint8_t>& reques
 
 void MatchServer::sendSnapshot() {
     Snapshot s;
+    s.players.reserve(players_.size());
     s.serverTimeMs = serverTimeMs();
     if (!dragonOwner_)
         s.neutralDragon = neutralDragon_;

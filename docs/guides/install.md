@@ -35,7 +35,7 @@ Measured on an RTX 5080 PC (29–30 October 2026); slower hardware will run the 
 
 ## Install and build
 
-1. Open the [GitHub releases page](https://github.com/ChristopherVR/Drakan2PC/releases/latest) and download **DrakanPC-Setup.exe**. If a release is unavailable, use the [source build instructions](../../BUILDING.md).
+1. Open the [GitHub releases page](https://github.com/chrisvjrooyen/Drakan2PC/releases/latest) and download [**DrakanPC-Setup.exe**](https://github.com/chrisvjrooyen/Drakan2PC/releases/latest/download/DrakanPC-Setup.exe). If a release is unavailable, use the [source build instructions](../../BUILDING.md).
 2. Run the installer. Choose an installation folder (the builder and its build files, about 2 GB once built) and your supported ISO.
 3. On **Play folder**, choose where the built game goes, for example a folder on your games drive. The game keeps its saves and settings there; rebuilds refresh the game files and keep saves, settings, mods and HD textures, and uninstalling the builder leaves the folder in place. The default is `dist\DrakanPC` inside the installation folder.
 4. Choose optional components if wanted. **NVIDIA DLSS** requires compatible hardware and acceptance of NVIDIA's SDK licence. **Browser version** requires WSL with Ubuntu. **Keep the PC responsive** compiles at low priority, so other programs stay smooth while the build runs. **Start the game when the build has finished** launches it as soon as the build is done. **Compile the VU1 microcode as whole blocks** is the older build method: four files then need up to 17 GB of memory and 10 to 20 minutes each, and the game runs no faster, so leave it off unless you want to compare the two. `DrakanPC-Setup.exe /VUBLOCKS=whole` ticks it; Rebuild Drakan keeps the choice (`Build-Drakan.cmd -VuBlocks Chunked` switches back).
@@ -52,11 +52,13 @@ Extract the ZIP and run `Build-Drakan.cmd` from the extracted folder. The builde
 
 ## Your first game
 
+<!-- media:pc-settings -->
+
 Press **F1** for PC Settings. Start with the current defaults, then choose your resolution, frame rate, mouse sensitivity and preferred interface. Use **F11** or **Alt+Enter** for borderless fullscreen, **Esc** to pause and **F10** to release the mouse.
 
 Read [PC enhancements](enhancements.md) for the PS2 comparison, then [Controls & combat](controls.md) for movement, inventory, bow aiming and saves.
 
-![PC Settings categories in the native Linux player](https://github.com/ChristopherVR/Drakan2PC/releases/download/site-media-20261028/pc-settings.jpg)
+![PC Settings categories in the native Linux player](https://github.com/chrisvjrooyen/Drakan2PC/releases/download/site-media-20261028/pc-settings.jpg)
 
 ## Update an existing installation
 
@@ -64,7 +66,7 @@ Close Drakan and find your two folders before you start. The **builder folder** 
 
 ### Update with Setup or switch from the ZIP to Setup
 
-1. Download `DrakanPC-Setup.exe` and run it from wherever you saved it. [Latest release](https://github.com/ChristopherVR/Drakan2PC/releases/latest)
+1. Download `DrakanPC-Setup.exe` and run it from wherever you saved it. [Latest release](https://github.com/chrisvjrooyen/Drakan2PC/releases/latest)
 2. In Setup, select the existing **builder folder** as the installation folder. Keep `build\game` so the builder can reuse its previous work.
 3. Select the same PS2 ISO. On the **Play folder** page, select the existing **play folder** so the game keeps using your saves, settings, mods, and textures there.
 4. If you use **Order of the Flame**, select its source again. Review the other Setup options, including HD texture generation, because the choices you make here apply to the rebuild.
@@ -72,7 +74,7 @@ Close Drakan and find your two folders before you start. The **builder folder** 
 
 ### Update with the builder ZIP
 
-1. Download `DrakanPC-Builder.zip`. [Latest release](https://github.com/ChristopherVR/Drakan2PC/releases/latest)
+1. Download `DrakanPC-Builder.zip`. [Latest release](https://github.com/chrisvjrooyen/Drakan2PC/releases/latest)
 2. Merge the extracted `DrakanPC-Builder` contents into your existing builder folder and replace matching files. `Build-Drakan.cmd` should be in the same place as before. Keep `build\game` so the builder can reuse it.
 3. Run `Build-Drakan.cmd`. Confirm the **Play folder** line shows your usual play folder. Use the same ISO and press **Enter** if the builder offers to continue.
 4. When you see **Drakan is ready to play**, start the game from that play folder. If HD texture generation stopped, see [Generate HD textures with the Windows builder](extras.md#generate-hd-textures-with-the-windows-builder).

@@ -87,17 +87,29 @@ def compile_launcher(work, sdk, java, region):
     )
 
 
-def package(work, scratch, sdk, java, iso, ootf_pack):
+def abi_suffix(abi):
+    # Preserve existing ARM64 build caches and signing keys on upgrade.
+    return "" if abi == "arm64-v8a" else "-x86_64"
+
+
+def package(work, scratch, sdk, java, iso, ootf_pack, abi):
     apk = scratch / "unsigned.apk"
     host = "windows-x86_64" if os.name == "nt" else "linux-x86_64"
     llvm = sdk / "ndk" / NDK / "toolchains/llvm/prebuilt" / host / "bin"
     library = scratch / "libdrakan.so"
-    run(executable(llvm, "llvm-strip"), "--strip-debug", "-o", library, work / "bin-android/libdrakan.so")
+    run(
+        executable(llvm, "llvm-strip"),
+        "--strip-debug",
+        "-o",
+        library,
+        work / ("bin-android" + abi_suffix(abi)) / "libdrakan.so",
+    )
     # APK tooling needs ZIP32, whose offsets and sizes are unsigned. Python starts using ZIP64 at 2 GiB.
+    previous_limit = zipfile.ZIP64_LIMIT
     zipfile.ZIP64_LIMIT = (1 << 32) - 2
     try:
         with zipfile.ZipFile(apk, "a", compression=zipfile.ZIP_STORED, allowZip64=False) as archive:
-            archive.write(library, "lib/arm64-v8a/libdrakan.so")
+            archive.write(library, f"lib/{abi}/libdrakan.so")
             archive.write(scratch / "classes.dex", "classes.dex")
             for campaign, cover in CAMPAIGN_COVERS.items():
                 archive.write(ROOT / "scripts/buildtool/kit/art" / cover, f"assets/previews/campaign-{campaign}.png")
@@ -119,6 +131,8 @@ def package(work, scratch, sdk, java, iso, ootf_pack):
         raise SystemExit(
             "The supplied disc and optional campaign pack exceed the size of a single Android APK."
         ) from error
+    finally:
+        zipfile.ZIP64_LIMIT = previous_limit
     tools = sdk / "build-tools" / BUILD_TOOLS
     aligned = scratch / "aligned.apk"
     run(executable(tools, "zipalign"), "-P", "16", "-f", "4", apk, aligned)
@@ -169,10 +183,9 @@ def package(work, scratch, sdk, java, iso, ootf_pack):
     )
     run(executable(java, "java"), "-jar", signer, "verify", "--min-sdk-version", "26", signed)
     run(executable(tools, "zipalign"), "-c", "-P", "16", "4", signed)
-    output = work / "DrakanPC-arm64.apk"
+    output = work / ("DrakanPC-arm64.apk" if abi == "arm64-v8a" else "DrakanPC-x86_64.apk")
     signed.replace(output)
     print(f"Private Android APK: {output}", flush=True)
-    print("Android is in preview. You may encounter issues while playing.", flush=True)
 
 
 def main():
@@ -184,7 +197,11 @@ def main():
     mode.add_argument("--provision", action="store_true", help="Install or validate Android build prerequisites only")
     parser.add_argument("--ootf-pack", type=Path, help="Locally converted Order of the Flame pack for this private APK")
     parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--abi", choices=("arm64-v8a", "x86_64"), default="arm64-v8a")
     args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error("--jobs must be positive")
+    suffix = abi_suffix(args.abi)
     work = args.work_dir.resolve()
     region, _ = region_profile()
     if args.iso:
@@ -214,7 +231,7 @@ def main():
     cmake_bin = sdk / "cmake" / CMAKE / "bin"
     cmake = executable(cmake_bin, "cmake")
     ndk = sdk / "ndk" / NDK / "build/cmake/android.toolchain.cmake"
-    build = work / "runtime-build-android"
+    build = work / ("runtime-build-android" + suffix)
     work.mkdir(parents=True, exist_ok=True)
     options = (
         ["-DDRAKAN_CHECK_RUNTIME_SOURCES=ON", "-DDRAKAN_BUILD_GAME=OFF", "-DPS2X_GENERATED_DIR="]
@@ -223,7 +240,7 @@ def main():
             "-DDRAKAN_BUILD_GAME=ON",
             "-DDRAKAN_CHECK_RUNTIME_SOURCES=OFF",
             f"-DPS2X_GENERATED_DIR={work / 'generated'}",
-            f"-DPS2X_OUTPUT_DIR={work / 'bin-android'}",
+            f"-DPS2X_OUTPUT_DIR={work / ('bin-android' + suffix)}",
         ]
     )
     raylib = ROOT / "deps/raylib"
@@ -239,7 +256,7 @@ def main():
         "Ninja",
         f"-DCMAKE_MAKE_PROGRAM={executable(cmake_bin, 'ninja')}",
         f"-DCMAKE_TOOLCHAIN_FILE={ndk}",
-        "-DANDROID_ABI=arm64-v8a",
+        f"-DANDROID_ABI={args.abi}",
         "-DANDROID_PLATFORM=android-26",
         "-DANDROID_STL=c++_static",
         "-DCMAKE_BUILD_TYPE=Release",
@@ -256,7 +273,7 @@ def main():
         scratch = Path(temporary)
         compile_launcher(scratch, sdk, java, region)
         if args.iso:
-            package(work, scratch, sdk, java, args.iso, args.ootf_pack)
+            package(work, scratch, sdk, java, args.iso, args.ootf_pack, args.abi)
 
 
 if __name__ == "__main__":

@@ -602,7 +602,7 @@ assets `DrakanEditor-Setup.exe`, `DrakanEditor-Portable.zip`, `DrakanSaveEditor-
 ## Linux and browser ISO builds
 
 The native Linux, AppImage and browser builds accept verified PAL (SCES-500.06) and USA (SCUS-971.28) ISOs.
-The Android preview also accepts both ISOs. The Linux bootstrap installs missing public
+Android also accepts both ISOs. The Linux bootstrap installs missing public
 Debian/Ubuntu build dependencies, downloads checksum-pinned Python, PowerShell and Node.js when needed, and calls
 `Build-LocalGame.ps1`. No ELF, VU image, BIOS or separately extracted game assets are required.
 The current native target is **x86-64 Linux**; Ubuntu 22.04 or newer is the local validation environment.
@@ -629,9 +629,9 @@ build's host libraries. The command produces the image directly from the build o
 If FUSE is unavailable, place `--appimage-extract-and-run` before the ISO argument when
 launching the image.
 
-Android is in preview and you may encounter issues while playing. Use `-TargetPlatform android` with
-`Build-LocalGame.ps1` to produce a private ARM64 APK with your PAL or USA ISO bundled inside.
-See the [Android preview guide](docs/guides/android.md) for the SDK and installation steps.
+Use `-TargetPlatform android` with
+`Build-LocalGame.ps1` to produce a private ARM64 (default) or x86-64 (`-AndroidAbi x86_64`) APK with your PAL or USA ISO bundled inside.
+See the [Android guide](docs/guides/android.md) for the SDK and installation steps.
 
 Windows can build the browser player through an installed WSL Ubuntu distribution:
 

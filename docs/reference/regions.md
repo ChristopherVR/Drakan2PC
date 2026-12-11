@@ -1,7 +1,7 @@
 # Disc regions: PAL SCES-500.06 and USA SCUS-971.28
 
 Both discs build on Windows, native Linux,
-AppImage, browser and Android preview. See the [player guide](../guides/install.md#usa-disc-support)
+AppImage, browser and Android. See the [player guide](../guides/install.md#usa-disc-support)
 for disc selection and the [feature matrix](#feature-matrix) for the scope of testing.
 
 ## Switching editions
@@ -296,7 +296,7 @@ Windows validation is current through 12 December 2026. See [Validation](#valida
 | Shadow distance, model and animation cache budgets, AI run cap | yes | live Surdana shadow and AI limits agree; resource budget hooks verified on both Windows builds |
 | Native Linux / AppImage builds | yes | both AppImages reached the title and rejected the opposite ISO; both native play folders passed title quickload, in-game quicksave, and quickload back to Surdana |
 | Browser builds | yes | both disc builds reached Surdana, saved in separate IndexedDB stores on the same origin, and restored the save after a page reload. A guest crash from an earlier USA replay remains under investigation |
-| Android preview | yes | both ARM64 packages installed side by side, reached Surdana, and passed touch movement, pause, and manual save and reload after an app restart on the host Vulkan GPU |
+| Android | yes | both ARM64 packages installed side by side, reached Surdana, and passed touch movement, pause, and manual save and reload after an app restart on the host Vulkan GPU |
 | Wrong-disc guard | yes | both the builder and the deployed executable rejected the opposite ISO in each direction |
 
 ## Validation
@@ -383,7 +383,7 @@ PAL and USA with the same settings and the standard build or installer.
 
 The same supported build and install flows should accept either verified ISO. The ISO selects the executable
 and profile automatically. The USA build should offer the same PC features and settings as PAL on every target
-where PAL offers them, including the current Android preview. Each disc keeps its native save identity,
+where PAL offers them, including Android. Each disc keeps its native save identity,
 languages, original content and movie cadence. The runtime continues to require the disc matching its compiled ELF.
 
 Reuse the shared build pipeline, filesystem, HLE, VU code and host features. The migration is primarily in

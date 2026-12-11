@@ -27,6 +27,8 @@ Most packs change something you meet in the campaign: start a **New Game** or lo
 
 ## Make and share your own
 
+<!-- media:editor-project -->
+
 1. Make your changes in the [Level & mod editor](editor.md).
 2. Fix every error in **Validation**, then press **Export** (Ctrl+E). Set the mod's name, id, version and author in the dialog.
 3. Tick the box that also installs the pack into the game's mods folder and turns it on to try it yourself, or just write the `.zip` and share that file.
