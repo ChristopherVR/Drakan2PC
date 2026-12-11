@@ -205,6 +205,7 @@ int main() {
     assert(supports(Feature::MovieGuard));
     assert(supports(Feature::MoviePacing));
     assert(supports(Feature::StereoSync));
+    assert(cameraProfile.bow.enabled);
     constexpr uint64_t sharedFeatures =
         featureBit(Feature::FrameRate) | featureBit(Feature::PolyClip) | featureBit(Feature::TerrainDistance) |
         featureBit(Feature::MovieSkip) | featureBit(Feature::TitleQuit) | featureBit(Feature::SavePages) |
@@ -223,7 +224,7 @@ int main() {
         featureBit(Feature::InventoryTypography) | featureBit(Feature::LevelChange) | featureBit(Feature::MapMouse) |
         featureBit(Feature::ModelLights) | featureBit(Feature::QuickSlots) | featureBit(Feature::VertexLighting) |
         featureBit(Feature::WideTerrainChunks) | featureBit(Feature::DirectCommands) |
-        featureBit(Feature::BowEmptyQuiver) | featureBit(Feature::InventoryGridMouse) |
+        featureBit(Feature::BowEmptyQuiver) | featureBit(Feature::BowAim) | featureBit(Feature::InventoryGridMouse) |
         featureBit(Feature::InventoryContentMouse) | featureBit(Feature::SceneHooks);
     assert((build().features & sharedFeatures) == sharedFeatures);
     if (std::strcmp(build().id, "pal") == 0) {
@@ -232,6 +233,7 @@ int main() {
         assert(guestAddress(0x1767a0u) == 0x1767a0u);
         assert(guestAddress(0x123456u) == 0x123456u);
         assert(build().frame.playerMotionFlags == 0xab0u);
+        assert(cameraProfile.bow.standMotion == 0xabcu && cameraProfile.bow.shotChannel == 0xaecu);
         assert(build().saveMenu.levelChangeMode == 0x1e4u);
         assert(build().saveMenu.loadFailureProperty == 0x105u);
         assert(guestAddress(0x43d340u) + build().loadingMenu.drawReturn == 0x43d878u);
@@ -248,6 +250,8 @@ int main() {
         assert(std::strcmp(build().bootElf, "SCUS_971.28") == 0);
         assert(std::strcmp(build().saveId, "BASCUS-97128") == 0);
         assert(build().frame.playerMotionFlags == 0xaacu);
+        assert(cameraProfile.bow.standMotion == 0xab8u && cameraProfile.bow.shotChannel == 0xae8u);
+        assert(cameraProfile.bow.setMotion == 0x32ce20u && cameraProfile.bow.sightAxisReturn == 0x44de54u);
         assert(build().saveMenu.levelChangeMode == 0);
         assert(build().saveMenu.loadFailureProperty == 0x103u);
         assert(guestAddress(0x43d340u) + build().loadingMenu.drawReturn == 0x43d588u);
