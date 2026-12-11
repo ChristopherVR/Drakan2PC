@@ -90,11 +90,11 @@ def swings(start: int, count: int, tag: str, every: int = 900, shot_every: int =
 NL = chr(10)
 
 
-def recipes(scenario: str, equipped: bool = False) -> tuple[str, str, int]:
+def recipes(scenario: str, equipped: bool = False, door_probe: bool = False) -> tuple[str, str, int]:
     head = "clock milliseconds\n0 sync play 60\n"
+    setup = "0 shot pre\n" if equipped else EQUIP
     if scenario in ("fight", "death"):
         # B swings from the start (the orcs are forced onto its ghost); A joins 14 s later, so both hit the same orc.
-        setup = "0 shot pre\n" if equipped else EQUIP
         a = head + setup + "14000 key down W\n14200 key up W\n" + swings(14500, 70, "a_f", shot_every=5)
         a += "3000 shot a_end\n3500 quit\n"
         b = head + setup + "1000 key down W\n2200 key up W\n" + swings(1500, 85, "b_f", shot_every=4)
@@ -102,10 +102,10 @@ def recipes(scenario: str, equipped: bool = False) -> tuple[str, str, int]:
         return a, b, 170
     if scenario == "migrate":
         # Both play against a dedicated server (drakan_server --mode coop); A joined first and owns the creature world.
-        # A fights for a while and quits; B (the guest, swinging all along) must take the creature world over.
-        a = head + EQUIP + swings(1500, 14, "a_f", shot_every=5) + f"26000 shot a_end{NL}27000 quit{NL}"
-        b = head + EQUIP + swings(1500, 80, "b_f", shot_every=8) + f"76000 shot b_end{NL}77000 quit{NL}"
-        return a, b, 140
+        # Leave A in the world while B loads and begins receiving creatures, then quit A while B is still playing.
+        a = head + setup + swings(1500, 14, "a_f", shot_every=5) + f"69000 shot a_end{NL}70000 quit{NL}"
+        b = head + setup + swings(1500, 80, "b_f", shot_every=8) + f"119000 shot b_end{NL}120000 quit{NL}"
+        return a, b, 180
     if scenario in ("chesthost", "chestlate"):
         # The same as "chest" with the players swapped (A, the host, is the one at the chest; B only watches).
         b, a, timeout = recipes("chest")
@@ -143,6 +143,12 @@ def recipes(scenario: str, equipped: bool = False) -> tuple[str, str, int]:
         b = head + "".join(f"{14000 + i * 3000} shot b_l{i:02d}{NL}" for i in range(10)) + f"45000 quit{NL}"
         return a, b, 150
     if scenario == "door":
+        if door_probe:
+            a = head + "8000 shot a_before\n"
+            for t in range(12000, 75000, 3500):
+                a += f"{t} key down E\n{t + 350} key up E\n"
+            a += "76000 shot a_end\n78000 quit\n"
+            return a, head + "10000 shot b_before\n70000 shot b_end\n90000 quit\n", 170
         # The card start is in a corridor that ends at Town Door 16658 (about 7600 units ahead). A runs to it and presses
         # E (use) a few times; B stays and watches the door.
         a = (
@@ -221,11 +227,12 @@ def main() -> int:
     ap.add_argument(
         "--chest-key", default="", help="chestloot: key (hex) of the chest to open; default: the nearest to --spot"
     )
+    ap.add_argument("--probe-door", action="store_true", help="door: approach the nearest door after the guest loads")
     ap.add_argument(
         "--swing-hold", type=int, default=60, help="ms the attack button is held per swing (slow machine: 250)"
     )
     ap.add_argument("--summon", action="store_true", help="host test aid: move two orcs to the players")
-    ap.add_argument("--equipped", action="store_true", help="fight or death with an already equipped native save")
+    ap.add_argument("--equipped", action="store_true", help="fight, death or migration with an already equipped save")
     a = ap.parse_args()
     if a.scenario == "chestloot" and not a.spot:
         a.spot = CHESTLOOT_SPOT
@@ -249,7 +256,7 @@ def main() -> int:
     for k in keys:
         (out / k).mkdir(parents=True)
     exes = {k: prepare_folder(a.src, a.exe, ROOT / "build" / f"{a.folder}-{k}") for k in keys}
-    ra, rb, timeout = recipes(a.scenario, a.equipped)
+    ra, rb, timeout = recipes(a.scenario, a.equipped, a.probe_door)
     recipe_of = {"a": ra, "b": rb, "c": rb}
     for k in keys:
         (out / k / "recipe.txt").write_text(recipe_of[k], encoding="utf-8", newline="\n")
@@ -315,7 +322,10 @@ def main() -> int:
         a.b_delay = a.b_delay or 30.0
         if a.players > 2 and a.c_delay == 4.0:
             a.c_delay = 20.0
-    if a.scenario in ("door", "latejoin"):  # no setup to wait for
+    if a.scenario == "door" and a.probe_door:
+        env["a"]["DRAKAN_COOP_TEST_TO"] = f"10013,110@{go['a']}"
+        env["a"]["DRAKAN_COOP_TEST_TO_FLIP"] = "6000"
+    elif a.scenario in ("door", "latejoin"):  # no setup to wait for
         for k in keys:
             go[k].write_text("go", encoding="utf-8")
     for kv in a.env + a.env_a:
@@ -356,6 +366,10 @@ def main() -> int:
         while any(p.poll() is None for p in procs.values()):
             if a.scenario == "pickup" and not go["a"].exists() and logs["b"].is_file():
                 if b"client: keyed" in logs["b"].read_bytes():  # B has the level keyed: events can be applied
+                    go["a"].write_text("go", encoding="utf-8")
+            if a.scenario == "door" and a.probe_door and not go["a"].exists() and logs["b"].is_file():
+                guest_log = logs["b"].read_bytes()
+                if b"client: keyed the level" in guest_log and b"host: catch-up sent" in logs["a"].read_bytes():
                     go["a"].write_text("go", encoding="utf-8")
             for k in keys:  # the teleport waits for the equip sequence (the inventory swaps the controlled actor)
                 if not go[k].exists() and (out / k / "pre.png").is_file():
@@ -437,10 +451,17 @@ def main() -> int:
             re.search(r"handover: .* \(([1-9]\d*) creatures made real", text["b"]) is not None
         )
     elif a.scenario == "door":
-        # The door opens by itself when a player is near: B's door must open while B stands still at the start.
-        opened = "data+10 00000000 -> 00000001"
-        checks["a: door opened (state fields logged)"] = opened in text["a"]
-        checks["b: door opened for the partner while b stood still"] = opened in text["b"]
+        # The guest stands still. Both copies of the same native door must open after the approach.
+        if a.probe_door:
+            approach = text["a"].partition("test: stood ")[2]
+            host_doors = set(re.findall(r"host: door [a-f0-9]+ \(key ([a-f0-9]+)\) opened", approach))
+            guest_doors = set(re.findall(r"client: door [a-f0-9]+ \(key ([a-f0-9]+)\) opened", text["b"]))
+            checks["host approached a door after the guest loaded"] = bool(approach)
+            checks["the same native door opened on both peers"] = bool(host_doors & guest_doors)
+        else:
+            opened = "data+10 00000000 -> 00000001"
+            checks["a: door opened (state fields logged)"] = opened in text["a"]
+            checks["b: door opened for the partner while b stood still"] = opened in text["b"]
     elif a.scenario == "latejoin":
         checks["a: catch-up sent with a taken pickup"] = (
             re.search(r"catch-up sent \(\d+ requests?\): [1-9]\d* taken pickups", text["a"]) is not None

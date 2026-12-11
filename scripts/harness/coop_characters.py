@@ -81,6 +81,7 @@ def main() -> int:
     ap.add_argument("--exe", type=Path, default=ROOT / "build" / "final-game" / "bin" / "drakan.exe")
     ap.add_argument("--src", type=Path, default=ROOT / "dist" / "DrakanPC")
     ap.add_argument("--card", type=Path, default=DEFAULT_CARD)
+    ap.add_argument("--guest-card", type=Path, help="use the supplied host and guest cards without relocating them")
     ap.add_argument("--timeout", type=int, default=75)
     ap.add_argument(
         "--motion", action="store_true", help="exercise actual jumps, directional evasion and split attacks"
@@ -96,7 +97,11 @@ def main() -> int:
     keys = "ab"
     for k in keys:
         (out / k).mkdir(parents=True)
-    cards = {"a": make_fixture(a.card, "ca", SPOT_A), "b": make_fixture(a.card, "cb", SPOT_B)}
+    cards = (
+        {"a": a.card, "b": a.guest_card}
+        if a.guest_card
+        else {"a": make_fixture(a.card, "ca", SPOT_A), "b": make_fixture(a.card, "cb", SPOT_B)}
+    )
     exes = {k: prepare_folder(a.src, a.exe, ROOT / "build" / f"{a.folder}-{k}") for k in keys}
     recipes = (
         {k: motion_recipe(k) for k in keys} if a.motion else {"a": recipe("a_s", "W", 3000), "b": recipe("b_s", "A")}
@@ -156,9 +161,17 @@ def main() -> int:
                 print(f"{k.upper()} {line.strip()}")
     checks = {
         "both exited cleanly": all(procs[k].returncode == 0 and "[in] script quit" in text[k] for k in keys),
-        "a: ghost of b spawned": "ghost of player" in text["a"] and "spawned" in text["a"],
-        "b: ghost of a spawned": "ghost of player" in text["b"] and "spawned" in text["b"],
     }
+    for key, other in ("ab", "ba"):
+        name = re.escape(env[other]["DRAKAN_NET_NAME"])
+        character = int(env[other]["DRAKAN_COOP_CHARACTER"], 16)
+        checks[f"{key}: remote player spawned"] = bool(
+            re.search(rf"ghost of player \d+ '{name}' spawned \(id \d+\)", text[key])
+        )
+        if character:
+            checks[f"{key}: remote character {character:x} was animated"] = (
+                f"[character-motion] local=0 character={character:x} " in text[key]
+            )
     if a.motion:
         observations = []
         for key in keys:

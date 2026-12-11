@@ -37,29 +37,31 @@ def log(msg: str) -> None:
     print(f"[arena-harness] {msg}", flush=True)
 
 
-def recipe(role: str, fight_s: int, delay: int = 0) -> str:
+def recipe(role: str, fight_s: int, delay: int = 0, input_hold: int = 60) -> str:
     """Times are ms after each instance's `sync play`. Nobody opens the inventory: the arena gives and equips the
     starting loadout itself (drakan_arena armTick)."""
     a = role == "a"
     me = role
     lines = ["clock milliseconds", "0 sync play 60", f"2000 shot {me}_spawn", f"9000 shot {me}_arena"]
     if a:
+        key_hold = max(100, input_hold)
+        load_at = 22700 + key_hold
         lines += [
             "12000 shot a_loadout",
             "22000 shot a_armed",
             "22500 key down F5",
-            "22600 key up F5",
-            "22800 key down F8",
-            "22900 key up F8",
+            f"{22500 + key_hold} key up F5",
+            f"{load_at} key down F8",
+            f"{load_at + key_hold} key up F8",
         ]  # the arena equips the loadout itself (no inventory taps)
         t = 24000 + delay
         timed = []
         for i in range(fight_s * 1000 // 900):
             t += 900
-            timed += [(t, "button down 1"), (t + 60, "button up 1")]
+            timed += [(t, "button down 1"), (t + input_hold, "button up 1")]
             if i % 6 == 1:
                 timed.append((t + 450, f"shot a_fight_{i:02d}"))
-        lines += [f"{ts} {text}" for ts, text in timed]
+        lines += [f"{ts} {text}" for ts, text in sorted(timed)]
         lines += [f"{t + 6000} shot a_end", f"{t + 8000} quit"]
     else:
         t = 4000
@@ -99,6 +101,7 @@ def main() -> int:
     )
     ap.add_argument("--pickup-sec", type=int, default=15, help="respawn time of the pickups (test aid)")
     ap.add_argument("--fight", type=int, default=70, help="seconds A swings")
+    ap.add_argument("--input-hold", type=int, default=60, help="milliseconds to hold attack input between swings")
     ap.add_argument(
         "--goto-ticks",
         type=int,
@@ -116,6 +119,8 @@ def main() -> int:
     ap.add_argument("--src", type=Path, default=ROOT / "dist" / "DrakanPC")
     ap.add_argument("--env", action="append", default=[], metavar="K=V", help="extra environment for both")
     a = ap.parse_args()
+    if not 0 < a.input_hold < 900:
+        ap.error("--input-hold must be between 1 and 899 ms to release before the next swing")
 
     m = find_map(a.map, a.maps_file)
     name = a.name or ("arena_pvp_" + m["id"])
@@ -127,7 +132,7 @@ def main() -> int:
     exes = {k: prepare_folder(a.src, a.exe, ROOT / "build" / f"{a.prefix}-{k}") for k in "ab"}
     for k in "ab":  # the dumps of an earlier run must not pass for this one
         shutil.rmtree(exes[k].parent / "dev" / "world", ignore_errors=True)
-        (out / k / "recipe.txt").write_text(recipe(k, a.fight, a.delay), encoding="utf-8", newline="\n")
+        (out / k / "recipe.txt").write_text(recipe(k, a.fight, a.delay, a.input_hold), encoding="utf-8", newline="\n")
 
     common = {
         "DRAKAN_START_LEVEL": m["level"],
@@ -135,6 +140,7 @@ def main() -> int:
         "DRAKAN_MP_MAP": m["id"],
         "DRAKAN_ARENA_DUMP": "1",
         "DRAKAN_ARENA_SHOTS": "1",
+        "DRAKAN_HLE_LOG": "3000",  # the level-filter diagnostic comes after the title screen's resource loads
         "DRAKAN_ARENA_PICKUP_SEC": str(a.pickup_sec),
         "DRAKAN_PVP_MAX_HIT_RANGE": "1000000",
         "DRAKAN_PVP_DAMAGE_SCALE": "8",
@@ -188,9 +194,10 @@ def main() -> int:
         t = text[k]
         checks.update({f"{k}: {name}": ok for name, ok in guest_progress_checks(t).items()})
         checks[f"{k}: arena world mode on for '{m['name']}'"] = f"arena world mode on: {m['name']}" in t
-        checks[f"{k}: campaign removed (creatures and NPCs, story objects)"] = (
-            re.search(r"\[arena\] removed \d+ campaign actors \((\d+) creatures / NPCs, (\d+) story objects", t)
-            is not None
+        stripped = re.search(r"arena LVL [^\r\n]+: stripped [1-9]\d* placed campaign actors before initialization", t)
+        swept = re.search(r"\[arena\] removed \d+ campaign actors \((\d+) creatures / NPCs, (\d+) story objects", t)
+        checks[f"{k}: campaign removed (creatures and NPCs, story objects)"] = bool(
+            stripped or (swept and any(int(count) for count in swept.groups()))
         )
         checks[f"{k}: placed at a spawn point"] = re.search(r"\[arena\] player placed at spawn \d+", t) is not None
         checks[f"{k}: saving vetoed or never attempted"] = (
@@ -218,8 +225,9 @@ def main() -> int:
         re.search(rf"pickup {pick} \(.*\) taken by player 1: removed here", text["b"]) is not None
     )
     checks["the pickup is back on both"] = all(re.search(rf"pickup {pick} \(.*\) is back", text[k]) for k in "ab")
-    checks["A claims hits and the match ends"] = (
-        len(re.findall(r"claim: hit on player 2", text["a"])) >= 3 and "match over" in text["a"]
+    hits = re.findall(r"claim: hit on player 2", text["a"])
+    checks["A claims hits and both peers see A win"] = len(hits) >= 3 and all(
+        re.search(r"match over \([^)]+\): player 1 wins", text[k]) for k in "ab"
     )
     for k in "ab":
         d = {tag: exes[k].parent / "dev" / "world" / f"arena_{tag}.json" for tag in ("before", "after")}
