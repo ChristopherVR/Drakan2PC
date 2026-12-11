@@ -3,7 +3,7 @@
 Task guides for the level and save editor (`editor/`). The same text is in the editor: press the Help button in the
 top bar, or the "?" on a panel. This page is generated from `editor/packages/editor-core/src/guides.ts`; edit that
 file and run `UPDATE_GUIDE=1 npx vitest run packages/editor-core/test/guides.test.ts` in `editor/`. It is published
-as https://christophervr.github.io/Drakan2PC/guides/editor-tasks.html; each guide id below is an anchor there, which the editor's "Open on the web" links use.
+as https://chrisvjrooyen.github.io/Drakan2PC/guides/editor-tasks.html; each guide id below is an anchor there, which the editor's "Open on the web" links use.
 
 Contents: [What the editor does](#start), [Learn with the tutorials](#tutorials), [Place and edit objects](#objects), [Shape and paint the ground](#landscape), [Link triggers and exits](#triggers), [Build a puzzle](#puzzles), [Change what a shop sells](#vendors), [Add a new shop](#new-shop), [Edit quests, dialogue and cut scenes](#story), [Make a quest start and finish](#quests), [Change what characters say](#conversations), [Make a cut scene](#cutscenes), [Build a campaign from levels](#campaign), [Open Order of the Flame levels](#ootf), [Make your own campaign](#campaign-pack), [Make a multiplayer map](#multiplayer), [Make a multiplayer game mode](#game-modes), [Change the menus and HUD](#menus), [Play test your level](#playtest), [Package and play a mod](#package), [Edit a save](#save), [Browse the raw files](#files).
 

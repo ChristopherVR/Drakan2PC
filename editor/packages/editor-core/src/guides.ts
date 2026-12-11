@@ -27,7 +27,7 @@ export interface Guide {
 }
 
 /** The published page of these guides (GitHub Pages). */
-export const GUIDES_WEB_PAGE = 'https://christophervr.github.io/Drakan2PC/guides/editor-tasks.html';
+export const GUIDES_WEB_PAGE = 'https://chrisvjrooyen.github.io/Drakan2PC/guides/editor-tasks.html';
 
 /** The web address of one guide (its anchor on the published page), or of the page. */
 export const guideWebUrl = (id?: string): string => (id ? `${GUIDES_WEB_PAGE}#${id}` : GUIDES_WEB_PAGE);

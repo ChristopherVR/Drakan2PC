@@ -4,7 +4,7 @@ Convention: **reference** docs describe a feature or subsystem and are kept curr
 
 ## Player guides and website
 
-The [GitHub Pages site](https://christophervr.github.io/Drakan2PC/) presents the guides with navigation and search.
+The [GitHub Pages site](https://chrisvjrooyen.github.io/Drakan2PC/) presents the guides with navigation and search.
 The canonical Markdown remains in this repository:
 
 - [PC enhancements compared with PS2](guides/enhancements.md)

@@ -78,7 +78,7 @@ folders in place to reuse the previous build and keep your progress.
 Press Enter to continue if the builder offers to resume. The update can
 recompile files that changed. Launch from the play folder once the builder
 says "Drakan is ready to play", even if optional HD generation stopped.
-Full guide: https://christophervr.github.io/Drakan2PC/guides/install.html#update-an-existing-installation
+Full guide: https://chrisvjrooyen.github.io/Drakan2PC/guides/install.html#update-an-existing-installation
 
 
 PLAYING
