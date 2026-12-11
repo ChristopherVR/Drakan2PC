@@ -115,11 +115,11 @@ int main() {
             PauseScreen pause(pauseConfig);
             pause.open();
             PauseState pauseState;
-            pauseState.location = "Back"; // Guest/user text must never be used as a translation key.
+            pauseState.location = "Guest Note"; // Guest/user text must never be used as a translation key.
             auto pauseOut = pause.frame({}, pauseState, {}, viewport);
             assert(hasText(pauseOut.draw, expected.resume));
             assert(hasText(pauseOut.draw, expected.save));
-            assert(hasText(pauseOut.draw, "Back"));
+            assert(hasText(pauseOut.draw, "Guest Note"));
             validDraw(pauseOut.draw);
 
             pauseOut =
@@ -147,14 +147,14 @@ int main() {
                 slots.slots[i].state = SlotState::Empty;
             }
             slots.slots[0].state = SlotState::Used;
-            slots.slots[0].location = "Back";
+            slots.slots[0].location = "Guest Note";
             slots.nativeRow = 0;
             slots.inGame = true;
             SaveLoadScreen saves;
             saves.open(SaveLoadMode::Save, SaveLoadContext::Pause);
             auto savesOut = saves.frame(slots, {}, viewport);
             assert(hasText(savesOut.draw, expected.save));
-            assert(hasText(savesOut.draw, "Back"));
+            assert(hasText(savesOut.draw, "Guest Note"));
             assert(hasText(savesOut.draw, menuFormat("Page {0} of {1}", {"1", "2"})));
             validDraw(savesOut.draw);
             savesOut = saves.frame(slots, confirm(), viewport);
@@ -272,6 +272,24 @@ int main() {
     assert(std::string(menuText("Tap a campaign to preview it, then tap Play.")) != "[Missing menu text]");
     assert(std::string(menuText("Overwrite")) == "Перезаписать");
     assert(std::string(menuText("Load Game")) == "Загрузить игру");
+    { // Continue shows a translated location, never the English level name from the save file
+        TitleState lastGame;
+        lastGame.continueSlot = 1;
+        lastGame.continueLocation = "Surdana";
+        lastGame.continueTime = {2026, 12, 8, 21, 0, 0};
+        TitleScreen title;
+        title.open();
+        const auto out = title.frame(lastGame, {}, Viewport{0, 0, 1920, 1080});
+        bool showsRussian = false, showsEnglish = false;
+        for (const DrawCmd& command : out.draw.commands()) {
+            if (command.kind != DrawKind::Text)
+                continue;
+            showsRussian = showsRussian || command.text.find("Сурдана") != std::string::npos;
+            showsEnglish = showsEnglish || command.text.find("Surdana") != std::string::npos;
+        }
+        assert(showsRussian && !showsEnglish);
+        validDraw(out.draw);
+    }
     // Explicit skin strings remain verbatim, even when they equal an English catalog key.
     UiSkin skin;
     parseUiSkin("[strings]\ntitle.row.new_game = Back\n", skin);
