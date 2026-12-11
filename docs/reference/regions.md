@@ -209,8 +209,8 @@ binding. Browser gameplay and persistence checks continue below.
 
 The basic input backend honors `DRAKAN_INPUT_INI`, polls once per native PadMgr update, releases the cursor
 in interactive menus, and preserves profile camera addresses across settings reloads. PC Settings displays
-the effective look mode and disables controls requiring unavailable profile features (modern bow aim,
-dual wield, Modern inventory and map, and scene-model enhancements). Display/window,
+the effective look mode and disables controls requiring unavailable profile features, including dual wield and
+the Modern inventory and map. Display/window,
 audio and basic input controls remain usable. Unsupported game-command and quick-slot actions are omitted
 from the binding editor without rewriting existing bindings. The editor offers numbered quick slots and known game
 commands on both discs. The language selector follows the profile's language count.
