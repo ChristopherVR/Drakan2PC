@@ -1,19 +1,19 @@
 Drakan: The Ancients' Gates source and builders for Windows, Linux and Android (preview).
 
 
-**You need your own disc image of the PAL release (SCES-500.06).** The download contains source code, build scripts
+**You need your own PAL (SCES-500.06) or USA (SCUS-971.28) disc image.** The download contains source code, build scripts
 and build tools only: run `DrakanPC-Setup.exe`, pick your `.iso`, and the game is built on your PC (one to two hours
 the first time). No game files are included or downloaded.
 
 - `DrakanPC-Setup.exe`: guided installer (bundles PowerShell, Python and the prebuilt recompiler).
 - `DrakanPC-Builder.zip`: the same builder as a zip, for people who already have PowerShell 7, Python 3.11+ and Node.js 22.18+ (no Git needed). It asks where the game goes on its first run.
 - On Linux, extract `DrakanPC-Builder.zip` and run `bash scripts/buildtool/Build-Drakan.sh "/path/to/Drakan.iso"` from the extracted folder. Add `--appimage` to build a private x86-64 AppImage.
-- **Android preview.** You may encounter issues while playing. On Windows, select **Also build a private Android APK** in the setup wizard. It downloads missing JDK and Android SDK tools on first use and prompts you to review the Android SDK licenses. It builds Windows first and writes `build/game-android/DrakanPC-arm64.apk` alongside it. The APK contains your own PAL ISO: do not share it. The guide also covers the CLI on Windows and Linux. Install it on an ARM64 device with
+- **Android preview.** You may encounter issues while playing. On Windows, select **Also build a private Android APK** in the setup wizard. It downloads missing JDK and Android SDK tools on first use and prompts you to review the Android SDK licenses. It builds Windows first and writes the APK to `build/game-android` for PAL or `build/game-android-usa` for USA. The APK contains your own ISO. Keep it private. The guide also covers the CLI on Windows and Linux. Install it on an ARM64 device with
   Android 8 or later and a Vulkan GPU. Open **Drakan PC (Preview)** to start the game with touch controls or a controller.
   [Android build guide](https://christophervr.github.io/Drakan2PC/guides/android.html)
 - `DrakanEditor-Setup.exe` / `DrakanEditor-Portable.zip`: the level and mod editor. `DrakanSaveEditor-Setup.exe` /
   `DrakanSaveEditor-Portable.zip`: the save editor. They read your own disc image and saves; no game data is included.
-- Browser version: tick it in the installer (needs WSL with Ubuntu), then play it with `Play-Browser.cmd` or on the
+- Browser version: use a PAL ISO and tick it in the installer (needs WSL with Ubuntu), then play it with `Play-Browser.cmd` or on the
   [browser player page](https://christophervr.github.io/Drakan2PC/).
 
 **Antivirus warnings.** Windows Defender checks the downloads before publishing. The VirusTotal section below

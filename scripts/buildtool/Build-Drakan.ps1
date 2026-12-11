@@ -644,13 +644,10 @@ try {
     if ($Android -eq 'on' -and -not $TransactionalUpdate) {
         # Keep the signing key and incremental Android tree outside the Windows work tree
         # (a fresh Windows build may remove that entire directory).
-        $androidWork = "$WorkDir-android"
         try {
             # Older prepared manifests omit region and are PAL, as in the shared builder.
             $androidRegion = (Get-Content -LiteralPath $prepared -Raw | ConvertFrom-Json).region
-            if ($androidRegion -and $androidRegion -ne 'pal') {
-                throw 'Android preview requires your PAL SCES-500.06 disc.'
-            }
+            $androidWork = if ($androidRegion -and $androidRegion -ne 'pal') { "$WorkDir-android-$androidRegion" } else { "$WorkDir-android" }
             $androidArgs = @{
                 TargetPlatform = 'android'; IsoPath = $IsoPath; WorkDir = $androidWork
                 Python = $python; Jobs = $jobs; CpuAffinity = $CpuAffinity

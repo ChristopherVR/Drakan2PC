@@ -11,7 +11,7 @@ the source of truth for the player-facing summaries ([install guide](../guides/i
 
 Native Linux and AppImage builds accept either ISO. USA builds use the shared host input setup for their profile's
 pad hooks and have separate work, play and AppImage data folders. USA Linux gameplay remains experimental.
-Browser and Android builds require PAL. The Order of the Flame campaign pack targets PAL.
+Public browser builds require PAL. The Android preview accepts both discs. The Order of the Flame campaign pack targets PAL.
 
 | | PAL | USA |
 | --- | --- | --- |
@@ -281,7 +281,7 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Shadow distance, model and animation cache budgets, AI run cap | yes | live Surdana shadow and AI limits agree; resource budget hooks verified on both Windows builds |
 | Native Linux / AppImage builds | yes | both AppImages reached the title and rejected the opposite ISO; the paired native save and input replay is still open |
 | Browser builds | yes | both disc builds reached Surdana locally and used separate IndexedDB stores. The USA browser replay hit a guest crash, and the public builder still requires PAL |
-| Android preview | yes | private ARM64 build reached the title and accepted touch for New Game; public builder still requires PAL |
+| Android preview | yes | both ARM64 packages installed side by side, started New Game, reached Surdana, and passed pause and movement by touch on the host Vulkan GPU |
 | Wrong-disc guard | yes | both the builder and the deployed executable rejected the opposite ISO in each direction |
 
 ## Validation
@@ -384,7 +384,7 @@ and have profile generation reject any missing dependencies for features that ar
 | 1 | Establish the current Windows baseline and inventory the missing features. Audit `LEGACY_FEATURES`, `identityAddresses` gates, PAL address constants and renderer `sourcePc` checks, plus build and harness assumptions. Check PAL instruction patches and function variants separately because the USA config generator drops them. | Build and boot from each owned ISO using the standard builder. Record which current PAL features, fixes and defaults are present, disabled or unverified for USA. |
 | 2 | Migrate menus, controller and keyboard bindings, save UI, inventory, map, quick slots, advanced combat and flight. Start with menus and saves, where `drakan_menus.cpp` already uses the profile's save ID. | Run equivalent traces on both discs with native saves and isolated test cards. Cover title and pause navigation, custom bindings, quicksave/quickload, save pages, inventory, map, combat and mounted flight. |
 | 3 | Migrate runtime fixes, rendering and content integration. Include frame pacing, widescreen/FOV, scene hooks, subtitles, heap and engine limits, HD textures, supported DLSS paths, and shipped mod/campaign integration. Verify USA instruction patches individually where needed. | Compare the same scenes and settings on both discs, with equivalent audio/video and English subtitle timing on each disc. Check later campaign transitions, save reloads and a representative set of shipped fixes. |
-| 4 | Migrate the multiplayer hooks and test fixtures, then verify the remaining build targets. The native Linux and AppImage builders accept USA experimentally. Browser and Android still require PAL. | Pass two-instance arena, co-op, PvP and level-change tests where supported. Compare USA Linux startup, menus and gameplay against PAL, and verify browser and Android before lifting their restrictions. |
+| 4 | Migrate the multiplayer hooks and test fixtures, then verify the remaining build targets. The native Linux, AppImage and Android builders accept USA. The browser builder still requires PAL. | Pass two-instance arena, co-op and PvP tests where supported. Compare Linux gameplay and saves and complete the remaining Android and browser checks before validating USA. |
 
 Close the goal when every shipped PC feature has paired PAL/USA evidence on its supported targets, the stock
 build and install paths work with either ISO without manual region selection, and the wrong-disc and save-isolation
@@ -395,7 +395,7 @@ The remaining Windows work includes Advanced Input, the Modern inventory and map
 readers, mounted host arrivals, multiplayer and campaign-specific hooks. The shared lifecycle now provides
 the load and restore events those modules can use. Test multiplayer against matching native cards on each disc.
 Remaining platform checks include paired Linux save and input replays, browser gameplay and persistence, and
-Android gameplay with touch controls on a working Vulkan device.
+Android saves and the other Android preview features beyond the touch gameplay replay.
 
 Commit only public profile metadata, original port code and test sources. Keep ISO/ELF data, generated game code,
 saves and captures local.

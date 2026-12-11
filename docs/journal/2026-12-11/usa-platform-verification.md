@@ -31,3 +31,8 @@ PAL manifest retains `org.drakanpc.game`. The USA APK installed on the local And
 USA title with touch prompts. Tapping New Game loaded the intro level. The emulator's SwiftShader Vulkan device
 was then lost during a presentation call. With the host GPU enabled, the USA build reached Surdana, opened and
 closed the pause menu by touch, and moved Rynn with the on-screen stick.
+
+PAL completed the same Surdana pause, resume, and touch movement on Android 35 with the host GPU. The standard
+Windows build entry point produced the USA APK with its own application ID, and both packages installed side by
+side on the 16 GB test emulator. The installer uses separate Android work directories and signing keys for the
+two discs. Native save and reload on Android and the remaining in-game features still need paired checks.

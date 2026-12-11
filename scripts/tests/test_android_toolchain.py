@@ -30,12 +30,13 @@ class AndroidBuildProfileTests(unittest.TestCase):
                     patch.object(build_android, "prepared_region", return_value=(region, {})) as prepared,
                     patch.object(build_android, "resolve_toolchain", return_value=(work, work)),
                     patch.object(build_android, "run") as run,
-                    patch.object(build_android, "compile_launcher"),
+                    patch.object(build_android, "compile_launcher") as launcher,
                     patch.object(build_android, "package") as package,
                 ):
                     build_android.main()
                 prepared.assert_called_once_with(work, region)
                 self.assertIn(f"-DDRAKAN_GAME_REGION={region}", run.call_args_list[0].args)
+                self.assertEqual(launcher.call_args.args[3], region)
                 self.assertEqual(package.call_args.args[4], iso)
 
 

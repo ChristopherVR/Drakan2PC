@@ -2,7 +2,7 @@
 
 **Android is in preview. You may encounter issues while playing.**
 
-Build a private ARM64 APK on an x86-64 Windows or Linux PC from your own PAL SCES-500.06 ISO. You need an ARM64 phone or tablet with Android 8 or later and a Vulkan GPU. You can play with touch controls or a game controller. The game skips the startup logo and plays the opening movie when you choose **New Game** in The Ancients' Gates.
+Build a private ARM64 APK on an x86-64 Windows or Linux PC from your own PAL SCES-500.06 or USA SCUS-971.28 ISO. You need an ARM64 phone or tablet with Android 8 or later and a Vulkan GPU. You can play with touch controls or a game controller. The game skips the startup logo and plays the opening movie when you choose **New Game** in The Ancients' Gates.
 
 ## Set up the builder
 
@@ -13,15 +13,15 @@ The Android builder downloads missing JDK and Android SDK tools on first use. Ke
 
 ## Build and install the APK
 
-**Windows release installer:** Run `DrakanPC-Setup.exe`, select your PAL ISO, and tick **Also build a private Android APK** under **Other options**. Leave **Build now** selected. Setup builds Windows first and then the APK, without a PowerShell command. Android is off by default. The normal Windows play folder is unchanged; the private APK and signing key are in `build/game-android` in the builder installation. Keep the key for future updates. If Android setup was cancelled or interrupted, run the **Rebuild Drakan** shortcut to retry.
+**Windows release installer.** Run `DrakanPC-Setup.exe`, select your ISO, and tick **Also build a private Android APK** under **Other options**. Leave **Build now** selected. Setup builds Windows first and then the APK. Android is off by default. Find the private APK and signing key in `build/game-android` for PAL or `build/game-android-usa` for USA. Keep the key for future updates. If Android setup was cancelled or interrupted, run the **Rebuild Drakan** shortcut to retry.
 
-**Command-line alternative:** From the extracted builder folder or source checkout, run the build command with the path to your PAL ISO.
+**Command-line alternative.** From the extracted builder folder or source checkout, run the build command with the path to your ISO. Use a separate work directory per disc, such as `build/final-game-usa` for USA.
 
 ```sh
 pwsh -File scripts/buildtool/Build-LocalGame.ps1 -IsoPath "/path/to/Drakan.iso" -TargetPlatform android -WorkDir build/final-game -Jobs 4
 ```
 
-Copy the APK to your device and open it to install it privately (allow installation from the file manager if prompted). Alternatively, enable USB debugging, connect your device to your PC, and install with `adb`. The command below uses the CLI output path; for the Windows installer use `build/game-android` instead.
+Copy the APK to your device and open it to install it privately (allow installation from the file manager if prompted). Alternatively, enable USB debugging, connect your device to your PC, and install with `adb`. Use the path to the APK produced by your build.
 
 ```sh
 adb install -r build/final-game/DrakanPC-arm64.apk
@@ -29,7 +29,7 @@ adb install -r build/final-game/DrakanPC-arm64.apk
 
 Add `-Incremental` when reusing the work directory. Keep its `android-local.keystore` so updates install over your existing app and saves. The APK contains your ISO and locally compiled game code. Keep it private and allow space on the device for the full APK.
 
-Open **Drakan PC (Preview)** to start the game. It reads the ISO directly from the APK and keeps memory cards in the app's storage.
+Open **Drakan PC (Preview)** to start the game. It reads the ISO directly from the APK. The PAL and USA apps can be installed together and keep their memory cards in separate app storage.
 
 ## Play with touch
 
@@ -57,9 +57,11 @@ After installing the APK, close the game and copy the staged textures to the app
 adb push --sync build/final-game/android-hd/textures /sdcard/Android/data/org.drakanpc.game/files/
 ```
 
-The game loads the replacements when you reopen it with **HD texture replacement** enabled under Display.
+For the USA APK, use `/sdcard/Android/data/org.drakanpc.game.usa/files/` as the destination. The game loads the replacements when you reopen it with **HD texture replacement** enabled under Display.
 
 ## Include Order of the Flame
+
+The converted Order of the Flame campaign currently requires a PAL build.
 
 Pass `-ModDirectory "/path/to/mods"` when the directory contains your locally converted `ootf-levels.zip`. For example, use `-ModDirectory dist/DrakanPC/mods` if the pack is already installed in your local PC play folder. The private APK installs the pack on the first launch and enables it for new installs. In **Switch Campaigns**, tap a campaign to see its cover and description, then tap **Play**. Allow space for the installed pack in addition to the APK.
 

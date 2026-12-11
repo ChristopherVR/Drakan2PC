@@ -376,7 +376,6 @@ Invoke-Checked $Python $prepare
 # before regions existed have no "region" and are PAL. See docs/reference/regions.md.
 $localInput = Get-Content -LiteralPath (Join-Path $WorkDir 'local-input.json') -Raw | ConvertFrom-Json
 $gameRegion = if ($localInput.region) { [string]$localInput.region } else { 'pal' }
-if ($androidBuild -and $gameRegion -ne 'pal') { throw 'The Android build requires a PAL SCES-500.06 ISO.' }
 if ($webBuild -and $gameRegion -ne 'pal') {
     throw 'The browser build requires a PAL SCES-500.06 ISO (docs/reference/regions.md).'
 }
@@ -512,7 +511,8 @@ if ($androidBuild) {
     Invoke-Checked $Python $androidArgs
     if ($androidTextures) {
         Write-Host 'After installing the APK, copy the private HD texture pack to the device:'
-        Write-Host "adb push --sync `"$androidTextureStage`" /sdcard/Android/data/org.drakanpc.game/files/"
+        $androidAppId = if ($gameRegion -eq 'pal') { 'org.drakanpc.game' } else { "org.drakanpc.game.$gameRegion" }
+        Write-Host "adb push --sync `"$androidTextureStage`" /sdcard/Android/data/$androidAppId/files/"
     }
     Write-BuildState $WorkDir @{ status = 'done'; finished = (Get-Date).ToString('s'); error = $null }
     Complete-BuildStep
