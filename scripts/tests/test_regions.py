@@ -121,6 +121,8 @@ class RegionProfileTests(unittest.TestCase):
         # The matched transition contains these three call returns beyond its indexed entry.
         for pc in (0x363DEC, 0x363E6C, 0x3640B8):
             maps[pc] = maps[0x362D38] + (pc - 0x362D38)
+        for pc, caller in ((0x1468A0, 0x146880), (0x1C2574, 0x1C1E90), (0x43A330, 0x439B28)):
+            maps[pc] = maps[caller] + (pc - caller)
         # Rows the maps cannot confirm were read from both bodies by hand (regions.md "Runtime address table").
         hand_checked = {
             0x004BC080,  # SleepThread SDK stub, verified from the worker's direct call and syscall selector.
@@ -168,6 +170,7 @@ class RegionProfileTests(unittest.TestCase):
             *runtime_profile.REQUIREMENTS["SubtitleTest"],
             *runtime_profile.REQUIREMENTS["Lifecycle"],
             *runtime_profile.REQUIREMENTS["LevelChange"],
+            *runtime_profile.REQUIREMENTS["MapMouse"],
             *runtime_profile.REQUIREMENTS["TextureBudget"],
             *runtime_profile.REQUIREMENTS["PonytailCloth"],
             *runtime_profile.REQUIREMENTS["ExtendedHeap"],
@@ -196,6 +199,10 @@ class RegionProfileTests(unittest.TestCase):
         incomplete = copy.deepcopy(profile)
         incomplete["features"].remove("Lifecycle")
         with self.assertRaisesRegex(ValueError, "require Lifecycle"):
+            runtime_profile.validate("usa", identity, incomplete)
+        incomplete = copy.deepcopy(profile)
+        incomplete["features"].remove("NativeMenuMouse")
+        with self.assertRaisesRegex(ValueError, "MapMouse requires"):
             runtime_profile.validate("usa", identity, incomplete)
         for field in runtime_profile.MOVIE_FIELDS:
             incomplete = copy.deepcopy(profile)

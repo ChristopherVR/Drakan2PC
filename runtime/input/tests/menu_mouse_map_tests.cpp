@@ -45,7 +45,7 @@ struct Fixture {
     int state = 0;
     bool complete = true;
     unsigned queries = 0;
-    Fixture(unsigned count = 20) {
+    Fixture(unsigned count = 20, MenuMouseAddrs addresses = {}) : mouse(addresses) {
         g.write32(0x4fb60c, scr);
         g.write32(0x5565c8, renderer);
         g.write32(renderer + 0xf8, 512);
@@ -58,8 +58,8 @@ struct Fixture {
         g.write32(sections + 12, section);
         g.write32(section + 0x10, scr);
         g.write32(section + 0x70, 7);
-        g.write32(0x4fbb70, table);
-        g.write32(0x4fbb78, count);
+        g.write32(addresses.mapTableVar, table);
+        g.write32(addresses.mapTableVar + 8, count);
         g.write32(image + 0x20, 1);
         g.write32(image + 0x18, 0x51cfe8);
         g.write32(image + 0x24, 16);
@@ -68,9 +68,9 @@ struct Fixture {
             g.write32(table + i * 32 + 0x10, 100 + i);
             g.write32(table + i * 32 + 0x14, 7);
         }
-        mouse.setMapStateQuery([this](IGuest&, uint32_t record, int& value) {
+        mouse.setMapStateQuery([this, count](IGuest&, uint32_t record, int& value) {
             ++queries;
-            check(record >= table && record < table + g.read32(0x4fbb78) * 32, "bounded record query");
+            check(record >= table && record < table + count * 32, "bounded record query");
             value = state;
             return complete;
         });
@@ -103,6 +103,14 @@ struct Fixture {
     }
 };
 int main() {
+    {
+        Fixture f(20, {.mapTableVar = 0x4fc9f0});
+        f.mouse.setOptions({.inventoryMouse = false, .mapMouse = true});
+        f.fresh();
+        check(f.update() == Pad::RIGHT, "map input uses the relocated table with the other inventory controls off");
+        f.g.write32(Fixture::scr + 0x154, 2);
+        check(f.update() == 0, "map input leaves other inventory sections alone");
+    }
     {
         Fixture f;
         f.fresh();

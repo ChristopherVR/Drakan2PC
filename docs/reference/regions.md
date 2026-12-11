@@ -264,6 +264,7 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Camera layer and terrain lookup | yes | matching alchemist replay and zero mismatches in over 65,000 verified native lookups on each disc |
 | Native menu and loading typography | yes | both Windows builds used the decorative loading font at the paired native call sites |
 | Native inventory typography diagnostics | yes | both Windows builds captured text, glyphs, and both font records from the native inventory |
+| Native Map mouse input | yes | both Windows builds captured the Palace marker and returned to gameplay after a right-click on the Map |
 | Native 3D item-overlay depth clear | yes | shared hook and paired native draw calls; multipart bounds pass policy tests and still need a live widening check |
 | HD textures | yes | D3D11 texture replacement logged during the same Surdana load on both Windows builds |
 | Scene camera and ambient occlusion | yes | world, preview, and end-of-world camera events recorded; both SSAO and HBAO ran on Windows |
@@ -391,7 +392,7 @@ build and install paths work with either ISO without manual region selection, an
 checks pass. An environment blocker leaves the affected verification open. Update the feature matrix, installer
 and player guides before marking USA support validated.
 
-The remaining Windows work includes Advanced Input, the Modern inventory and map, the scene-model and motion
+The remaining Windows work includes Advanced Input, the Modern inventory and full-screen map, the scene-model and motion
 readers, mounted host arrivals, multiplayer and campaign-specific hooks. The shared lifecycle now provides
 the load and restore events those modules can use. Test multiplayer against matching native cards on each disc.
 Remaining platform checks include paired Linux save and input replays, browser gameplay and persistence, and
@@ -424,7 +425,7 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Scene camera and GS phases | camera capture, paired render scope and stable GS phase IDs | migrated and exercised on Windows |
 | DLSS scene models and object motion | resource data and per-object renderer call sites | further audit needed |
 
-| Inventory / Tab screen / typography / map mouse (`gameui/Addresses.h`) | ~80, player object offsets shifted | 3–4 days |
+| Inventory / Tab screen and full-screen map (`gameui/Addresses.h`) | ~80, player object offsets shifted | native Map mouse input and typography verified. The Modern inventory and map views still need migration |
 | Dual wield, object motion, parry/combat audits | ~40 | 1–2 days |
 | Multiplayer arenas / PvP (`drakan_arena`, `drakan_pvp`, `drakan_ghost`; logs "disabled: no address translation") | ~20 addresses, all `exact` or `neighbour` in `analysis/regions/usa/*_map.csv` (below), plus the typed player layout | further layout audit and paired play tests needed |
 | Narration subtitles | shared resource trigger and native option | intro verified on Windows; ending soundtrack compared, live ending still to check |

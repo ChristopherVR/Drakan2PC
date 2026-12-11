@@ -546,7 +546,7 @@ bool InputModule::fillPadSample(int port, int /*slot*/, uint8_t out[32]) {
         const bool direct = cfg_.lookMode == LookMode::Direct && !(dragon_ && cfg_.dragonStick);
         FrameInput f = frame_;
         const bool inventory = menu && mm_.activeScreenId() == kInventoryScreenId;
-        if (inventory && camera_.advancedInput &&
+        if (inventory && (camera_.advancedInput || mm_.inventorySection() == 3) &&
             cfg_.inventoryMouse) { // right click is handled by MenuMouse there (SELECT closes the inventory)
             f.mouseDown &= static_cast<uint8_t>(~MBTN_RIGHT);
             f.mousePressed &= static_cast<uint8_t>(~MBTN_RIGHT);
@@ -1462,6 +1462,7 @@ void InputModule::updateMenuMouse(IGuest& g) {
     MenuMouseOptions mo;
     mo.inventoryMouse = camera_.advancedInput && cfg_.inventoryMouse;
     mo.inventoryClickSquare = cfg_.inventoryClickSquare;
+    mo.mapMouse = cfg_.inventoryMouse;
     mm_.setOptions(mo);
     MenuMouseSample ms;
     ms.focused = frame_.focused;

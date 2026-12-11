@@ -1075,8 +1075,8 @@ bool MenuMouse::mapCurrent(IGuest& g, uint32_t scr) const {
     if (!validPtr(scr) || scr != mapScreen_ || !validPtr(mapSection_) || mapAge_ > 2 ||
         g.read32(a_.activeScreenVar) != scr || g.read32(scr + 0x18) != 21 || g.read32(scr + 0x154) != 3 ||
         g.read32(scr + 0x3c) != 0 || g.readF(scr + 0x158) != 1 || g.readF(scr + 0x15c) != 0 ||
-        g.read32(0x4fbb70) != mapTable_ || g.read32(0x4fbb78) != mapCount_ || g.read32(mapSection_ + 0x10) != scr ||
-        g.read32(mapSection_ + 0x70) != mapRegion_)
+        g.read32(a_.mapTableVar) != mapTable_ || g.read32(a_.mapTableVar + 8) != mapCount_ ||
+        g.read32(mapSection_ + 0x10) != scr || g.read32(mapSection_ + 0x70) != mapRegion_)
         return false;
     const uint32_t sections = g.read32(scr + 0x1a8);
     return validPtr(sections) && g.read32(scr + 0x1b0) == 5 && g.read32(sections + 3 * 4) == mapSection_;
@@ -1087,7 +1087,8 @@ void MenuMouse::beginInventoryMap(IGuest& g, uint32_t section) {
     mapAge_ = 100;
     if (!validPtr(section))
         return;
-    const uint32_t scr = g.read32(section + 0x10), base = g.read32(0x4fbb70), count = g.read32(0x4fbb78);
+    const uint32_t scr = g.read32(section + 0x10), base = g.read32(a_.mapTableVar),
+                   count = g.read32(a_.mapTableVar + 8);
     if (!validPtr(scr) || !validPtr(base) || !count || count > 256 || base > kRamEnd - count * 0x20)
         return;
     const uint32_t region = g.read32(section + 0x70);
@@ -1249,6 +1250,9 @@ MenuMouseResult MenuMouse::updateInventory(IGuest& g, uint32_t scr, const MenuMo
     if (inventoryView_)
         gridView.hudAnchorX = 0.5f;
     const bool inGui = s.inside && mapToGui(s, gridView, W, H, &gx, &gy);
+    if (!opt_.inventoryMouse)
+        return updateMap(g, scr, s, inGui, gx, gy);
+
     ++gridAge_; // Category-row early returns must not freeze old grid bounds.
     // Categories are native 3D page geometry on every section, independent of
     // the legacy relative adapter's HUD sprite scale.
@@ -1498,7 +1502,7 @@ MenuMouseResult MenuMouse::update(IGuest& g, const MenuMouseSample& s, const Men
     dbg_.gy = inGui ? gy : -1;
     const bool leftDown = (s.down & MBTN_LEFT) != 0;
     if (static_cast<int>(g.read32(scr + kScrId)) == kInventoryScreenId) {
-        if (!opt_.inventoryMouse) {
+        if (!opt_.inventoryMouse && !(opt_.mapMouse && mapStateQuery_ && g.read32(scr + 0x154) == 3)) {
             reset();
             return res;
         }

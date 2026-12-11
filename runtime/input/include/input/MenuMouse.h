@@ -71,6 +71,7 @@ struct MenuMouseAddrs {
     uint32_t textWidth = 0x2885c8;         // native label measurement
     uint32_t postScreenMessage = 0x2bcf80;
     uint32_t sliderSkin = 0x4fb3d0;
+    uint32_t mapTableVar = 0x4fbb70;
 };
 
 // Pad bits (drakan_input::Pad) the module wants tapped for the next frame (wheel -> D-pad, click on a screen without
@@ -92,6 +93,7 @@ struct MenuMouseOptions {
     bool inventoryMouse = true;
     bool inventoryClickSquare =
         true; // Equipment: left click = Square (use / equip; Cross is "hot slot"); false = Cross everywhere
+    bool mapMouse = false;
 };
 
 class MenuMouse {

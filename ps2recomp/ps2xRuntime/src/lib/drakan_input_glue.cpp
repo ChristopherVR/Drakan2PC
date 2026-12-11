@@ -326,7 +326,8 @@ public:
     bool postBusy() const override { return g_postsPending.load() > 0; }
 
     bool mapMarkerState(uint32_t record, int& state) {
-        const auto result = drakan_guest::callImmediate(m_rdram, *m_ctx, *m_rt, GuestCall(0x3937c8u).arg(record),
+        const auto result = drakan_guest::callImmediate(m_rdram, *m_ctx, *m_rt,
+                                                        GuestCall(drakan_region::guestAddress(0x3937c8u)).arg(record),
                                                         {.maxDispatches = 16});
         if (!result)
             return false;
@@ -514,11 +515,7 @@ void hookInventorySelect(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 }
 
 void installNativeInventoryInteractionHooks(PS2Runtime& rt) {
-    installMapMouseHooks(rt);
     installInventoryContentHooks(rt);
-    module().menuMouseRw().setMapStateQuery([](IGuest& guest, uint32_t record, int& state) {
-        return static_cast<RecompGuest&>(guest).mapMarkerState(record, state);
-    });
     g_origInventoryGrid = rt.lookupFunction(0x437170u);
     g_origInventoryCategory = rt.lookupFunction(0x42b308u);
     g_origInventoryBorder = rt.lookupFunction(0x2c8ff8u);
@@ -1840,6 +1837,7 @@ void drakanInstallRegionMenus(PS2Runtime& rt) {
     g_t0 = std::chrono::steady_clock::now();
     installPauseScreenHooks(rt);
     installMenuScreenHooks(rt);
+    installMapMouseHooks(rt);
 }
 
 void drakanMenuSoundBoundary(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
@@ -2022,6 +2020,7 @@ void drakanInstallInput(PS2Runtime& rt) {
         rt.replaceFunction(0x2c94a8u, &hookTabDialogFrame);
     installPauseScreenHooks(rt);
     installMenuScreenHooks(rt);
+    installMapMouseHooks(rt);
     installNativeInventoryInteractionHooks(rt);
     g_origPadMgrUpdate = rt.lookupFunction(kPadMgrUpdate);
     const int skip = g_skipBits = std::getenv("DRAKAN_INPUT_SKIP") ? std::atoi(std::getenv("DRAKAN_INPUT_SKIP"))
@@ -2078,6 +2077,7 @@ void drakanInstallPortableMenuHooks(PS2Runtime& rt) {
     g_t0 = std::chrono::steady_clock::now();
     installPauseScreenHooks(rt);
     installMenuScreenHooks(rt);
+    installMapMouseHooks(rt);
     if constexpr (drakan_region::build().identityAddresses &&
                   drakan_region::supports(drakan_region::Feature::AdvancedInput)) {
         installNativeInventoryInteractionHooks(rt);

@@ -59,7 +59,8 @@ enum class Feature : uint8_t {
     VertexLighting,
     ModelLights,
     WideTerrainChunks,
-    LevelChange
+    LevelChange,
+    MapMouse
 };
 
 constexpr uint64_t featureBit(Feature feature) {
