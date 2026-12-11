@@ -31,4 +31,9 @@ the inventory, then quickloaded. The restored slot and left-hand bone held the s
 restored weapon owner matched Rynn. The local evidence is under `build/harness/pal-dual-wield-save-restore`
 and `build/harness/usa-dual-wield-save-restore`.
 
-Enemy hit attribution and the Modern inventory remain open in the [parity tracker](../../reference/regions.md).
+In a separate Windows fight, the harness loaded paired native saves with Rynn placed beside the same
+Surdana enemies. PAL recorded four left-hand and three right-hand hits. USA recorded one left-hand and
+three right-hand hits. Both recorded zero hits from the wrong hand. The local reports are under
+`build/harness/pal-dual-wield-hostile` and `build/harness/usa-dual-wield-hostile`.
+
+The Modern inventory and portable replays remain open in the [parity tracker](../../reference/regions.md).
