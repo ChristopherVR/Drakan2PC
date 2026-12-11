@@ -50,4 +50,9 @@ again matched the left-hand attachment and the owner's registry reference matche
 cleanly. The private captures are in `*-linux-modern-dual-confirm`, `pal-linux-modern-dual-nearer`
 and `*-linux-modern-offhand-confirm` under the native Linux harness directory.
 
-The browser and Android replays remain open in the [parity reference](../../reference/regions.md).
+The browser builds restored their own Surdana Slot 33 with a dagger and a scimitar. The test relocated copies of
+those saves near the same hostile group and sent the same lock-on and attack inputs through the browser player.
+The native combat trace recorded six left-hand and two right-hand hits on PAL, and three left-hand and two
+right-hand hits on USA. Every logged contact matched the active strike. The PAL test copy omitted its receipt for
+the optional multiplayer motion pack because that pack was inactive in the browser. The original save retained
+its receipt. Android combat remains open in the [parity reference](../../reference/regions.md).
