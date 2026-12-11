@@ -862,13 +862,14 @@ uint32_t g_rayFlags = [] {
 // The renderer's own visibility: the view layer (0x4dad58 +0x8c, refiled every frame behind the camera) lists the
 // terrain layers it can see (layer record +0x70 u16 list, +0x78 count; records at ctx+0x31c: +8 base, 0x164 stride,
 // +0x10 count). A target whose layer (+0x7c) is not on that list is in another cave or room. 1 / 0 / -1 unknown.
-constexpr uint32_t kViewLayer = 0x4dad58u + 0x8cu, kCtxLayers = 0x31cu, kLayerStride = 0x164u;
+constexpr uint32_t kViewState = 0x4dad58u, kCtxLayers = 0x31cu, kLayerStride = 0x164u;
 int layerVisible(RecompGuest& g, uint32_t ctx, uint32_t target) {
     const uint32_t layers = g.read32(ctx + kCtxLayers);
     if (!guestPtr(layers, 0x14))
         return -1;
     const uint32_t base = g.read32(layers + 8), count = g.read32(layers + 0x10);
-    const uint32_t view = g.read32(drakan_region::guestAddress(kViewLayer)), layer = g.read32(target + kObjectCell);
+    const uint32_t view = g.read32(drakan_region::guestAddress(kViewState) + 0x8cu),
+                   layer = g.read32(target + kObjectCell);
     if (view >= count || layer >= count || !guestPtr(base, count * kLayerStride))
         return -1;
     if (view == layer)
@@ -887,19 +888,20 @@ int layerVisible(RecompGuest& g, uint32_t ctx, uint32_t target) {
 // included: its filter (bit 8, class 0x100d8), the ray from the target's sphere centre in its layer to the camera,
 // then the filter reset.
 int rayVisible(RecompGuest& g, uint32_t ctx, uint32_t target) {
+    using drakan_region::guestAddress;
     const uint32_t collision = g.read32(ctx + kCtxCollision), camera = g.read32(ctx + 0x4b4u);
     const uint32_t cell = g.read32(target + kObjectCell);
     if (!guestPtr(collision, kCollisionFilter + 4) || !guestPtr(camera, 0x20) || cell == 0xffffffffu)
         return -1;
     const uint32_t filter = collision + kCollisionFilter;
-    if (!g.tryCall(GuestCall(kFilterBegin).arg(filter).arg(0)) ||
-        !g.tryCall(GuestCall(kFilterFlag).arg(filter).arg(8).arg(1)) ||
-        !g.tryCall(GuestCall(kFilterClass).arg(filter).arg(0x100d8u).arg(0))) {
-        (void)g.tryCall(GuestCall(kFilterEnd).arg(filter));
+    if (!g.tryCall(GuestCall(guestAddress(kFilterBegin)).arg(filter).arg(0)) ||
+        !g.tryCall(GuestCall(guestAddress(kFilterFlag)).arg(filter).arg(8).arg(1)) ||
+        !g.tryCall(GuestCall(guestAddress(kFilterClass)).arg(filter).arg(0x100d8u).arg(0))) {
+        (void)g.tryCall(GuestCall(guestAddress(kFilterEnd)).arg(filter));
         return -1;
     }
     // f12 = the cone's minimum cosine: -2 accepts every direction, so the direction argument only has to be finite.
-    const auto clear = g.tryCall(GuestCall(kSightRay)
+    const auto clear = g.tryCall(GuestCall(guestAddress(kSightRay))
                                      .argf(-2.0f)
                                      .arg(0)
                                      .arg(cell)
@@ -907,15 +909,19 @@ int rayVisible(RecompGuest& g, uint32_t ctx, uint32_t target) {
                                      .arg(camera + 0x14u)
                                      .arg(camera + 0x14u)
                                      .arg(g_rayFlags));
-    (void)g.tryCall(GuestCall(kFilterEnd).arg(filter));
+    (void)g.tryCall(GuestCall(guestAddress(kFilterEnd)).arg(filter));
     return clear ? (*clear ? 1 : 0) : -1;
 }
 
 int targetVisible(RecompGuest& g, const uint8_t* ram, uint32_t ctx, uint32_t target) {
     const int layer = layerVisible(g, ctx, target);
-    const auto heads = drakan_rift_boss::targetableHeads(ram);
-    if (layer == 0 && std::ranges::find(heads, target) == heads.end())
-        return 0;
+    if (layer == 0) {
+        if constexpr (!drakan_region::build().identityAddresses)
+            return 0;
+        const auto heads = drakan_rift_boss::targetableHeads(ram);
+        if (std::ranges::find(heads, target) == heads.end())
+            return 0;
+    }
     const int ray = rayVisible(g, ctx, target);
     return ray >= 0 ? ray : layer;
 }
@@ -993,9 +999,8 @@ void setTargetLock(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 }
 
 void tick(RecompGuest& g, const uint8_t* ram, bool dragon, bool play) {
-    if constexpr (!drakan_region::build().identityAddresses)
-        return;
-    const uint32_t ctx = g.read32(drakan_layout::kEngineContextPtr);
+    using drakan_region::guestAddress;
+    const uint32_t ctx = g.read32(guestAddress(drakan_layout::kEngineContextPtr));
     if (!guestPtr(ctx, 0x4c0))
         return;
     const uint32_t controlled = g.read32(ctx + 0x4b0u);
@@ -1014,7 +1019,7 @@ void tick(RecompGuest& g, const uint8_t* ram, bool dragon, bool play) {
     const uint32_t data = g_dragonData;
     drakan_input::DragonLockSample s;
     s.dragonControlled = dragon;
-    s.play = play && !g.read32(drakan_region::guestAddress(0x4fbafcu));
+    s.play = play && !g.read32(guestAddress(0x4fbafcu));
     s.dt = g.readF(ctx + 0x24u); // the world tick's seconds
     s.locked = guestPtr(data, 0x600) && (g.read32(data + kFlags) & kLocked);
     if (s.locked && dragon && s.play) {
@@ -1045,7 +1050,7 @@ void tick(RecompGuest& g, const uint8_t* ram, bool dragon, bool play) {
              static_cast<double>(g_watch.hiddenSeconds()));
     if (release == drakan_input::DragonLockRelease::None)
         return;
-    const bool posted = g.post(GuestCall(kSetTargetLock).arg(data).arg(0).arg(0));
+    const bool posted = g.post(GuestCall(guestAddress(kSetTargetLock)).arg(data).arg(0).arg(0));
     ilog("[dragon] lock released: %s (dragon data %x, distance %.0f, range %.0f%s)\n",
          drakan_input::dragonLockReleaseName(release), data, static_cast<double>(s.distance),
          static_cast<double>(s.range), posted ? "" : ", the unlock call was refused");
@@ -1247,7 +1252,8 @@ void hookPadMgrUpdate(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     menuScreensTick(rdram, c, rt, g); // the modern title / Save / Load screens (after the pause: input mode)
     quickSaveTick(rdram, c, rt, g, scr, gameplay);
     if (!(g_skipBits & 8)) {
-        dragon_lock::tick(g, rdram, g_dragon.load(), gameplay);
+        if constexpr (drakan_region::supports(drakan_region::Feature::DragonTargetLock))
+            dragon_lock::tick(g, rdram, g_dragon.load(), gameplay);
         beforePadMgrUpdate(g, g_dragon.load(), drakan_game::current() == drakan_game::Game::Ootf);
         updateBowAim(g);
     }
@@ -1986,6 +1992,10 @@ void drakanInstallDirectMouse(PS2Runtime& rt) {
         rt.replaceFunction(kCameraRays, &hookCameraRays);
         rt.replaceFunction(kCameraObjects, &hookCameraObjects);
     }
+#if defined(PS2X_HAVE_DRAKAN_SETTINGS)
+    if constexpr (supports(Feature::DragonTargetLock))
+        dragon_lock::install(rt);
+#endif
     ilog("[input] %s: profile-driven direct mouse look active\n", build().id);
 }
 
@@ -2004,8 +2014,10 @@ void drakanInputBeforePadMgr(uint8_t* ram, R5900Context* context, PS2Runtime* ru
 #if defined(PS2X_HAVE_DRAKAN_SETTINGS)
     drakan_dragon_breath::recoverMountedRider(ram, gameplay);
 #endif
-    module().beforePadMgrUpdate(guest, module().controlledDragon(guest),
-                                drakan_game::current() == drakan_game::Game::Ootf);
+    const bool dragon = module().controlledDragon(guest);
+    if constexpr (drakan_region::supports(drakan_region::Feature::DragonTargetLock))
+        dragon_lock::tick(guest, ram, dragon, gameplay);
+    module().beforePadMgrUpdate(guest, dragon, drakan_game::current() == drakan_game::Game::Ootf);
     if constexpr (drakan_region::supports(drakan_region::Feature::BowAim))
         module().updateBowAim(guest);
 }
@@ -2154,7 +2166,6 @@ void drakanInstallInput(PS2Runtime& rt) {
     drakan_arena::install(rt);
     drakan_crystals::install(rt);
     drakan_dragon_breath::install(rt);
-    dragon_lock::install(rt);
 #endif
     if constexpr (drakan_region::supports(drakan_region::Feature::DebugMenu))
         drakan_debug_menu::install(rt);

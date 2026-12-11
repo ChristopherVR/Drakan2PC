@@ -200,6 +200,7 @@ class RegionProfileTests(unittest.TestCase):
             *runtime_profile.REQUIREMENTS["InventoryContentMouse"],
             *runtime_profile.REQUIREMENTS["BowAim"],
             *runtime_profile.REQUIREMENTS["ParryAudit"],
+            *runtime_profile.REQUIREMENTS["DragonTargetLock"],
             *runtime_profile.REQUIREMENTS["DualWield"],
             *runtime_profile.REQUIREMENTS["NativeOptions"],
             *runtime_profile.REQUIREMENTS["ControlsMenu"],
@@ -350,6 +351,7 @@ class RegionProfileTests(unittest.TestCase):
             "BowAim",
             "MountedRiderRecovery",
             "ParryAudit",
+            "DragonTargetLock",
             "DualWield",
             "InventoryContentMouse",
         ):

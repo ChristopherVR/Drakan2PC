@@ -106,8 +106,10 @@ This applies on foot and on Arokh, including after loading a save. The hit handl
 indestructible. [Rift Crystal quicksave verification](../journal/2026-12-02/ootf-rift-quicksave-playability.md)
 
 Each release logs `[dragon] lock released: out of sight|range|mount`; `DRAKAN_DRAGON_LOCK_TRACE=1` logs every locked tick
-(distance, range, visible, hidden seconds) and `DRAKAN_DRAGON_LOCK_RAYFLAGS` overrides the ray flags. A lock in view is
-unchanged. In Drakan 2's Ravenshold the Arokh property `0xa2` reads 0 and F did not lock (before and after).
+(distance, range, visible, hidden seconds) and `DRAKAN_DRAGON_LOCK_RAYFLAGS` overrides the ray flags. The stock
+watchdog uses the PAL or USA profile for the native unlock, visibility ray and its collision filter. In the
+Ravenshold replay, property `0xa2` read zero on both discs. Both acquired the same target and cleared it after
+quickload. [Target-lock disc parity replay](../journal/2026-12-11/arokh-target-lock-disc-parity.md)
 
 Flight model facts used here ([M], `FUN_003a5210`, called by controllers A, B and C with the player object):
 `+0xc` pitch rate and `+0x10` yaw rate are first-order lags `rate += min(1, dt x k) x (gain x input - rate)` with

@@ -69,7 +69,8 @@ enum class Feature : uint8_t {
     InventoryContentMouse,
     BowAim,
     MountedRiderRecovery,
-    ParryAudit
+    ParryAudit,
+    DragonTargetLock
 };
 
 constexpr uint64_t featureBit(Feature feature) {

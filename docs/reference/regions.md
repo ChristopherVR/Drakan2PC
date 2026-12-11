@@ -246,6 +246,7 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Keyboard strafing / native walk command | yes | profile-driven; movement and native walk press/release checked |
 | Bow recovery after the last arrow | yes | both Windows builds fired the last arrow, cleared the attack state, and allowed Rynn to walk after another attack on an empty bow |
 | Modern bow aim and first-person bow sight | yes | both Windows builds held the draw, fired on release and ran the first-person sight correction |
+| Arokh target lock | yes | both Windows builds acquired the same Ravenshold target and cleared Arokh's target and camera lock after restoring a mounted quicksave |
 | Dual wield | yes | both Windows builds equipped a dagger and scimitar through the native inventory, alternated striking hands, routed each blade's hit window and put the off-hand weapon away |
 | Mouse on native menus and save pages | yes | clicked Load Game, page 2, Slot 5 and pause Options on Windows. Audio slider drag changed the native US volume. |
 | Native option autosave and restart | yes | changed Master Volume with the mouse, returned to the title, and restored the volume in a fresh process |
@@ -428,6 +429,7 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Direct mouse camera look/follow | 8 addresses + explicit camera layout | done; PAL/USA harness measured |
 | Keyboard strafe/native walk | 3 addresses; shares camera stick-map layout | done; PAL/USA movement and flight checked |
 | Remaining input glue (mounted breath and wheel cycling) | remaining player/item offsets and hooks | both Windows builds fired the stock fireball and flame stream in Ravenshold. Breath cycling with multiple learned types, damage, landing and portable mounted combat still need paired checks |
+| Arokh target lock | collision filter, terrain visibility, native unlock and save lifecycle | [paired Windows Ravenshold acquisition and restore](../journal/2026-12-11/arokh-target-lock-disc-parity.md). Terrain and range loss, dismounting, portable replays and Rift encounters remain open |
 | Widescreen / FOV | 9 paired functions and render/input globals | migrated on Windows |
 | Frame rate | profile addresses, return sites, and player motion flags | all three world-rate settings exercised on Windows |
 | Scene camera and GS phases | camera capture, paired render scope and stable GS phase IDs | migrated and exercised on Windows |

@@ -88,6 +88,7 @@ REQUIREMENTS = {
     "BowEmptyQuiver": (0x2113B8, 0x305460),
     "MountedRiderRecovery": (0x5565D4,),
     "ParryAudit": (0x192E48, 0x3016E8, 0x303FF8, 0x314578, 0x314ED0, 0x3D5710, 0x4FBAC8, 0x4FE86C, 0x5565D4),
+    "DragonTargetLock": (0x1277F8, 0x1278A8, 0x127988, 0x127A48, 0x372B70, 0x45EF50, 0x4DAD58, 0x4FBAFC, 0x5565D4),
     "BowAim": (
         0x11A488,
         0x11A4E8,
@@ -503,6 +504,8 @@ def validate(region, identity, runtime):
         raise ValueError("BowAim requires the profiled camera, player and PadMgr layouts")
     if "MountedRiderRecovery" in features and "DirectMouseLook" not in features:
         raise ValueError("MountedRiderRecovery requires the profiled gameplay input boundary")
+    if "DragonTargetLock" in features and "DirectMouseLook" not in features:
+        raise ValueError("DragonTargetLock requires the profiled gameplay input boundary")
     if "ParryAudit" in features and not {"BowAim", "FrameRate"} <= set(features):
         raise ValueError("ParryAudit requires the profiled player motion layout")
     if "DualWield" in features and "DirectMouseLook" not in features:
@@ -535,6 +538,8 @@ def validate(region, identity, runtime):
         raise ValueError("ClipSubtitles and TextureBudget require Lifecycle")
     if "LevelChange" in features and "Lifecycle" not in features:
         raise ValueError("LevelChange requires Lifecycle")
+    if "DragonTargetLock" in features and "Lifecycle" not in features:
+        raise ValueError("DragonTargetLock requires Lifecycle")
     if "ClipSubtitles" in features and "NarrationSubtitles" not in features:
         raise ValueError("ClipSubtitles requires the narration subtitle overlay")
     if "SoundDebug" in features and "AudioMix" not in features:
