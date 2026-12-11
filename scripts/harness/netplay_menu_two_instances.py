@@ -61,15 +61,11 @@ def host_keys(arena_index: int = 0, coop: bool = False, level_index: int = 0, mo
     Begin Game. `mode_steps`: Right presses on the Game Mode row (0 = Standard, 1 = the first custom mode that fits the
     map); a custom mode fixes Kills / Time / Teams (greyed, focus skips them).
     The Map row is a list: Left / Right step it, Select enters it so that Up / Down step through the maps (Select or
-    Back leaves it); outside the list Up / Down move between rows. Co-op lists the campaign levels (the Game Type
-    switch resets the list, so the level is picked after it) and greys Kills / Time / Teams out (focus skips them)."""
-    groups = [
-        ["DOWN", "ENTER"],
-        ["DOWN"] * 4 + ["ENTER"],
-        ["DOWN"] * 3,
-    ]  # Dragon Appearance is informational / disabled
+    Back leaves it); outside the list Up / Down move between rows. New Game > Co-op opens the campaign level list
+    and greys Kills / Time / Teams out (focus skips them)."""
+    groups = [*title_keys(coop), ["DOWN"] * 3 + ["ENTER"], ["DOWN"] * 3]
     if coop:
-        groups += [["DOWN", "RIGHT", "UP"] + ["RIGHT"] * level_index, ["DOWN"] * 3]  # Game Type: Co-op; Map; Begin Game
+        groups += [["RIGHT"] * level_index, ["DOWN"] * 2]  # Starting Level, Maximum Number of Players, Begin Game
     else:
         if arena_index:
             groups.append(["ENTER"] + ["DOWN"] * arena_index + ["ENTER"])  # into the list, step, out again
@@ -81,6 +77,11 @@ def host_keys(arena_index: int = 0, coop: bool = False, level_index: int = 0, mo
                 ["DOWN"] * 6
             )  # Game Mode, Max Players, Kills, Time, Teams, Begin Game (Game Type is greyed in the Versus scope: focus skips it)
     return groups
+
+
+def title_keys(coop: bool) -> list[list[str]]:
+    # The centered pointer selects Multiplayer when the modern title opens with an empty card.
+    return [["UP", "ENTER"], ["DOWN", "ENTER"]] if coop else [["ENTER"]]
 
 
 def taps(start: int, keys: list[str], gap: int = 250) -> tuple[list[str], int]:
@@ -158,7 +159,7 @@ def recipe_b_text(shots: str, quit_at: int, coop: bool = False, kick: bool = Fal
     until A removes it and shows the Join page with the reason."""
     lines = ["clock milliseconds", "0 sync screen 8 3"]
     t = 3000
-    for keys in (["DOWN", "ENTER"], ["DOWN"] * 5 + ["ENTER"]):
+    for keys in [*title_keys(coop), ["DOWN"] * 4 + ["ENTER"]]:
         ls, t = taps(t, keys, 200)
         lines += ls
         t += 600
@@ -196,7 +197,7 @@ def pvp_recipe(role: str, arena_index: int = 0, mode_steps: int = 0, start_ms: i
         ]
     else:
         t = 3000
-        for keys in (["DOWN", "ENTER"], ["DOWN"] * 5 + ["ENTER"]):
+        for keys in [*title_keys(False), ["DOWN"] * 4 + ["ENTER"]]:
             ls, t = taps(t, keys, 200)
             lines += ls
             t += 600
@@ -430,7 +431,7 @@ def main() -> int:
         default=0,
         help="--pvp: the host's time limit in seconds (test aid env override); with --frag-limit 0 the match ends by time",
     )
-    ap.add_argument("--coop", action="store_true", help="host a Co-op match from the menu (Game Type: Co-op)")
+    ap.add_argument("--coop", action="store_true", help="host a campaign session from New Game > Co-op")
     ap.add_argument(
         "--prefix", default=None, help="private play folders build/<prefix>-a and -b (default mp-ui / mp-full)"
     )

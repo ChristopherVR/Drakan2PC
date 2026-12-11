@@ -441,9 +441,9 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Native parry observer | native attack start, update and damage hooks, player fields, HP setter return site | paired Windows runs entered the dagger parry window and correlated native incoming damage with actual HP loss |
 | Dual wield | equipment selection, attachments and mirrored weapon motion | [Windows and native Linux equipment, enemy hits and off-hand quickload, plus browser hits with both weapons](../journal/2026-12-11/dual-wield-disc-parity.md). Browser off-hand save and reload and Android combat still need paired checks |
 | Multiplayer character assets | verified disc-derived previews and motion pack | [both discs produced all 15 previews and the same motion payloads](../journal/2026-12-11/multiplayer-character-assets-disc-parity.md) |
-| Multiplayer replicas and local peer sessions | native actor creation, weapon attachments, controller lists, lifecycle and fixed-rate UDP | [Windows mirror and same-disc peer sessions passed](../journal/2026-12-11/multiplayer-ghost-disc-parity.md). Roster stand-ins still need paired checks |
+| Multiplayer replicas and local peer sessions | native actor creation, weapon attachments, controller lists, lifecycle and fixed-rate UDP | [Windows mirrors and same-disc peer sessions](../journal/2026-12-11/multiplayer-ghost-disc-parity.md) and [reciprocal roster animation](../journal/2026-12-11/multiplayer-coop-disc-parity.md) passed on both discs |
 | Campaign co-op | peer sessions, native messages, level following and chest state | [paired Windows exit, chest loot, damage, late-join chest and door catch-up, nearby late-join chest loot, dedicated host migration and reciprocal roster animation](../journal/2026-12-11/multiplayer-coop-disc-parity.md). USA passed off-hand claims on Windows and PAL passed them on native Linux. USA hosted and joined from the native Linux title. Same-platform off-hand replays, paired native menu sessions through gameplay and live door replication remain open |
-| Multiplayer arenas and PvP | arena and PvP hooks, player and actor layouts | Both discs started filtered Surdana Meadow with the HUD active. USA passed the full native Linux melee arena replay. The Windows USA title now offers Multiplayer. The repaired PAL match, ranged combat and complete title-to-match replays remain open |
+| Multiplayer arenas and PvP | arena and PvP hooks, player and actor layouts | PAL and USA passed the full native Linux melee arena replay. Two USA Windows clients hosted and joined through the modern title, loaded Surdana Meadow and saw each other's character. Paired title-to-match and ranged combat checks remain open |
 | Narration subtitles | shared resource trigger and native option | intro verified on Windows; ending soundtrack compared, live ending still to check |
 | Gameplay subtitle presentation | paired native draw entry, resume sites and text fields | migrated and exercised on Windows |
 | Mod voice clip subtitles and subtitle test injection | speech buffer and lifecycle hooks | paired live pack cues verified; reset behavior covered by the subtitle contract tests |
@@ -480,9 +480,9 @@ USA two-peer replay `usa-linux-surdana-scoring`, players entered filtered Surdan
 their native starting weapons, and both saw a pickup removed and respawned after the server accepted the claim. A
 native melee kill updated the score and the victim respawned. F5 and F8 were vetoed and both players quit cleanly.
 The PAL replay reached a native melee kill and later stopped advancing during starting-power setup. The revised
-spell upgrades run on the guest scheduler so a resource load can wait. With that change, `usa-linux-surdana-paired-final`
-passed all 25 replay checks. Both peers reached ten rank-3 spells, had no creatures in their post-sweep dumps,
-recorded Alpha as the frag-limit winner at 1–0, and quit cleanly. PAL still needs the equivalent run.
+spell upgrades run on the guest scheduler so a resource load can wait. With that change,
+`{pal,usa}-linux-surdana-paired-final` each passed all 25 replay checks. On each disc, both peers reached ten rank-3
+spells, had no creatures in their post-sweep dumps, recorded Alpha as the frag-limit winner at 1–0, and quit cleanly.
 
 ### Finding the multiplayer addresses for a new disc (2026-11-01)
 
@@ -491,5 +491,6 @@ level-change / lifecycle hooks (`inventory`) and finds signature-based candidate
 then `table`). Only unique hits are reported; on the USA ELF 68 of 79 are unique and all 68 agree with `function_map.csv`
 / `data_map.csv`, 2 are ambiguous (`0x13b7c0`, `0x3d5a30`), 9 are range ends or scratch addresses that are not symbols.
 The profile records the verified subset. The USA Windows build supports command-line peer sessions and campaign co-op.
-The multiplayer lobby and arena modes still need paired in-game checks.
+In `usa-win-native-versus`, the modern title hosted and joined Surdana Meadow. Both clients loaded the filtered arena,
+spawned the other player's character and reached ten rank-3 spells. The matching PAL menu replay is still pending.
 Notes: [journal](../journal/2026-11-01/usa-multiplayer-addresses.md).
