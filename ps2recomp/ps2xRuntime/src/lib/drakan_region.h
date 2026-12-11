@@ -65,7 +65,8 @@ enum class Feature : uint8_t {
     QuickSlots,
     DirectCommands,
     BowEmptyQuiver,
-    InventoryGridMouse
+    InventoryGridMouse,
+    InventoryContentMouse
 };
 
 constexpr uint64_t featureBit(Feature feature) {
@@ -109,6 +110,12 @@ struct FrameLayout {
     uint32_t playerMotionFlags;
 };
 
+struct InventoryContentLayout {
+    uint32_t spellList;
+    uint32_t spellCount;
+    uint32_t spellSelection;
+};
+
 struct SaveMenuLayout {
     uint32_t levelChangeMode;
     uint32_t loadFailureProperty;
@@ -140,6 +147,7 @@ struct Profile {
     SaveMenuLayout saveMenu;
     LoadingMenuLayout loadingMenu;
     uint32_t quickSlotMoveFlags;
+    InventoryContentLayout inventoryContent;
 };
 
 struct AddressPair {

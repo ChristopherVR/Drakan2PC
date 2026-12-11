@@ -223,7 +223,8 @@ int main() {
         featureBit(Feature::InventoryTypography) | featureBit(Feature::LevelChange) | featureBit(Feature::MapMouse) |
         featureBit(Feature::ModelLights) | featureBit(Feature::QuickSlots) | featureBit(Feature::VertexLighting) |
         featureBit(Feature::WideTerrainChunks) | featureBit(Feature::DirectCommands) |
-        featureBit(Feature::BowEmptyQuiver) | featureBit(Feature::InventoryGridMouse);
+        featureBit(Feature::BowEmptyQuiver) | featureBit(Feature::InventoryGridMouse) |
+        featureBit(Feature::InventoryContentMouse);
     assert((build().features & sharedFeatures) == sharedFeatures);
     if (std::strcmp(build().id, "pal") == 0) {
         assert(build().features ==

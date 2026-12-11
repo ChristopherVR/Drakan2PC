@@ -52,6 +52,7 @@
     "DirectCommands",
     "BowEmptyQuiver",
     "InventoryGridMouse",
+    "InventoryContentMouse",
     "TextureBudget",
     "ClipSubtitles",
     "VertexLighting",
@@ -163,6 +164,11 @@
       402657345,
       268439625
     ]
+  },
+  "inventory_content": {
+    "spell_list": 4136,
+    "spell_count": 4144,
+    "spell_selection": 1204
   },
   "frame": {
     "player_motion_flags": "0xab0"

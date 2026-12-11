@@ -615,13 +615,11 @@ void MenuMouse::captureInventoryGrid(IGuest& g, uint32_t section) {
 
 namespace {
 // Section vtables of inventory screen 0x15 (builder 42c9a0). Shop mode puts the shop list at index 2 instead of Skills.
-constexpr uint32_t kSpellsVtable = 0x54f3a8, kSkillsVtable = 0x54f1f0, kJournalVtable = 0x54e288,
-                   kShopVtable = 0x54f488;
 constexpr float kJournalGlyphW = 23, kJournalGlyphH = 22; // font 0 cell of the journal's arrow glyphs
 // The inventory's current, settled section `index` is `section` (vtable at +0x18) on the active screen.
 bool settledSection(IGuest& g, uint32_t activeScreenVar, uint32_t section, uint32_t vtable, int index,
                     uint32_t& screen) {
-    if (!validPtr(section) || index < 0 || g.read32(section + 0x18) != vtable)
+    if (!vtable || !validPtr(section) || index < 0 || g.read32(section + 0x18) != vtable)
         return false;
     screen = g.read32(section + 0x10);
     if (!validPtr(screen) || g.read32(activeScreenVar) != screen || g.read32(screen + kScrId) != kInventoryScreenId ||
@@ -631,10 +629,6 @@ bool settledSection(IGuest& g, uint32_t activeScreenVar, uint32_t section, uint3
     const uint32_t sections = g.read32(screen + 0x1a8);
     return validPtr(sections) && uint32_t(index) < g.read32(screen + 0x1b0) &&
            g.read32(sections + uint32_t(index) * 4) == section;
-}
-uint32_t contentVtable(int kind) {
-    static const uint32_t table[] = {0, kSpellsVtable, kSkillsVtable, kJournalVtable, kShopVtable};
-    return kind >= 0 && kind < 5 ? table[kind] : 0;
 }
 } // namespace
 
@@ -741,14 +735,14 @@ void MenuMouse::addContentItem(const ContentItem& item) {
 // spells (player+0x1028 table, non-zero first word) are drawn and selectable.
 void MenuMouse::captureInventorySpells(IGuest& g, uint32_t section) {
     uint32_t screen = 0;
-    if (!settledSection(g, a_.activeScreenVar, section, kSpellsVtable, 1, screen))
+    if (!settledSection(g, a_.activeScreenVar, section, contentVtable(Content::Spells), 1, screen))
         return;
     const uint32_t player = g.read32(screen + 0x14c), controller = g.read32(section + 0x70);
     if (!validPtr(player) || controller != player + 0x584 || g.read32(controller) != 0 ||
         g.read32(controller + 0x24) != 1 || g.read32(controller + 0x4a8) == 0)
         return;
-    const uint32_t table = g.read32(player + 0x1028), transform = g.read32(section + 0xc);
-    const unsigned count = std::min(g.read32(player + 0x1030), 10u);
+    const uint32_t table = g.read32(player + a_.playerSpellList), transform = g.read32(section + 0xc);
+    const unsigned count = std::min(g.read32(player + a_.playerSpellCount), 10u);
     const float cw = g.readF(section + 0x60), ch = g.readF(section + 0x64);
     const float ox = g.readF(section + 0x68), oy = g.readF(section + 0x6c);
     if (!validPtr(table) || !(cw > 0 && ch > 0) || !std::isfinite(ox) || !std::isfinite(oy))
@@ -768,18 +762,18 @@ void MenuMouse::captureInventorySpells(IGuest& g, uint32_t section) {
 // skill points are unspent (447358, 446f78), so without points nothing is selectable.
 void MenuMouse::captureInventorySkills(IGuest& g, uint32_t section) {
     uint32_t screen = 0;
-    if (!settledSection(g, a_.activeScreenVar, section, kSkillsVtable, 2, screen))
+    if (!settledSection(g, a_.activeScreenVar, section, contentVtable(Content::Skills), 2, screen))
         return;
     const uint32_t player = g.read32(screen + 0x14c);
     // A campaign without spells shows the first two rows only (Melee, Archery; the guest hooks lower the count to 2
     // around the section's own row loops).
-    const uint32_t skills = g.read32(0x4fbad0u);
+    const uint32_t skills = g.read32(a_.skillCount);
     if (!validPtr(player) || g.read32(player + 0x590) || g.read32(section + 0x100) != 3 ||
         (skills != 3 && !(spellsDisabled_ && skills == 2)) || g.read32(screen + 0x1e4))
         return;
     startContent(Content::Skills, screen, section, 0, 2);
     // Unspent points, stored rotated against a key: rotr8(*0x4fbaf4 ^ *0x4fe86c).
-    const uint32_t key = g.read32(0x4fbaf4u) ^ g.read32(0x4fe86cu);
+    const uint32_t key = g.read32(a_.unspentSkillPoints) ^ g.read32(a_.statKey);
     const int32_t points = static_cast<int32_t>((key >> 8) | (key << 24));
     const uint32_t rows = g.read32(section + 0xfc);
     if (points <= 0 || !validPtr(rows))
@@ -797,7 +791,7 @@ void MenuMouse::captureInventorySkills(IGuest& g, uint32_t section) {
 
 void MenuMouse::beginInventoryJournal(IGuest& g, uint32_t section) {
     uint32_t screen = 0;
-    if (!settledSection(g, a_.activeScreenVar, section, kJournalVtable, 4, screen))
+    if (!settledSection(g, a_.activeScreenVar, section, contentVtable(Content::Journal), 4, screen))
         return;
     const uint32_t player = g.read32(screen + 0x14c);
     if (!validPtr(player) || g.read32(player + 0x590))
@@ -848,7 +842,7 @@ void MenuMouse::captureJournalGlyph(IGuest& g, unsigned glyph, int x, int y) {
 
 void MenuMouse::beginInventoryShop(IGuest& g, uint32_t section) {
     uint32_t screen = 0;
-    if (!settledSection(g, a_.activeScreenVar, section, kShopVtable, 2, screen))
+    if (!settledSection(g, a_.activeScreenVar, section, contentVtable(Content::Shop), 2, screen))
         return;
     const uint32_t player = g.read32(screen + 0x14c), controller = g.read32(section + 0x70);
     if (!validPtr(player) || controller != player + 0x584 || g.read32(controller) != 0 ||
@@ -878,14 +872,14 @@ void MenuMouse::captureShopItem(IGuest& g, uint32_t section, unsigned index, uns
 bool MenuMouse::contentCurrent(IGuest& g, uint32_t scr) const {
     uint32_t screen = 0;
     if (contentKind_ == Content::None || scr != contentScreen_ || contentAge_ > 4 ||
-        !settledSection(g, a_.activeScreenVar, contentSection_, contentVtable(int(contentKind_)), contentSectionIndex_,
+        !settledSection(g, a_.activeScreenVar, contentSection_, contentVtable(contentKind_), contentSectionIndex_,
                         screen) ||
         screen != scr)
         return false;
     switch (contentKind_) {
         case Content::Spells: {
             // 3422c8 refuses while a cast is under way (player+0x1040).
-            const uint32_t casting = g.read32(g.read32(scr + 0x14c) + 0x1040);
+            const uint32_t casting = g.read32(g.read32(scr + 0x14c) + a_.playerCastState);
             return g.read32(contentController_ + 0x24) == 1 && !(casting >= 1 && casting <= 4);
         }
         case Content::Shop:
@@ -900,7 +894,7 @@ bool MenuMouse::contentCurrent(IGuest& g, uint32_t scr) const {
 int MenuMouse::contentSelected(IGuest& g) const {
     switch (contentKind_) {
         case Content::Spells:
-            return int(g.read32(contentController_ + 0x4b4));
+            return int(g.read32(contentController_ + a_.spellSelection));
         case Content::Skills:
             return int(g.read32(contentSection_ + 0x58));
         case Content::Shop:

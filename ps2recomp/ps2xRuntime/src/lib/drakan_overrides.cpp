@@ -160,6 +160,7 @@ void drakanInputBeforePadMgr(uint8_t* ram, R5900Context* context, PS2Runtime* ru
 void drakanInputSetScriptClientSize();
 void drakanInputAfterMenu(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
 void drakanInputAfterCommands(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
+void drakanInputDebugOpenShop(uint8_t* ram, R5900Context* context, PS2Runtime* runtime, bool ready);
 void drakanTickQuickSave(uint8_t* ram, R5900Context* context, PS2Runtime* runtime, int screen, bool gameplay);
 void drakanDebugMenuBeforePadMgr(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
 void drakanDebugMenuAfterPadMgr(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
@@ -2274,6 +2275,8 @@ void hookRegionPadMgr(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         drakanDebugMenuAfterPadMgr(rdram, c, rt);
     if constexpr (drakan_region::supports(drakan_region::Feature::DirectCommands))
         drakanInputAfterCommands(rdram, c, rt);
+    if constexpr (drakan_region::supports(drakan_region::Feature::InventoryContentMouse))
+        drakanInputDebugOpenShop(rdram, c, rt, playing && screen < 0 && g_regionPlayRun > 150);
 }
 void hookRegionPadRead(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     const uint32_t port = getRegU32(c, 4), slot = getRegU32(c, 5), buf = getRegU32(c, 6);

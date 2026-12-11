@@ -525,7 +525,7 @@ void hookInventorySelect(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 
 void installNativeInventoryInteractionHooks(PS2Runtime& rt) {
     using drakan_region::guestAddress;
-    if constexpr (drakan_region::supports(drakan_region::Feature::AdvancedInput))
+    if constexpr (drakan_region::supports(drakan_region::Feature::InventoryContentMouse))
         installInventoryContentHooks(rt);
     const uint32_t grid = guestAddress(0x437170u), select = guestAddress(0x33eaf8u), category = guestAddress(0x42b308u),
                    border = guestAddress(0x2c8ff8u), material = guestAddress(0x42a4b0u);
@@ -1068,13 +1068,13 @@ bool inputGameplay(RecompGuest& guest, uint8_t* ram, int upcoming) {
 void debugOpenShop(IGuest& g, R5900Context* c, bool ready) {
     static const char* shopList = std::getenv("DRAKAN_DEBUG_OPEN_SHOP");
     const int shopRequest = shopList && *shopList ? std::atoi(shopList) : 0;
-    if (shopRequest > 0 && ready && g.read32(0x4fbafcu) == 0) {
+    if (shopRequest > 0 && ready && g.read32(guestAddress(0x4fbafcu)) == 0) {
         const int wanted = shopRequest;
         const char* next = std::strchr(shopList, ',');
         shopList = next ? next + 1 : nullptr;
         const auto ok = [](uint32_t a) { return a >= 0x100000u && a < PS2_RAM_SIZE - 0x100u && (a & 3u) == 0; };
-        const uint32_t G = g.read32(drakan_layout::kEngineContextPtr), base = ok(G) ? g.read32(G + 0x7c) : 0,
-                       db = ok(G) ? g.read32(G + 0x320) : 0;
+        const uint32_t G = g.read32(guestAddress(drakan_layout::kEngineContextPtr)),
+                       base = ok(G) ? g.read32(G + 0x7c) : 0, db = ok(G) ? g.read32(G + 0x320) : 0;
         const uint32_t handles = ok(G) ? std::min<uint32_t>(g.read32(G + 0x84) + 1, 8192) : 0;
         uint32_t chosen = 0;
         int found = 0;
@@ -1096,7 +1096,7 @@ void debugOpenShop(IGuest& g, R5900Context* c, bool ready) {
             ilog("[in] debug shop: opening shop %d (%x)\n", wanted, chosen);
             SET_GPR_U32(c, 4, 0);
             SET_GPR_U32(c, 5, chosen);
-            c->pc = 0x33be50u; // returns to PadMgr_Update's caller
+            c->pc = guestAddress(0x33be50u); // returns to PadMgr_Update's caller
         } else
             ilog("[in] debug shop: %d shop(s) in this level, none opened\n", found);
     }
@@ -1971,6 +1971,11 @@ void drakanInputAfterMenu(uint8_t* ram, R5900Context* context, PS2Runtime* runti
 void drakanInputAfterCommands(uint8_t* ram, R5900Context* context, PS2Runtime* runtime) {
     RecompGuest guest(ram, context, runtime);
     drakan_guest::runCurrentSequence(ram, *context, *runtime, module().afterCommandInput(guest));
+}
+
+void drakanInputDebugOpenShop(uint8_t* ram, R5900Context* context, PS2Runtime* runtime, bool ready) {
+    RecompGuest guest(ram, context, runtime);
+    debugOpenShop(guest, context, ready);
 }
 
 void drakanInstallInput(PS2Runtime& rt) {

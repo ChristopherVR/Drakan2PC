@@ -219,6 +219,8 @@ void pad(uint8_t* memory, R5900Context* context, PS2Runtime* runtime) {
     if constexpr (supports(Feature::DirectCommands))
         g_quickButtons = g_quickInventory.buttons(guest, gameplay && !g_controls.suspended());
     g_pad(memory, context, runtime);
+    if constexpr (supports(Feature::InventoryContentMouse))
+        drakanPortableDebugShop(guest, context, gameplay);
     if constexpr (!supports(Feature::AdvancedInput)) {
         if constexpr (supports(Feature::MovementInput))
             g_controls.afterMovementInput(guest);
@@ -228,7 +230,6 @@ void pad(uint8_t* memory, R5900Context* context, PS2Runtime* runtime) {
             drakan_guest::runCurrentSequence(memory, *context, *runtime, g_controls.afterCommandInput(guest));
         return;
     }
-    drakanPortableDebugShop(guest, context, gameplay);
     drakan_guest::runCurrentSequence(memory, *context, *runtime, g_controls.afterPadMgrUpdate(guest));
 }
 

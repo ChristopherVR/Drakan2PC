@@ -269,6 +269,7 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Native menu and loading typography | yes | both Windows builds used the decorative loading font at the paired native call sites |
 | Native inventory typography diagnostics | yes | both Windows builds captured text, glyphs, and both font records from the native inventory |
 | Native Equipment and inventory tabs by mouse | yes | both Windows builds selected and equipped the dagger, clicked the Spells tab, dismissed its help box, and returned to gameplay |
+| Native Spells, Skills, Journal and shop mouse input | yes | both Windows builds selected Ice Blast and started its summon, spent and refunded an Archery point, kept the wheel inside the Journal page, and bought the same sword at the blacksmith |
 | Native Map mouse input | yes | both Windows builds captured the Palace marker and returned to gameplay after a right-click on the Map |
 | Numbered quick slots and controller quick bar | yes | both Windows builds equipped the first numbered slot. A scripted pad hold opened a two-item bar, the right stick selected the bow, and releasing the hold put the bow away. Physical controllers and portable quick slots still need paired checks |
 | Native 3D item-overlay depth clear | yes | shared hook and paired native draw calls; multipart bounds pass policy tests and still need a live widening check |
@@ -431,7 +432,7 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Scene camera and GS phases | camera capture, paired render scope and stable GS phase IDs | migrated and exercised on Windows |
 | DLSS scene models and object motion | resource data and per-object renderer call sites | further audit needed |
 
-| Inventory / Tab screen and full-screen map (`gameui/Addresses.h`) | ~80, player object offsets shifted | native Equipment and tab clicks, Map input, and typography verified. Other native section controls and the Modern inventory and map views still need migration |
+| Inventory / Tab screen and full-screen map (`gameui/Addresses.h`) | ~80, player object offsets shifted | native section mouse hooks use the disc profiles. Equipment, tabs, shop purchase, Journal, Map input and typography checked. The Modern inventory and map views still need migration |
 | Dual wield, object motion, parry/combat audits | ~40 | 1–2 days |
 | Multiplayer arenas / PvP (`drakan_arena`, `drakan_pvp`, `drakan_ghost`; logs "disabled: no address translation") | ~20 addresses, all `exact` or `neighbour` in `analysis/regions/usa/*_map.csv` (below), plus the typed player layout | further layout audit and paired play tests needed |
 | Narration subtitles | shared resource trigger and native option | intro verified on Windows; ending soundtrack compared, live ending still to check |

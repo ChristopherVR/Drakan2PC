@@ -2,6 +2,7 @@
 // Inventory section contents for the menu mouse (docs/reference/mouse-menus.md, section 11): read-only captures at the
 // native draws while their camera is installed, and the native selectors that a pending mouse request steers. Every
 // hook chains to the original function.
+using drakan_region::guestAddress;
 PS2Runtime::RecompiledFunction g_origSpellCells = nullptr, g_origSpellSelect = nullptr, g_origSkillText = nullptr,
                                g_origJournalDraw = nullptr, g_origJournalText = nullptr, g_origFontDraw = nullptr,
                                g_origShopDraw = nullptr, g_origShopIcon = nullptr, g_origShopIconAlt = nullptr,
@@ -21,7 +22,7 @@ void logContent(const char* what) {
 }
 // 4481e8(section): the Spells cells, with the page's camera installed.
 void hookSpellCells(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x4481e8u && contentMouseAllowed(ram)) {
+    if (c->pc == guestAddress(0x4481e8u) && contentMouseAllowed(ram)) {
         RecompGuest g(ram, c, rt);
         module().menuMouseRw().captureInventorySpells(g, getRegU32(c, 4));
         logContent("spells");
@@ -31,19 +32,23 @@ void hookSpellCells(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 // 3422c8(controller, index, commit): reached from the arrow handler 344de0 with commit 0.
 void hookSpellSelect(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     const uint32_t ra = getRegU32(c, 31);
+    const bool arrowSelect =
+        c->pc == guestAddress(0x3422c8u) && ra >= guestAddress(0x344de0u) && ra < guestAddress(0x345290u);
+    const uint32_t selection = getRegU32(c, 4) + drakan_region::build().inventoryContent.spellSelection;
     // The modern Tab screen steers the spell selection while the input is the host's (drakan_tab_screen.inl).
-    if (c->pc == 0x3422c8u && ra >= 0x344de0u && ra < 0x345290u && getRegU32(c, 6) == 0 && tabSteerSpell() >= 0) {
+    if (arrowSelect && drakan_region::supports(drakan_region::Feature::AdvancedInput) && getRegU32(c, 6) == 0 &&
+        tabSteerSpell() >= 0) {
         RecompGuest g(ram, c, rt);
-        ilog("[tab-screen] spell selection old=%u target=%d\n", g.read32(getRegU32(c, 4) + 0x4b4), tabSteerSpell());
+        ilog("[tab-screen] spell selection old=%u target=%d\n", g.read32(selection), tabSteerSpell());
         SET_GPR_U32(c, 5, static_cast<uint32_t>(tabSteerSpell()));
         g_origSpellSelect(ram, c, rt);
         return;
     }
-    if (c->pc == 0x3422c8u && ra >= 0x344de0u && ra < 0x345290u && contentMouseAllowed(ram)) {
+    if (arrowSelect && contentMouseAllowed(ram)) {
         RecompGuest g(ram, c, rt);
         const int target = module().menuMouseRw().takeSpellSelection(g, getRegU32(c, 4), getRegU32(c, 6));
         if (target >= 0) {
-            ilog("[in] inventory mouse spell selection old=%u target=%d\n", g.read32(getRegU32(c, 4) + 0x4b4), target);
+            ilog("[in] inventory mouse spell selection old=%u target=%d\n", g.read32(selection), target);
             SET_GPR_U32(c, 5, static_cast<uint32_t>(target));
         }
     }
@@ -51,7 +56,7 @@ void hookSpellSelect(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 }
 // 445b78(section): the Skills text pass, under the same camera as the native label projection (42ae00).
 void hookSkillText(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x445b78u && contentMouseAllowed(ram)) {
+    if (c->pc == guestAddress(0x445b78u) && contentMouseAllowed(ram)) {
         RecompGuest g(ram, c, rt);
         module().menuMouseRw().captureInventorySkills(g, getRegU32(c, 4));
         logContent("skills");
@@ -61,7 +66,7 @@ void hookSkillText(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 // Journal: 438be8(section) draws the page; its 4387b0 call returning to 438e40 passes the page clip rectangle, and its
 // 286170 glyph draws return to 438d64 / 438d90 (previous / next region) and 438ee8 / 438f10 (scroll up / down).
 void hookJournalDraw(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x438be8u && contentMouseAllowed(ram)) {
+    if (c->pc == guestAddress(0x438be8u) && contentMouseAllowed(ram)) {
         RecompGuest g(ram, c, rt);
         module().menuMouseRw().beginInventoryJournal(g, getRegU32(c, 4));
     }
@@ -70,16 +75,20 @@ void hookJournalDraw(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
         logContent("journal");
 }
 void hookJournalText(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x4387b0u && getRegU32(c, 31) == 0x438e40u && contentMouseAllowed(ram)) {
+    if (c->pc == guestAddress(0x4387b0u) && getRegU32(c, 31) == guestAddress(0x438e40u) && contentMouseAllowed(ram)) {
         RecompGuest g(ram, c, rt);
         module().menuMouseRw().captureJournalPage(g, getRegU32(c, 6) & 0x1fffffffu);
     }
     g_origJournalText(ram, c, rt);
 }
 void hookFontDraw(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x286170u) {
+    if (c->pc == guestAddress(0x286170u)) {
         const uint32_t ra = getRegU32(c, 31);
-        const int glyph = ra == 0x438d64u ? 0 : ra == 0x438d90u ? 1 : ra == 0x438ee8u ? 2 : ra == 0x438f10u ? 3 : -1;
+        const int glyph = ra == guestAddress(0x438d64u)   ? 0
+                          : ra == guestAddress(0x438d90u) ? 1
+                          : ra == guestAddress(0x438ee8u) ? 2
+                          : ra == guestAddress(0x438f10u) ? 3
+                                                          : -1;
         if (glyph >= 0 && contentMouseAllowed(ram)) {
             RecompGuest g(ram, c, rt);
             module().menuMouseRw().captureJournalGlyph(g, unsigned(glyph), static_cast<int32_t>(getRegU32(c, 4)),
@@ -92,7 +101,7 @@ void hookFontDraw(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 // 44aa0c) with a0 = section and a3 -> {drawn column, row} floats. The caller's frame (sp at callee entry) holds the
 // list index (+0xd4) and the item's cell size (+0xc0 width, +0xc4 height).
 void hookShopDraw(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x44a678u && contentMouseAllowed(ram)) {
+    if (c->pc == guestAddress(0x44a678u) && contentMouseAllowed(ram)) {
         RecompGuest g(ram, c, rt);
         module().menuMouseRw().beginInventoryShop(g, getRegU32(c, 4));
     }
@@ -107,18 +116,18 @@ void captureShopIcon(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
                                            g.read32(sp + 0xc4), g.readF(cell), g.readF(cell + 4));
 }
 void hookShopIcon(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x434e80u && getRegU32(c, 31) == 0x44aa94u && contentMouseAllowed(ram))
+    if (c->pc == guestAddress(0x434e80u) && getRegU32(c, 31) == guestAddress(0x44aa94u) && contentMouseAllowed(ram))
         captureShopIcon(ram, c, rt);
     g_origShopIcon(ram, c, rt);
 }
 void hookShopIconAlt(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x4380b0u && getRegU32(c, 31) == 0x44aa0cu && contentMouseAllowed(ram))
+    if (c->pc == guestAddress(0x4380b0u) && getRegU32(c, 31) == guestAddress(0x44aa0cu) && contentMouseAllowed(ram))
         captureShopIcon(ram, c, rt);
     g_origShopIconAlt(ram, c, rt);
 }
 // 33e960(controller, index, buy): the arrow handler's call returns to 34525c with buy 0.
 void hookShopSelect(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x33e960u && getRegU32(c, 31) == 0x34525cu && contentMouseAllowed(ram)) {
+    if (c->pc == guestAddress(0x33e960u) && getRegU32(c, 31) == guestAddress(0x34525cu) && contentMouseAllowed(ram)) {
         RecompGuest g(ram, c, rt);
         const int target = module().menuMouseRw().takeShopSelection(g, getRegU32(c, 4), getRegU32(c, 6));
         if (target >= 0) {
@@ -131,9 +140,9 @@ void hookShopSelect(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 
 void hookInventoryObject(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     const uint32_t section = getRegU32(c, 17);
-    const bool iconMetrics = getRegU32(c, 31) == 0x434720u && getRegU32(c, 18) == 0;
+    const bool iconMetrics = getRegU32(c, 31) == guestAddress(0x434720u) && getRegU32(c, 18) == 0;
     g_origInventoryObject(ram, c, rt);
-    if (!iconMetrics || c->pc != 0x434720u || getRegU32(c, 2) < 100u)
+    if (!iconMetrics || c->pc != guestAddress(0x434720u) || getRegU32(c, 2) < 100u)
         return;
 
     const gameui::FlatGuestMemory memory(ram, PS2_RAM_SIZE);
@@ -164,7 +173,9 @@ void installInventoryContentHooks(PS2Runtime& rt) {
         {0x283ac8u, &g_origInventoryObject, &hookInventoryObject},
     };
     // A missing function leaves only its own section without content capture (clicks there stay inert).
-    for (const auto& h : hooks)
-        if ((*h.original = rt.lookupFunction(h.address)))
-            rt.replaceFunction(h.address, h.hook);
+    for (const auto& h : hooks) {
+        const uint32_t address = guestAddress(h.address);
+        if ((*h.original = rt.lookupFunction(address)))
+            rt.replaceFunction(address, h.hook);
+    }
 }

@@ -125,6 +125,18 @@ class RegionProfileTests(unittest.TestCase):
             maps[pc] = maps[caller] + (pc - caller)
         for pc, caller in ((0x42B4A0, 0x42B308), (0x435F9C, 0x435B00)):
             maps[pc] = maps[caller] + (pc - caller)
+        for pc, caller in (
+            (0x34525C, 0x344DE0),
+            (0x434720, 0x4346D0),
+            (0x438D64, 0x438BE8),
+            (0x438D90, 0x438BE8),
+            (0x438E40, 0x438BE8),
+            (0x438EE8, 0x438BE8),
+            (0x438F10, 0x438BE8),
+            (0x44AA0C, 0x44A678),
+            (0x44AA94, 0x44A678),
+        ):
+            maps[pc] = maps[caller] + (pc - caller)
         maps[0x23CB64] = maps[0x23CAE0] + (0x23CB64 - 0x23CAE0)
         # Rows the maps cannot confirm were read from both bodies by hand (regions.md "Runtime address table").
         hand_checked = {
@@ -166,6 +178,7 @@ class RegionProfileTests(unittest.TestCase):
             *runtime_profile.REQUIREMENTS["SavePages"],
             *runtime_profile.REQUIREMENTS["NativeMenuMouse"],
             *runtime_profile.REQUIREMENTS["InventoryGridMouse"],
+            *runtime_profile.REQUIREMENTS["InventoryContentMouse"],
             *runtime_profile.REQUIREMENTS["NativeOptions"],
             *runtime_profile.REQUIREMENTS["ControlsMenu"],
             *runtime_profile.REQUIREMENTS["DialoguePresentation"],
@@ -221,7 +234,7 @@ class RegionProfileTests(unittest.TestCase):
 
     def test_input_and_settings_layouts_fail_closed(self):
         identity, profile = runtime_profile.load_profile(ROOT / "scripts/buildtool/regions.json", ROOT, "usa")
-        for layout in ("input_flow", "settings", "camera", "save_menu", "loading_menu"):
+        for layout in ("input_flow", "settings", "camera", "save_menu", "loading_menu", "inventory_content"):
             for field in profile[layout]:
                 invalid = copy.deepcopy(profile)
                 del invalid[layout][field]
@@ -302,6 +315,7 @@ class RegionProfileTests(unittest.TestCase):
             "QuickSlots",
             "DirectCommands",
             "BowEmptyQuiver",
+            "InventoryContentMouse",
         ):
             invalid["features"].remove(feature)
         with self.assertRaisesRegex(ValueError, "DebugMenu requires an input integration"):

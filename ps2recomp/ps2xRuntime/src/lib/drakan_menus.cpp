@@ -1077,19 +1077,31 @@ void crispSelectedText(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 void install(PS2Runtime& rt) {
     g_ram = rt.memory().getRDRAM();
     if constexpr (supports(Feature::NativeMenuMouse) && !drakan_region::build().identityAddresses) {
-        drakan_input::module().setMenuMouseProfile({.activeScreenVar = guestAddress(kActiveScreenVar),
-                                                    .screenObjVar = guestAddress(kGuiSizeObj),
-                                                    .ctxVar = guestAddress(drakan_layout::kEngineContextPtr),
-                                                    .mouseCallback = guestAddress(0x2cc7c0),
-                                                    .uiEntry = guestAddress(0x2bec48),
-                                                    .capturedWidgetVar = guestAddress(0x4fb19c),
-                                                    .soundPos = guestAddress(0x4e8c28),
-                                                    .textWidth = guestAddress(kFnTextWidth),
-                                                    .postScreenMessage = guestAddress(0x2bcf80),
-                                                    .sliderSkin = guestAddress(0x4fb3d0),
-                                                    .mapTableVar = guestAddress(0x4fbb70),
-                                                    .categoryNodeVtable = guestAddress(0x51b8b0)},
-                                                   supports(Feature::InventoryGridMouse));
+        const auto& profile = drakan_region::build();
+        const uint32_t stats = guestAddress(drakan_layout::kPlayerStats);
+        drakan_input::module().setMenuMouseProfile(
+            {.activeScreenVar = guestAddress(kActiveScreenVar),
+             .screenObjVar = guestAddress(kGuiSizeObj),
+             .ctxVar = guestAddress(drakan_layout::kEngineContextPtr),
+             .mouseCallback = guestAddress(0x2cc7c0),
+             .uiEntry = guestAddress(0x2bec48),
+             .capturedWidgetVar = guestAddress(0x4fb19c),
+             .soundPos = guestAddress(0x4e8c28),
+             .textWidth = guestAddress(kFnTextWidth),
+             .postScreenMessage = guestAddress(0x2bcf80),
+             .sliderSkin = guestAddress(0x4fb3d0),
+             .mapTableVar = guestAddress(0x4fbb70),
+             .categoryNodeVtable = guestAddress(0x51b8b0),
+             .contentVtables = {0, guestAddress(0x54f3a8), guestAddress(0x54f1f0), guestAddress(0x54e288),
+                                guestAddress(0x54f488)},
+             .playerSpellList = profile.inventoryContent.spellList,
+             .playerSpellCount = profile.inventoryContent.spellCount,
+             .playerCastState = profile.camera.playerSummonState,
+             .spellSelection = profile.inventoryContent.spellSelection,
+             .skillCount = stats + 8,
+             .unspentSkillPoints = stats + 0x2c,
+             .statKey = guestAddress(drakan_layout::kHpKey)},
+            supports(Feature::InventoryGridMouse));
     }
     auto hook = [&](uint32_t addr, PS2Runtime::RecompiledFunction& orig, PS2Runtime::RecompiledFunction fn,
                     const char* name) {

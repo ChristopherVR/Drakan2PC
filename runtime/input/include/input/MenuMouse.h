@@ -12,6 +12,7 @@
 // / pillarbox / widescreen). Reverse engineering notes (SCES_500.06): docs/reference/mouse-menus.md.
 #pragma once
 #include "input/GuestInterface.h"
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -73,6 +74,14 @@ struct MenuMouseAddrs {
     uint32_t sliderSkin = 0x4fb3d0;
     uint32_t mapTableVar = 0x4fbb70;
     uint32_t categoryNodeVtable = 0x51b8b0;
+    std::array<uint32_t, 5> contentVtables = {0, 0x54f3a8, 0x54f1f0, 0x54e288, 0x54f488};
+    uint32_t playerSpellList = 0x1028;
+    uint32_t playerSpellCount = 0x1030;
+    uint32_t playerCastState = 0x1040;
+    uint32_t spellSelection = 0x4b4;
+    uint32_t skillCount = 0x4fbad0;
+    uint32_t unspentSkillPoints = 0x4fbaf4;
+    uint32_t statKey = 0x4fe86c;
 };
 
 // Pad bits (drakan_input::Pad) the module wants tapped for the next frame (wheel -> D-pad, click on a screen without
@@ -270,6 +279,7 @@ private:
     static bool insideQuad(const GridPoint (&quad)[4], float x, float y);
     // Captured clickable content of the current inventory section (Spells cells, Skills rows, Journal arrows / page).
     enum class Content { None, Spells, Skills, Journal, Shop };
+    uint32_t contentVtable(Content kind) const { return a_.contentVtables[static_cast<unsigned>(kind)]; }
     struct ContentItem {
         GridPoint quad[4];
         int index = 0;
