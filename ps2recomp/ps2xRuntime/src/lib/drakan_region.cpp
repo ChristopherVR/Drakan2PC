@@ -31,7 +31,7 @@ void reportMultiplayerAvailability() {
             return;
         reported = true;
         std::fprintf(stderr,
-                     "[region] multiplayer, co-op, arena and host level change are disabled for disc "
+                     "[region] multiplayer, co-op and arena are disabled for disc "
                      "profile %s (%s): they use SCES-500.06 guest addresses and object layouts that are not verified "
                      "for this disc. See docs/reference/regions.md (\"Multiplayer arenas on USA\") and "
                      "analysis/scripts/mp_region_find.py to fill configs/regions/%s.json.\n",

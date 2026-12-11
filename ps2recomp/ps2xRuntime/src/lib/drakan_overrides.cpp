@@ -2500,7 +2500,7 @@ void installEngineModules(PS2Runtime& runtime) {
     drakan_visibility_restore::install(runtime);
     drakan_rift_crystal::install(runtime);
     drakan_rift_boss::install(runtime);
-    drakan_levelchange::install(runtime);  // host-triggered level change through the exit triggers (PAL)
+    drakan_levelchange::install(runtime);  // host-triggered level change through the exit triggers
     drakan_polyclip::install(runtime);     // near-plane clip for projected polygons (ribbons crossing the camera)
     drakan_view_layer::install(runtime);   // the view keeps to the player's layer behind interior walls (issue #6)
     drakan_melee_trace::install(runtime);  // DRAKAN_MELEE_TRACE: log the player's swings and contacts (diagnosis, PAL)

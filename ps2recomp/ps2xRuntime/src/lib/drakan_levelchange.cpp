@@ -44,13 +44,12 @@ void ps2xNoPreemptLeave() noexcept;
 namespace drakan_levelchange {
 namespace {
 
-// SCES-500.06 (identity addresses only; install() refuses other profiles).
+// Canonical SCES-500.06 addresses for the profiled exit and arrival hooks.
 constexpr uint32_t kPadMgrUpdate = drakan_layout::fn::kPadMgrUpdate;
 constexpr uint32_t kTransition = 0x362d38u;    // the level transition on the main thread
 constexpr uint32_t kArrivalLookup = 0x362a60u; // (old level name): the new level's arrival marker, 0 when none
-// Where a substituted old-level name is put for the lookup: the speech controller's idle text buffer, clear of the
-// level-path rewrite at 0x5b7d20 (drakan_lifecycle) and the scratch words at 0x5b8480 (drakan_pvp / drakan_coop).
-constexpr uint32_t kArrivalName = 0x5b7f20u;
+// Leave room for the level-path rewrite at speech buffer + 0x2000 and the multiplayer scratch words at + 0x2760.
+constexpr uint32_t kArrivalNameOffset = 0x2200u;
 constexpr uint32_t kContextPtr = drakan_layout::kEngineContextPtr;
 constexpr uint32_t kExitClass = 0x10037u;    // "Level Transition"
 constexpr uint32_t kPendingExit = 0x4fbba4u; // handle of the trigger the main loop is about to process (0 = none)
@@ -434,8 +433,9 @@ void arrivalEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
                     path += low[i++];
             }
             if (!copyNamed && sourceNamed && path.size() < 0x100) {
-                std::memcpy(rdram + addr(kArrivalName), path.c_str(), path.size() + 1);
-                SET_GPR_U32(c, 4, addr(kArrivalName));
+                const uint32_t scratch = addr(drakan_layout::kSpeechTextBuffer) + kArrivalNameOffset;
+                std::memcpy(rdram + scratch, path.c_str(), path.size() + 1);
+                SET_GPR_U32(c, 4, scratch);
                 std::fprintf(stderr, "[levelchange] arrival from copy '%s': using the marker of its source '%s'\n",
                              copy.c_str(), source.c_str());
             } else if (trace)
@@ -625,7 +625,7 @@ void restoreDragonFromCheckpoint(uint8_t* rdram, R5900Context* c, PS2Runtime* rt
 
     // Use the game's On message so it restores the actor's list membership and clears its Off flag together.
     // The arrival name scratch is idle after a checkpoint restore. Registration may allocate and yield.
-    const uint32_t message = addr(kArrivalName);
+    const uint32_t message = addr(drakan_layout::kSpeechTextBuffer) + kArrivalNameOffset;
     const uint32_t payload = message + 8;
     r.w32(message, 0);
     r.w32(message + 4, payload);
@@ -845,7 +845,8 @@ void onLevelEvent(const drakan_lifecycle::Event& e) {
             }
         }
     } else if (e.kind == drakan_lifecycle::Kind::AfterSaveRestore) {
-        g_restoreDragon = e.ok && e.path.ends_with(".rsg") && drakan_game::current() == drakan_game::Game::Ootf;
+        g_restoreDragon = drakan_region::build().identityAddresses && e.ok && e.path.ends_with(".rsg") &&
+                          drakan_game::current() == drakan_game::Game::Ootf;
     } else if (e.kind == drakan_lifecycle::Kind::BeforeLevelLoad) {
         drakan_ws::setCurrentLevel({}); // the loading screen is laid out like any other
         g_loading = true;
@@ -1026,7 +1027,7 @@ void hookTick(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 void install(PS2Runtime& rt) {
     if (g_installed.load())
         return;
-    if (!drakan_region::build().identityAddresses || !drakan_lifecycle::installed() ||
+    if (!drakan_region::supports(drakan_region::Feature::LevelChange) || !drakan_lifecycle::installed() ||
         !rt.hasFunction(addr(kPadMgrUpdate)))
         return;
     g_origTick = rt.lookupFunction(addr(kPadMgrUpdate));

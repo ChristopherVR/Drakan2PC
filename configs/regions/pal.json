@@ -46,6 +46,7 @@
     "ItemOverlay",
     "MenuTypography",
     "Lifecycle",
+    "LevelChange",
     "TextureBudget",
     "ClipSubtitles",
     "VertexLighting",

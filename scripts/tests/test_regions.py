@@ -118,6 +118,9 @@ class RegionProfileTests(unittest.TestCase):
         # PadMgr fields audited in both bodies; the maps pair the object base.
         for offset in (0x498, 0x4D4):
             maps[0x4E90C0 + offset] = maps[0x4E90C0] + offset
+        # The matched transition contains these three call returns beyond its indexed entry.
+        for pc in (0x363DEC, 0x363E6C, 0x3640B8):
+            maps[pc] = maps[0x362D38] + (pc - 0x362D38)
         # Rows the maps cannot confirm were read from both bodies by hand (regions.md "Runtime address table").
         hand_checked = {
             0x004BC080,  # SleepThread SDK stub, verified from the worker's direct call and syscall selector.
@@ -164,6 +167,7 @@ class RegionProfileTests(unittest.TestCase):
             *runtime_profile.REQUIREMENTS["SoundDebug"],
             *runtime_profile.REQUIREMENTS["SubtitleTest"],
             *runtime_profile.REQUIREMENTS["Lifecycle"],
+            *runtime_profile.REQUIREMENTS["LevelChange"],
             *runtime_profile.REQUIREMENTS["TextureBudget"],
             *runtime_profile.REQUIREMENTS["PonytailCloth"],
             *runtime_profile.REQUIREMENTS["ExtendedHeap"],

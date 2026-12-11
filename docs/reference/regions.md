@@ -276,6 +276,7 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Extended guest heap and terrain page pool | yes | both Windows builds crossed 32 MB and separately allocated native terrain pages from the pool |
 | Level-load, save-write, save-restore and mount lifecycle | yes | paired Windows load and restore event order, quicksave lookup and mounted transition verified |
 | Direct New Game level path | yes | both Windows builds started Ravenshold by its own name, then wrote and reloaded a native quicksave with a title confirmation and with automatic input |
+| Host-triggered stock level transitions | yes | both Windows builds completed the same three exits through Surdana, the City of the Damned and the Inquisitor's Lair. Mounted host arrivals still need paired checks |
 | Native texture cache budget | yes | both Windows builds raised the native cache to 8 MiB and reported it at level load |
 | Shadow distance, model and animation cache budgets, AI run cap | yes | live Surdana shadow and AI limits agree; resource budget hooks verified on both Windows builds |
 | Native Linux / AppImage builds | yes | both AppImages reached the title and rejected the opposite ISO; the paired native save and input replay is still open |
@@ -391,7 +392,7 @@ checks pass. An environment blocker leaves the affected verification open. Updat
 and player guides before marking USA support validated.
 
 The remaining Windows work includes Advanced Input, the Modern inventory and map, the scene-model and motion
-readers, host-triggered level changes, multiplayer and campaign-specific hooks. The shared lifecycle now provides
+readers, mounted host arrivals, multiplayer and campaign-specific hooks. The shared lifecycle now provides
 the load and restore events those modules can use. Test multiplayer against matching native cards on each disc.
 Remaining platform checks include paired Linux save and input replays, browser gameplay and persistence, and
 Android gameplay with touch controls on a working Vulkan device.
@@ -429,7 +430,8 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Narration subtitles | shared resource trigger and native option | intro verified on Windows; ending soundtrack compared, live ending still to check |
 | Gameplay subtitle presentation | paired native draw entry, resume sites and text fields | migrated and exercised on Windows |
 | Mod voice clip subtitles and subtitle test injection | speech buffer and lifecycle hooks | paired live pack cues verified; reset behavior covered by the subtitle contract tests |
-| Level-load/save lifecycle and texture cache | native lifecycle entry points, texture manager and cache callback | migrated; campaign integration and host level changes still need audits |
+| Level-load/save lifecycle and texture cache | native lifecycle entry points, texture manager and cache callback | migrated; campaign integration still needs audits |
+| Host-triggered level changes | exit and arrival hooks, actor and trigger records, transition return sites | stock on-foot chain verified on both Windows builds |
 | Browser/Linux USA build and play validation (boot filename already profile-driven) | — | still to validate |
 
 Widescreen uses the profile's verified camera chain and screen ID offset. The render, terrain-cell and viewport
@@ -471,5 +473,5 @@ level-change / lifecycle hooks (`inventory`) and finds signature-based candidate
 then `table`). Only unique hits are reported; on the USA ELF 68 of 79 are unique and all 68 agree with `function_map.csv`
 / `data_map.csv`, 2 are ambiguous (`0x13b7c0`, `0x3d5a30`), 9 are range ends or scratch addresses that are not symbols.
 Candidates are not audited entries: layouts must still be ported. On a non-PAL profile the runtime logs
-"[region] multiplayer, co-op, arena and host level change are disabled for disc profile ..." once.
+"[region] multiplayer, co-op and arena are disabled for disc profile ..." once.
 Notes: [journal](../journal/2026-11-01/usa-multiplayer-addresses.md).

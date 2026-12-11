@@ -58,7 +58,8 @@ enum class Feature : uint8_t {
     ViewLayer,
     VertexLighting,
     ModelLights,
-    WideTerrainChunks
+    WideTerrainChunks,
+    LevelChange
 };
 
 constexpr uint64_t featureBit(Feature feature) {
@@ -155,7 +156,7 @@ constexpr bool supports(Feature feature) {
 
 uint32_t translateGuestAddress(uint32_t palAddress);
 
-// Prints once, when the profile is not the reference disc, that the multiplayer, co-op, arena and level-change
+// Prints once, when the profile is not the reference disc, that the multiplayer, co-op and arena
 // hooks stay off because they read unverified SCES-500.06 addresses, and how to fill the table
 // (analysis/scripts/mp_region_find.py). A no-op on the reference disc.
 void reportMultiplayerAvailability();
