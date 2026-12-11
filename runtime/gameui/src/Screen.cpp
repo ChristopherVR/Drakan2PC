@@ -898,6 +898,20 @@ void InventoryScreen::applyInput(const Snapshot& s, const UiInput& in, FrameOutp
             press(dx > 0 ? Prompt::Confirm : Prompt::Secondary, s, out);
             continue;
         }
+        if (page_ == Page::Journal && focus_.kind == TargetKind::Quest && dy != 0) {
+            // The list order includes quests outside the viewport. Negative entries are headings.
+            const auto current = std::find(journalOrder_.begin(), journalOrder_.end(), focus_.index);
+            const int count = static_cast<int>(journalOrder_.size());
+            for (int row = static_cast<int>(current - journalOrder_.begin()) + dy; row >= 0 && row < count; row += dy) {
+                const int quest = journalOrder_[static_cast<size_t>(row)];
+                if (quest >= 0) {
+                    focus_ = {TargetKind::Quest, quest};
+                    buildTargets(s);
+                    break;
+                }
+            }
+            continue;
+        }
         const HitTarget* cur = findTarget(focus_);
         if (!cur) {
             ensureFocus(s);

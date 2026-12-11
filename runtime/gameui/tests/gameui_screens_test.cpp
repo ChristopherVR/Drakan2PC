@@ -545,6 +545,46 @@ void testMapAspectAndScroll() {
     CHECK(scr.focus() == (TargetId{TargetKind::Quest, 0}));
 }
 
+void testJournalScroll() {
+    Snapshot s;
+    s.native.valid = true;
+    for (int i = 0; i < 18; ++i) {
+        QuestEntry q;
+        q.index = 100 + i;
+        q.type = 1;
+        q.enabled = true;
+        q.optional = i >= 12;
+        q.text = "Quest " + std::to_string(i);
+        q.textResident = true;
+        s.quests.push_back(q);
+    }
+    const Viewport vp{0, 0, 1920, 1080};
+    InventoryScreen scr;
+    scr.open(s, Page::Journal);
+    scr.frame(s, {}, vp);
+    CHECK(scr.focus() == (TargetId{TargetKind::Quest, 100}));
+    for (int i = 0; i < 11; ++i)
+        scr.frame(s, keys({UiKey::Down}), vp);
+    CHECK(scr.focus() == (TargetId{TargetKind::Quest, 111}));
+
+    UiInput wheel;
+    wheel.wheel = -1;
+    const FrameOutput next = scr.frame(s, wheel, vp);
+    CHECK(scr.focus() == (TargetId{TargetKind::Quest, 112}));
+    CHECK(hasText(next.draw, "Quest 12"));
+    for (int i = 0; i < 6; ++i)
+        scr.frame(s, keys({UiKey::Down}), vp);
+    CHECK(scr.focus() == (TargetId{TargetKind::Quest, 117}));
+    CHECK(target(scr.targets(), TargetKind::Quest, 117));
+    CHECK(!target(scr.targets(), TargetKind::Quest, 100));
+
+    wheel.wheel = 1;
+    for (int i = 0; i < 18; ++i)
+        scr.frame(s, wheel, vp);
+    CHECK(scr.focus() == (TargetId{TargetKind::Quest, 100}));
+    CHECK(target(scr.targets(), TargetKind::Quest, 100));
+}
+
 // ---- pause ----
 
 void testPauseRoot() {
@@ -1147,6 +1187,7 @@ int main() {
     testMapLinking();
     testMapSteersNativeSelection();
     testMapAspectAndScroll();
+    testJournalScroll();
     testPauseRoot();
     testPauseMouseAndAspect();
     testPauseHostOptionsAndMissing();
