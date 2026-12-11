@@ -14,7 +14,6 @@ from pathlib import Path
 LEGACY_FEATURES = (
     "DualWield",
     "AdvancedInput",
-    "InventoryTypography",
     "SceneHooks",
     "Menus",
 )
@@ -166,6 +165,7 @@ REQUIREMENTS = {
     "ModelLights": (0x129370, 0x1C4148, 0x1E9FA0, 0x1EDF90, 0x56B6C0),
     "ViewLayer": (0x112488, 0x1499C8, 0x149D10, 0x14B6B8, 0x5565D4),
     "MenuTypography": (0x286170, 0x2885C8, 0x2C8728, 0x43D340, 0x4FB60C, 0x5565C8, 0x5565D4),
+    "InventoryTypography": (0x286170, 0x4EAC30, 0x4FB60C, 0x5565C8, 0x56CAD8),
     "SceneCamera": (
         0x139010,
         0x147690,

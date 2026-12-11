@@ -39,6 +39,7 @@
     "ViewLayer",
     "ItemOverlay",
     "MenuTypography",
+    "InventoryTypography",
     "Lifecycle",
     "TextureBudget",
     "ClipSubtitles",
@@ -227,6 +228,7 @@
     "0x004e90c0": "0x004e9f40",
     "0x004e9558": "0x004ea3d8",
     "0x004e9594": "0x004ea414",
+    "0x004eac30": "0x004ebab0",
     "0x004fb19c": "0x004fc01c",
     "0x004fb3d0": "0x004fc250",
     "0x004fb600": "0x004fc480",
@@ -257,6 +259,7 @@
     "0x005565c8": "0x00555a48",
     "0x005565d4": "0x00555a54",
     "0x0056b6c0": "0x0056ab40",
+    "0x0056cad8": "0x0056bf58",
     "0x0056df00": "0x0056e6c0",
     "0x005b5d20": "0x005b6520"
   },

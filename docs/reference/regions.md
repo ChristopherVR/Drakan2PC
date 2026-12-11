@@ -262,6 +262,7 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | View distance and far scenery | yes | both Windows builds matched fog scaling and widened Ravenshold's native scenery lists |
 | Camera layer and terrain lookup | yes | matching alchemist replay and zero mismatches in over 65,000 verified native lookups on each disc |
 | Native menu and loading typography | yes | both Windows builds used the decorative loading font at the paired native call sites |
+| Native inventory typography diagnostics | yes | both Windows builds captured text, glyphs, and both font records from the native inventory |
 | Native 3D item-overlay depth clear | yes | shared hook and paired native draw calls; multipart bounds pass policy tests and still need a live widening check |
 | HD textures | yes | D3D11 texture replacement logged during the same Surdana load on both Windows builds |
 | Scene camera and ambient occlusion | yes | world, preview, and end-of-world camera events recorded; both SSAO and HBAO ran on Windows |

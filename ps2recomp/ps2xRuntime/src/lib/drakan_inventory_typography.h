@@ -2,6 +2,7 @@
 #pragma once
 #include "ps2_runtime.h"
 #include "drakan_guest_layout.h"
+#include "drakan_region.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -11,6 +12,12 @@
 
 namespace drakan_inventory_typography {
 namespace detail {
+inline const uint32_t kDrawText = drakan_region::guestAddress(0x286170u);
+inline const uint32_t kGlyphReturn = kDrawText + 0x3c0u;
+inline const uint32_t kFontTable = drakan_region::guestAddress(0x56cad8u);
+inline const uint32_t kExtendedByteTable = drakan_region::guestAddress(0x4eac30u);
+inline const uint32_t kActiveScreen = drakan_region::guestAddress(drakan_layout::kActiveScreenPtr);
+inline const uint32_t kRenderView = drakan_region::guestAddress(drakan_layout::kRenderViewPtr);
 inline PS2Runtime::RecompiledFunction original = nullptr;
 inline const std::atomic<uint64_t>* tick = nullptr;
 inline std::mutex mutex;
@@ -86,9 +93,9 @@ inline void glyphHook(uint8_t* ram, R5900Context* ctx, PS2Runtime* runtime) {
             glyphVsync = now;
             glyphsThisVsync = 0;
         }
-        if (native && output && glyphRecords < limit && glyphsThisVsync < 32 && getRegU32(ctx, 31) == 0x286530) {
+        if (native && output && glyphRecords < limit && glyphsThisVsync < 32 && getRegU32(ctx, 31) == kGlyphReturn) {
             uint32_t screen = 0, id = ~0u, p = 0;
-            word(ram, drakan_layout::kActiveScreenPtr, screen);
+            word(ram, kActiveScreen, screen);
             if (span(screen, 0x1c, p))
                 word(ram, p + 0x18, id);
             if (allScreens || id == 21) {
@@ -170,7 +177,7 @@ inline void captureFont(const uint8_t* ram, uint32_t font, uint32_t record, uint
         std::fputs(",\"row_last_codes\":", output);
         words(output, ram, codes, rowCount);
         std::fputs(",\"extended_byte_table\":", output);
-        words(output, ram, 0x4eac30, 35);
+        words(output, ram, kExtendedByteTable, 35);
         // Texture dimensions only; no pixels or arbitrary object data are dumped.
         std::fputs(",\"object_dimensions\":", output);
         if (span(object, 0x2c, p))
@@ -183,21 +190,21 @@ inline void captureFont(const uint8_t* ram, uint32_t font, uint32_t record, uint
 }
 inline void hook(uint8_t* ram, R5900Context* ctx, PS2Runtime* runtime) {
     // Do not touch the context, RAM, scheduler or native return. Continuations pass through.
-    if (ctx->pc == 0x286170u) {
+    if (ctx->pc == kDrawText) {
         std::lock_guard<std::mutex> lock(mutex);
         uint32_t screen = 0, screenId = ~0u, gui = 0, width = 0, height = 0;
-        word(ram, drakan_layout::kActiveScreenPtr, screen);
+        word(ram, kActiveScreen, screen);
         uint32_t p;
         if (span(screen, 0x1c, p))
             word(ram, p + 0x18, screenId);
-        word(ram, drakan_layout::kRenderViewPtr, gui);
+        word(ram, kRenderView, gui);
         if (span(gui, 0x100, p)) {
             word(ram, p + 0xf8, width);
             word(ram, p + 0xfc, height);
         }
         if (output && (allScreens || screenId == 21)) {
             const uint32_t font = getRegU32(ctx, 8);
-            uint32_t record = font < 32 ? 0x56cad8 + font * 0x28 : 0;
+            uint32_t record = font < 32 ? kFontTable + font * 0x28 : 0;
             uint32_t object = 0, vtable = 0, target = 0;
             if (record && word(ram, record + 0x24, object) && span(object, 0x1c, p) && word(ram, p + 0x18, vtable) &&
                 span(vtable, 0xc0, p))
@@ -259,7 +266,7 @@ inline void hook(uint8_t* ram, R5900Context* ctx, PS2Runtime* runtime) {
             std::fputs("],\"font_words\":", output);
             uint32_t record = 0;
             if (a[4] < 32)
-                record = 0x56cad8 + a[4] * 0x28;
+                record = kFontTable + a[4] * 0x28;
             if (record)
                 words(output, ram, record, 10);
             else
@@ -289,7 +296,7 @@ inline void install(PS2Runtime& runtime, const std::atomic<uint64_t>* vsync) {
     const char* enabled = std::getenv("DRAKAN_INVENTORY_TEXT_CAPTURE");
     if (!enabled || std::strcmp(enabled, "1") || original)
         return;
-    if (!runtime.hasFunction(0x286170)) {
+    if (!runtime.hasFunction(kDrawText)) {
         std::fprintf(stderr, "[inventory-text] missing native draw function\n");
         return;
     }
@@ -314,8 +321,8 @@ inline void install(PS2Runtime& runtime, const std::atomic<uint64_t>* vsync) {
     const char* all = std::getenv("DRAKAN_INVENTORY_TEXT_ALL_SCREENS");
     allScreens = all && !std::strcmp(all, "1");
     tick = vsync;
-    original = runtime.lookupFunction(0x286170);
-    runtime.replaceFunction(0x286170, &hook);
+    original = runtime.lookupFunction(kDrawText);
+    runtime.replaceFunction(kDrawText, &hook);
     std::fprintf(stderr,
                  "[inventory-text] capture only, %u text + %u glyph records (32 glyphs/vsync), font metadata "
                  "independent, screen %s\n",

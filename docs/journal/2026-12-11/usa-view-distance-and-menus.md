@@ -26,6 +26,14 @@ Native title, inventory and save reload replays exited cleanly on both discs. Tr
 label draws with font slot 1 and positive right-aligned positions on the 512-pixel PAL and 640-pixel USA canvases.
 The profile and graphics tests also checked that the relocated terrain root supplies the same layer identity.
 
+## Native inventory typography capture
+
+The native text routine uses the same argument registers and font record stride on both discs. Its
+indirect glyph call returns at offset `0x3c0`. The inventory capture uses the profile's font records,
+extended character table, current screen, and view. Both Windows inventory replays captured both
+fonts and hundreds of text and glyph events. They reported the PAL 512×512 and USA 640×448 native
+views and exited cleanly. The captures remain under `build/`.
+
 ## Camera layer and terrain lookup
 
 The camera and terrain lookup share the same object fields on both discs. The paired camera caller, actor
