@@ -231,6 +231,7 @@ int main() {
         Feature::SceneCamera,
         Feature::ModelDetail,
         Feature::DragonLookAhead,
+        Feature::DragonPitchHold,
         Feature::Lifecycle,
         Feature::TextureBudget,
         Feature::ClipSubtitles,
