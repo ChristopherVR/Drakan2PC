@@ -57,6 +57,7 @@
     "DragonTargetLock",
     "InventoryViews",
     "GhostActors",
+    "PeerSessions",
     "InventoryGridMouse",
     "InventoryContentMouse",
     "TextureBudget",

@@ -16,3 +16,11 @@ armed Rynn replica in Surdana, preserved the controlled actor and rider links, m
 They respawned the replica after the save, removed it before the native quickload, and respawned it again
 after loading. Both runs exited cleanly. The private logs and RAM captures are in
 `build/harness/{pal,usa}-parity-ghost-mirror-scene-fix`.
+
+## Same-disc peer sessions
+
+The USA build starts the UDP shortcuts after the lifecycle hooks are installed. In the paired two-instance
+Windows runs, each host accepted its same-disc client at 30 Hz, both instances spawned a replica of the other
+player and the harness verified the observed replica movement. All four instances exited cleanly. The
+private reports are in `build/harness/pal-parity-peer-sessions` and
+`build/harness/usa-parity-peer-after-lifecycle`. The lobby, arena rules and campaign co-op need their own paired tests.

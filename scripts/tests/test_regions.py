@@ -225,6 +225,7 @@ class RegionProfileTests(unittest.TestCase):
             *runtime_profile.REQUIREMENTS["DragonTargetLock"],
             *runtime_profile.REQUIREMENTS["InventoryViews"],
             *runtime_profile.REQUIREMENTS["GhostActors"],
+            *runtime_profile.REQUIREMENTS["PeerSessions"],
             *runtime_profile.REQUIREMENTS["DualWield"],
             *runtime_profile.REQUIREMENTS["NativeOptions"],
             *runtime_profile.REQUIREMENTS["ControlsMenu"],
@@ -378,6 +379,7 @@ class RegionProfileTests(unittest.TestCase):
             "DragonTargetLock",
             "InventoryViews",
             "GhostActors",
+            "PeerSessions",
             "DualWield",
             "InventoryContentMouse",
         ):

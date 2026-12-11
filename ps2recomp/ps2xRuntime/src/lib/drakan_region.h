@@ -72,7 +72,8 @@ enum class Feature : uint8_t {
     ParryAudit,
     DragonTargetLock,
     InventoryViews,
-    GhostActors
+    GhostActors,
+    PeerSessions
 };
 
 constexpr uint64_t featureBit(Feature feature) {
@@ -191,9 +192,7 @@ constexpr bool supports(Feature feature) {
 
 uint32_t translateGuestAddress(uint32_t palAddress);
 
-// Prints once, when the profile is not the reference disc, that the multiplayer, co-op and arena
-// hooks stay off because they read unverified SCES-500.06 addresses, and how to fill the table
-// (analysis/scripts/mp_region_find.py). A no-op on the reference disc.
+// Reports multiplayer menu availability for the selected disc profile.
 void reportMultiplayerAvailability();
 inline uint32_t guestAddress(uint32_t palAddress) {
     if constexpr (build().identityAddresses)

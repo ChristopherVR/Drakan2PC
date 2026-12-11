@@ -338,6 +338,7 @@ REQUIREMENTS = {
         0x51B8B0,
         0x5565D4,
     ),
+    "PeerSessions": (0x4FBAC8, 0x4FE86C, 0x51B8B0, 0x5565D4),
     "TextureBudget": (0x1BF3E0, 0x4DB280),
     "ViewDistance": (
         0x142F70,
@@ -594,6 +595,8 @@ def validate(region, identity, runtime):
         raise ValueError("DragonTargetLock requires the profiled gameplay input boundary")
     if "GhostActors" in features and "DirectMouseLook" not in features:
         raise ValueError("GhostActors requires the profiled player layout")
+    if "PeerSessions" in features and "GhostActors" not in features:
+        raise ValueError("PeerSessions requires GhostActors")
     if "ParryAudit" in features and not {"BowAim", "FrameRate"} <= set(features):
         raise ValueError("ParryAudit requires the profiled player motion layout")
     if "DualWield" in features and "DirectMouseLook" not in features:

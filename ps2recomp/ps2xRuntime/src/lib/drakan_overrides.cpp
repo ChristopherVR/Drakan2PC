@@ -2560,6 +2560,12 @@ void installEngineModules(PS2Runtime& runtime) {
 #if defined(PS2X_HAVE_DRAKAN_INPUT)
     if constexpr (supports(Feature::AdvancedInput))
         drakanInstallInput(runtime);
+#if defined(PS2X_HAVE_DRAKAN_SETTINGS)
+    else if constexpr (supports(Feature::BasicInput) && supports(Feature::PeerSessions)) {
+        if (g_regionInput && (std::getenv("DRAKAN_NET_HOST") || std::getenv("DRAKAN_NET_CONNECT")))
+            drakan_netplay::install(runtime);
+    }
+#endif
 #else
     if constexpr (supports(Feature::DirectMouseLook))
         drakanInstallPortableCamera(runtime);

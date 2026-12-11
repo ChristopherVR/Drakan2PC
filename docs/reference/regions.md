@@ -441,7 +441,7 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Native parry observer | native attack start, update and damage hooks, player fields, HP setter return site | paired Windows runs entered the dagger parry window and correlated native incoming damage with actual HP loss |
 | Dual wield | equipment selection, attachments and mirrored weapon motion | [Windows and native Linux equipment, enemy hits and off-hand quickload](../journal/2026-12-11/dual-wield-disc-parity.md). Browser and Android replays remain open |
 | Multiplayer character assets | verified disc-derived previews and motion pack | [both discs produced all 15 previews and the same motion payloads](../journal/2026-12-11/multiplayer-character-assets-disc-parity.md) |
-| Multiplayer replicas | native actor creation, weapon attachments, controller lists and lifecycle | [Windows mirror runs saved, restored and respawned the armed replica on both discs](../journal/2026-12-11/multiplayer-ghost-disc-parity.md). Same-region networked replicas and roster stand-ins still need paired tests |
+| Multiplayer replicas and local peer sessions | native actor creation, weapon attachments, controller lists, lifecycle and fixed-rate UDP | [Windows mirror and same-disc peer sessions passed](../journal/2026-12-11/multiplayer-ghost-disc-parity.md). Roster stand-ins still need paired checks |
 | Multiplayer arenas, co-op and PvP | arena and co-op hooks, player and actor layouts | further layout audit and paired multiplayer tests needed |
 | Narration subtitles | shared resource trigger and native option | intro verified on Windows; ending soundtrack compared, live ending still to check |
 | Gameplay subtitle presentation | paired native draw entry, resume sites and text fields | migrated and exercised on Windows |
@@ -489,6 +489,6 @@ its player and world layouts are migrated.
 level-change / lifecycle hooks (`inventory`) and finds signature-based candidates for another region's ELF (`find`,
 then `table`). Only unique hits are reported; on the USA ELF 68 of 79 are unique and all 68 agree with `function_map.csv`
 / `data_map.csv`, 2 are ambiguous (`0x13b7c0`, `0x3d5a30`), 9 are range ends or scratch addresses that are not symbols.
-Candidates are not audited entries: layouts must still be ported. On a non-PAL profile the runtime logs
-"[region] multiplayer, co-op and arena are disabled for disc profile ..." once.
+The profile records the verified subset. The USA build offers the command-line peer session switches, while
+the multiplayer lobby, co-op and arena modes still depend on the audits above.
 Notes: [journal](../journal/2026-11-01/usa-multiplayer-addresses.md).

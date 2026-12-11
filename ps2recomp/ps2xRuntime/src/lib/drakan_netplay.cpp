@@ -1958,8 +1958,8 @@ void install(PS2Runtime& rt) {
     g_state.available = true;
     g_thread = std::thread(netThread);
     std::atexit(stopThread);
-    std::fprintf(stderr, "[netplay] enabled (multiplayer menu and DRAKAN_NET_* shortcuts), name '%s'\n",
-                 g_name.c_str());
+    std::fprintf(stderr, "[netplay] enabled (%sDRAKAN_NET_* shortcuts), name '%s'\n",
+                 drakan_region::build().identityAddresses ? "multiplayer menu and " : "", g_name.c_str());
 
     // Dev shortcuts: the same calls the menu makes.
     if (wantHost) {
