@@ -435,7 +435,7 @@ every struct offset the feature reads against the -4/-2 shifts above):
 
 | Inventory / Tab screen and full-screen map (`gameui/Addresses.h`) | ~80, player object offsets shifted | native section mouse hooks use the disc profiles. Equipment, tabs, shop purchase, Journal, Map input and typography checked. The Modern inventory and map views still need migration |
 | Native parry observer | native attack start, update and damage hooks, player fields, HP setter return site | paired Windows runs entered the dagger parry window and correlated native incoming damage with actual HP loss |
-| Dual wield | equipment selection, attachments and mirrored weapon motion | [paired Windows equipment and strike replay](../journal/2026-12-11/dual-wield-disc-parity.md). Enemy hits, off-hand save and restore, and the Modern inventory remain open |
+| Dual wield | equipment selection, attachments and mirrored weapon motion | [paired Windows equipment, strikes and off-hand quickload](../journal/2026-12-11/dual-wield-disc-parity.md). Enemy hits and the Modern inventory remain open |
 | Multiplayer arenas / PvP (`drakan_arena`, `drakan_pvp`, `drakan_ghost`; logs "disabled: no address translation") | ~20 addresses, all `exact` or `neighbour` in `analysis/regions/usa/*_map.csv` (below), plus the typed player layout | further layout audit and paired play tests needed |
 | Narration subtitles | shared resource trigger and native option | intro verified on Windows; ending soundtrack compared, live ending still to check |
 | Gameplay subtitle presentation | paired native draw entry, resume sites and text fields | migrated and exercised on Windows |

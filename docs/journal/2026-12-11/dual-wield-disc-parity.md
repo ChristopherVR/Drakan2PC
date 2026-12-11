@@ -26,5 +26,9 @@ release into the same sample. Both generated disc profiles and the dual-wield ha
 Reproduce with `scripts/harness/dual_wield_check.py --region pal|usa --quicksave --save <mc0>
 --exe <play-folder>/drakan.exe --cells 16,1`. The local Windows reports are under
 `build/harness/pal-dual-wield-framed` and `build/harness/usa-dual-wield-framed`.
-Enemy hit attribution, saving and restoring with the off-hand already equipped, and the Modern inventory
-remain open in the [parity tracker](../../reference/regions.md).
+On both Windows builds, a follow-up replay quicksaved with the scimitar equipped, unequipped it through
+the inventory, then quickloaded. The restored slot and left-hand bone held the scimitar again, and the
+restored weapon owner matched Rynn. The local evidence is under `build/harness/pal-dual-wield-save-restore`
+and `build/harness/usa-dual-wield-save-restore`.
+
+Enemy hit attribution and the Modern inventory remain open in the [parity tracker](../../reference/regions.md).
