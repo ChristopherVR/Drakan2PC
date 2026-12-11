@@ -3398,6 +3398,29 @@ static void testEscClosesInventoryOnly() {
     CHECK(s.buttons == (Pad::START | Pad::CIRCLE));
 }
 
+static void testHeldControlsAfterHostInventoryClose() {
+    InputModule m;
+    m.initHeadless(Config::defaults());
+    m.setMenuActive(true);
+    m.setMenuContext(true);
+    m.setHostScreen(true);
+    FrameInput held = keys({"ESC"});
+    held.gamepad.connected = true;
+    held.gamepad.buttons = Pad::START;
+    CHECK(sampleOf(m, held).buttons == 0);
+
+    m.closeHostScreen();
+    CHECK(sampleOf(m, held).buttons == 0);
+    CHECK(sampleOf(m, held).buttons == 0);
+    CHECK(sampleOf(m, FrameInput{}).buttons == 0);
+    CHECK(sampleOf(m, keys({"ESC"})).buttons == (Pad::START | Pad::CIRCLE));
+
+    FrameInput pad;
+    pad.gamepad.connected = true;
+    pad.gamepad.buttons = Pad::START;
+    CHECK(sampleOf(m, pad).buttons == Pad::START);
+}
+
 static void testHeldMouseBowSight() {
     Config c = Config::defaults();
     c.bowAimModern = true;
@@ -3916,6 +3939,7 @@ int main() {
     testOotfMouseBowSight();
     testRightClickAfterInventory();
     testEscClosesInventoryOnly();
+    testHeldControlsAfterHostInventoryClose();
     testAlternateMouseAimAndMomentum();
     testAimMotionNotificationPulse();
     testMovingTargetAimOwnership();

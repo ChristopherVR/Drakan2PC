@@ -456,14 +456,15 @@ void hookInventoryBorder(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 // outlive an interrupted draw (the earlier pointer swap could, commit 8715191). The host draws its own quick-slot mark.
 bool quickSlotMarkerDraw(uint8_t* ram, R5900Context* c) {
     const uint32_t ra = getRegU32(c, 31), section = getRegU32(c, 4) & 0x1fffffffu, obj = getRegU32(c, 5);
-    if (ra < 0x434e80u || ra >= 0x435b00u || !obj || section < 0x100000u || section >= PS2_RAM_SIZE - 0x100u)
+    if (ra < guestAddress(0x434e80u) || ra >= guestAddress(0x435b00u) || !obj || section < 0x100000u ||
+        section >= PS2_RAM_SIZE - 0x100u)
         return false;
     uint32_t marker = 0;
     std::memcpy(&marker, ram + section + 0x80, 4);
     return marker == obj && invHostDrawing();
 }
 void hookInventoryMaterial(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (drakan_region::supports(drakan_region::Feature::AdvancedInput) && c->pc == 0x42a4b0 &&
+    if (drakan_region::supports(drakan_region::Feature::InventoryViews) && c->pc == guestAddress(0x42a4b0) &&
         quickSlotMarkerDraw(ram, c)) {
         static unsigned skips = 0;
         if (skips++ < 3)
@@ -504,7 +505,7 @@ void hookInventoryGrid(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     RecompGuest g(rdram, c, rt);
     auto& mouse = module().menuMouseRw();
     mouse.captureInventoryGrid(g, getRegU32(c, 4));
-    if constexpr (drakan_region::supports(drakan_region::Feature::AdvancedInput))
+    if constexpr (drakan_region::supports(drakan_region::Feature::InventoryViews))
         tabCaptureGrid(g, getRegU32(c, 4));
     const auto& d = mouse.debug();
     if (d.inventoryCaptures > 0 && (d.inventoryCaptures <= 3 || d.inventoryCaptures % 30 == 0))
@@ -517,7 +518,7 @@ void hookInventorySelect(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     RecompGuest g(rdram, c, rt);
     auto& m = module();
     const bool entry = c->pc == drakan_region::guestAddress(0x33eaf8u);
-    if (entry && drakan_region::supports(drakan_region::Feature::AdvancedInput)) {
+    if (entry && drakan_region::supports(drakan_region::Feature::InventoryViews)) {
         const int target = tabSteerCell(g, getRegU32(c, 4));
         if (target >= 0) {
             ilog("[tab-screen] native selection old=%u target=%d\n", g.read32(getRegU32(c, 4) + 0x20), target);
@@ -1245,7 +1246,8 @@ void hookPadMgrUpdate(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     drakan_dragon_breath::beforePadMgr(g, rdram, gameplay);
 #endif
     drakan_alwarren_flames::beforePadMgr(g, rdram, gameplay);
-    inventoryViewsTick(g, scr, gameplay);
+    if constexpr (drakan_region::supports(drakan_region::Feature::InventoryViews))
+        inventoryViewsTick(g, scr, gameplay);
     if constexpr (drakan_region::supports(drakan_region::Feature::QuickSlots))
         quickSlotsTick(g, scr, gameplay);
     pauseTick(rdram, g);
@@ -1933,8 +1935,19 @@ void drakanInitHostInput(const std::string& ini) {
 #endif
 }
 
+static void installHostedInventory(PS2Runtime& rt) {
+    if constexpr (drakan_region::supports(drakan_region::Feature::InventoryViews)) {
+        installInventoryViewHooks(rt);
+        const uint32_t dialog = drakan_region::guestAddress(0x2c94a8u);
+        g_origTabDialogFrame = rt.lookupFunction(dialog);
+        if (g_origTabDialogFrame)
+            rt.replaceFunction(dialog, &hookTabDialogFrame);
+    }
+}
+
 void drakanInstallRegionMenus(PS2Runtime& rt) {
     g_t0 = std::chrono::steady_clock::now();
+    installHostedInventory(rt);
     installPauseScreenHooks(rt);
     installMenuScreenHooks(rt);
     installMapMouseHooks(rt);
@@ -2014,6 +2027,8 @@ void drakanInputBeforePadMgr(uint8_t* ram, R5900Context* context, PS2Runtime* ru
 #if defined(PS2X_HAVE_DRAKAN_SETTINGS)
     drakan_dragon_breath::recoverMountedRider(ram, gameplay);
 #endif
+    if constexpr (drakan_region::supports(drakan_region::Feature::InventoryViews))
+        inventoryViewsTick(guest, activeScreenId(ram), gameplay);
     const bool dragon = module().controlledDragon(guest);
     if constexpr (drakan_region::supports(drakan_region::Feature::DragonTargetLock))
         dragon_lock::tick(guest, ram, dragon, gameplay);
@@ -2140,12 +2155,9 @@ void drakanInstallInput(PS2Runtime& rt) {
     if (!drakan_win::handle())
         SetExitKey(0); // raylib's default exit key is Esc: Esc is the game's pause key (and the module's mouse release)
 
-    installInventoryViewHooks(rt);    // first: the mouse and content hooks below wrap these
+    installHostedInventory(rt);       // the mouse and content hooks below wrap these
     installCampaignSpellHooks(rt);    // a campaign without spells: no casting, no mana orb
     installCampaignTreasureHooks(rt); // a campaign without treasure: no gold or trinket drops
-    g_origTabDialogFrame = rt.lookupFunction(0x2c94a8u);
-    if (g_origTabDialogFrame)
-        rt.replaceFunction(0x2c94a8u, &hookTabDialogFrame);
     installPauseScreenHooks(rt);
     installMenuScreenHooks(rt);
     installMapMouseHooks(rt);

@@ -273,6 +273,7 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Native Equipment and inventory tabs by mouse | yes | both Windows builds selected and equipped the dagger, clicked the Spells tab, dismissed its help box, and returned to gameplay |
 | Native Spells, Skills, Journal and shop mouse input | yes | both Windows builds selected Ice Blast and started its summon, spent and refunded an Archery point, kept the wheel inside the Journal page, and bought the same sword at the blacksmith |
 | Native Map mouse input | yes | both Windows builds captured the Palace marker and returned to gameplay after a right-click on the Map |
+| Modern Tab, full-screen Map and item strip | yes | both Windows builds equipped items, selected Ice Blast and highlighted The Palace. Tab, Map and strip each closed back to movement. [Paired replay](../journal/2026-12-11/modern-inventory-disc-parity.md) |
 | Numbered quick slots and controller quick bar | yes | both Windows and native Linux builds used numbered slots. Paired Windows, Linux, browser and Android runs selected an item with the right stick and committed it on release |
 | Native 3D item-overlay depth clear | yes | shared hook and paired native draw calls; multipart bounds pass policy tests and still need a live widening check |
 | HD textures | yes | D3D11 texture replacement logged during the same Surdana load on both Windows builds |
@@ -401,8 +402,8 @@ build and install paths work with either ISO without manual region selection, an
 checks pass. An environment blocker leaves the affected verification open. Update the feature matrix, installer
 and player guides before marking USA support validated.
 
-The remaining Windows work includes Advanced Input, the Modern inventory and full-screen map,
-multiplayer and campaign-specific hooks. The shared lifecycle now provides
+The remaining Windows work includes Advanced Input, additional Modern inventory workflows and the level-change
+Save prompt, multiplayer and campaign-specific hooks. The shared lifecycle now provides
 the load and restore events those modules can use. Test multiplayer against matching native cards on each disc.
 Remaining platform checks include Linux controller and combat replays, longer browser play and the guest crash, and
 Android controller and later gameplay checks.
@@ -425,7 +426,7 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Native menu mouse | widget and slider layouts with profiled globals and callbacks | migrated and exercised on Windows |
 | Native option autosave and Controls typography | paired native options table, window hook and text functions | migrated and exercised on Windows |
 | Voice and Effects volume | paired sound-gain entry and identical instance and descriptor fields | migrated and exercised on Windows |
-| Modern menus | GUI, options and rendering hooks | title, pause and manual Save / Load exercised on Windows; inventory and level-change save prompts remain |
+| Modern menus | GUI, options and rendering hooks | title, pause, manual Save / Load and inventory views exercised on Windows. The level-change Save prompt remains open |
 | Direct mouse camera look/follow | 8 addresses + explicit camera layout | done; PAL/USA harness measured |
 | Keyboard strafe/native walk | 3 addresses; shares camera stick-map layout | done; PAL/USA movement and flight checked |
 | Remaining input glue (mounted breath and wheel cycling) | remaining player/item offsets and hooks | both Windows builds fired the stock fireball and flame stream in Ravenshold. Breath cycling with multiple learned types, damage, landing and portable mounted combat still need paired checks |
@@ -435,9 +436,9 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Scene camera and GS phases | camera capture, paired render scope and stable GS phase IDs | migrated and exercised on Windows |
 | DLSS scene models and object motion | resource managers, pose reader and per-object renderer call sites | both Windows builds replayed stable object motion and evaluated Super Resolution in Surdana. Other scenes and supported ray backends still need paired checks |
 
-| Inventory / Tab screen and full-screen map (`gameui/Addresses.h`) | ~80, player object offsets shifted | native section mouse hooks use the disc profiles. Equipment, tabs, shop purchase, Journal, Map input and typography checked. The Modern inventory and map views still need migration |
+| Inventory / Tab screen and full-screen map (`gameui/Addresses.h`) | profile-backed drawing, native state, and equipment and spell fields | paired Windows Modern Tab, Map and strip replays covered equipment, learned spell selection, the Palace map marker and the return to gameplay. Skills, Journal, mounted inventory and native Linux replays remain open |
 | Native parry observer | native attack start, update and damage hooks, player fields, HP setter return site | paired Windows runs entered the dagger parry window and correlated native incoming damage with actual HP loss |
-| Dual wield | equipment selection, attachments and mirrored weapon motion | [paired Windows equipment, enemy hits and off-hand quickload](../journal/2026-12-11/dual-wield-disc-parity.md). The Modern inventory and portable replays remain open |
+| Dual wield | equipment selection, attachments and mirrored weapon motion | [paired Windows equipment, enemy hits and off-hand quickload](../journal/2026-12-11/dual-wield-disc-parity.md). Modern Tab equipped and displayed both hands on Windows. Portable replays remain open |
 | Multiplayer arenas / PvP (`drakan_arena`, `drakan_pvp`, `drakan_ghost`; logs "disabled: no address translation") | ~20 addresses, all `exact` or `neighbour` in `analysis/regions/usa/*_map.csv` (below), plus the typed player layout | further layout audit and paired play tests needed |
 | Narration subtitles | shared resource trigger and native option | intro verified on Windows; ending soundtrack compared, live ending still to check |
 | Gameplay subtitle presentation | paired native draw entry, resume sites and text fields | migrated and exercised on Windows |

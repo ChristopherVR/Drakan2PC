@@ -102,6 +102,16 @@ int main() {
     check(markerScale(4.0f) == 2.0f && markerScale(0.5f) == 1.0f && near(markerScale(2.25f), 1.5f),
           "marker scale sqrt, clamped to 1..2");
 
+    {
+        const MapLayout pal = hostedMapLayout(90, 90, 250, 250, 512, 512, {40, 20, 440, 460});
+        const MapLayout usa = hostedMapLayout(90, 90, 250, 250, 640, 448, {50, 17.5f, 550, 402.5f});
+        check(pal.valid && usa.valid, "hosted map fits both native frames");
+        check(near(pal.x(340) / 512, usa.x(340) / 640) && near(pal.y(340) / 512, usa.y(340) / 448),
+              "the map edge keeps its projected aspect");
+        check(near(pal.x(202) / 512, usa.x(202) / 640) && near(pal.y(220) / 512, usa.y(220) / 448),
+              "the same map record projects to the same marker centre");
+    }
+
     // "You are here": pixel <-> object units round-trip (native 439b28 formula).
     for (float px : {0.0f, 123.0f, 511.0f}) {
         const float kx = -256.0f * 0.8f, ky = 256.0f * 1.1f;

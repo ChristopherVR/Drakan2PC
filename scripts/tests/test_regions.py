@@ -155,6 +155,25 @@ class RegionProfileTests(unittest.TestCase):
             (0x44AA94, 0x44A678),
         ):
             maps[pc] = maps[caller] + (pc - caller)
+        # The hosted inventory intercepts these direct and indirect draw returns in the paired functions.
+        for pc, caller in (
+            (0x2BD388, 0x2BD1B0),
+            (0x2C4444, 0x2C4400),
+            (0x3AC2D0, 0x3AC008),
+            (0x3AC504, 0x3AC008),
+            (0x427FC8, 0x427C40),
+            (0x430230, 0x42FD18),
+            (0x4335E0, 0x4331E8),
+            (0x433A2C, 0x433850),
+            (0x439D80, 0x439B28),
+            (0x439F00, 0x439B28),
+            (0x439FBC, 0x439B28),
+            (0x43A22C, 0x439B28),
+            (0x43A498, 0x439B28),
+            (0x43A4E0, 0x439B28),
+        ):
+            maps[pc] = maps[caller] + (pc - caller)
+        maps[0x512660] = maps[0x5126B8] - 0x58  # Details renderer argument in the map-region data block.
         maps[0x23CB64] = maps[0x23CAE0] + (0x23CB64 - 0x23CAE0)
         # Rows the maps cannot confirm were read from both bodies by hand (regions.md "Runtime address table").
         hand_checked = {
@@ -201,6 +220,7 @@ class RegionProfileTests(unittest.TestCase):
             *runtime_profile.REQUIREMENTS["BowAim"],
             *runtime_profile.REQUIREMENTS["ParryAudit"],
             *runtime_profile.REQUIREMENTS["DragonTargetLock"],
+            *runtime_profile.REQUIREMENTS["InventoryViews"],
             *runtime_profile.REQUIREMENTS["DualWield"],
             *runtime_profile.REQUIREMENTS["NativeOptions"],
             *runtime_profile.REQUIREMENTS["ControlsMenu"],
@@ -352,6 +372,7 @@ class RegionProfileTests(unittest.TestCase):
             "MountedRiderRecovery",
             "ParryAudit",
             "DragonTargetLock",
+            "InventoryViews",
             "DualWield",
             "InventoryContentMouse",
         ):

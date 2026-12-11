@@ -82,7 +82,7 @@ void testCamera(drakan_input::CameraProfile profile) {
     m.beginFrame(FrameInput{});
     assert(m.config().addrCtxPtr == profile.context && m.config().addrTurnFn == profile.turn);
     assert(m.config().addrStickModeFlag == profile.stickMode);
-    if (!profile.advancedInput)
+    if (!drakan_region::supports(drakan_region::Feature::AdvancedInput))
         assert(!m.config().bowAimModern);
     assert(m.config().strafeKeys == profile.movementInput);
     FrameInput f;
@@ -227,7 +227,7 @@ int main() {
         featureBit(Feature::BowEmptyQuiver) | featureBit(Feature::BowAim) | featureBit(Feature::InventoryGridMouse) |
         featureBit(Feature::InventoryContentMouse) | featureBit(Feature::SceneHooks) |
         featureBit(Feature::MountedRiderRecovery) | featureBit(Feature::ParryAudit) | featureBit(Feature::DualWield) |
-        featureBit(Feature::DragonTargetLock);
+        featureBit(Feature::DragonTargetLock) | featureBit(Feature::InventoryViews);
     assert((build().features & sharedFeatures) == sharedFeatures);
     if (std::strcmp(build().id, "pal") == 0) {
         assert(build().features == (sharedFeatures | featureBit(Feature::AdvancedInput) | featureBit(Feature::Menus)));

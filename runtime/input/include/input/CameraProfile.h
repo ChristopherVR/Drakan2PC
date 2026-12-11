@@ -83,7 +83,7 @@ struct CameraProfile {
     uint32_t stickMap = 0x4e9558;
     uint32_t rynnPitch = 0x32cda8;
     uint32_t dragonPitch = 0x276e40;
-    bool advancedInput = true;
+    bool inventoryViews = true;
     bool movementInput = true;
     uint32_t padManager = 0x4e90c0;
     uint32_t invokeCallback = 0x131fa8;

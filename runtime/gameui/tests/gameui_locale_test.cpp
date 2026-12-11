@@ -262,6 +262,17 @@ int main() {
             assert(anyTextStarts(out.draw, e.disc));
         }
     }
+    for (const char* language : {"english", "german", "french", "italian", "spanish", "russian"}) {
+        setMenuLanguage(language);
+        for (const char* key : {"Active - Level {0}", "{0} points to spend", "{0} skill points to spend",
+                                "Your Magic skill ({0}) is enough.", "Needs Magic {0} (yours: {1}).",
+                                "Nothing of this kind is equipped: {0} it to wear it."}) {
+            const std::string caption = menuFormat(key, {"17", "39"});
+            assert(caption.find("17") != std::string::npos);
+            if (std::string_view(key).find("{1}") != std::string_view::npos)
+                assert(caption.find("39") != std::string::npos);
+        }
+    }
     setMenuLanguage("GERMAN");
     assert(menuLanguage() == MenuLanguage::German);
     assert(settingsText("Display") == "Anzeige");

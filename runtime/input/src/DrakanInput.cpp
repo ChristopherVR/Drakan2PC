@@ -154,9 +154,19 @@ void InputModule::setSuspended(bool s) {
 void InputModule::setHostScreen(bool on) {
     std::lock_guard<std::mutex> lock(m_);
     const bool was = hostOwned();
-    hostScreen_.store(on);
+    if (hostScreen_.exchange(on) != on && on)
+        hostHeldButtons_ = {};
     if (!was && hostOwned())
         releaseOwnedInputLocked();
+}
+
+void InputModule::closeHostScreen() {
+    std::lock_guard<std::mutex> lock(m_);
+    if (!hostScreen_.exchange(false))
+        return;
+    consumedHostButtons_.keys |= hostHeldButtons_.keys;
+    consumedHostButtons_.pad |= hostHeldButtons_.pad;
+    consumedHostButtons_.mouse |= hostHeldButtons_.mouse;
 }
 
 void InputModule::setGuestMuted(bool on) {
@@ -387,6 +397,19 @@ void InputModule::beginFrame(const FrameInput& injected) {
                          // and loading are "menu layer" but keep the mouse captured
     aimPitchSaved_ = false; // a before/after pair must belong to one input snapshot
     frame_ = injected;
+    const bool hostScreen = hostScreen_.load();
+    if (hostScreen)
+        hostHeldButtons_ = {injected.keyDown, injected.gamepad.buttons, injected.mouseDown};
+    consumedHostButtons_.keys &= ~injected.keyPressed;
+    consumedHostButtons_.mouse &= static_cast<uint8_t>(~injected.mousePressed);
+    frame_.keyDown &= ~consumedHostButtons_.keys;
+    frame_.keyReleased &= ~consumedHostButtons_.keys;
+    frame_.gamepad.buttons &= static_cast<uint16_t>(~consumedHostButtons_.pad);
+    frame_.mouseDown &= static_cast<uint8_t>(~consumedHostButtons_.mouse);
+    frame_.mouseReleased &= static_cast<uint8_t>(~consumedHostButtons_.mouse);
+    consumedHostButtons_.keys &= injected.keyDown;
+    consumedHostButtons_.pad &= injected.gamepad.buttons;
+    consumedHostButtons_.mouse &= injected.mouseDown;
     titleQuickLoad_ = false;
     if (activeScreen_ == 8 && injected.focused && !suspended_.load()) {
         FrameInput edge = injected;
@@ -396,10 +419,10 @@ void InputModule::beginFrame(const FrameInput& injected) {
             if (b.act == Binding::Save && b.value == kQuickLoad && sourceLevel(b, edge, true))
                 titleQuickLoad_ = true;
     }
-    if (scripted_ && hostScreen_.load())
+    if (scripted_ && hostScreen)
         queueHostScreenEvents(injected);
     const bool suspended = hostOwned();
-    hostFrame_ = muted_.load() && !suspended_.load() && !hostScreen_.load() && frame_.focused ? frame_ : FrameInput{};
+    hostFrame_ = muted_.load() && !suspended_.load() && !hostScreen && frame_.focused ? frame_ : FrameInput{};
     if (!frame_.focused || suspended) {
         ps_.pendingAttackDirections = 0;
         frame_.keyDown.reset();
@@ -546,7 +569,7 @@ bool InputModule::fillPadSample(int port, int /*slot*/, uint8_t out[32]) {
         const bool direct = cfg_.lookMode == LookMode::Direct && !(dragon_ && cfg_.dragonStick);
         FrameInput f = frame_;
         const bool inventory = menu && mm_.activeScreenId() == kInventoryScreenId;
-        if (inventory && (camera_.advancedInput || mm_.inventorySection() == 3) &&
+        if (inventory && (camera_.inventoryViews || mm_.inventorySection() == 3) &&
             cfg_.inventoryMouse) { // right click is handled by MenuMouse there (SELECT closes the inventory)
             f.mouseDown &= static_cast<uint8_t>(~MBTN_RIGHT);
             f.mousePressed &= static_cast<uint8_t>(~MBTN_RIGHT);

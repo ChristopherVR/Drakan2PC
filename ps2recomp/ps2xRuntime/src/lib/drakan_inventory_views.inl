@@ -35,7 +35,7 @@ PS2Runtime::RecompiledFunction g_origViewHandler = nullptr, g_origViewDraw = nul
                                g_origViewItemPreview = nullptr, g_origViewGrid = nullptr, g_origViewHud = nullptr,
                                g_origViewEquipmentGold = nullptr;
 
-constexpr uint32_t kInvScreenVar = 0x4fb60cu, kInvRendererVar = 0x5565c8u;
+const uint32_t kInvScreenVar = guestAddress(0x4fb60cu), kInvRendererVar = guestAddress(0x5565c8u);
 
 bool invViewDrawing(drakan_views::View v) {
     return g_invViewDrawing && g_invViewDrawFrame == module().frameNo() && g_invView.layout && g_invView.view == v;
@@ -93,8 +93,8 @@ class InvDrawBatch {
 public:
     InvDrawBatch(uint8_t* ram, R5900Context* c, PS2Runtime* rt)
         : ram_(ram), c_(c), rt_(rt), sp_(getRegU32(c, 29)), next_((getRegU32(c, 29) - kBlocks) & ~15u) {}
-    void fill(const drakan_views::Rect& r, uint32_t colour) { boxed(0x2c8e98u, r, colour); }
-    void slot(const drakan_views::Rect& r, uint32_t colour) { boxed(0x2c8ff8u, r, colour); }
+    void fill(const drakan_views::Rect& r, uint32_t colour) { boxed(guestAddress(0x2c8e98u), r, colour); }
+    void slot(const drakan_views::Rect& r, uint32_t colour) { boxed(guestAddress(0x2c8ff8u), r, colour); }
     void frame(const drakan_views::Rect& r, uint32_t outer, uint32_t inner) {
         const float k = drakan_views::kFrameOut;
         slot({r.x0 - k, r.y0 - k, r.x1 + k, r.y1 + k}, outer);
@@ -216,7 +216,7 @@ void inventoryViewsTick(RecompGuest& g, int scr, bool gameplay) {
 // 430d68(screen, widget, msg): msg 3 activate (42c9a0), 10 per-frame draw (42fd18), 0xb key (4309d8, key at +0x50).
 void hookViewHandler(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     using namespace drakan_views;
-    if (c->pc != 0x430d68u) {
+    if (c->pc != guestAddress(0x430d68u)) {
         g_origViewHandler(ram, c, rt);
         return;
     }
@@ -325,9 +325,9 @@ uint32_t g_invTabScreen = 0; // the inventory screen 42fd18 last drew (its tab r
 void hookViewDraw(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     using namespace drakan_views;
     const uint32_t screen = getRegU32(c, 4);
-    if (c->pc == 0x42fd18u)
+    if (c->pc == guestAddress(0x42fd18u))
         g_invTabScreen = screen;
-    if (c->pc != 0x42fd18u || !g_invView.layout || screen != g_invView.screen) {
+    if (c->pc != guestAddress(0x42fd18u) || !g_invView.layout || screen != g_invView.screen) {
         g_origViewDraw(ram, c, rt);
         return;
     }
@@ -392,7 +392,7 @@ void hookViewDraw(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 // so the world behind a view is the ordinary view. cam = 21ec20's camera (ctx+0x4b4 -> +0xfc -> +0x10).
 void invViewWholeWorld(RecompGuest& g, uint32_t screen) {
     const auto ok = [](uint32_t a) { return a >= 0x100000u && a < PS2_RAM_SIZE - 0x200u; };
-    const uint32_t ctx = g.read32(0x5565d4u);
+    const uint32_t ctx = g.read32(guestAddress(0x5565d4u));
     const uint32_t handle = ok(ctx) ? g.read32(ctx + 0x4b4) : 0, holder = ok(handle) ? g.read32(handle + 0xfc) : 0;
     const uint32_t cam = ok(holder) ? g.read32(holder + 0x10) : 0;
     const float zx = g.readF(screen + 0x160), zy = g.readF(screen + 0x164), zz = g.readF(screen + 0x168);
@@ -413,11 +413,11 @@ bool invViewShown(RecompGuest& g) {
 }
 void hookViewViewport(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     const uint32_t ra = getRegU32(c, 31);
-    if (c->pc == 0x132f60u && ra == 0x430230u && invViewDrawingAny())
+    if (c->pc == guestAddress(0x132f60u) && ra == guestAddress(0x430230u) && invViewDrawingAny())
         SET_GPR_U32(c, 5, 0);
     float fraction = 0;
     uint32_t cropObj = 0;
-    if (c->pc == 0x132f60u && ra == 0x2c4444u && g_invView.layout && g_invView.screen) {
+    if (c->pc == guestAddress(0x132f60u) && ra == guestAddress(0x2c4444u) && g_invView.layout && g_invView.screen) {
         RecompGuest g(ram, c, rt);
         // The modern screen's crop applies from its activation on (the first frames, before the screen is the active
         // one, would otherwise show the native open crop: the world cut off where the hidden page would be).
@@ -451,7 +451,7 @@ void hookViewViewport(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 // it while the host screen is at least half opaque, so it switches in the middle of the host's fade in and out instead
 // of popping at the native open / close (the host screen stays up through the close animation).
 void hookViewHud(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x3ac540u) {
+    if (c->pc == guestAddress(0x3ac540u)) {
         RecompGuest g(ram, c, rt);
         const bool host = invHostView();
         if ((invViewShown(g) && !host) || drakan_tab::shared().hostFade.load() >= 0.5f ||
@@ -467,17 +467,18 @@ void hookViewHud(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 // count), 42b308 (tab icons) and 42faa0 (tab glow). Skipped while a view draws.
 void hookViewPanel(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     const uint32_t ra = getRegU32(c, 31);
-    if (c->pc == 0x42a2c0u && ra >= 0x42b5c8u && ra < 0x42b738u && invViewDrawingAny())
+    if (c->pc == guestAddress(0x42a2c0u) && ra >= guestAddress(0x42b5c8u) && ra < guestAddress(0x42b738u) &&
+        invViewDrawingAny())
         return invViewSkip(c);
     g_origViewPanel(ram, c, rt);
 }
 void hookViewHints(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x431a10u) {
+    if (c->pc == guestAddress(0x431a10u)) {
         if (invViewDrawingAny())
             return invViewSkip(c);
         // Equipment builds its hint text in the caller's stack, with 256 bytes reserved at sp+0x10.
         // Use the menu binding here because the shared Triangle glyph depicts the gameplay binding.
-        constexpr uint32_t kEquipmentHintsReturn = 0x4335e0u, kHintBufferSize = 0x100u;
+        const uint32_t kEquipmentHintsReturn = guestAddress(0x4335e0u), kHintBufferSize = 0x100u;
         if (getRegU32(c, 31) == kEquipmentHintsReturn) {
             static const bool keyboardPrompts = [] {
                 if (const char* enabled = std::getenv("DRAKAN_UI_PROMPTS"))
@@ -510,7 +511,7 @@ void hookViewHints(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     g_origViewHints(ram, c, rt);
 }
 void hookViewGold(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x42b988u && invViewDrawingAny())
+    if (c->pc == guestAddress(0x42b988u) && invViewDrawingAny())
         return invViewSkip(c);
     g_origViewGold(ram, c, rt);
 }
@@ -518,11 +519,12 @@ void hookViewGold(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 // section i. A campaign without spells does not draw the Spells tab (the stars), the one section it cannot enter.
 uint32_t g_goldBagRecord = 0; // the Equipment gold bag's record (section + 0x34), set while the bag is to be hidden
 void hookViewTabs(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x42b308u && invViewDrawingAny())
+    if (c->pc == guestAddress(0x42b308u) && invViewDrawingAny())
         return invViewSkip(c);
-    if (c->pc == 0x42b308u && g_goldBagRecord && getRegU32(c, 4) == g_goldBagRecord && campaignGoldHidden())
+    if (c->pc == guestAddress(0x42b308u) && g_goldBagRecord && getRegU32(c, 4) == g_goldBagRecord &&
+        campaignGoldHidden())
         return invViewSkip(c); // the spinning gold bag of a campaign without a gold counter (hookGoldTextBox)
-    if (c->pc == 0x42b308u && campaignSpellsOff()) {
+    if (c->pc == guestAddress(0x42b308u) && campaignSpellsOff()) {
         RecompGuest g(ram, c, rt);
         const uint32_t record = getRegU32(c, 4);
         const uint32_t screen = g_invTabScreen;
@@ -534,7 +536,7 @@ void hookViewTabs(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     g_origViewTabs(ram, c, rt);
 }
 void hookViewTabGlow(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x42faa0u && invViewDrawingAny())
+    if (c->pc == guestAddress(0x42faa0u) && invViewDrawingAny())
         return invViewSkip(c);
     g_origViewTabGlow(ram, c, rt);
 }
@@ -551,7 +553,8 @@ void hookViewSprite(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     const uint32_t ra = getRegU32(c, 31);
     constexpr int32_t kXpFillHeight = 103;
     constexpr uint32_t kXpAtlasBottom = 104;
-    if (c->pc == 0x1c1e90u && ra == 0x3ac2d0u && drakan_game::current() == drakan_game::Game::Ootf) {
+    if (c->pc == guestAddress(0x1c1e90u) && ra == guestAddress(0x3ac2d0u) &&
+        drakan_game::current() == drakan_game::Game::Ootf) {
         // At the final level there is no next threshold. The native progress division overflows the sprite height.
         // Clamp its height while keeping the on-screen and atlas bottoms aligned.
         const uint32_t height = getRegU32(c, 10);
@@ -560,7 +563,8 @@ void hookViewSprite(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
         SET_GPR_U32(c, 8, kXpAtlasBottom - clipped);
         SET_GPR_U32(c, 10, clipped);
     }
-    if (c->pc == 0x1c1e90u && ra == 0x3ac504u && drakan_game::current() == drakan_game::Game::Ootf) {
+    if (c->pc == guestAddress(0x1c1e90u) && ra == guestAddress(0x3ac504u) &&
+        drakan_game::current() == drakan_game::Game::Ootf) {
         // Draw the level-up pulse inside the same aperture as the XP fill (the sprite call returning at 0x3ac2d0).
         // Keep the native pulse timing and tint, but sample the gauge fill from the atlas instead of the outer halo.
         SET_GPR_U32(c, 5, getRegU32(c, 5) + 14u);
@@ -577,15 +581,16 @@ void hookViewSprite(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
             g.write32(pixel, (color & 0x00ffffffu) | ((color >> 2u) & 0x3f000000u));
         }
     }
-    if (c->pc == 0x1c1e90u && (ra == 0x439d80u || ra == 0x43a330u || ra == 0x43a498u) && invHostDrawing() &&
-        !tabMapDrawing()) {
+    if (c->pc == guestAddress(0x1c1e90u) &&
+        (ra == guestAddress(0x439d80u) || ra == guestAddress(0x43a330u) || ra == guestAddress(0x43a498u)) &&
+        invHostDrawing() && !tabMapDrawing()) {
         // The modern screen without a host map area (another page, or the screen closing: its open / close animation
         // would slide the native map across the picture): no native map pieces.
         return invViewSkip(c);
     }
-    if (c->pc == 0x1c1e90u && ra == 0x43a498u && invHostMapDrawing())
+    if (c->pc == guestAddress(0x1c1e90u) && ra == guestAddress(0x43a498u) && invHostMapDrawing())
         return invViewSkip(c); // host map: the selected marker's caption is the host's name tag
-    const bool modern = c->pc == 0x1c1e90u && ra == 0x439d80u && tabMapDrawing();
+    const bool modern = c->pc == guestAddress(0x1c1e90u) && ra == guestAddress(0x439d80u) && tabMapDrawing();
     if (modern) {
         // The modern screen's Map page / the host M view: the map where the host shows it (the Tab screen dims with
         // its backdrop; the M view keeps the native world shade, queued once per frame like the native view's).
@@ -605,15 +610,18 @@ void hookViewSprite(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
         g_invMap = tabMapLayout(x, y, w, h, invRendererWidth(g), invRendererHeight(g));
         g_invMapFrame = module().frameNo();
         if (g_invMap.valid) {
-            c->f[12] = c->f[13] = g_invMap.fit.scale;
+            c->f[12] = g_invMap.scaleX();
+            c->f[13] = g_invMap.scaleY();
             SET_GPR_U32(c, 5, uint32_t(int32_t(std::lround(g_invMap.fit.x))));
             SET_GPR_U32(c, 6, uint32_t(int32_t(std::lround(g_invMap.fit.y))));
         }
-    } else if (c->pc == 0x1c1e90u && (ra == 0x439d80u || ra == 0x43a330u || ra == 0x43a498u) && invMapDrawing()) {
+    } else if (c->pc == guestAddress(0x1c1e90u) &&
+               (ra == guestAddress(0x439d80u) || ra == guestAddress(0x43a330u) || ra == guestAddress(0x43a498u)) &&
+               invMapDrawing()) {
         RecompGuest g(ram, c, rt);
         const float x = float(int32_t(getRegU32(c, 5))), y = float(int32_t(getRegU32(c, 6)));
         const float w = float(int32_t(getRegU32(c, 9))), h = float(int32_t(getRegU32(c, 10)));
-        if (ra == 0x439d80u) {
+        if (ra == guestAddress(0x439d80u)) {
             // The world around the map is dimmed: one solid full-window sprite before the map (left unmapped by the
             // renderer, hud::inventoryViewShade, so it covers the whole output). Queued once per frame; the sprite
             // call is entered again after it.
@@ -637,12 +645,13 @@ void hookViewSprite(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
             }
         } else if (g_invMap.valid && g_invMapFrame == module().frameNo()) {
             float nx = x, ny = y;
-            if (ra == 0x43a330u) {
-                const float k = g_invMap.iconScale;
-                placeCentred(g_invMap, x, y, w, h, w * k, h * k, nx, ny);
-                c->f[12] = k;            // f13 stays -1: height follows f12
+            if (ra == guestAddress(0x43a330u)) {
+                const float sx = g_invMap.iconScale * g_invMap.unitX, sy = g_invMap.iconScale * g_invMap.unitY;
+                placeCentred(g_invMap, x, y, w, h, w * sx, h * sy, nx, ny);
+                c->f[12] = sx;
+                c->f[13] = sy;
                 if (invHostMapDrawing()) // s3 = the record index (as the map mouse capture reads it)
-                    tabNoteMarker(int(getRegU32(c, 19)), nx + 0.5f * w * k, ny + 0.5f * h * k);
+                    tabNoteMarker(int(getRegU32(c, 19)), nx + 0.5f * w * sx, ny + 0.5f * h * sy);
             } else {
                 nx = g_invMap.captionX(x);
                 ny = g_invMap.captionY(y);
@@ -658,10 +667,11 @@ void hookViewMarkerFrame(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     // Host map (M view) and the Tab screen's Map page: the host rings the focused record's marker. On the Map page the
     // native frame (a bright halo) stayed on the native selection, which the host's list does not move, so two
     // different markers were highlighted.
-    if (c->pc == 0x4398f8u && getRegU32(c, 31) == 0x43a22cu && (invHostMapDrawing() || tabMapDrawing()))
+    if (c->pc == guestAddress(0x4398f8u) && getRegU32(c, 31) == guestAddress(0x43a22cu) &&
+        (invHostMapDrawing() || tabMapDrawing()))
         return invViewSkip(c);
-    if (c->pc == 0x4398f8u && getRegU32(c, 31) == 0x43a22cu && invMapDrawing() && g_invMap.valid &&
-        g_invMapFrame == module().frameNo()) {
+    if (c->pc == guestAddress(0x4398f8u) && getRegU32(c, 31) == guestAddress(0x43a22cu) && invMapDrawing() &&
+        g_invMap.valid && g_invMapFrame == module().frameNo()) {
         const float x = float(int32_t(getRegU32(c, 5))), y = float(int32_t(getRegU32(c, 6)));
         const float w = float(int32_t(getRegU32(c, 7))), h = float(int32_t(getRegU32(c, 8)));
         const float k = g_invMap.iconScale;
@@ -677,10 +687,10 @@ void hookViewMarkerFrame(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 }
 // 286170(x, y, text, ...): the selected marker's caption, return 43a4e0.
 void hookViewText(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x286170u && getRegU32(c, 31) == 0x43a4e0u && invHostMapDrawing())
+    if (c->pc == guestAddress(0x286170u) && getRegU32(c, 31) == guestAddress(0x43a4e0u) && invHostMapDrawing())
         return invViewSkip(c);
-    if (c->pc == 0x286170u && getRegU32(c, 31) == 0x43a4e0u && invMapDrawing() && g_invMap.valid &&
-        g_invMapFrame == module().frameNo()) {
+    if (c->pc == guestAddress(0x286170u) && getRegU32(c, 31) == guestAddress(0x43a4e0u) && invMapDrawing() &&
+        g_invMap.valid && g_invMapFrame == module().frameNo()) {
         const float x = float(int32_t(getRegU32(c, 4))), y = float(int32_t(getRegU32(c, 5)));
         SET_GPR_U32(c, 4, uint32_t(int32_t(std::lround(g_invMap.captionX(x)))));
         SET_GPR_U32(c, 5, uint32_t(int32_t(std::lround(g_invMap.captionY(y)))));
@@ -690,8 +700,8 @@ void hookViewText(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 // The "you are here" object (section+0x68): 13f6a8(f12, f13, f14 = scale, a0 = matrix), return 439f00, then its
 // position is written from the map pixel (+0x58/+0x5c + origin) before 13edd8(a0 = matrix, ...) returns to 439fbc.
 void hookViewObjectScale(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x13f6a8u && getRegU32(c, 31) == 0x439f00u && invMapDrawing() && g_invMap.valid &&
-        g_invMapFrame == module().frameNo()) {
+    if (c->pc == guestAddress(0x13f6a8u) && getRegU32(c, 31) == guestAddress(0x439f00u) && invMapDrawing() &&
+        g_invMap.valid && g_invMapFrame == module().frameNo()) {
         const float k = g_invMap.iconScale;
         c->f[12] *= k;
         c->f[13] *= k;
@@ -701,8 +711,8 @@ void hookViewObjectScale(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 }
 void hookViewObjectTurn(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     using namespace drakan_views;
-    if (c->pc == 0x13edd8u && getRegU32(c, 31) == 0x439fbcu && invMapDrawing() && g_invMap.valid &&
-        g_invMapFrame == module().frameNo()) {
+    if (c->pc == guestAddress(0x13edd8u) && getRegU32(c, 31) == guestAddress(0x439fbcu) && invMapDrawing() &&
+        g_invMap.valid && g_invMapFrame == module().frameNo()) {
         RecompGuest g(ram, c, rt);
         const uint32_t m = getRegU32(c, 4), r = g.read32(kInvRendererVar);
         if (r >= 0x100000u && r < PS2_RAM_SIZE && m >= 0x100000u && m < PS2_RAM_SIZE) {
@@ -738,7 +748,7 @@ bool invProject(RecompGuest& g, uint32_t transform, float u, float v, float& x, 
 }
 void hookViewEquipment(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     using namespace drakan_views;
-    if (c->pc == 0x433610u && invHostDrawing()) {
+    if (c->pc == guestAddress(0x433610u) && invHostDrawing()) {
         RecompGuest g(ram, c, rt);
         const uint32_t section = getRegU32(c, 4);
         tabPlaceGrid(g, section);
@@ -748,7 +758,7 @@ void hookViewEquipment(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
             tabRestoreGrid(g, section);
         return;
     }
-    if (c->pc != 0x433610u || !invViewDrawing(View::Strip)) {
+    if (c->pc != guestAddress(0x433610u) || !invViewDrawing(View::Strip)) {
         g_origViewEquipment(ram, c, rt);
         return;
     }
@@ -803,7 +813,7 @@ void hookViewEquipment(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 void hookViewTextOrigin(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     const uint32_t ra = getRegU32(c, 31), out = getRegU32(c, 4);
     const uint32_t section = getRegU32(c, 5);
-    const bool details = c->pc == 0x4314a0u && ra == 0x433a2cu;
+    const bool details = c->pc == guestAddress(0x4314a0u) && ra == guestAddress(0x433a2cu);
     g_origViewTextOrigin(ram, c, rt);
     if (!details || c->pc != ra)
         return;
@@ -845,8 +855,15 @@ void hookViewTextOrigin(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
         for (size_t i = 0; i < line.size(); ++i)
             g.write8(scratch + static_cast<uint32_t>(i), static_cast<uint8_t>(line[i]));
         g.write8(scratch + static_cast<uint32_t>(line.size()), 0);
-        calls.emplace_back(
-            GuestCall(0x434080u).arg(section).arg(x).arg(y).arg(0).arg(scratch).arg(0x512660).arg(sp + 0x20).arg(0));
+        calls.emplace_back(GuestCall(guestAddress(0x434080u))
+                               .arg(section)
+                               .arg(x)
+                               .arg(y)
+                               .arg(0)
+                               .arg(scratch)
+                               .arg(guestAddress(0x512660))
+                               .arg(sp + 0x20)
+                               .arg(0));
         scratch += static_cast<uint32_t>(line.size() + 1);
         y += 18;
     }
@@ -870,7 +887,7 @@ int invStringLength(RecompGuest& g, uint32_t a) {
 }
 void hookViewGrid(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     using namespace drakan_views;
-    if (c->pc == 0x437170u && invHostDrawing() && g_tabGrid.section == getRegU32(c, 4)) {
+    if (c->pc == guestAddress(0x437170u) && invHostDrawing() && g_tabGrid.section == getRegU32(c, 4)) {
         if (g_tabGrid.hidden) // another host page: no native icons
             return invViewSkip(c);
         // A native box over the strip (first-visit help) is drawn after the grid, inside a capture scope: the grid is
@@ -895,8 +912,9 @@ void hookViewGrid(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
             d.run(); // does not return when anything was queued
         }
     }
-    if (c->pc == 0x437170u && invViewDrawing(View::Strip) && g_strip.moved && g_strip.frame == module().frameNo() &&
-        g_strip.section == getRegU32(c, 4) && g_strip.decorFrame != module().frameNo()) {
+    if (c->pc == guestAddress(0x437170u) && invViewDrawing(View::Strip) && g_strip.moved &&
+        g_strip.frame == module().frameNo() && g_strip.section == getRegU32(c, 4) &&
+        g_strip.decorFrame != module().frameNo()) {
         RecompGuest g(ram, c, rt);
         const StripTarget& t = g_strip.target;
         const uint32_t ctl = g.read32(g_strip.section + 0x70);
@@ -941,7 +959,8 @@ void hookViewGrid(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 // 4330b0(section, frame), from the Equipment draw: the gold amount (text box 42ae00) and the spinning gold bag
 // (4316c8). Hidden in the strip like the orbs.
 void hookViewEquipmentGold(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x4330b0u && (invViewDrawing(drakan_views::View::Strip) || invViewDrawing(drakan_views::View::Modern)))
+    if (c->pc == guestAddress(0x4330b0u) &&
+        (invViewDrawing(drakan_views::View::Strip) || invViewDrawing(drakan_views::View::Modern)))
         return invViewSkip(c);
     g_origViewEquipmentGold(ram, c, rt);
 }
@@ -951,7 +970,7 @@ void hookViewEquipmentGold(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 // the whole of 4330b0 also lost the last, indented details line of the Equipment page); the bag's record is placed
 // as usual (4316c8: 42b0a8, then 42b308) and only its draw 42b308 is skipped (hookViewTabs). A shop (three sections,
 // 447a70 also calls 4330b0) keeps its gold, the player pays with it there.
-constexpr uint32_t kEquipmentGoldFn = 0x4330b0u, kEquipmentGoldEnd = 0x4331e8u;
+const uint32_t kEquipmentGoldFn = guestAddress(0x4330b0u), kEquipmentGoldEnd = guestAddress(0x4331e8u);
 bool equipmentGoldHidden(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     const uint32_t ra = getRegU32(c, 31);
     if (ra <= kEquipmentGoldFn || ra >= kEquipmentGoldEnd || !campaignGoldHidden() || !g_invTabScreen)
@@ -961,7 +980,7 @@ bool equipmentGoldHidden(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 }
 PS2Runtime::RecompiledFunction g_origGoldTextBox = nullptr;
 void hookGoldTextBox(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x42ae00u && equipmentGoldHidden(ram, c, rt)) {
+    if (c->pc == guestAddress(0x42ae00u) && equipmentGoldHidden(ram, c, rt)) {
         RecompGuest g(ram, c, rt);
         g.write8(getRegU32(c, 5), 0);              // the amount's text buffer (a stack copy formatted for this call)
         g_goldBagRecord = getRegU32(c, 4) + 0x34u; // 4330b0 then draws the bag record section+0x34 (4316c8)
@@ -972,7 +991,7 @@ void hookGoldTextBox(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 // 436b78(section, frame, 0): the large spinning preview of the selected item, from the grid draw 437170.
 void hookViewItemPreview(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     const uint32_t ra = getRegU32(c, 31);
-    if (c->pc == 0x436b78u && ra >= 0x437170u && ra < 0x437760u &&
+    if (c->pc == guestAddress(0x436b78u) && ra >= guestAddress(0x437170u) && ra < guestAddress(0x437760u) &&
         (invViewDrawing(drakan_views::View::Strip) || invViewDrawing(drakan_views::View::Modern)))
         return invViewSkip(c);
     g_origViewItemPreview(ram, c, rt);
@@ -982,12 +1001,12 @@ void hookViewItemPreview(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 // decoration 435b00 (the equipped cell's dark fill and the selection frame; the host draws its own).
 PS2Runtime::RecompiledFunction g_origViewDetails = nullptr, g_origViewCellDecor = nullptr;
 void hookViewDetails(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x433850u && invHostDrawing())
+    if (c->pc == guestAddress(0x433850u) && invHostDrawing())
         return invViewSkip(c);
     g_origViewDetails(ram, c, rt);
 }
 void hookViewCellDecor(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x435b00u && invHostDrawing())
+    if (c->pc == guestAddress(0x435b00u) && invHostDrawing())
         return invViewSkip(c);
     g_origViewCellDecor(ram, c, rt);
 }
@@ -997,7 +1016,8 @@ void hookViewCellDecor(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 PS2Runtime::RecompiledFunction g_origViewStackCount = nullptr;
 void hookViewStackCount(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     const uint32_t ra = getRegU32(c, 31);
-    if (c->pc == 0x4315b0u && ra >= 0x434e80u && ra < 0x435b00u && invHostDrawing())
+    if (c->pc == guestAddress(0x4315b0u) && ra >= guestAddress(0x434e80u) && ra < guestAddress(0x435b00u) &&
+        invHostDrawing())
         return invViewSkip(c);
     g_origViewStackCount(ram, c, rt);
 }
@@ -1011,25 +1031,25 @@ void installInventoryViewHooks(PS2Runtime& rt) {
         PS2Runtime::RecompiledFunction hook;
     };
     const Hook hooks[] = {
-        {0x430d68u, &g_origViewHandler, &hookViewHandler},
-        {0x42fd18u, &g_origViewDraw, &hookViewDraw},
-        {0x132f60u, &g_origViewViewport, &hookViewViewport},
-        {0x42a2c0u, &g_origViewPanel, &hookViewPanel},
-        {0x431a10u, &g_origViewHints, &hookViewHints},
-        {0x42b988u, &g_origViewGold, &hookViewGold},
-        {0x42b308u, &g_origViewTabs, &hookViewTabs},
-        {0x42faa0u, &g_origViewTabGlow, &hookViewTabGlow},
-        {0x1c1e90u, &g_origViewSprite, &hookViewSprite},
-        {0x4398f8u, &g_origViewMarkerFrame, &hookViewMarkerFrame},
-        {0x286170u, &g_origViewText, &hookViewText},
-        {0x13f6a8u, &g_origViewObjectScale, &hookViewObjectScale},
-        {0x13edd8u, &g_origViewObjectTurn, &hookViewObjectTurn},
-        {0x433610u, &g_origViewEquipment, &hookViewEquipment},
-        {0x4314a0u, &g_origViewTextOrigin, &hookViewTextOrigin},
-        {0x436b78u, &g_origViewItemPreview, &hookViewItemPreview},
-        {0x437170u, &g_origViewGrid, &hookViewGrid},
-        {0x3ac540u, &g_origViewHud, &hookViewHud},
-        {0x4330b0u, &g_origViewEquipmentGold, &hookViewEquipmentGold},
+        {guestAddress(0x430d68u), &g_origViewHandler, &hookViewHandler},
+        {guestAddress(0x42fd18u), &g_origViewDraw, &hookViewDraw},
+        {guestAddress(0x132f60u), &g_origViewViewport, &hookViewViewport},
+        {guestAddress(0x42a2c0u), &g_origViewPanel, &hookViewPanel},
+        {guestAddress(0x431a10u), &g_origViewHints, &hookViewHints},
+        {guestAddress(0x42b988u), &g_origViewGold, &hookViewGold},
+        {guestAddress(0x42b308u), &g_origViewTabs, &hookViewTabs},
+        {guestAddress(0x42faa0u), &g_origViewTabGlow, &hookViewTabGlow},
+        {guestAddress(0x1c1e90u), &g_origViewSprite, &hookViewSprite},
+        {guestAddress(0x4398f8u), &g_origViewMarkerFrame, &hookViewMarkerFrame},
+        {guestAddress(0x286170u), &g_origViewText, &hookViewText},
+        {guestAddress(0x13f6a8u), &g_origViewObjectScale, &hookViewObjectScale},
+        {guestAddress(0x13edd8u), &g_origViewObjectTurn, &hookViewObjectTurn},
+        {guestAddress(0x433610u), &g_origViewEquipment, &hookViewEquipment},
+        {guestAddress(0x4314a0u), &g_origViewTextOrigin, &hookViewTextOrigin},
+        {guestAddress(0x436b78u), &g_origViewItemPreview, &hookViewItemPreview},
+        {guestAddress(0x437170u), &g_origViewGrid, &hookViewGrid},
+        {guestAddress(0x3ac540u), &g_origViewHud, &hookViewHud},
+        {guestAddress(0x4330b0u), &g_origViewEquipmentGold, &hookViewEquipmentGold},
     };
     // The views need all of them (a missing draw hook would show the normal page half rearranged).
     for (const auto& h : hooks)
@@ -1042,14 +1062,14 @@ void installInventoryViewHooks(PS2Runtime& rt) {
         rt.replaceFunction(h.address, h.hook);
     }
     // Optional: a campaign without a gold counter empties the Equipment gold amount (a missing hook leaves it shown).
-    if ((g_origGoldTextBox = rt.lookupFunction(0x42ae00u)))
-        rt.replaceFunction(0x42ae00u, &hookGoldTextBox);
+    if ((g_origGoldTextBox = rt.lookupFunction(guestAddress(0x42ae00u))))
+        rt.replaceFunction(guestAddress(0x42ae00u), &hookGoldTextBox);
     else
         ilog("[inv-view] 42ae00 missing: a campaign without a gold counter shows the Equipment gold amount\n");
     // Optional for the modern screen (a missing one leaves that native draw visible under it).
-    const Hook modern[] = {{0x433850u, &g_origViewDetails, &hookViewDetails},
-                           {0x435b00u, &g_origViewCellDecor, &hookViewCellDecor},
-                           {0x4315b0u, &g_origViewStackCount, &hookViewStackCount}};
+    const Hook modern[] = {{guestAddress(0x433850u), &g_origViewDetails, &hookViewDetails},
+                           {guestAddress(0x435b00u), &g_origViewCellDecor, &hookViewCellDecor},
+                           {guestAddress(0x4315b0u), &g_origViewStackCount, &hookViewStackCount}};
     for (const auto& h : modern)
         if ((*h.original = rt.lookupFunction(h.address)))
             rt.replaceFunction(h.address, h.hook);

@@ -55,6 +55,7 @@
     "MountedRiderRecovery",
     "ParryAudit",
     "DragonTargetLock",
+    "InventoryViews",
     "InventoryGridMouse",
     "InventoryContentMouse",
     "TextureBudget",
@@ -181,7 +182,8 @@
   "inventory_content": {
     "spell_list": 4136,
     "spell_count": 4144,
-    "spell_selection": 1204
+    "spell_selection": 1204,
+    "spell_owner_link": 4132
   },
   "frame": {
     "player_motion_flags": "0xab0"

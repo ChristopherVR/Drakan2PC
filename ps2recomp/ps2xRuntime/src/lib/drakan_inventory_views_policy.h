@@ -148,18 +148,20 @@ inline Box keepInWindow(Box b, float W, float H, float m) {
     return {cx - 0.5f * w, cy - 0.5f * h, cx + 0.5f * w, cy + 0.5f * h};
 }
 
-// Map view: native map background drawn at origin (ox, oy) with size tw x th becomes fit (scale, x, y). Map-relative
-// points (markers, the "you are here" object) scale about the image; the region caption keeps its native distance
-// below the image's bottom edge and its x relative to the image's left edge.
+// The map background and its markers use the same fitted transform. A hosted map converts its authored 512-unit
+// coordinates into the disc's native GUI units before fitting; the expanded native view uses its original units.
 struct MapLayout {
     float ox = 0, oy = 0, tw = 0, th = 0;
     Fit fit;
+    float unitX = 1, unitY = 1;
     float iconScale = 1;
     bool valid = false;
-    float x(float px) const { return fit.x + (px - ox) * fit.scale; }
-    float y(float py) const { return fit.y + (py - oy) * fit.scale; }
-    float captionX(float px) const { return fit.x + (px - ox); }
-    float captionY(float py) const { return fit.y + th * fit.scale + (py - (oy + th)); }
+    float scaleX() const { return fit.scale * unitX; }
+    float scaleY() const { return fit.scale * unitY; }
+    float x(float px) const { return fit.x + (px - ox) * scaleX(); }
+    float y(float py) const { return fit.y + (py - oy) * scaleY(); }
+    float captionX(float px) const { return fit.x + (px - ox) * unitX; }
+    float captionY(float py) const { return y(oy + th) + (py - (oy + th)) * unitY; }
 };
 
 struct MapBox {
@@ -190,6 +192,24 @@ inline MapLayout mapLayout(float ox, float oy, float tw, float th, unsigned widt
     }
     m.iconScale = markerScale(m.fit.scale);
     m.valid = true;
+    return m;
+}
+
+inline MapLayout hostedMapLayout(float ox, float oy, float tw, float th, unsigned width, unsigned height,
+                                 const Box& target) {
+    MapLayout m;
+    m.ox = ox;
+    m.oy = oy;
+    m.tw = tw;
+    m.th = th;
+    if (!(tw > 0 && th > 0 && target.w() > 0 && target.h() > 0) || width < 64 || height < 64)
+        return m;
+    constexpr float kAuthoredExtent = 512;
+    m.unitX = float(width) / kAuthoredExtent;
+    m.unitY = float(height) / kAuthoredExtent;
+    m.fit = fitCentred(tw * m.unitX, th * m.unitY, target.x0, target.y0, target.x1, target.y1);
+    m.iconScale = markerScale(m.fit.scale);
+    m.valid = m.fit.scale > 0.25f;
     return m;
 }
 

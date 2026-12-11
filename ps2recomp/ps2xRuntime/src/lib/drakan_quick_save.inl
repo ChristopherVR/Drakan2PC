@@ -31,7 +31,7 @@ bool quickSaveExists() {
 void quickSaveTick(uint8_t* ram, R5900Context* c, PS2Runtime* rt, RecompGuest& g, int id, bool gameplay) {
     auto& m = module();
     const auto now = menuNowMs();
-    const uint32_t active = g.read32(drakan_region::guestAddress(kInvScreenVar));
+    const uint32_t active = g.read32(kInvScreenVar);
     const auto finish = [&](const char* why) {
         menuLog("quick %s: %s", g_quickOperation == 1 ? "save" : "load", why);
         if (g_quickSave.mapped) {

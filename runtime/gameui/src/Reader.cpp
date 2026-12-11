@@ -137,11 +137,11 @@ void readStats(const IGuestMemory& m, uint32_t key, CharacterStats& out, uint32_
     out.level = dec(a::stats::kLevel);
 }
 
-void readSkills(const IGuestMemory& m, uint32_t key, SkillSheet& out) {
+void readSkills(const IGuestMemory& m, uint32_t key, SkillSheet& out, uint32_t statsBlock) {
     out.entries.clear();
-    out.unspentPoints = static_cast<int32_t>(decodeValue(m.read32(a::kStatsBlock + a::stats::kSkillPoints), key));
-    const uint32_t table = m.read32(a::kStatsBlock + a::stats::kSkillTable);
-    const uint32_t count = std::min(m.read32(a::kStatsBlock + a::stats::kSkillCount), a::stats::kMaxSkills);
+    out.unspentPoints = static_cast<int32_t>(decodeValue(m.read32(statsBlock + a::stats::kSkillPoints), key));
+    const uint32_t table = m.read32(statsBlock + a::stats::kSkillTable);
+    const uint32_t count = std::min(m.read32(statsBlock + a::stats::kSkillCount), a::stats::kMaxSkills);
     if (!isRamPointer(table))
         return;
     for (uint32_t i = 0; i < count; ++i) {
@@ -296,7 +296,7 @@ WeaponEffects readSelectedWeaponEffects(const IGuestMemory& m, uint32_t ctl) {
     return readWeaponEffects(m, res, cls, m.read32(handle + a::actor::kProps));
 }
 
-void readItems(const IGuestMemory& m, const GuestRoots& r, Snapshot& out) {
+void readItems(const IGuestMemory& m, const GuestRoots& r, Snapshot& out, const InventoryLayout& layout) {
     out.items.clear();
     out.cellItem.fill(-1);
     uint32_t values[a::ctl::kSlotCount];
@@ -335,9 +335,9 @@ void readItems(const IGuestMemory& m, const GuestRoots& r, Snapshot& out) {
     }
 
     // Hands (dual wielding): equipment slot 0 is the right hand, slot 2 (the shield slot) the left-hand weapon.
-    const uint32_t right = m.read32(r.player + dualwield::kPlayerSlots);
-    out.shieldSlot = m.read32(r.player + dualwield::kPlayerSlots + 2 * dualwield::kSlotStride);
-    out.bowDrawn = m.read32(r.player + dualwield::kPlayerLeftHolder) == dualwield::kBowMode;
+    const uint32_t right = m.read32(r.player + layout.equipmentSlots);
+    out.shieldSlot = m.read32(r.player + layout.equipmentSlots + 2 * dualwield::kSlotStride);
+    out.bowDrawn = m.read32(r.player + layout.leftHolder) == dualwield::kBowMode;
     out.selectedQuiver = 0;
     if (out.bowDrawn) {
         const ItemEntry* bow = out.equippedIn(ItemCategory::Bow);
@@ -378,15 +378,15 @@ void readItems(const IGuestMemory& m, const GuestRoots& r, Snapshot& out) {
     }
 }
 
-void readSpells(const IGuestMemory& m, const GuestRoots& r, SpellBook& out) {
+void readSpells(const IGuestMemory& m, const GuestRoots& r, SpellBook& out, const InventoryLayout& layout) {
     out.entries.clear();
-    out.selected = m.readS32(r.ctl + a::ctl::kSelectedSpell);
-    out.summonState = m.read32(r.player + a::player::kSummonState);
-    const uint32_t list = m.read32(r.player + a::player::kSpellList);
+    out.selected = m.readS32(r.ctl + layout.selectedSpell);
+    out.summonState = m.read32(r.player + layout.summonState);
+    const uint32_t list = m.read32(r.player + layout.spellList);
     const uint32_t owner = isRamPointer(list) ? m.read32(list + a::player::kSpellOwner) : 0;
     const uint32_t pb = isRamPointer(owner) ? m.read32(owner + a::actor::kProps) : 0;
-    const uint32_t table = m.read32(r.player + a::player::kSpellTable);
-    const uint32_t count = std::min(m.read32(r.player + a::player::kSpellCount), a::player::kMaxSpells);
+    const uint32_t table = m.read32(r.player + layout.spellTable);
+    const uint32_t count = std::min(m.read32(r.player + layout.spellCount), a::player::kMaxSpells);
     if (!isRamPointer(table))
         return;
     for (uint32_t i = 0; i < count; ++i) {
@@ -443,10 +443,10 @@ void readQuests(const IGuestMemory& m, const GuestRoots& r, std::vector<QuestEnt
     }
 }
 
-void readRegions(const IGuestMemory& m, std::vector<MapRegion>& out) {
+void readRegions(const IGuestMemory& m, std::vector<MapRegion>& out, uint32_t names) {
     out.clear();
     for (uint32_t i = 0; i < a::kRegionCount; ++i) {
-        std::string name = m.readString(a::kRegionNames + i * a::kRegionStride, a::kRegionStride);
+        std::string name = m.readString(names + i * a::kRegionStride, a::kRegionStride);
         if (!name.empty())
             out.push_back({static_cast<int>(i), std::move(name)});
     }
@@ -538,7 +538,7 @@ ReadStatus readPauseSnapshot(const IGuestMemory& m, ReaderState& state, Snapshot
     return status;
 }
 
-ReadStatus readSnapshot(const IGuestMemory& m, ReaderState& state, Snapshot& out) {
+ReadStatus readSnapshot(const IGuestMemory& m, ReaderState& state, Snapshot& out, const InventoryLayout& layout) {
     out.sequence = ++state.sequence;
     out.native = {};
     out.stats = {};
@@ -559,17 +559,17 @@ ReadStatus readSnapshot(const IGuestMemory& m, ReaderState& state, Snapshot& out
     out.details.clear();
 
     GuestRoots r;
-    ReadStatus st = findRoots(m, r);
+    ReadStatus st = findRoots(m, r, layout.summary);
     out.native.topScreen = r.topScreen;
     out.native.topScreenId = r.topScreenId;
     if (st == ReadStatus::NoContext)
         return st;
-    out.native.inventoryOpen = m.read32(a::kStatsBlock + a::stats::kInventoryOpen) != 0;
-    readStats(m, r.key, out.stats);
-    readSkills(m, r.key, out.skills);
+    out.native.inventoryOpen = m.read32(layout.summary.stats + a::stats::kInventoryOpen) != 0;
+    readStats(m, r.key, out.stats, layout.summary.stats);
+    readSkills(m, r.key, out.skills, layout.summary.stats);
     // The quest table and region names are globals: the pause and map screens need them on the dragon too.
-    readQuests(m, r, out.quests);
-    readRegions(m, out.regions);
+    readQuests(m, r, out.quests, layout.summary);
+    readRegions(m, out.regions, layout.regionNames);
     out.native.onDragon = r.onDragon;
     if (!out.native.inventoryOpen)
         state.mountedPlayer = 0;
@@ -596,7 +596,7 @@ ReadStatus readSnapshot(const IGuestMemory& m, ReaderState& state, Snapshot& out
         const uint32_t sections = m.read32(r.topScreen + a::screen::kSections);
         if (isRamPointer(sections) && m.read32(r.topScreen + a::screen::kSectionCount) == 5) {
             const uint32_t sec = m.read32(sections + 2 * 4);
-            if (isRamPointer(sec) && m.read32(sec + a::section::kVtable) == a::section::kSkillsVtable) {
+            if (isRamPointer(sec) && m.read32(sec + a::section::kVtable) == layout.skillsVtable) {
                 out.native.skillRow = m.readS32(sec + a::section::kSkillRow);
                 // On the Skills page the section's working copies are what the page shows and what Left / Right
                 // change; the stats block only changes when they are applied.
@@ -627,8 +627,8 @@ ReadStatus readSnapshot(const IGuestMemory& m, ReaderState& state, Snapshot& out
     out.native.pane = m.readS32(r.ctl + a::ctl::kPane);
     out.native.detailsValid = m.read32(r.ctl + a::ctl::kDetailsValid) != 0;
 
-    readItems(m, r, out);
-    readSpells(m, r, out.spells);
+    readItems(m, r, out, layout);
+    readSpells(m, r, out.spells, layout);
 
     // Details describe the native selection: the spell ctl+0x4b4 on the Spells pane, the shop stock item on the
     // shop pane, else the grid cell ctl+0x20. Only trusted while the controller is idle; a name mismatch (stale

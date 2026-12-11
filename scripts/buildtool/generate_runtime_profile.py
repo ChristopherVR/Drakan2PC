@@ -37,6 +37,69 @@ REQUIREMENTS = {
         0x4DA734,
         0x5565D4,
     ),
+    "InventoryViews": (
+        0x132F60,
+        0x13EDD8,
+        0x13F6A8,
+        0x1B9FB0,
+        0x1C1E90,
+        0x286170,
+        0x2BD388,
+        0x2BEC48,
+        0x2C4444,
+        0x2C8E98,
+        0x2C8FF8,
+        0x2C94A8,
+        0x33EAF8,
+        0x3AC2D0,
+        0x3AC504,
+        0x3AC540,
+        0x427FC8,
+        0x42A2C0,
+        0x42A4B0,
+        0x42AE00,
+        0x42B308,
+        0x42B5C8,
+        0x42B738,
+        0x42B988,
+        0x42FAA0,
+        0x42FD18,
+        0x430230,
+        0x430D68,
+        0x4314A0,
+        0x4315B0,
+        0x431A10,
+        0x4330B0,
+        0x4331E8,
+        0x4335E0,
+        0x433610,
+        0x433850,
+        0x433A2C,
+        0x434080,
+        0x434E80,
+        0x435B00,
+        0x436B78,
+        0x437170,
+        0x437760,
+        0x4398F8,
+        0x439D80,
+        0x439F00,
+        0x439FBC,
+        0x43A22C,
+        0x43A330,
+        0x43A498,
+        0x43A4E0,
+        0x4E8C28,
+        0x4FB60C,
+        0x4FBAC8,
+        0x4FBB70,
+        0x4FE86C,
+        0x512660,
+        0x5126B8,
+        0x54F1F0,
+        0x5565C8,
+        0x5565D4,
+    ),
     "BasicInput": (0x4B0948, 0x4B0BA8, 0x4B0EF8, 0x4B0F78, 0x4B1490, 0x4B1548, 0x4FB60C),
     "FrameRate": (
         0x135C40,
@@ -445,7 +508,7 @@ OBSERVER_FIELDS = (
 )
 SETTINGS_FIELDS = ("widget_id", "adjust_screen_widget", "adjust_screen_text")
 FRAME_FIELDS = ("player_motion_flags",)
-INVENTORY_CONTENT_FIELDS = ("spell_list", "spell_count", "spell_selection")
+INVENTORY_CONTENT_FIELDS = ("spell_list", "spell_count", "spell_selection", "spell_owner_link")
 SAVE_MENU_FIELDS = ("level_change_mode", "load_failure_property")
 LOADING_MENU_FIELDS = ("measure_return", "draw_return", "alternate_draw_return", "engine_mode_flags")
 
@@ -516,6 +579,10 @@ def validate(region, identity, runtime):
         raise ValueError("InventoryGridMouse requires NativeMenuMouse")
     if "InventoryContentMouse" in features and not {"InventoryGridMouse", "DirectMouseLook"} <= set(features):
         raise ValueError("InventoryContentMouse requires inventory and player layouts")
+    if "InventoryViews" in features and not {"InventoryContentMouse", "MapMouse", "DualWield", "SceneCamera"} <= set(
+        features
+    ):
+        raise ValueError("InventoryViews requires the inventory, map, equipment and renderer profiles")
     if "QuickSlots" in features:
         if "DirectMouseLook" not in features:
             raise ValueError("QuickSlots requires the profiled player and PadMgr state")

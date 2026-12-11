@@ -55,7 +55,7 @@ std::atomic<bool> g_pauseQuitToTitle{false};
 std::chrono::steady_clock::time_point g_pauseQuitToTitleAt{};
 
 constexpr int kPauseActionFrames = 240; // time-out of one step of an action (EE frames)
-const uint32_t kMenuActiveScreen = drakan_region::guestAddress(kInvScreenVar);
+const uint32_t kMenuActiveScreen = kInvScreenVar;
 const uint32_t kMenuOptions = drakan_region::guestAddress(gameui::addr::options::kObject);
 const uint32_t kMenuScreenTable = drakan_region::guestAddress(0x4fb600u) + drakan_region::build().movie.screenEntries;
 const uint32_t kPauseSlot = kMenuScreenTable + 4 * drakan_region::build().inputFlow.pauseScreen;

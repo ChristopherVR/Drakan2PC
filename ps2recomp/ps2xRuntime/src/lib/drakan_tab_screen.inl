@@ -171,10 +171,13 @@ void tabEnd(const char* why) {
     g_tabGrid = {};
     auto& sh = drakan_tab::shared();
     sh.active.store(false);
-    sh.closing.store(false);
+    const bool closing = sh.closing.exchange(false);
     sh.boxUp.store(false);
     sh.actions.clear();
-    module().setHostScreen(false);
+    if (closing)
+        module().closeHostScreen();
+    else
+        module().setHostScreen(false);
 }
 // A host screen (Tab screen, host strip / map) is bound.
 bool tabModern() {
@@ -211,23 +214,15 @@ void tabPublishMarkers() {
 }
 // Map background on the Map page: fitted into the host's map area (any scale), published for the crop.
 drakan_views::MapLayout tabMapLayout(float x, float y, float w, float h, unsigned frameW, unsigned frameH) {
-    drakan_views::MapLayout m;
-    m.ox = x;
-    m.oy = y;
-    m.tw = w;
-    m.th = h;
     const drakan_tab::MapTarget t = drakan_tab::shared().mapPlace();
-    if (!t.valid || !(w > 0 && h > 0))
+    if (!t.valid)
+        return {};
+    const auto m = drakan_views::hostedMapLayout(x, y, w, h, frameW, frameH, {t.x0, t.y0, t.x1, t.y1});
+    if (!m.valid)
         return m;
-    m.fit = drakan_views::fitCentred(w, h, t.x0, t.y0, t.x1, t.y1);
-    if (!(m.fit.scale > 0.25f))
-        return m;
-    m.iconScale = drakan_views::markerScale(m.fit.scale);
-    m.valid = true;
     auto& sh = drakan_tab::shared();
     std::lock_guard<std::mutex> l(sh.gridM);
-    sh.map = {sh.map.serial + 1,         frameW, frameH, m.fit.x, m.fit.y, m.fit.x + w * m.fit.scale,
-              m.fit.y + h * m.fit.scale, w,      h};
+    sh.map = {sh.map.serial + 1, frameW, frameH, m.fit.x, m.fit.y, m.x(x + w), m.y(y + h), w, h};
     return m;
 }
 
@@ -285,7 +280,8 @@ PS2Runtime::RecompiledFunction g_origTabDialogFrame = nullptr;
 void hookTabDialogFrame(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     // GUI screen frame (2bd388) or frame widget (427fc8). Other users of the same art (e.g. Skills) are not dialogs.
     const uint32_t caller = getRegU32(c, 31);
-    if (c->pc == 0x2c94a8u && tabModern() && g_tab.boxUp && (caller == 0x2bd388u || caller == 0x427fc8u)) {
+    if (c->pc == guestAddress(0x2c94a8u) && tabModern() && g_tab.boxUp &&
+        (caller == guestAddress(0x2bd388u) || caller == guestAddress(0x427fc8u))) {
         RecompGuest g(ram, c, rt);
         const float x = float(int32_t(getRegU32(c, 4))), y = float(int32_t(getRegU32(c, 5)));
         const float w = float(int32_t(getRegU32(c, 6))), h = float(int32_t(getRegU32(c, 7)));
@@ -593,7 +589,7 @@ std::vector<uint32_t> g_stringsAsked;
 std::string g_stringsLevel;
 void tabRequestStrings(uint8_t* ram, R5900Context* c, PS2Runtime* rt, const gameui::Snapshot& s,
                        const std::string& levelTitle, bool spellNames = false) {
-    constexpr uint32_t kLookup = 0x1b9fb0u;
+    const uint32_t kLookup = guestAddress(0x1b9fb0u);
     if (!rt->hasFunction(kLookup))
         return;
     if (!spellNames && levelTitle != g_stringsLevel) {
@@ -622,7 +618,7 @@ void tabRequestStrings(uint8_t* ram, R5900Context* c, PS2Runtime* rt, const game
     if (ids.empty() || asked.size() > 512)
         return;
     RecompGuest g(ram, c, rt);
-    const uint32_t ctx = g.read32(0x5565d4u);
+    const uint32_t ctx = g.read32(guestAddress(0x5565d4u));
     const uint32_t mgr = ctx >= 0x100000u && ctx < PS2_RAM_SIZE - 0x400u ? g.read32(ctx + 0x344) : 0;
     if (mgr < 0x100000u || mgr >= PS2_RAM_SIZE - 0x400u)
         return;
@@ -773,7 +769,24 @@ void tabFrame(uint8_t* ram, R5900Context* c, PS2Runtime* rt, uint32_t screen) {
     RdramMemory mem(ram);
     gameui::Snapshot& back = sh.model.back();
     back.authored = g_tabObjectives;
-    const gameui::ReadStatus st = gameui::readSnapshot(mem, g_tab.reader, back);
+    const auto& profile = drakan_region::build();
+    static const gameui::InventoryLayout layout{
+        .summary = {.context = guestAddress(gameui::addr::kContextPtr),
+                    .topScreen = guestAddress(gameui::addr::kTopScreenPtr),
+                    .stats = guestAddress(gameui::addr::kStatsBlock),
+                    .decodeKey = guestAddress(gameui::addr::kDecodeKey),
+                    .questTable = guestAddress(gameui::addr::kQuestTable)},
+        .regionNames = guestAddress(gameui::addr::kRegionNames),
+        .skillsVtable = guestAddress(gameui::addr::section::kSkillsVtable),
+        .equipmentSlots = profile.combat.equipmentSlots,
+        .leftHolder = profile.camera.playerLeftHolder,
+        .spellList = profile.inventoryContent.spellOwnerLink,
+        .spellTable = profile.inventoryContent.spellList,
+        .spellCount = profile.inventoryContent.spellCount,
+        .summonState = profile.camera.playerSummonState,
+        .selectedSpell = profile.inventoryContent.spellSelection,
+    };
+    const gameui::ReadStatus st = gameui::readSnapshot(mem, g_tab.reader, back, layout);
     if (drakan_game::current() == drakan_game::Game::Ootf)
         gameui::applyOotfObjectiveRules(back, g_tab.levelTitle);
     back.multiplayer = multiplayerSessionActive(); // the Modern screen greys out and skips the Journal page
@@ -931,7 +944,7 @@ void tabPlaceGrid(RecompGuest& g, uint32_t section) {
 // moved her off the column are all in the joints. False when anything is missing.
 bool tabPreviewViewX(RecompGuest& g, float& viewX) {
     const auto ok = [](uint32_t a) { return a >= 0x100000u && a < PS2_RAM_SIZE - 0x200u; };
-    const uint32_t ctx = g.read32(0x5565d4u);
+    const uint32_t ctx = g.read32(guestAddress(0x5565d4u));
     if (!ok(ctx))
         return false;
     const auto inner = [&](uint32_t handleOffset) {
@@ -999,7 +1012,7 @@ float tabWorldCrop(RecompGuest& g, R5900Context* c) {
         return g_tab.previewFraction;
     // The open animation's zoom (42fd18: cam+0x74/+0x78 = saved * (1 - 0.6 t)), eased towards the saved camera.
     const auto ok = [](uint32_t a) { return a >= 0x100000u && a < PS2_RAM_SIZE - 0x200u; };
-    const uint32_t ctx = g.read32(0x5565d4u);
+    const uint32_t ctx = g.read32(guestAddress(0x5565d4u));
     const uint32_t handle = ok(ctx) ? g.read32(ctx + 0x4b4) : 0, holder = ok(handle) ? g.read32(handle + 0xfc) : 0;
     const uint32_t cam = ok(holder) ? g.read32(holder + 0x10) : 0;
     const uint32_t screen = g_invView.screen;

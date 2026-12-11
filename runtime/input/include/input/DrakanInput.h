@@ -183,6 +183,8 @@ public:
     // but independent of it, so the F1 overlay can open and close over the host screen. The host screen reads its
     // own input (the overlay's window messages); the native capture / steering hooks keep working. Thread-safe.
     void setHostScreen(bool on);
+    // Dismiss a host screen and consume its held buttons until each is released.
+    void closeHostScreen();
     bool hostScreen() const { return hostScreen_.load(); }
     // Guest muted (the debug menu, drakan_debug_menu): like suspension for the guest (neutral pad, no mouse look, no
     // bindings; injected taps still apply), but this frame's key, mouse button and gamepad edges stay readable through
@@ -367,6 +369,12 @@ private:
     std::atomic<bool> suspended_{false};
     std::atomic<bool> hostScreen_{false};
     std::atomic<bool> muted_{false};
+    struct HostButtons {
+        std::bitset<256> keys;
+        uint16_t pad = 0;
+        uint8_t mouse = 0;
+    };
+    HostButtons hostHeldButtons_, consumedHostButtons_;
     FrameInput hostFrame_;
     void releaseOwnedInputLocked();
     std::mutex hostEvM_;

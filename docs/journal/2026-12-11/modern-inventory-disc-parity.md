@@ -1,0 +1,25 @@
+# Modern inventory views on PAL and USA
+
+The Modern inventory uses the disc profile for native draw hooks, shared screen and renderer pointers, stats,
+quests, region names, and equipment and spell fields. The profile generator checks the addresses used by the
+views before enabling them. The inventory, Pause and quicksave code share the already translated screen pointer.
+
+Both Windows builds restored their own Surdana quicksave, opened Modern Tab, equipped Rynn's Dagger in the
+right hand and Rusty Scimitar in the left, and displayed the correct slots, details and icons. They opened the
+Spells page and dismissed the native help. A second paired replay unlocked spells via the native debug menu,
+selected Ice Blast and displayed its name, skill requirement, damage and mana cost.
+
+Both full-screen maps drew the current objective and highlighted The Palace when its row was clicked. The PAL
+renderer uses a 512×512 native GUI frame and USA uses 640×448. Fitting the authored map and markers to those
+frames along each axis keeps the same displayed proportions. At 1280×720 with a 4:3 game picture, the map
+widths measured 702 and 705 pixels, respectively. The strip equip action changed the native weapon on both discs.
+
+Holding Escape while dismissing Modern Tab had opened Pause after the inventory released input. Held buttons now
+stay consumed until released. The paired replays closed Tab with Escape, Map with M and the strip with I, then
+walked roughly 159 native units from the same Surdana checkpoint and exited cleanly. The input regression test
+also covers a held controller Start. Inventory format strings resolve in all six menu languages.
+
+Private Windows evidence is under `build/harness/*-modern-paired-final` and
+`build/harness/*-modern-inventory-skills-survey`. The logic and locale tests also cover the fitted map geometry,
+button ownership and localized templates. Native Linux playback, spending and refunding points in the Modern
+Skills page, Journal navigation and mounted inventory still need paired checks.

@@ -85,7 +85,7 @@ public:
         require(Feature::Widescreen, {"video.aspect", "video.hud_scale", "video.fov", "video.hud_aspect_correct",
                                       "video.smooth_menu_highlight"});
         require(Feature::FrameRate, {"video.world_rate"});
-        require(Feature::Menus, {"general.inventory_screen"});
+        require(Feature::InventoryViews, {"general.inventory_screen"});
         require(Feature::ModernTitle, {"general.title_menu"});
         require(Feature::ModernSave, {"general.save_menu"});
         require(Feature::ModernPause, {"general.pause_menu"});

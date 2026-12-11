@@ -36,7 +36,7 @@ void hookSpellSelect(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
         c->pc == guestAddress(0x3422c8u) && ra >= guestAddress(0x344de0u) && ra < guestAddress(0x345290u);
     const uint32_t selection = getRegU32(c, 4) + drakan_region::build().inventoryContent.spellSelection;
     // The modern Tab screen steers the spell selection while the input is the host's (drakan_tab_screen.inl).
-    if (arrowSelect && drakan_region::supports(drakan_region::Feature::AdvancedInput) && getRegU32(c, 6) == 0 &&
+    if (arrowSelect && drakan_region::supports(drakan_region::Feature::InventoryViews) && getRegU32(c, 6) == 0 &&
         tabSteerSpell() >= 0) {
         RecompGuest g(ram, c, rt);
         ilog("[tab-screen] spell selection old=%u target=%d\n", g.read32(selection), tabSteerSpell());

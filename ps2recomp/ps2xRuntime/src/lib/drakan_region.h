@@ -70,7 +70,8 @@ enum class Feature : uint8_t {
     BowAim,
     MountedRiderRecovery,
     ParryAudit,
-    DragonTargetLock
+    DragonTargetLock,
+    InventoryViews
 };
 
 constexpr uint64_t featureBit(Feature feature) {
@@ -118,6 +119,7 @@ struct InventoryContentLayout {
     uint32_t spellList;
     uint32_t spellCount;
     uint32_t spellSelection;
+    uint32_t spellOwnerLink;
 };
 
 struct SaveMenuLayout {
@@ -214,7 +216,7 @@ inline drakan_input::CameraProfile inputCameraProfile() {
             guestAddress(0x4e9558),
             guestAddress(0x32cda8),
             guestAddress(0x276e40),
-            supports(Feature::AdvancedInput),
+            supports(Feature::InventoryViews),
             supports(Feature::MovementInput),
             guestAddress(0x4e90c0),
             guestAddress(0x131fa8),
