@@ -52,7 +52,7 @@ drakan_input::MenuView g_menuView;
 std::atomic<bool> g_controlsReady{false};
 std::atomic<unsigned> g_postsPending{0};
 drakan_input::QuickInventoryBridge g_quickInventory;
-drakan_input::QuickSlotDriver g_quickSlots;
+drakan_input::QuickSlotDriver g_quickSlots{drakan_region::quickSlotProfile()};
 drakan_input::QuickSlotDriver::Overlay g_quickOverlay{};
 uint16_t g_quickButtons = 0;
 PS2Runtime::RecompiledFunction g_pad = nullptr, g_look = nullptr, g_follow = nullptr;
@@ -207,26 +207,23 @@ void pad(uint8_t* memory, R5900Context* context, PS2Runtime* runtime) {
     g_controls.beginExternalFrame(controls);
     drakanTickPortableMenuHooks(memory, context, runtime);
     g_controls.beforePadMgrUpdate(guest, actor.dragon, drakan_game::current() == drakan_game::Game::Ootf);
+    const bool gameplay = !menu && !scripted && controls.focused && !actor.dragon;
+    if constexpr (supports(Feature::AdvancedInput))
+        g_controls.updateBowAim(guest);
+    if constexpr (supports(Feature::QuickSlots)) {
+        const int slot = drakan_input::quickSlotPressed(g_controls.config(), controls);
+        g_quickSlots.tick(guest, slot, gameplay && !g_controls.suspended(), g_controls.config().addrPadMgr, nullptr);
+        g_quickOverlay = g_quickSlots.overlay();
+        g_quickButtons = g_quickInventory.buttons(guest, gameplay);
+    }
+    g_pad(memory, context, runtime);
     if constexpr (!supports(Feature::AdvancedInput)) {
-        g_pad(memory, context, runtime);
         if constexpr (supports(Feature::MovementInput))
             g_controls.afterMovementInput(guest);
         if constexpr (supports(Feature::NativeMenuMouse))
             g_controls.afterMenuInput(guest);
         return;
     }
-    g_controls.updateBowAim(guest);
-    int quickSlot = 0;
-    for (const auto& binding : g_controls.config().game)
-        if (binding.act == drakan_input::Binding::Quick &&
-            ((binding.src == drakan_input::Binding::Key && controls.keyPressed[size_t(binding.code) & 255]) ||
-             (binding.src == drakan_input::Binding::Mouse && (controls.mousePressed & binding.code))))
-            quickSlot = int(binding.value);
-    const bool gameplay = !menu && !scripted && controls.focused && !actor.dragon;
-    g_quickSlots.tick(guest, quickSlot, gameplay, g_controls.config().addrPadMgr, nullptr);
-    g_quickOverlay = g_quickSlots.overlay();
-    g_quickButtons = g_quickInventory.buttons(guest, gameplay);
-    g_pad(memory, context, runtime);
     drakanPortableDebugShop(guest, context, gameplay);
     drakan_guest::runCurrentSequence(memory, *context, *runtime, g_controls.afterPadMgrUpdate(guest));
 }

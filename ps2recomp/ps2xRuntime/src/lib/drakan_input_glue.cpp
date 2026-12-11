@@ -274,7 +274,7 @@ bool g_live = false;
 bool g_steady = false;
 bool g_wasMenu = true;
 QuickInventoryBridge g_quickInventory;
-QuickSlotDriver g_quickSlots; // QUICK1..QUICK9 keys through the native Quick Inventory bar (input/QuickSlots.h)
+QuickSlotDriver g_quickSlots{drakan_region::quickSlotProfile()};
 QuickInventoryGesture g_quickInventoryGesture;
 QuickInventoryGesture::Sample g_quickInventorySample;
 QuickBarStickStepper g_quickBarStick; // [gamepad] quick_bar_stick: the right stick steps the held bar
@@ -550,7 +550,7 @@ void hookPadSetActDirect(uint8_t*, R5900Context* c, PS2Runtime*) {
 }
 
 void hookQuickInventoryHasItems(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
-    if (g_quickInventorySample.weaponTap && getRegU32(c, 31) == 0x23cb64u) {
+    if (g_quickInventorySample.weaponTap && getRegU32(c, 31) == drakan_region::guestAddress(0x23cb64u)) {
         if (!g_quickWeaponSelected) {
             g_quickWeaponSelected = true;
             RecompGuest g(rdram, c, rt);
@@ -565,6 +565,45 @@ void hookQuickInventoryHasItems(uint8_t* rdram, R5900Context* c, PS2Runtime* rt)
         return;
     }
     g_origQuickInventoryHasItems(rdram, c, rt);
+}
+
+void installQuickInventoryHooks(PS2Runtime& rt) {
+    const uint32_t hasItems = drakan_region::guestAddress(0x341388u);
+    if (rt.hasFunction(hasItems) && rt.hasFunction(drakan_region::guestAddress(0x33eaf8u))) {
+        g_origQuickInventoryHasItems = rt.lookupFunction(hasItems);
+        rt.replaceFunction(hasItems, &hookQuickInventoryHasItems);
+    }
+}
+
+void applyQuickInventoryPad(RecompGuest& guest, uint8_t pad[32]) {
+    const auto& input = module();
+    const uint16_t bits =
+        g_quickInventory.buttons(guest, !input.menuActive() && input.frame().focused && !input.suspended());
+    pad[2] |= static_cast<uint8_t>(g_quickInventorySample.suppress >> 8);
+    pad[3] |= static_cast<uint8_t>(g_quickInventorySample.suppress);
+    pad[2] &= static_cast<uint8_t>(~(g_quickInventorySample.weaponTap >> 8));
+    pad[3] &= static_cast<uint8_t>(~g_quickInventorySample.weaponTap);
+    pad[2] &= static_cast<uint8_t>(~(bits >> 8));
+    pad[3] &= static_cast<uint8_t>(~bits);
+    if (g_quickBarStickOwned) {
+        // One way to browse while the bar is held (issue #18): its L1 / R1 / D-pad steps and the Attack / Crouch
+        // confirms do not reach the game, only the right stick's steps; the release commits.
+        pad[2] |= static_cast<uint8_t>(g_quickBarMask >> 8);
+        pad[3] |= static_cast<uint8_t>(g_quickBarMask);
+        pad[2] &= static_cast<uint8_t>(~(g_quickBarStep >> 8));
+        pad[3] &= static_cast<uint8_t>(~g_quickBarStep);
+        pad[4] = pad[5] = 0x80; // the right stick steps the bar: Rynn does not turn and the view stays put
+    }
+    // Quick-slot keys: the scheme's Quick Inventory / Attack buttons, first released then pressed (active low).
+    const QuickSlotDriver::Overlay quick = g_quickSlots.overlay();
+    pad[2] |= static_cast<uint8_t>(quick.up >> 8);
+    pad[3] |= static_cast<uint8_t>(quick.up);
+    pad[2] &= static_cast<uint8_t>(~(quick.down >> 8));
+    pad[3] &= static_cast<uint8_t>(~quick.down);
+    static uint16_t last = 0;
+    if (bits != last && drakan_cfg::diagnosticValue("DRAKAN_COMBAT_CALL_TRACE"))
+        ilog("[quick-inventory] frame=%d native pad overlay %04x -> %04x\n", input.frameNo(), last, bits);
+    last = bits;
 }
 
 void hookPadRead(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
@@ -582,34 +621,7 @@ void hookPadRead(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     }
     if (port == 0) {
         RecompGuest guest(rdram, c, rt);
-        const auto& input = module();
-        const uint16_t bits =
-            g_quickInventory.buttons(guest, !input.menuActive() && input.frame().focused && !input.suspended());
-        s[2] |= static_cast<uint8_t>(g_quickInventorySample.suppress >> 8);
-        s[3] |= static_cast<uint8_t>(g_quickInventorySample.suppress);
-        s[2] &= static_cast<uint8_t>(~(g_quickInventorySample.weaponTap >> 8));
-        s[3] &= static_cast<uint8_t>(~g_quickInventorySample.weaponTap);
-        s[2] &= static_cast<uint8_t>(~(bits >> 8));
-        s[3] &= static_cast<uint8_t>(~bits);
-        if (g_quickBarStickOwned) {
-            // One way to browse while the bar is held (issue #18): its L1 / R1 / D-pad steps and the Attack / Crouch
-            // confirms do not reach the game, only the right stick's steps; the release commits.
-            s[2] |= static_cast<uint8_t>(g_quickBarMask >> 8);
-            s[3] |= static_cast<uint8_t>(g_quickBarMask);
-            s[2] &= static_cast<uint8_t>(~(g_quickBarStep >> 8));
-            s[3] &= static_cast<uint8_t>(~g_quickBarStep);
-            s[4] = s[5] = 0x80; // the right stick steps the bar: Rynn does not turn and the view stays put
-        }
-        // Quick-slot keys: the scheme's Quick Inventory / Attack buttons, first released then pressed (active low).
-        const QuickSlotDriver::Overlay quick = g_quickSlots.overlay();
-        s[2] |= static_cast<uint8_t>(quick.up >> 8);
-        s[3] |= static_cast<uint8_t>(quick.up);
-        s[2] &= static_cast<uint8_t>(~(quick.down >> 8));
-        s[3] &= static_cast<uint8_t>(~quick.down);
-        static uint16_t last = 0;
-        if (bits != last && drakan_cfg::diagnosticValue("DRAKAN_COMBAT_CALL_TRACE"))
-            ilog("[quick-inventory] frame=%d native pad overlay %04x -> %04x\n", input.frameNo(), last, bits);
-        last = bits;
+        applyQuickInventoryPad(guest, s);
     }
 #if defined(PS2X_HAVE_DRAKAN_SETTINGS)
     // A multiplayer match launched from the title menu skips the New Game intro cut scene with START taps until the
@@ -700,26 +712,19 @@ void dumpState(RecompGuest& g, const char* label) {
 void quickSlotsTick(RecompGuest& g, int scr, bool gameplay) {
     InputModule& m = module();
     const FrameInput& f = m.frame();
-    int slot = 0;
-    for (const Binding& b : m.config().game) {
-        if (b.act != Binding::Quick)
-            continue;
-        if ((b.src == Binding::Key && f.keyPressed[size_t(b.code) & 255]) ||
-            (b.src == Binding::Mouse && (f.mousePressed & b.code)))
-            slot = int(b.value);
-    }
+    int slot = quickSlotPressed(m.config(), f);
 #if defined(PS2X_HAVE_DRAKAN_SETTINGS)
     if (!slot && drakan_arena::takeQuickSlot())
         slot = 1;
 #endif
-    const bool allowed = gameplay && scr < 0 && !m.suspended() && f.focused && !g_dragon.load() && !invHostView() &&
-                         g_invViewRequest == drakan_views::View::None;
+    const bool allowed = gameplay && scr < 0 && !m.suspended() && f.focused && !m.controlledDragon(g) &&
+                         !invHostView() && g_invViewRequest == drakan_views::View::None;
     bool fromBar = false;
     if (g_origQuickInventoryHasItems) {
         namespace q = quickslot;
         const bool canUsePad = allowed && !slot && m.config().gamepadEnabled && f.gamepad.connected &&
                                g_quickSlots.phase() == QuickSlotDriver::Phase::Idle;
-        const uint32_t player = canUsePad ? quickSlotPlayer(g) : 0;
+        const uint32_t player = canUsePad ? quickSlotPlayer(g, drakan_region::guestAddress(quickslot::kContextPtr)) : 0;
         const uint32_t ctl = player ? player + q::kController : 0;
         const uint16_t binding = ctl ? nativePadButton(g, m.config().addrPadMgr, q::kCmdQuickInventory) : 0;
         const bool barShown = ctl && g.read32(ctl + q::kBarShown);
@@ -1212,7 +1217,8 @@ void hookPadMgrUpdate(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 #endif
     drakan_alwarren_flames::beforePadMgr(g, rdram, gameplay);
     inventoryViewsTick(g, scr, gameplay);
-    quickSlotsTick(g, scr, gameplay);
+    if constexpr (drakan_region::supports(drakan_region::Feature::QuickSlots))
+        quickSlotsTick(g, scr, gameplay);
     pauseTick(rdram, g);
     menuScreensTick(rdram, c, rt, g); // the modern title / Save / Load screens (after the pause: input mode)
     quickSaveTick(rdram, c, rt, g, scr, gameplay);
@@ -1840,6 +1846,20 @@ void drakanInstallRegionMenus(PS2Runtime& rt) {
     installMapMouseHooks(rt);
 }
 
+void drakanInstallQuickSlots(PS2Runtime& rt) {
+    installQuickInventoryHooks(rt);
+}
+
+void drakanTickQuickSlots(uint8_t* ram, R5900Context* context, PS2Runtime* runtime, int screen, bool gameplay) {
+    RecompGuest guest(ram, context, runtime);
+    quickSlotsTick(guest, screen, gameplay);
+}
+
+void drakanQuickSlotPadSample(uint8_t* ram, R5900Context* context, PS2Runtime* runtime, uint8_t pad[32]) {
+    RecompGuest guest(ram, context, runtime);
+    applyQuickInventoryPad(guest, pad);
+}
+
 void drakanMenuSoundBoundary(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     menuSoundBoundary(ram, c, rt);
 }
@@ -2041,6 +2061,8 @@ void drakanInstallInput(PS2Runtime& rt) {
 #endif
     if constexpr (drakan_region::supports(drakan_region::Feature::DebugMenu))
         drakan_debug_menu::install(rt);
+    if constexpr (drakan_region::supports(drakan_region::Feature::QuickSlots))
+        drakanInstallQuickSlots(rt);
     g_origBowLaunch = rt.lookupFunction(kBowLaunch);
     if constexpr (drakan_region::build().identityAddresses &&
                   drakan_region::supports(drakan_region::Feature::AdvancedInput)) {
@@ -2054,9 +2076,6 @@ void drakanInstallInput(PS2Runtime& rt) {
             installBowSightControls(rt);
         installNoArrowsHook(rt);
         installBowHudHooks(rt);
-        g_origQuickInventoryHasItems = rt.lookupFunction(0x341388u);
-        if (g_origQuickInventoryHasItems)
-            rt.replaceFunction(0x341388u, &hookQuickInventoryHasItems);
     }
     if (g_origBowLaunch && !(skip & 64)) // 64: no modern bow aim hook
         rt.replaceFunction(kBowLaunch, &hookBowLaunch);

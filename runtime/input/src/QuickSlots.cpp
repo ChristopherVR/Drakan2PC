@@ -1,4 +1,5 @@
 #include "input/QuickSlots.h"
+#include "input/Config.h"
 #include "input/FrameInput.h"
 #include <algorithm>
 #include <cmath>
@@ -68,8 +69,8 @@ int equippedQuickWeapon(IGuest& g, uint32_t ctl) {
     return -1;
 }
 
-uint32_t quickSlotPlayer(IGuest& g) {
-    const uint32_t ctx = g.read32(q::kContextPtr);
+uint32_t quickSlotPlayer(IGuest& g, uint32_t contextPtr) {
+    const uint32_t ctx = g.read32(contextPtr);
     if (!ram(ctx))
         return 0;
     const uint32_t handle = g.read32(ctx + 0x4b0);
@@ -90,6 +91,17 @@ uint16_t nativePadButton(IGuest& g, uint32_t padMgr, uint32_t command) {
             return static_cast<uint16_t>(mask);
     }
     return 0;
+}
+
+int quickSlotPressed(const Config& config, const FrameInput& frame) {
+    int slot = 0;
+    for (const Binding& binding : config.game) {
+        if (binding.act == Binding::Quick &&
+            ((binding.src == Binding::Key && frame.keyPressed[size_t(binding.code) & 255]) ||
+             (binding.src == Binding::Mouse && (frame.mousePressed & binding.code))))
+            slot = int(binding.value);
+    }
+    return slot;
 }
 
 void QuickSlotDriver::reset() {
@@ -139,7 +151,7 @@ void QuickSlotDriver::tick(IGuest& g, int slot, bool allowed, uint32_t padMgr, s
         reset();
         return;
     }
-    const uint32_t player = quickSlotPlayer(g);
+    const uint32_t player = quickSlotPlayer(g, profile_.contextPtr);
     const uint32_t ctl = player ? player + q::kController : 0;
     if (phase_ != Phase::Idle && ctl != ctl_) {
         say(log, "slot %d: cancelled (the player changed)", slot_);
@@ -165,11 +177,10 @@ void QuickSlotDriver::tick(IGuest& g, int slot, bool allowed, uint32_t padMgr, s
                     return;
                 }
             }
-            const uint32_t summon = g.read32(player + q::kSummonState);
-            if (g.read32(q::kScriptedFlag) || g.read32(q::kStatsBlock + 0x34) || g.read32(ctl + q::kBusy) ||
-                (summon != 0 && summon != 5)) {
-                say(log, "slot %d: refused (scripted %d / busy or summon %d)", slot,
-                    int(g.read32(q::kScriptedFlag) | g.read32(q::kStatsBlock + 0x34)), int(summon));
+            const uint32_t summon = g.read32(player + profile_.summonState);
+            const uint32_t scripted = g.read32(profile_.scriptedFlag);
+            if (scripted || g.read32(ctl + q::kBusy) || (summon != 0 && summon != 5)) {
+                say(log, "slot %d: refused (scripted %d / busy or summon %d)", slot, int(scripted), int(summon));
                 if (fromBar)
                     fail(g, log, "slot %d: refused");
                 return;
@@ -287,10 +298,10 @@ void QuickSlotDriver::tick(IGuest& g, int slot, bool allowed, uint32_t padMgr, s
             if (frames_ <= kReleaseFrames) {
                 const uint32_t rec = ctl + q::kSlots + uint32_t(cell_) * q::kSlotStride;
                 const auto list = nativeQuickList(g, ctl);
-                if (!g.read32(ctl + q::kBarShown) || (g.read32(player + q::kMoveFlags) & q::kMoveBlocked) ||
-                    g.read32(ctl + q::kListIndex) != uint32_t(slot_ - 1) || slot_ > int(list.size()) ||
-                    list[size_t(slot_ - 1)] != cell_ || g.read32(rec + q::kItem) != item_) {
-                    if (g.read32(player + q::kMoveFlags) & q::kMoveBlocked) {
+                const bool blocked = (g.read32(player + profile_.moveFlags) & q::kMoveBlocked) != 0;
+                if (!g.read32(ctl + q::kBarShown) || blocked || g.read32(ctl + q::kListIndex) != uint32_t(slot_ - 1) ||
+                    slot_ > int(list.size()) || list[size_t(slot_ - 1)] != cell_ || g.read32(rec + q::kItem) != item_) {
+                    if (blocked) {
                         // Attack would attack and the bar would not take Jump either: let the bar fade.
                         say(log, "slot %d: the game blocks the confirm", slot_);
                         reset();

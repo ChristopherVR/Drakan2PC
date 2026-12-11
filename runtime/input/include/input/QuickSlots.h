@@ -21,11 +21,13 @@
 
 namespace drakan_input {
 
+struct Config;
+struct FrameInput;
+
 namespace quickslot {
 // globals
 inline constexpr uint32_t kContextPtr = 0x5565d4; // ctx; ctx+0x4b0 = player actor handle
-inline constexpr uint32_t kStatsBlock = 0x4fbac8; // S; S+0x34 = 1 while the inventory screen is open
-inline constexpr uint32_t kScriptedFlag = 0x4fbafc;
+inline constexpr uint32_t kScriptedFlag = 0x4fbafc; // flags at player stats + 0x34
 inline constexpr uint32_t kPadTable = 0x740; // PadMgr + 0x740 (0x4e9800): 17 records {action, button mask, ...}
 inline constexpr uint32_t kPadTableCount = 17;
 inline constexpr uint32_t kPadTableStride = 12;
@@ -74,12 +76,21 @@ std::vector<int> nativeQuickList(IGuest& g, uint32_t ctl);
 bool quickSlotIsWeapon(IGuest& g, uint32_t ctl, int cell);
 int equippedQuickWeapon(IGuest& g, uint32_t ctl);
 // The player data object (ctx+0x4b0 -> +0xfc -> +0x10), 0 when there is none.
-uint32_t quickSlotPlayer(IGuest& g);
+uint32_t quickSlotPlayer(IGuest& g, uint32_t contextPtr);
 // Pad button (scePad mask, active high) that the live controller scheme binds to `command`, 0 when none.
 uint16_t nativePadButton(IGuest& g, uint32_t padMgr, uint32_t command);
+int quickSlotPressed(const Config& config, const FrameInput& frame);
+
+struct QuickSlotProfile {
+    uint32_t contextPtr = quickslot::kContextPtr;
+    uint32_t scriptedFlag = quickslot::kScriptedFlag;
+    uint32_t summonState = quickslot::kSummonState;
+    uint32_t moveFlags = quickslot::kMoveFlags;
+};
 
 class QuickSlotDriver {
 public:
+    explicit QuickSlotDriver(QuickSlotProfile profile = {}) : profile_(profile) {}
     enum class Phase { Idle, Open, WaitOpen, Retry, Confirm, Close, WaitClose };
     // Pad overlay for the next samples: bits forced up (released) and forced down (pressed), scePad masks.
     struct Overlay {
@@ -105,6 +116,7 @@ public:
     static constexpr int kRetries = 6, kRetryGap = 15;
 
 private:
+    QuickSlotProfile profile_;
     bool press(uint16_t mask);                               // drives overlay_; true once the press is complete
     void fail(IGuest& g, std::string* log, const char* why); // reset, or close a bar a release left shown
     Phase phase_ = Phase::Idle;

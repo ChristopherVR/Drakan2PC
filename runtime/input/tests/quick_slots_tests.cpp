@@ -162,6 +162,26 @@ struct Game {
 };
 
 int main() {
+    {
+        const QuickSlotProfile profile{0x555a54, 0x4fc97c, 0x103c, 0xaac};
+        Game game({0, 1});
+        game.g.write32(q::kContextPtr, 0);
+        game.g.write32(profile.contextPtr, Game::ctx);
+        QuickSlotDriver driver(profile);
+        game.g.write32(profile.scriptedFlag, 1);
+        game.run(driver, 2, 20, nullptr);
+        game.g.write32(profile.scriptedFlag, 0);
+        game.g.write32(Game::player + profile.summonState, 1);
+        game.run(driver, 2, 20, nullptr);
+        check(game.opens == 0, "profiled scripted and summon fields suppress quick slots");
+        game.g.write32(Game::player + profile.summonState, 0);
+        game.g.write32(Game::player + profile.moveFlags, q::kMoveBlocked);
+        game.run(driver, 2, 30, nullptr);
+        check(game.opens == 1 && game.confirms == 0, "profiled movement flags block item use");
+        game.g.write32(Game::player + profile.moveFlags, 0);
+        game.run(driver, 2, 30, nullptr);
+        check(game.confirms == 1 && game.equipped(1), "profiled quick slot selects and uses the requested item");
+    }
     // ---- bindings
     {
         const Config d = Config::defaults();

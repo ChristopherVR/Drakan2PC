@@ -265,6 +265,7 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Native menu and loading typography | yes | both Windows builds used the decorative loading font at the paired native call sites |
 | Native inventory typography diagnostics | yes | both Windows builds captured text, glyphs, and both font records from the native inventory |
 | Native Map mouse input | yes | both Windows builds captured the Palace marker and returned to gameplay after a right-click on the Map |
+| Numbered quick slots | yes | both Windows builds assigned and equipped the dagger using the native bar. The controller hold gesture and portable input still need paired play tests |
 | Native 3D item-overlay depth clear | yes | shared hook and paired native draw calls; multipart bounds pass policy tests and still need a live widening check |
 | HD textures | yes | D3D11 texture replacement logged during the same Surdana load on both Windows builds |
 | Scene camera and ambient occlusion | yes | world, preview, and end-of-world camera events recorded; both SSAO and HBAO ran on Windows |
@@ -419,7 +420,7 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Modern menus | GUI, options and rendering hooks | title, pause and manual Save / Load exercised on Windows; inventory and level-change save prompts remain |
 | Direct mouse camera look/follow | 8 addresses + explicit camera layout | done; PAL/USA harness measured |
 | Keyboard strafe/native walk | 3 addresses; shares camera stick-map layout | done; PAL/USA movement and flight checked |
-| Remaining input glue (bow aim, commands, quick slots; `runtime/input/Config.h`) | remaining player/item offsets and hooks | further audit needed |
+| Remaining input glue (bow aim, direct commands, controller quick-bar gesture; `runtime/input/Config.h`) | remaining player/item offsets and hooks | numbered Windows quick slots verified. The other workflows still need paired checks |
 | Widescreen / FOV | 9 paired functions and render/input globals | migrated on Windows |
 | Frame rate | profile addresses, return sites, and player motion flags | all three world-rate settings exercised on Windows |
 | Scene camera and GS phases | camera capture, paired render scope and stable GS phase IDs | migrated and exercised on Windows |

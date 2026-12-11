@@ -4,6 +4,7 @@
 #pragma once
 
 #include "input/CameraProfile.h"
+#include "input/QuickSlots.h"
 #include <array>
 #include <cstdint>
 
@@ -60,7 +61,8 @@ enum class Feature : uint8_t {
     ModelLights,
     WideTerrainChunks,
     LevelChange,
-    MapMouse
+    MapMouse,
+    QuickSlots
 };
 
 constexpr uint64_t featureBit(Feature feature) {
@@ -134,6 +136,7 @@ struct Profile {
     FrameLayout frame;
     SaveMenuLayout saveMenu;
     LoadingMenuLayout loadingMenu;
+    uint32_t quickSlotMoveFlags;
 };
 
 struct AddressPair {
@@ -166,6 +169,11 @@ inline uint32_t guestAddress(uint32_t palAddress) {
         return palAddress;
     else
         return translateGuestAddress(palAddress);
+}
+
+inline drakan_input::QuickSlotProfile quickSlotProfile() {
+    return {guestAddress(drakan_input::quickslot::kContextPtr), guestAddress(drakan_input::quickslot::kScriptedFlag),
+            build().camera.playerSummonState, build().quickSlotMoveFlags};
 }
 
 inline drakan_input::CameraProfile inputCameraProfile() {

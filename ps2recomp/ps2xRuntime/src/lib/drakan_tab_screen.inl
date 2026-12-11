@@ -563,7 +563,8 @@ void tabExecute(const gameui::Snapshot& s) {
 // hook unwinds, the scheduler runs it, the thread resumes at the hooked entry, 430d68 msg 10, which runs tabFrame
 // again). It rebuilds the details buffers (342f90) for the cell.
 void tabInvokeSelector(uint8_t* ram, R5900Context* c, PS2Runtime* rt, uint32_t ctl, int cell) {
-    if (!rt->hasFunction(0x33eaf8u))
+    const uint32_t selector = drakan_region::guestAddress(0x33eaf8u);
+    if (!rt->hasFunction(selector))
         return;
     GuestInvocation call{};
     call.kind = GuestInvocationKind::HleCall;
@@ -572,7 +573,7 @@ void tabInvokeSelector(uint8_t* ram, R5900Context* c, PS2Runtime* rt, uint32_t c
     SET_GPR_U32(&call.context, 5, uint32_t(cell));
     SET_GPR_U32(&call.context, 29, ((getRegU32(c, 29) - 0x500u) & ~15u) - 0x10u);
     SET_GPR_U32(&call.context, 31, 0u);
-    call.context.pc = 0x33eaf8u;
+    call.context.pc = selector;
     call.context.in_delay_slot = false;
     std::vector<GuestInvocation> calls;
     calls.push_back(std::move(call));

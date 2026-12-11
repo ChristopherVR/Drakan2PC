@@ -142,6 +142,9 @@ bool drakanOpenAndroidDisc(hle::IsoFs& iso, std::string* error);
 void drakanInitHostInput(const std::string& ini);
 void drakanInstallDirectMouse(PS2Runtime& rt);
 void drakanInstallRegionMenus(PS2Runtime& rt);
+void drakanInstallQuickSlots(PS2Runtime& rt);
+void drakanTickQuickSlots(uint8_t* ram, R5900Context* context, PS2Runtime* runtime, int screen, bool gameplay);
+void drakanQuickSlotPadSample(uint8_t* ram, R5900Context* context, PS2Runtime* runtime, uint8_t pad[32]);
 void drakanMenuSoundBoundary(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
 void drakanTickRegionMenus(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
 bool drakanKeepTitleAfterModernQuit(int screen);
@@ -2250,6 +2253,8 @@ void hookRegionPadMgr(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         drakanTickRegionMenus(rdram, c, rt);
     if constexpr (drakan_region::supports(drakan_region::Feature::SavePages))
         drakanTickQuickSave(rdram, c, rt, screen, playing);
+    if constexpr (drakan_region::supports(drakan_region::Feature::QuickSlots))
+        drakanTickQuickSlots(rdram, c, rt, screen, playing);
     if constexpr (drakan_region::supports(drakan_region::Feature::DebugMenu))
         drakanDebugMenuBeforePadMgr(rdram, c, rt);
     if constexpr (drakan_region::supports(drakan_region::Feature::DirectMouseLook))
@@ -2262,7 +2267,7 @@ void hookRegionPadMgr(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     if constexpr (drakan_region::supports(drakan_region::Feature::DebugMenu))
         drakanDebugMenuAfterPadMgr(rdram, c, rt);
 }
-void hookRegionPadRead(uint8_t* rdram, R5900Context* c, PS2Runtime*) {
+void hookRegionPadRead(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     const uint32_t port = getRegU32(c, 4), slot = getRegU32(c, 5), buf = getRegU32(c, 6);
     drakan_input::InputModule& m = *g_regionInput;
     uint8_t s[32];
@@ -2272,6 +2277,10 @@ void hookRegionPadRead(uint8_t* rdram, R5900Context* c, PS2Runtime*) {
     }
     if (port == 0)
         drakan_input_flow::skipMemoryCardWarning(s, g_regionInputStart);
+    if constexpr (drakan_region::supports(drakan_region::Feature::QuickSlots)) {
+        if (port == 0)
+            drakanQuickSlotPadSample(rdram, c, rt, s);
+    }
     if (port == 0 && g_regionAutoPressMs > 0 && !(g_regionAutoStart && (g_regionSteady || g_regionPlayRun > 0)) &&
         !drakan_settings_host::isOpen()) { // DRAKAN_AUTOPRESS test aid, as the stock pad stub
         const long t = static_cast<long>(
@@ -2310,6 +2319,8 @@ void installRegionInput(PS2Runtime& runtime) {
     drakanInstallDirectMouse(runtime);
     if constexpr (drakan_region::supports(drakan_region::Feature::ModernTitle))
         drakanInstallRegionMenus(runtime);
+    if constexpr (drakan_region::supports(drakan_region::Feature::QuickSlots))
+        drakanInstallQuickSlots(runtime);
     if constexpr (drakan_region::supports(drakan_region::Feature::DebugMenu))
         drakan_debug_menu::install(runtime);
     g_regionInput = &module;

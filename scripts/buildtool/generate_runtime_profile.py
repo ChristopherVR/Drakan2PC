@@ -65,6 +65,7 @@ REQUIREMENTS = {
     "TerrainDistance": (0x158148, 0x5565C8),
     "WideTerrainChunks": (0x154060, 0x154D98, 0x158148, 0x159998, 0x15C948, 0x15CBA0, 0x15E418, 0x165840),
     "MapMouse": (0x1468A0, 0x1C1E90, 0x1C2574, 0x1D9DE8, 0x3937C8, 0x439B28, 0x43A330, 0x4FBB70),
+    "QuickSlots": (0x23CB64, 0x33EAF8, 0x341388, 0x4E90C0, 0x4FBAFC, 0x5565D4),
     "LevelChange": (
         0x1E3970,
         0x27D0E0,
@@ -379,6 +380,12 @@ def validate(region, identity, runtime):
         raise ValueError("MovementInput requires DirectMouseLook")
     if "MapMouse" in features and not {"InputFlow", "NativeMenuMouse"} <= set(features):
         raise ValueError("MapMouse requires InputFlow and NativeMenuMouse")
+    if "QuickSlots" in features:
+        if "DirectMouseLook" not in features:
+            raise ValueError("QuickSlots requires the profiled player and PadMgr state")
+        move_flags = runtime.get("quick_slot_move_flags")
+        if type(move_flags) is not int or move_flags % 4 or not 0 < move_flags < 0x2000:
+            raise ValueError("QuickSlots requires an explicit player movement flags offset")
     if "DebugMenu" in features and not set(features) & {"BasicInput", "AdvancedInput"}:
         raise ValueError("DebugMenu requires an input integration")
     if "MovieSkip" in features and "MovieGuard" not in features:
@@ -548,7 +555,7 @@ def render(region, identity, runtime):
         f"inline constexpr Profile kProfile{{{fields}, {str(identity['vmode'] == 'NTSC').lower()},\n"
         f"    {str(runtime['identity_addresses']).lower()}, {features}, {{{movie}}}, {{{audio}}},\n"
         f"    {{{flow}}}, {{{settings}}}, {runtime['language_count']}u, {{{camera}}}, {{{frame}}}, {{{save_menu}}},\n"
-        f"    {{{loading_menu}}}}};\n"
+        f"    {{{loading_menu}}}, {runtime.get('quick_slot_move_flags', 0)}u}};\n"
         f"inline constexpr std::array<AddressPair, {len(pairs)}> kAddressPairs = {{{{\n{rows}\n}}}};\n"
         "} // namespace drakan_region\n"
     )

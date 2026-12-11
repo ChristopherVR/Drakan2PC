@@ -48,6 +48,7 @@
     "Lifecycle",
     "LevelChange",
     "MapMouse",
+    "QuickSlots",
     "TextureBudget",
     "ClipSubtitles",
     "VertexLighting",
@@ -84,6 +85,7 @@
     "adjust_screen_text": 156
   },
   "language_count": 5,
+  "quick_slot_move_flags": 2736,
   "camera": {
     "context_camera": 1204,
     "context_actor": 1200,

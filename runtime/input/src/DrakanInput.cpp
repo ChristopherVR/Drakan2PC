@@ -1506,7 +1506,7 @@ std::vector<GuestCall> InputModule::afterPadMgrUpdate(IGuest& g) {
         constexpr uint32_t kPreviousItem = 0x4034, kNextItem = 0x4035;
         const bool canBrowse =
             frame_.wheel && camera_.advancedInput && !blocked && !layerIsMenu_ && !dragon_ && !sceneHeld_;
-        const uint32_t player = canBrowse ? quickSlotPlayer(g) : 0;
+        const uint32_t player = canBrowse ? quickSlotPlayer(g, camera_.context) : 0;
         const bool quickBarShown = player && g.read32(player + quickslot::kController + quickslot::kBarShown);
         uint32_t ms = 0;
         bool haveMs = false;

@@ -44,6 +44,7 @@
     "Lifecycle",
     "LevelChange",
     "MapMouse",
+    "QuickSlots",
     "TextureBudget",
     "ClipSubtitles",
     "SubtitleTest",
@@ -142,6 +143,7 @@
     "0x001e97a0": "0x001e96e8",
     "0x001e9fa0": "0x001e9ee8",
     "0x001edf90": "0x001eded8",
+    "0x0023cb64": "0x0023caac",
     "0x0023ce18": "0x0023cd60",
     "0x0023f170": "0x0023f0a8",
     "0x00274250": "0x00274188",
@@ -172,6 +174,8 @@
     "0x00325d30": "0x00325c40",
     "0x00325f30": "0x00325e40",
     "0x0032cda8": "0x0032cc98",
+    "0x0033eaf8": "0x0033e9e8",
+    "0x00341388": "0x00341278",
     "0x00361440": "0x003613c8",
     "0x00362310": "0x003620b8",
     "0x00362a60": "0x00362808",
@@ -312,6 +316,7 @@
     "adjust_screen_text": 156
   },
   "language_count": 1,
+  "quick_slot_move_flags": 2732,
   "camera": {
     "context_camera": 1204,
     "context_actor": 1200,

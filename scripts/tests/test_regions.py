@@ -123,6 +123,7 @@ class RegionProfileTests(unittest.TestCase):
             maps[pc] = maps[0x362D38] + (pc - 0x362D38)
         for pc, caller in ((0x1468A0, 0x146880), (0x1C2574, 0x1C1E90), (0x43A330, 0x439B28)):
             maps[pc] = maps[caller] + (pc - caller)
+        maps[0x23CB64] = maps[0x23CAE0] + (0x23CB64 - 0x23CAE0)
         # Rows the maps cannot confirm were read from both bodies by hand (regions.md "Runtime address table").
         hand_checked = {
             0x004BC080,  # SleepThread SDK stub, verified from the worker's direct call and syscall selector.
@@ -171,6 +172,7 @@ class RegionProfileTests(unittest.TestCase):
             *runtime_profile.REQUIREMENTS["Lifecycle"],
             *runtime_profile.REQUIREMENTS["LevelChange"],
             *runtime_profile.REQUIREMENTS["MapMouse"],
+            *runtime_profile.REQUIREMENTS["QuickSlots"],
             *runtime_profile.REQUIREMENTS["TextureBudget"],
             *runtime_profile.REQUIREMENTS["PonytailCloth"],
             *runtime_profile.REQUIREMENTS["ExtendedHeap"],
@@ -203,6 +205,10 @@ class RegionProfileTests(unittest.TestCase):
         incomplete = copy.deepcopy(profile)
         incomplete["features"].remove("NativeMenuMouse")
         with self.assertRaisesRegex(ValueError, "MapMouse requires"):
+            runtime_profile.validate("usa", identity, incomplete)
+        incomplete = copy.deepcopy(profile)
+        del incomplete["quick_slot_move_flags"]
+        with self.assertRaisesRegex(ValueError, "explicit player movement flags offset"):
             runtime_profile.validate("usa", identity, incomplete)
         for field in runtime_profile.MOVIE_FIELDS:
             incomplete = copy.deepcopy(profile)
@@ -285,7 +291,7 @@ class RegionProfileTests(unittest.TestCase):
     def test_debug_menu_requires_an_input_integration(self):
         identity, profile = runtime_profile.load_profile(ROOT / "scripts/buildtool/regions.json", ROOT, "usa")
         invalid = copy.deepcopy(profile)
-        for feature in ("BasicInput", "DirectMouseLook", "MovementInput"):
+        for feature in ("BasicInput", "DirectMouseLook", "MovementInput", "QuickSlots"):
             invalid["features"].remove(feature)
         with self.assertRaisesRegex(ValueError, "DebugMenu requires an input integration"):
             runtime_profile.validate("usa", identity, invalid)
