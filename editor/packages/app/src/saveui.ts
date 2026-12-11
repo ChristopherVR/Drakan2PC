@@ -14,6 +14,8 @@ import {
     TYPE_NAMES,
     TYPE_RECORD,
     classHex,
+    convertSlot,
+    slotLabel,
     isRynnClass,
     diffQuests,
     diffSaves,
@@ -211,6 +213,36 @@ export function initSaveUi(host: SaveUiHost): { openFile(f: File): Promise<void>
         await openRef(refFromFile(f));
     }
 
+    const convertDir = $<HTMLInputElement>('sv-convert-dir');
+    $('sv-convert').onclick = () => {
+        if (cur?.doc.pendingEdits().length) {
+            status('Save or revert pending changes before converting a folder from disk.', true);
+            return;
+        }
+        status('Choose one English PAL or USA slot folder. Conversion downloads a ZIP for the other disc.');
+        convertDir.click();
+    };
+    convertDir.onchange = async () => {
+        const files = Array.from(convertDir.files ?? []);
+        convertDir.value = '';
+        if (!files.length) return;
+        try {
+            const folder = files[0]!.webkitRelativePath.split('/')[0]!;
+            const contents = new Map<string, Uint8Array>();
+            for (const f of files) {
+                if (f.webkitRelativePath !== folder + '/' + f.name)
+                    throw new SaveFieldError('Choose a single Slot folder inside mc0.');
+                if (/\.(rsg|rlt|mods|ico|sys)$/i.test(f.name))
+                    contents.set(f.name, new Uint8Array(await f.arrayBuffer()));
+            }
+            const { name, bytes } = convertSlot(folder, contents);
+            const where = await download(name + '.zip', bytes, 'application/zip');
+            if (!isDesktop || where)
+                status(`Extract ${name} into mc0. Keep your original and use an empty destination slot.`, false, true);
+        } catch (e) {
+            err(e);
+        }
+    };
     $('sv-open').onclick = () => {
         if (!fsa) {
             $<HTMLInputElement>('sv-file').click();
@@ -322,7 +354,7 @@ export function initSaveUi(host: SaveUiHost): { openFile(f: File): Promise<void>
             try {
                 const sum = summarizeSave(await r.ref.read());
                 if (sum.screenshot) r.thumb.replaceChildren(shotCanvas(sum.screenshot, 'sv-shot'));
-                const slot = r.ref.folder.replace(/^BESCES-\d+/i, '').replace(/^Slot/i, 'Slot ') || 'File';
+                const slot = slotLabel(r.ref.folder) || 'File';
                 r.hay += ` ${sum.levelName} ${slot}`.toLowerCase();
                 r.meta.replaceChildren(
                     h('b', null, sum.levelName || r.ref.name.replace(/\.rsg$/i, '')),
@@ -910,7 +942,7 @@ export function initSaveUi(host: SaveUiHost): { openFile(f: File): Promise<void>
                     h(
                         'div',
                         { class: 'sv-tags' },
-                        ref.folder ? h('span', { class: 'sv-tag' }, ref.folder.replace(/^BESCES-\d+/i, '')) : null,
+                        ref.folder ? h('span', { class: 'sv-tag' }, slotLabel(ref.folder)) : null,
                         h('span', { class: 'sv-tag' }, `${(ref.size / 1024).toFixed(1)} KB`),
                         ref.modified ? h('span', { class: 'sv-tag' }, fileChanged(ref.modified)) : null,
                         h('span', { class: 'sv-tag' }, `${doc.save.entries.length} records`),
@@ -1352,8 +1384,7 @@ export function initSaveUi(host: SaveUiHost): { openFile(f: File): Promise<void>
         cmpSelect.replaceChildren(
             new Option(discovered.length ? 'Compare with a listed save...' : 'No folder opened', ''),
             ...discovered.map(
-                (r, i) =>
-                    new Option(`${r.folder ? `${r.folder.replace(/^BESCES-\d+/i, '')} · ` : ''}${r.name}`, String(i)),
+                (r, i) => new Option(`${r.folder ? `${slotLabel(r.folder)} · ` : ''}${r.name}`, String(i)),
             ),
         );
         cmpSelect.disabled = !discovered.length;

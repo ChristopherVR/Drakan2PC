@@ -10,7 +10,7 @@ Building the browser version has the same build specs as the [Windows](install.m
 
 - A current desktop Chrome or Edge browser with WebGPU, local folder access, WebAssembly threads and SIMD support, on a GPU the browser enables WebGPU for, and 8 GB of memory.
 - Your locally built `DrakanPC-web` folder for PAL or `DrakanPC-usa-web` folder for USA. It contains `index.html`, `drakan.js` and `drakan.wasm`.
-- The same ISO you built the game from. The USA browser build is experimental. [USA disc support](install.md#usa-disc-support-experimental)
+- The same ISO you built the game from. [USA disc support](install.md#usa-disc-support)
 - Optionally, a locally generated HD texture folder.
 
 Mobile browsers and browsers without the required folder-access API cannot use the hosted launcher. The launcher will show a compatibility message.

@@ -38,6 +38,12 @@ export function buildShell(root: HTMLElement, fsa: boolean): void {
                 h('span', { id: 'sv-folder-name', class: 'sv-folder-name' }, 'No folder open'),
             ),
             h('span', { class: 'sv-spacer' }),
+            button('Convert slot', {
+                id: 'sv-convert',
+                icon: 'download',
+                title: 'Choose an English PAL or USA slot folder to export a copy for the other disc',
+            }),
+            h('input', { id: 'sv-convert-dir', type: 'file', webkitdirectory: true, hidden: true }),
             button('Open save', {
                 id: 'sv-open',
                 icon: 'file',

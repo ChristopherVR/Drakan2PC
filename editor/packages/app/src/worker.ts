@@ -1,3 +1,4 @@
+import { discLevels } from './disclevels.ts';
 import type { BlobLike, ByteSource, DiscProfile, LvlHeader } from '@drakan/formats';
 import {
     Iso9660,
@@ -14,13 +15,19 @@ import {
     decodeTxd,
     parseDb,
     parseLevelHeader,
-    parseLevelList,
     resolveDependencyStem,
     sliceSource,
 } from '@drakan/formats';
 import { destinationLevelName, retagManifestToml, srscRoundTrips, zipModFiles } from '@drakan/editor-core';
 import { clearConverted, loadConverted, saveConverted, storeFailureMessage, type DiscKey } from './virtualstore.ts';
-import { convertedStoryOf, overlayDisc, readPristineDiscFile, packPathToDisc, patchedContainers, type VirtualFile } from './virtualdisc.ts';
+import {
+    convertedStoryOf,
+    overlayDisc,
+    readPristineDiscFile,
+    packPathToDisc,
+    patchedContainers,
+    type VirtualFile,
+} from './virtualdisc.ts';
 import { loadModelData, loadTerrainData } from './scene/decode.ts';
 import { loadItemCatalog, loadItemModels, resetItemData } from './itemdata.ts';
 import { loadStoryCatalog, resetStoryData } from './storydata.ts';
@@ -160,9 +167,7 @@ async function readOdbDeps(fs: Iso9660, stemPath: string): Promise<Record<number
 
 async function loadLevels(withVirtual = true): Promise<LevelInfo[]> {
     const fs = need();
-    const f = await fs.find(`${language}\\LEVELLST.TXT`);
-    if (!f) return [];
-    const list = parseLevelList(decoder.decode(await fs.read(f)));
+    const list = await discLevels(fs, language);
     const disc = await Promise.all(
         list.map(async (l) => {
             const dirPath = `${language}\\${l.dirPath}`;
@@ -245,7 +250,8 @@ async function readLevel(fs: Iso9660, dirPath: string, withTerrain = false): Pro
 let storeWarning: string | null = null;
 
 /** The disc and language the converted pack belongs to (the key of what is persisted). */
-const discKey = (): DiscKey => ({ volumeId: baseIso?.volumeId ?? '', language });
+let discRegion: DiscProfile['profile'] = null;
+const discKey = (): DiscKey => ({ region: discRegion, volumeId: baseIso?.volumeId ?? '', language });
 
 /** Lay a converted pack over the disc (see virtualdisc.ts); the levels list next to the disc's own. */
 async function applyVirtual(
@@ -267,7 +273,11 @@ async function applyVirtual(
         if (m) convertedQuestIds.add(Number(m[1]));
     }
     for (const [stem, e] of convertedStoryOf(Object.keys(packFiles))) {
-        const have = convertedStory.get(stem) ?? { sequences: new Set<number>(), classes: new Set<number>(), texts: new Set<number>() };
+        const have = convertedStory.get(stem) ?? {
+            sequences: new Set<number>(),
+            classes: new Set<number>(),
+            texts: new Set<number>(),
+        };
         e.texts.forEach((i) => have.texts.add(i));
         e.sequences.forEach((i) => have.sequences.add(i));
         e.classes.forEach((i) => have.classes.add(i));
@@ -292,11 +302,20 @@ const api: { [K in keyof Api]: (...a: Parameters<Api[K]>) => Promise<ReturnType<
         convertedQuestIds.clear();
         convertedStory.clear();
         srscCache.clear();
+        inflatedCache.clear();
         const languages: string[] = [];
         for (const e of await iso.list('')) {
-            if (e.isDir && (await iso.find(`${e.name}\\LEVELLST.TXT`))) languages.push(e.name);
+            if (
+                e.isDir &&
+                ((await iso.find(e.name + '\\LEVELLST.TXT')) || (await iso.find(e.name + '\\LEVELS'))?.isDir)
+            )
+                languages.push(e.name);
         }
         language = languages.includes('ENGLISH') ? 'ENGLISH' : (languages[0] ?? '');
+        let profile: DiscProfile | null = null;
+        const cnf = await iso.find('SYSTEM.CNF');
+        if (cnf && !cnf.isDir && cnf.size < 4096) profile = parseSystemCnf(decoder.decode(await iso.read(cnf)));
+        discRegion = profile?.profile ?? null;
         // Converted levels of an earlier visit come back with the disc.
         try {
             const kept = await loadConverted(discKey());
@@ -306,9 +325,6 @@ const api: { [K in keyof Api]: (...a: Parameters<Api[K]>) => Promise<ReturnType<
         }
         resetItemData();
         resetStoryData();
-        let profile: DiscProfile | null = null;
-        const cnf = await iso.find('SYSTEM.CNF');
-        if (cnf && !cnf.isDir && cnf.size < 4096) profile = parseSystemCnf(decoder.decode(await iso.read(cnf)));
         const out: OpenResult = { volumeId: iso.volumeId, languages, language, levels: await loadLevels(), profile };
         return out;
     },
@@ -412,7 +428,10 @@ const api: { [K in keyof Api]: (...a: Parameters<Api[K]>) => Promise<ReturnType<
     },
     async convertedStory() {
         return Object.fromEntries(
-            [...convertedStory].map(([k, v]) => [k, { sequences: [...v.sequences], classes: [...v.classes], texts: [...v.texts] }]),
+            [...convertedStory].map(([k, v]) => [
+                k,
+                { sequences: [...v.sequences], classes: [...v.classes], texts: [...v.texts] },
+            ]),
         );
     },
     async convertedPackZip(id?: string): Promise<Uint8Array | null> {
@@ -437,7 +456,7 @@ const api: { [K in keyof Api]: (...a: Parameters<Api[K]>) => Promise<ReturnType<
         gatedIso = null;
         srscCache.clear();
         inflatedCache.clear();
-        await clearConverted().catch(() => undefined);
+        await clearConverted(discKey()).catch(() => undefined);
         return loadLevels();
     },
     async loadLevel(dirPath): Promise<LevelLoadResult> {

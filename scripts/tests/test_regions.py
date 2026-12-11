@@ -155,6 +155,9 @@ class RegionProfileTests(unittest.TestCase):
             (0x44AA94, 0x44A678),
         ):
             maps[pc] = maps[caller] + (pc - caller)
+        # World flush and the two item-use motion returns in matched functions.
+        for pc, caller in ((0x1410FC, 0x140BA8), (0x30386C, 0x3016E8), (0x325500, 0x3253A0)):
+            maps[pc] = maps[caller] + (pc - caller)
         # The hosted inventory intercepts these direct and indirect draw returns in the paired functions.
         for pc, caller in (
             (0x2BD388, 0x2BD1B0),
@@ -200,6 +203,12 @@ class RegionProfileTests(unittest.TestCase):
         for region in REGIONS["regions"]:
             runtime_profile.load_profile(ROOT / "scripts/buildtool/regions.json", ROOT, region)
 
+    def test_ootf_requires_active_item_layout(self):
+        identity, profile = runtime_profile.load_profile(ROOT / "scripts/buildtool/regions.json", ROOT, "usa")
+        profile["combat_observer"]["player_active_weapon"] = 0
+        with self.assertRaisesRegex(ValueError, "active item"):
+            runtime_profile.validate("usa", identity, profile)
+
     def test_missing_mapping_and_layout_fail_closed(self):
         identity, profile = runtime_profile.load_profile(ROOT / "scripts/buildtool/regions.json", ROOT, "usa")
         for address in (
@@ -232,6 +241,8 @@ class RegionProfileTests(unittest.TestCase):
             *runtime_profile.REQUIREMENTS["PeerSessions"],
             *runtime_profile.REQUIREMENTS["CampaignCoop"],
             *runtime_profile.REQUIREMENTS["Arena"],
+            *runtime_profile.REQUIREMENTS["FoliageWind"],
+            *runtime_profile.REQUIREMENTS["OotfEncounters"],
             *runtime_profile.REQUIREMENTS["DualWield"],
             *runtime_profile.REQUIREMENTS["NativeOptions"],
             *runtime_profile.REQUIREMENTS["ControlsMenu"],

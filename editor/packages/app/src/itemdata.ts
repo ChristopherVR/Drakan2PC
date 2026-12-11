@@ -1,3 +1,4 @@
+import { discLevels } from './disclevels.ts';
 // Worker-side loading of the item classes. Every item the inventory can hold is a class of the shared "Resources"
 // object database (Common\Resources), which every level lists as a dependency. The save stores an item as a RAM
 // resource id `(dbIndex << 16) | classId` with dbIndex 3 for that database, so a save can be shown without opening
@@ -10,7 +11,6 @@ import {
     languageSlot,
     odbStemForDependency,
     parseLevelHeader,
-    parseLevelList,
     parseOdbClasses,
     parseXdbStrings,
     resolveDependencyStem,
@@ -64,9 +64,7 @@ export function resetItemData(): void {
 }
 
 async function findContext(fs: Iso9660, language: string): Promise<Context | null> {
-    const list = await fs.find(`${language}\\LEVELLST.TXT`);
-    if (!list) return null;
-    const levels = parseLevelList(new TextDecoder('latin1').decode(await fs.read(list)));
+    const levels = await discLevels(fs, language);
     for (const l of levels) {
         const dirPath = `${language}\\${l.dirPath}`;
         const lvl = (await fs.list(dirPath).catch(() => [])).find((e) => !e.isDir && /\.LVL$/i.test(e.name));

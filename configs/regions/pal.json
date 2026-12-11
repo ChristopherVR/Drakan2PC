@@ -66,7 +66,9 @@
     "TextureBudget",
     "ClipSubtitles",
     "VertexLighting",
-    "ModelLights"
+    "ModelLights",
+    "FoliageWind",
+    "OotfEncounters"
   ],
   "movie": {
     "fps_index": "0xa8",

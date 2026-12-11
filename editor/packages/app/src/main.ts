@@ -141,12 +141,14 @@ async function openIso(file: IsoSource): Promise<void> {
         clearEntries();
         void showDir('').catch(reportError);
         setStatus(
-            `${file.name}: volume "${r.volumeId}", ${levelCountText(r.levels)} in ${r.language || 'no language tree'}.`,
+            `${file.name} (${discProfile?.profile?.toUpperCase() ?? 'unknown disc'}): volume "${r.volumeId || discProfile?.serial || 'unknown'}", ${levelCountText(r.levels)} in ${r.language || 'no language tree'}.`,
         );
         // The Level tab is the editor and the start page; Files is the advanced raw view.
         if (r.levels.length > 0) showTab('level');
         if (r.levels.length === 0) {
-            setStatus(`${file.name}: no LEVELLST.TXT found (volume "${r.volumeId}"). Showing the root directory.`);
+            setStatus(
+                `${file.name}: no levels found (volume "${r.volumeId || discProfile?.serial || 'unknown'}"). Showing the root directory.`,
+            );
             await showDir('');
         }
     } catch (e) {
@@ -635,7 +637,8 @@ const desktop = initDesktop({
         if (projects.folder) {
             await projectUi.files.save(true);
             // The project write reports its failure on the folder state instead of throwing.
-            if (projects.folder?.error) throw new Error(`The project folder could not be written: ${projects.folder.error}`);
+            if (projects.folder?.error)
+                throw new Error(`The project folder could not be written: ${projects.folder.error}`);
         }
     },
 });

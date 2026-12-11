@@ -4,7 +4,7 @@ Start with the symptom below. For a report, include your platform, build revisio
 
 ## The builder rejects my disc
 
-The **PAL SCES-500.06** release in plain ISO format is validated; the **USA SCUS-971.28** release is accepted as an experimental build with fewer features ([USA disc support](install.md#usa-disc-support-experimental)). If the game says "wrong disc for this build", `drakan.ini` points at the other release's image: build again from that disc or point it back. Other releases, a modified image or BIN/CUE are not interchangeable with them. The extractor checks the disc and executable identity. Use your own supported disc image; do not bypass the check.
+Use a plain ISO for **PAL SCES-500.06** or [**USA SCUS-971.28** (English only)](install.md#usa-disc-support). If the game says "wrong disc for this build", `drakan.ini` points at the other release's image: build again from that disc or point it back. Other releases, a modified image or BIN/CUE are not interchangeable with them. The extractor checks the disc and executable identity. Use your own supported disc image; do not bypass the check.
 
 ## The build looks stuck
 

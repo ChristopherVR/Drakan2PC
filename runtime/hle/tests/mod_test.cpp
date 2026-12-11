@@ -1046,6 +1046,8 @@ static void filesTests(const fs::path& root, const DiscProfile& pal) {
         ModManager mm(pal);
         CHECK(mm.load(mods.string(), {{"ootf-levels", true}}) == 1);
         CHECK(mm.installFiles(bowDisc) == 1);
+        CHECK(mm.ootfResource("Magic Arrows") == (0x30000u | 17264u));
+        CHECK(mm.ootfResource("Absent resource") == 0);
         bow[specifyAxes] = bow[upAxis] = 1;
         const std::string odbPath = "\\Common\\RESOURES\\RESOURES.ODB";
         std::vector<u8> b;

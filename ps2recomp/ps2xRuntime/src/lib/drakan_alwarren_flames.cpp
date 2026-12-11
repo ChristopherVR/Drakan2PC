@@ -7,8 +7,8 @@
 #include "drakan_region.h"
 #include "ps2_runtime.h"
 #include "ps2_runtime_macros.h"
+#include "drakan_world_globals.h"
 #include "runtime/guest_access.h"
-#include "world/Reader.h"
 
 #include <algorithm>
 #include <bit>
@@ -34,8 +34,8 @@ constexpr world::Vec3 kCrystals[] = {
 };
 constexpr float kRingRadius = 2000.0f;
 
-constexpr uint32_t kDrawTerrain = 0x153828;
-constexpr uint32_t kTerrainLayers = 0x4dc118, kTerrainCount = 0x4dc120;
+const uint32_t kDrawTerrain = drakan_region::guestAddress(0x153828);
+const uint32_t kTerrainLayers = drakan_region::guestAddress(0x4dc110u) + 8, kTerrainCount = kTerrainLayers + 8;
 constexpr uint32_t kLayerSize = 0x164, kLayerHeights = 0x28, kLayerHeightBase = 0xc;
 constexpr uint32_t kLayerType = 0x4c, kLayerFormat = 0x50, kFlatHeights = 0x400000;
 constexpr uint32_t kLayerBottom = 0x150, kLayerTop = 0x15c;
@@ -51,7 +51,7 @@ struct Fountain {
 
 Fountain fountain;
 PS2Runtime::RecompiledFunction originalDrawTerrain = nullptr, originalPlayActorSound = nullptr;
-constexpr uint32_t kPlayActorSound = 0x1b8330;
+const uint32_t kPlayActorSound = drakan_region::guestAddress(0x1b8330);
 bool alwarren = false;
 std::vector<uint32_t> crystalFlames;
 float damageRemainder = 0;
@@ -59,7 +59,7 @@ float damageRemainder = 0;
 uint32_t resourceOf(const uint8_t* ram, uint32_t actor) {
     if (!guest::isHeapPtr(guest::phys(actor), world::handle::kResIndex + 2))
         return 0;
-    const uint32_t ctx = guest::read32(ram, world::Globals{}.contextPtr);
+    const uint32_t ctx = guest::read32(ram, drakan_region::worldGlobals().contextPtr);
     const uint32_t db = guest::readHeap32(ram, ctx + world::ctx::kResourceDb);
     const uint16_t index = guest::readHeap16(ram, actor + world::handle::kResIndex);
     if (index == 0xffff || index > guest::readHeap32(ram, db + world::resdb::kRecordCount))
@@ -155,7 +155,7 @@ void restoreFlames(const drakan_lifecycle::Event& event) {
     const guest::RamView<world::IGuestMemory> memory(event.rdram);
     world::ReaderState reader;
     world::Snapshot snapshot;
-    if (world::readSnapshot(memory, {}, reader, snapshot) != world::ReadStatus::Ok)
+    if (world::readSnapshot(memory, drakan_region::worldGlobals(), reader, snapshot) != world::ReadStatus::Ok)
         return;
 
     if (event.kind == drakan_lifecycle::Kind::AfterSaveRestore || !event.fromSave)
@@ -205,7 +205,7 @@ void beforePadMgr(drakan_input::IGuest& input, uint8_t* ram, bool gameplay) {
         damageRemainder = 0;
         return;
     }
-    const uint32_t engine = guest::read32(ram, drakan_layout::kEngineContextPtr);
+    const uint32_t engine = guest::read32(ram, drakan_region::worldGlobals().contextPtr);
     const uint32_t player = guest::readHeap32(ram, engine + world::ctx::kPlayerHandle);
     if (guest::readHeap32(ram, player + world::handle::kType) != world::type::kPlayer) {
         damageRemainder = 0;
@@ -235,7 +235,7 @@ void beforePadMgr(drakan_input::IGuest& input, uint8_t* ram, bool gameplay) {
         damageRemainder = 0;
         return;
     }
-    const float dt = guest::readF(ram, drakan_layout::kWorldDt);
+    const float dt = guest::readF(ram, drakan_region::guestAddress(drakan_layout::kWorldDt));
     if (!(dt > 0 && dt <= 0.1f) || input.postBusy())
         return;
     damageRemainder += damage * dt;
@@ -245,7 +245,7 @@ void beforePadMgr(drakan_input::IGuest& input, uint8_t* ram, bool gameplay) {
 }
 
 void install(PS2Runtime& runtime) {
-    if (!drakan_region::build().identityAddresses)
+    if (!drakan_region::supports(drakan_region::Feature::OotfEncounters))
         return;
     originalDrawTerrain = runtime.lookupFunction(kDrawTerrain);
     if (originalDrawTerrain)

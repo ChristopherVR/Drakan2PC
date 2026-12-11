@@ -487,5 +487,63 @@ class LiveFieldsTest(unittest.TestCase):
         self.assertEqual(st.get_field(save, "quest.1"), 2)
 
 
+class UsaImportTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.card = Path(temp.name)
+        self.source = self.card / "BESCES-50006Slot1"
+        self.source.mkdir()
+        self.player = record(
+            0x1B081069,
+            5000,
+            {
+                840: b"\xff" * 4,
+                856: b"\xff" * 4,
+                2000: struct.pack("<5I", 0x52E5A0, 0, 1, 0, 0),
+                2020: b"after",
+            },
+        )
+        self.path = self.source / "Level 1A - Surdana.rsg"
+        self.original = make_srsc([(0x22, 0, 0, bytes(6) + b"cdrom0:/English/Common"), (TYPE_REC, 53, 0, self.player)])
+        self.path.write_bytes(self.original)
+
+    def test_import_with_companion_and_mod_record(self):
+        (self.source / "Level 2 - Shadowmire.rlt").write_bytes(self.original)
+        (self.source / "Level 2 - Shadowmire.rlt.mods").write_bytes(b"pack")
+        target = st.import_slot(self.source, self.card, 4, to_usa=True)
+        self.assertEqual(target.name, "BASCUS-97128Slot4")
+        self.assertEqual(self.path.read_bytes(), self.original)
+        for name in (self.path.name, "Level 2 - Shadowmire.rlt"):
+            data = st.parse((target / name).read_bytes()).entries[1].data
+            self.assertEqual(
+                data, self.player[:2000] + struct.pack("<I", 0x52D920) + self.player[2004:2016] + self.player[2020:]
+            )
+        self.assertEqual((target / "Level 2 - Shadowmire.rlt.mods").read_bytes(), b"pack")
+        with self.assertRaises(st.SaveToolError):
+            st.import_slot(self.source, self.card, 4, to_usa=True)
+
+    def test_reverse_conversion_restores_every_payload(self):
+        usa = st.import_slot(self.source, self.card, 33, to_usa=True)
+        pal = st.import_slot(usa, self.card, 2, to_usa=False)
+        self.assertEqual(pal.name, "BESCES-50006Slot2")
+        self.assertEqual(st.parse((pal / self.path.name).read_bytes()).entries[1].data, self.player)
+        with self.assertRaises(st.SaveToolError):
+            st.import_slot(usa, self.card, 1, to_usa=False)
+
+    def test_rejects_unknown_layout_and_partial_slots(self):
+        (self.source / "Level 2 - Shadowmire.rlt").write_bytes(
+            make_srsc(
+                [
+                    (0x22, 0, 0, bytes(6) + b"cdrom0:/English/Common"),
+                    (TYPE_REC, 53, 0, self.player.replace(struct.pack("<I", 0x52E5A0), bytes(4))),
+                ]
+            )
+        )
+        with self.assertRaisesRegex(st.SaveToolError, "layout"):
+            st.import_slot(self.source, self.card, None, to_usa=True)
+        self.assertFalse((self.card / "BASCUS-97128Slot1").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

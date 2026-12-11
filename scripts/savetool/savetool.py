@@ -6,6 +6,8 @@ index that runs to EOF. There is no checksum; each payload's zlib Adler-32 is th
 Layout and field evidence: docs/journal/2026-10-31/save-editor.md.
 
 Commands:
+  import-usa PAL_SLOT USA_CARD [--slot N]    copy a supported English PAL slot into an unused USA slot
+  import-pal USA_SLOT PAL_CARD [--slot N]    copy an English USA slot into an unused PAL slot
   info   SAVE                              entries table
   get    SAVE FIELD [--force]              print one field
   set    SAVE FIELD VALUE (-o OUT | --in-place) [--force]
@@ -52,6 +54,7 @@ SKILL_TABLE_ID = 893
 SKILL_ROW_SIZE = 0x4C
 SKILL_NAME_OFFSET = 12
 RYNN_CLASS = 0x17081069
+RYNN_CLASSES = (RYNN_CLASS, 0x1A081069, 0x1B081069, 0x1F081069)
 GOLD_CLASS = 0x19001255
 CLASS_OFFSET = 8
 AROKH_RESOURCE = 0xA60  # u32 at +0 of Arokh's record (Rynn's is 0xa50)
@@ -391,7 +394,7 @@ def _find_record(save: Save, loc: RecordLocator, force: bool) -> Entry:
         if e.type == TYPE_RECORD
         and len(e.data) >= CLASS_OFFSET + 4
         and (
-            _u32(e.data, CLASS_OFFSET) == loc.class_id
+            _u32(e.data, CLASS_OFFSET) in (RYNN_CLASSES if loc.class_id == RYNN_CLASS else (loc.class_id,))
             if loc.class_id is not None
             else _u32(e.data, 0) == loc.resource_id
         )
@@ -467,7 +470,7 @@ def _rynn_record(save: Save) -> Entry:
     found = [
         e
         for e in save.entries
-        if e.type == TYPE_RECORD and len(e.data) > 12 and _u32(e.data, CLASS_OFFSET) == RYNN_CLASS
+        if e.type == TYPE_RECORD and len(e.data) > 12 and _u32(e.data, CLASS_OFFSET) in RYNN_CLASSES
     ]
     if len(found) != 1:
         raise SaveToolError(f"expected one Rynn record, found {len(found)}")
@@ -499,7 +502,7 @@ def item_record(save: Save, handle: int) -> tuple[Entry, int]:
     """The 0x102 record that stores `handle` twice, 0xe0 bytes apart; returns it and the offset of the first copy."""
     pk = struct.pack("<I", handle)
     for e in save.entries:
-        if e.type != TYPE_RECORD or len(e.data) < ITEM_PTR_GAP + 16 or _u32(e.data, CLASS_OFFSET) == RYNN_CLASS:
+        if e.type != TYPE_RECORD or len(e.data) < ITEM_PTR_GAP + 16 or _u32(e.data, CLASS_OFFSET) in RYNN_CLASSES:
             continue
         i = e.data.find(pk)
         while i >= 0:
@@ -911,7 +914,7 @@ def item_panel(save: Save) -> dict | None:
         (
             e
             for e in save.entries
-            if e.type == TYPE_RECORD and len(e.data) > 12 and _u32(e.data, CLASS_OFFSET) == RYNN_CLASS
+            if e.type == TYPE_RECORD and len(e.data) > 12 and _u32(e.data, CLASS_OFFSET) in RYNN_CLASSES
         ),
         None,
     )
@@ -977,7 +980,7 @@ def validate_save(save: Save) -> list[tuple[str, str, str]]:
     players = [
         e
         for e in save.entries
-        if e.type == TYPE_RECORD and len(e.data) > 23 and _u32(e.data, CLASS_OFFSET) == RYNN_CLASS
+        if e.type == TYPE_RECORD and len(e.data) > 23 and _u32(e.data, CLASS_OFFSET) in RYNN_CLASSES
     ]
     if not players:
         out.append(("info", "player", "no Rynn record: health and position cannot be edited"))
@@ -1040,9 +1043,99 @@ def validate_command(save_path: str) -> int:
     return 1 if any(i[0] == "error" for i in issues) else 0
 
 
+def convert_english_save(blob: bytes, *, to_usa: bool) -> bytes:
+    """Convert the English player controller in a stock RSG or companion RLT."""
+    save = parse(blob)
+    if save.version != 0x101 or not any(
+        e.type == 0x22 and e.data[6:].lower().startswith(b"cdrom0:/english/") for e in save.entries
+    ):
+        raise SaveToolError("Expected an English save")
+    players = [
+        e
+        for e in save.entries
+        if e.type == TYPE_RECORD
+        and len(e.data) > 4000
+        and _u32(e.data, 0) == 0xA50
+        and _u32(e.data, CLASS_OFFSET) in RYNN_CLASSES
+    ]
+    if len(players) != 1:
+        raise SaveToolError("Expected one supported player record")
+    entry = players[0]
+    data = entry.data
+    # The variable-length actor prefix precedes the controller. The PAL layout has one
+    # extra zero word at +16. Validate the inventory sentinels in both directions.
+    pal, usa = 0x52E5A0, 0x52D920
+    source, target = (pal, usa) if to_usa else (usa, pal)
+    marker = struct.pack("<I", source)
+    pos = data.find(marker)
+    if (
+        data.count(marker) != 1
+        or pos < 1160
+        or pos + 20 >= len(data)
+        or _u32(data, pos - 1160) != 0xFFFFFFFF
+        or _u32(data, pos - 1144) != 0xFFFFFFFF
+        or struct.unpack_from("<3I", data, pos + 4) not in ((0, 0, 0), (0, 1, 0))
+        or (to_usa and _u32(data, pos + 16) != 0)
+    ):
+        raise SaveToolError("Unrecognised source controller layout")
+    suffix = data[pos + 20 :] if to_usa else bytes(4) + data[pos + 16 :]
+    set_payload(entry, data[:pos] + struct.pack("<I", target) + data[pos + 4 : pos + 16] + suffix)
+    # Keep subsequent payloads and the index aligned as in a native slot.
+    cursor = HEADER_SIZE
+    for e in sorted(save.entries, key=lambda e: e.position):
+        e.gap = bytes(-cursor % 4)
+        cursor += len(e.gap) + len(e.raw)
+    save.tail = bytes(-cursor % 4)
+    return assemble(save)[0]
+
+
+def import_slot(source: Path, card: Path, slot: int | None, *, to_usa: bool) -> Path:
+    pal, usa = "BESCES-50006", "BASCUS-97128"
+    src, dest = (pal, usa) if to_usa else (usa, pal)
+    match = re.fullmatch(rf"{src}Slot([1-9]|[12][0-9]|3[0-3])", source.name)
+    if not match or not source.is_dir():
+        raise SaveToolError(f"Select a {src}Slot1 through Slot33 directory")
+    number = int(match[1]) if slot is None else slot
+    if not 1 <= number <= 33 or card.resolve().is_relative_to(source.resolve()):
+        raise SaveToolError("Choose a separate card and slot 1 through 33")
+    target = card / f"{dest}Slot{number}"
+    if target.exists():
+        raise SaveToolError(f"Slot already exists: {target}")
+    files = {}
+    for path in source.iterdir():
+        if path.is_symlink() or not path.is_file():
+            raise SaveToolError(f"Unexpected slot entry: {path.name}")
+        if path.suffix.lower() in (".rsg", ".rlt"):
+            if not path.name.lower().startswith("level "):
+                raise SaveToolError("Only stock The Ancients' Gates levels are supported")
+            files[path.name] = convert_english_save(path.read_bytes(), to_usa=to_usa)
+        elif path.name.lower().endswith((".rsg.mods", ".rlt.mods")) or path.name.lower() in (
+            "icon.sys",
+            "foldericon.ico",
+        ):
+            files[path.name] = path.read_bytes()
+    if sum(name.lower().endswith(".rsg") for name in files) != 1:
+        raise SaveToolError("Expected one .rsg file")
+    target.mkdir(parents=True)
+    try:
+        for name, data in files.items():
+            (target / name).write_bytes(data)
+    except OSError:
+        shutil.rmtree(target)
+        raise
+    return target
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="savetool", description="Inspect and edit Drakan .rsg save files.")
     commands = parser.add_subparsers(dest="command", required=True)
+    for dest in ("usa", "pal"):
+        transfer = commands.add_parser(
+            f"import-{dest}", help=f"copy an English slot from the other disc to {dest.upper()}"
+        )
+        transfer.add_argument("source", type=Path, help="source slot folder")
+        transfer.add_argument("card", type=Path, help="destination mc0 folder")
+        transfer.add_argument("--slot", type=int, help="destination slot (defaults to the source number)")
     commands.add_parser("info", help="list the container entries").add_argument("save")
     get_cmd = commands.add_parser("get", help="print one field")
     get_cmd.add_argument("save")
@@ -1073,6 +1166,9 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
+        if args.command in ("import-usa", "import-pal"):
+            print(import_slot(args.source, args.card, args.slot, to_usa=args.command == "import-usa"))
+            return 0
         if args.command == "info":
             return info(args.save)
         if args.command == "get":

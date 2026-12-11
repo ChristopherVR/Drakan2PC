@@ -388,6 +388,51 @@ REQUIREMENTS = {
     ),
     "ItemOverlay": (0x1342E0, 0x3AFF40, 0x4DAD58, 0x5565C8, 0x5565D4),
     "VertexLighting": (0x185A00, 0x186260, 0x51D664),
+    "FoliageWind": (
+        0x189B38,
+        0x1ED8F0,
+        0x1EC160,
+        0x1EC8F0,
+        0x5565D4,
+        0x51B8B0,
+        0x4DB4C0,
+        0x4DAE20,
+        0x51CC98,
+        0x519A00,
+        0x4DB280,
+        0x51CFE8,
+        0x4AC628,
+        0x4BC180,
+        0x515260,
+    ),
+    "OotfEncounters": (
+        0x5565D4,
+        0x51B8B0,
+        0x4FBAC8,
+        0x4FE86C,
+        0x4DE604,
+        0x153828,
+        0x4DC110,
+        0x1B8330,
+        0x396C80,
+        0x170310,
+        0x4FBC48,
+        0x31A048,
+        0x17E418,
+        0x17A540,
+        0x17EA70,
+        0x142E50,
+        0x1410FC,
+        0x2DC168,
+        0x13DE88,
+        0x49E638,
+        0x2DF290,
+        0x392AA0,
+        0x30386C,
+        0x325500,
+        0x181AD8,
+        0x314AB0,
+    ),
     "ModelLights": (0x129370, 0x1C4148, 0x1E9FA0, 0x1EDF90, 0x56B6C0),
     "ViewLayer": (0x112488, 0x1499C8, 0x149D10, 0x14B6B8, 0x5565D4),
     "MenuTypography": (0x285AA8, 0x286170, 0x2885C8, 0x2C8728, 0x43D340, 0x4FB60C, 0x5565C8, 0x5565D4),
@@ -770,6 +815,12 @@ def validate(region, identity, runtime):
         if any(type(n) is not int or not 0 < n <= 0xFFFFFFFF for n in classes) or len(set(classes)) != len(classes):
             raise ValueError("Invalid serialized actor classes")
     observer = runtime.get("combat_observer")
+    if "OotfEncounters" in features and (
+        not isinstance(observer, dict)
+        or not number(observer.get("player_active_weapon", 0))
+        or "Lifecycle" not in features
+    ):
+        raise ValueError("OotfEncounters requires Lifecycle and the active item offset")
     if observer is not None:
         if set(observer) != set(OBSERVER_FIELDS):
             raise ValueError("Incomplete combat observer layout")
@@ -836,6 +887,7 @@ def render(region, identity, runtime):
     loading_menu = ", ".join(
         str(number(runtime.get("loading_menu", {}).get(key, 0))) + "u" for key in LOADING_MENU_FIELDS
     )
+    active_item = number(runtime.get("combat_observer", {}).get("player_active_weapon", 0))
     pairs = sorted((number(a), number(b)) for a, b in runtime["addresses"].items())
     rows = "\n".join(f"    {{0x{a:08x}u, 0x{b:08x}u}}," for a, b in pairs)
     return (
@@ -845,7 +897,7 @@ def render(region, identity, runtime):
         f"inline constexpr Profile kProfile{{{fields}, {str(identity['vmode'] == 'NTSC').lower()},\n"
         f"    {str(runtime['identity_addresses']).lower()}, {features}, {{{movie}}}, {{{audio}}},\n"
         f"    {{{flow}}}, {{{settings}}}, {runtime['language_count']}u, {{{camera}}}, {{{frame}}}, {{{save_menu}}},\n"
-        f"    {{{loading_menu}}}, {runtime.get('quick_slot_move_flags', 0)}u, {{{inventory_content}}}, {{{bow}}}, {{{combat}}}}};\n"
+        f"    {{{loading_menu}}}, {runtime.get('quick_slot_move_flags', 0)}u, {{{inventory_content}}}, {{{bow}}}, {{{combat}}}, {active_item}u}};\n"
         f"inline constexpr std::array<AddressPair, {len(pairs)}> kAddressPairs = {{{{\n{rows}\n}}}};\n"
         "} // namespace drakan_region\n"
     )

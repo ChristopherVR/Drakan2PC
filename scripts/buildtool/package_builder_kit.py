@@ -99,6 +99,7 @@ BUILDER_FILES = {
     "configs/mp_maps.ini",
     "docs/guides/android.md",
     "docs/guides/saves.md",
+    "docs/guides/mods.md",
     "docs/reference/level-format.md",
     "docs/reference/regions.md",
     "editor/package.json",
@@ -142,6 +143,7 @@ BUILDER_FILES = {
             "kit/art/d2-cover.png",
             "kit/art/ootf-cover.png",
             "migrate_saves.py",
+            "convert_pack.py",
             "prepare_iso.py",
             "prepare_launch.py",
             "prepare_web_deps.py",
@@ -166,6 +168,7 @@ BUILDER_FILES = {
         )
     ),
     "scripts/prepare_local_runtime.py",
+    "scripts/savetool/savetool.py",
     "third_party/wgpu-native/LICENSE.APACHE",
     "third_party/wgpu-native/LICENSE.MIT",
     INSTALLER_LOCK,

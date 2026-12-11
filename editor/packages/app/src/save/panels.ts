@@ -2,6 +2,7 @@ import { SetFieldCommand, type Command, type SaveDocument } from '@drakan/editor
 import {
     FIELDS,
     PROGRESS_KINDS,
+    slotLabel,
     formatFieldValue,
     parseSave,
     recordLabel,
@@ -324,9 +325,7 @@ export function renderTransfer(ctx: PanelCtx, rerender: () => void): HTMLElement
             disabled: !listed.length,
         },
         new Option(listed.length ? 'Take values from a listed save...' : 'No folder opened', ''),
-        ...listed.map(
-            (r, i) => new Option(`${r.folder ? `${r.folder.replace(/^BESCES-\d+/i, '')} · ` : ''}${r.name}`, String(i)),
-        ),
+        ...listed.map((r, i) => new Option(`${r.folder ? `${slotLabel(r.folder)} · ` : ''}${r.name}`, String(i))),
     );
     const bar = h(
         'div',

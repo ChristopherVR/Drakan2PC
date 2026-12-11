@@ -2,8 +2,8 @@
 
 #include "drakan_game.h"
 #include "drakan_lifecycle.h"
+#include "drakan_world_globals.h"
 #include "runtime/guest_access.h"
-#include "world/Reader.h"
 
 #include <algorithm>
 
@@ -11,7 +11,7 @@ namespace drakan_alwarren_barriers {
 namespace {
 constexpr uint32_t kEnergyDoor = 0x1004au;
 constexpr uint32_t kCounter = 0x10007u;
-constexpr uint32_t kSetVisible = 0x17e418u;
+const uint32_t kSetVisible = drakan_region::guestAddress(0x17e418u);
 constexpr uint32_t kFading = 0x400000u;
 constexpr uint32_t kFadeStart = 0x38u;
 constexpr uint32_t kInactive = 0x40u;
@@ -44,7 +44,7 @@ void restoreGates(const drakan_lifecycle::Event& event) {
     const guest::RamView<world::IGuestMemory> memory(ram);
     world::ReaderState reader;
     world::Snapshot snapshot;
-    if (world::readSnapshot(memory, {}, reader, snapshot) != world::ReadStatus::Ok)
+    if (world::readSnapshot(memory, drakan_region::worldGlobals(), reader, snapshot) != world::ReadStatus::Ok)
         return;
     const auto counter = std::ranges::find_if(snapshot.entities, [](const world::EntitySnapshot& actor) {
         return actor.classId == kCounter && world::distance(actor.position, kCrystalCounter) < 1.0f;

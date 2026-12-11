@@ -7,6 +7,7 @@ import {
     TYPE_RECORD,
     INV_CELL_COUNT,
     cellTable,
+    playerRegion,
     dec,
     itemRecord,
     listInventory,
@@ -122,7 +123,7 @@ export function replacedBody(carried: Uint8Array, template: Uint8Array): Uint8Ar
     return out;
 }
 
-/** PAL Bow save layout: raw class 0x4f, base-item and Bow behaviour tables, then serialized references. */
+/** Bow save layout on either disc: raw class 0x4f, base-item and Bow behaviour tables, then serialized references. */
 function bowOwnerSlotAt(data: Uint8Array): number | null {
     const self = itemHandleAt(data);
     if (
@@ -130,15 +131,17 @@ function bowOwnerSlotAt(data: Uint8Array): number | null {
         self < 0x0e ||
         self + 0x16c > data.length ||
         (data[self - 0x0e]! | (data[self - 0x0d]! << 8)) !== 0x4f ||
-        u32(data, self + 0x50) !== 0x51c030 ||
-        u32(data, self + 0x138) !== 0x521378
+        !(
+            (u32(data, self + 0x50) === 0x51c030 && u32(data, self + 0x138) === 0x521378) ||
+            (u32(data, self + 0x50) === 0x51b3b0 && u32(data, self + 0x138) === 0x5206f8)
+        )
     ) {
         return null;
     }
     return self + 0x154;
 }
 
-/** Only the verified default PAL player-camera record is used to choose the native reload branch. */
+/** Only the verified default player-camera record is used to choose the native reload branch. */
 function savedBowSight(save: SaveFile): boolean | null {
     const cameras = save.entries.filter(
         (entry) => entry.type === TYPE_RECORD && entry.data.length >= 12 && u32(entry.data, 0) === 2,
@@ -165,19 +168,20 @@ function savedBowSight(save: SaveFile): boolean | null {
 
 /** Queue the engine's own missing-arrow reload, only after this Bow's serialized owner was verified/preserved. */
 function prepareBowReload(save: SaveFile, player: Uint8Array, cells: number, bow: Uint8Array, self: number) {
+    const shift = playerRegion(player, cells) === 'usa' ? 4 : 0;
     const raw = cells - 0x5b4; // native inventory controller584 + inline cells30
     if (
         raw < 2 ||
-        raw + 0x111c > player.length ||
+        raw + 0x111c - shift > player.length ||
         (player[raw - 2]! | (player[raw - 1]! << 8)) !== 9 ||
-        u32(player, raw + 0xe90) !== 5 ||
-        u32(player, raw + 0xeb4) !== 6 ||
+        u32(player, raw + 0xe90 - shift) !== 5 ||
+        u32(player, raw + 0xeb4 - shift) !== 6 ||
         u32(player, raw + 0x94) !== 0 ||
         (u32(player, raw + 0x90) & 0x4002) !== 0 ||
         u32(player, raw + 0x504) !== 0 ||
         u32(player, raw + 0x508) !== 0 ||
         u32(player, raw + 0x50c) !== 0 ||
-        (u32(player, raw + 0xab0) & 0x200002) !== 0 ||
+        (u32(player, raw + 0xab0 - shift) & 0x200002) !== 0 ||
         dec(u32(bow, self + 8)) === 0 ||
         dec(u32(bow, self + 12)) === 0 ||
         u32(bow, self + 0x164) !== 0xffffffff
@@ -193,7 +197,7 @@ function prepareBowReload(save: SaveFile, player: Uint8Array, cells: number, bow
     // 20ff00 -> 20f9c8 creates the replacement's own arrow; 305460 clears the pending state afterward.
     // The sight-open completion branch additionally requires attack80. With no nock its launch returns before
     // consuming ammunition, then the same native reload creates the correct arrow and clears both flags.
-    dv.setUint32(raw + 0xab0, u32(player, raw + 0xab0) | 0x200000, true);
+    dv.setUint32(raw + 0xab0 - shift, u32(player, raw + 0xab0 - shift) | 0x200000, true);
     if (sight) dv.setUint32(raw + 0x94, u32(player, raw + 0x94) | 0x80, true);
     return data;
 }

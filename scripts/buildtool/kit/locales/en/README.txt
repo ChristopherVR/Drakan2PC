@@ -10,12 +10,9 @@ the built game.
 WHAT YOU NEED
 -------------
 * Your own disc image as a plain .iso file for PAL (SCES-500.06) or USA
-  (SCUS-971.28). Choose PAL if you have both. The experimental USA game
-  is English-only and cannot load PAL saves. Modern inventory, map, F5
-  quicksave and F8 quickload work on USA. Foliage wind is unavailable.
-  Use PAL for Order of the Flame. Missing magic crystal effects and parts
-  of the Alwarren and Rift World encounters can block progress on USA.
-  A complete USA playthrough remains unverified.
+  (SCUS-971.28, English only). See docs/guides/saves.md for English save
+  conversion between editions and docs/guides/mods.md for pack conversion.
+  Build Order of the Flame with the same ISO.
 * Windows 10 or 11, 64-bit, and an internet connection for the first build.
 * About 10 GB of free disk space, at least 16 GB of memory (24 GB or more
   recommended: a few files need about 17 GB while compiling), and a DirectX 11

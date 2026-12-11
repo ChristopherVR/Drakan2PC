@@ -78,6 +78,8 @@ enum class Feature : uint8_t {
     PeerSessions,
     CampaignCoop,
     Arena,
+    FoliageWind,
+    OotfEncounters,
     Count
 };
 
@@ -179,6 +181,7 @@ struct Profile {
     InventoryContentLayout inventoryContent;
     BowLayout bow;
     CombatLayout combat;
+    uint32_t activeItemRef;
 };
 
 struct AddressPair {

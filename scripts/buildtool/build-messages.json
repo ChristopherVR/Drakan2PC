@@ -1071,11 +1071,11 @@
     "it": "Installazione delle migrazioni dei salvataggi verificate per Order of the Flame"
   },
   "select_iso": {
-    "de": "Wähle dein Drakan-ISO (PAL SCES-500.06 oder USA SCUS-971.28, experimentell)",
-    "en": "Select your Drakan ISO (PAL SCES-500.06 or USA SCUS-971.28, experimental)",
-    "es": "Selecciona tu ISO de Drakan (PAL SCES-500.06 o USA SCUS-971.28, experimental)",
-    "fr": "Choisissez votre ISO de Drakan (PAL SCES-500.06 ou USA SCUS-971.28, expérimentale)",
-    "it": "Seleziona la tua ISO di Drakan (PAL SCES-500.06 o USA SCUS-971.28, sperimentale)"
+    "de": "Wähle dein Drakan-ISO (PAL SCES-500.06 oder USA SCUS-971.28, nur Englisch)",
+    "en": "Select your Drakan ISO (PAL SCES-500.06 or USA SCUS-971.28, English only)",
+    "es": "Selecciona tu ISO de Drakan (PAL SCES-500.06 o USA SCUS-971.28, solo en inglés)",
+    "fr": "Choisissez votre ISO de Drakan (PAL SCES-500.06 ou USA SCUS-971.28, anglais uniquement)",
+    "it": "Seleziona la tua ISO di Drakan (PAL SCES-500.06 o USA SCUS-971.28, solo in inglese)"
   },
   "session_log": {
     "de": "Sitzungsprotokoll",

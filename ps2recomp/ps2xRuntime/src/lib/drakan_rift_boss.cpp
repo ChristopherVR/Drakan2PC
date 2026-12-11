@@ -6,8 +6,8 @@
 #include "drakan_lifecycle.h"
 #include "drakan_region.h"
 #include "input/QuickSlots.h"
+#include "drakan_world_globals.h"
 #include "runtime/guest_access.h"
-#include "world/Reader.h"
 
 #ifdef PS2X_HAVE_DRAKAN_SETTINGS
 #include "drakan_netplay.h"
@@ -24,15 +24,18 @@
 namespace drakan_rift_boss {
 namespace {
 
-constexpr uint32_t kMoveActor = 0x17ea70u;
-constexpr uint32_t kFlushActors = 0x142e50u, kWorldUpdateFlushReturn = 0x1410fcu;
-constexpr uint32_t kPlayAnimation = 0x2dc168u, kAimTransform = 0x13de88u, kLaunchProjectile = 0x49e638u;
+const uint32_t kMoveActor = drakan_region::guestAddress(0x17ea70u);
+const uint32_t kFlushActors = drakan_region::guestAddress(0x142e50u),
+               kWorldUpdateFlushReturn = drakan_region::guestAddress(0x1410fcu);
+const uint32_t kPlayAnimation = drakan_region::guestAddress(0x2dc168u),
+               kAimTransform = drakan_region::guestAddress(0x13de88u),
+               kLaunchProjectile = drakan_region::guestAddress(0x49e638u);
 // The message handler of the Primitive Giant controller (inner +0x14). Message 8 is the per-frame update.
-constexpr uint32_t kCreatureMessages = 0x2df290u, kUpdateMessage = 8u;
+const uint32_t kCreatureMessages = drakan_region::guestAddress(0x2df290u), kUpdateMessage = 8u;
 constexpr uint32_t kIdleClipField = 194u, kSummonClipField = 222u, kBreathClipsField = 245u;
 constexpr uint32_t kHeadClass = 0x1003bu;
 constexpr uint32_t kCounterClass = 0x10007u, kTimerClass = 0x1003eu;
-constexpr uint32_t kMessageManager = 0x33cu, kOnPayload = 0x4fbc48u, kTimerRunning = 0x8u;
+const uint32_t kMessageManager = 0x33cu, kOnPayload = drakan_region::guestAddress(0x4fbc48u), kTimerRunning = 0x8u;
 constexpr uint32_t kConstrainToGround = 85u;
 constexpr uint32_t kVisible = 1u, kPendingRemoval = 0x80000000u;
 constexpr uint32_t kActorCell = 0x7cu, kActorSphereCenter = 0xe8u, kNoCell = UINT32_MAX;
@@ -42,7 +45,7 @@ constexpr uint32_t kRiftChamberCell = 73u;
 constexpr float kAttackRange = 20000.f;
 constexpr float kTurnRate = 1.2f; // radians per second
 // The converted Chaos, Guided and Rapido projectiles. The spray source uses a PC-only launcher.
-constexpr std::array<uint32_t, 4> kProjectiles{0x34906u, 0x34906u, 0x34907u, 0x34908u};
+std::array<uint32_t, 4> g_projectiles{};
 // The authored neck bases sit on the rift portal at the bottom of the chamber, unscaled like the original level.
 // Earlier packs moved them to 83000 at scale 0.27 (and before that 1.6); quicksaves keep that transform.
 constexpr float kNeckBaseHeight = 58320.53125f;
@@ -104,7 +107,7 @@ bool hasHeadController(const drakan_lifecycle::Event& event, uint32_t actor) {
 }
 
 uint32_t projectileIndex(const uint8_t* ram, uint32_t resource) {
-    const uint32_t engine = guest::read32(ram, drakan_layout::kEngineContextPtr);
+    const uint32_t engine = guest::read32(ram, drakan_region::worldGlobals().contextPtr);
     const uint32_t db = guest::readHeap32(ram, engine + world::ctx::kResourceDb);
     const uint32_t table = guest::readHeap32(ram, db + world::resdb::kRecordTable);
     const uint32_t count = guest::readHeap32(ram, db + world::resdb::kRecordCount);
@@ -154,7 +157,7 @@ void findHeads(const drakan_lifecycle::Event& event) {
     const guest::RamView<world::IGuestMemory> memory(event.rdram);
     world::ReaderState reader;
     world::Snapshot snapshot;
-    if (world::readSnapshot(memory, {}, reader, snapshot) != world::ReadStatus::Ok)
+    if (world::readSnapshot(memory, drakan_region::worldGlobals(), reader, snapshot) != world::ReadStatus::Ok)
         return;
 
     for (const auto& entity : snapshot.entities) {
@@ -185,16 +188,18 @@ void findHeads(const drakan_lifecycle::Event& event) {
                 .summonClip = guest::readHeap32(event.rdram, values + 4 * kSummonClipField)};
         if (clips >> 16)
             head.breathClip = guest::readHeap32(event.rdram, values + 4 * (clips & 0xffffu));
-        head.projectile = projectileIndex(event.rdram, kProjectiles[i]);
+        head.projectile = g_projectiles[i] ? projectileIndex(event.rdram, g_projectiles[i]) : UINT32_MAX;
         // Saves made with the 0.27-scale packs keep 1/0.27 here. The engine rebuilt the matrix with it every frame,
         // so the heads shrank to a stub at the portal between the runtime's corrections.
         restoreUnitScale(event.rdram, actor->handle);
+        std::fprintf(stderr, "[rift-boss] found head %zu at %x, projectile index %u\n", i, head.handle,
+                     head.projectile);
     }
 }
 
 template <class Actor>
 bool tracked(const uint8_t* ram, const Actor& actor) {
-    return actor.handle && guest::readHeap32(ram, actor.handle) == world::Globals{}.handleVtable &&
+    return actor.handle && guest::readHeap32(ram, actor.handle) == drakan_region::worldGlobals().handleVtable &&
            guest::readHeap16(ram, actor.handle + world::handle::kSelfRef) == actor.ref &&
            guest::readHeap16(ram, actor.handle + world::handle::kResIndex) == actor.resourceIndex;
 }
@@ -281,7 +286,7 @@ void moveHead(uint8_t* ram, R5900Context* ctx, PS2Runtime* runtime) {
 void restoreCell(uint8_t* ram, R5900Context& ctx, PS2Runtime& runtime, const Head& head, uint32_t stack) {
     constexpr uint32_t kWorld = 0x31cu, kCellCount = 0x10u, kWorldVtable = 0x24b4u;
     constexpr uint32_t kLookupThis = 0x68u, kLookup = 0x6cu, kRefileThis = 0x88u, kRefile = 0x8cu;
-    const uint32_t engine = guest::read32(ram, drakan_layout::kEngineContextPtr);
+    const uint32_t engine = guest::read32(ram, drakan_region::worldGlobals().contextPtr);
     const uint32_t world = guest::readHeap32(ram, engine + kWorld);
     const uint32_t vtable = guest::readHeap32(ram, world + kWorldVtable);
     const auto adjusted = [&](uint32_t offset) {
@@ -388,7 +393,7 @@ void finishActorUpdates(uint8_t* ram, R5900Context* ctx, PS2Runtime* runtime) {
         std::ranges::any_of(heads, [](const Head& head) { return head.handle != 0; })) {
         const uint32_t stack = getRegU32(ctx, 29) - 0x80u;
         const uint32_t scratch = stack + 0x20u;
-        const uint32_t engine = guest::read32(ram, drakan_layout::kEngineContextPtr);
+        const uint32_t engine = guest::read32(ram, drakan_region::worldGlobals().contextPtr);
         const uint32_t player = guest::readHeap32(ram, engine + drakan_layout::engine::kControlledActor);
         const auto playerPos = guest::read<world::Vec3>(ram, player + world::handle::kPos);
 #ifdef PS2X_HAVE_DRAKAN_SETTINGS
@@ -399,7 +404,8 @@ void finishActorUpdates(uint8_t* ram, R5900Context* ctx, PS2Runtime* runtime) {
 #endif
         const bool fight = ownsFight && player && !guest::read32(ram, drakan_input::quickslot::kScriptedFlag) &&
                            guest::readHeap32(ram, player + kActorCell) == kRiftChamberCell;
-        const float dt = std::clamp(guest::readF(ram, drakan_layout::kWorldDt), 0.f, 0.05f);
+        const float dt =
+            std::clamp(guest::readF(ram, drakan_region::guestAddress(drakan_layout::kWorldDt)), 0.f, 0.05f);
         std::vector<drakan_input::GuestCall> calls;
         Head* attacker = nullptr;
         uint32_t attackerData = 0;
@@ -512,8 +518,12 @@ std::array<uint32_t, 4> targetableHeads(const uint8_t* ram) {
     return result;
 }
 
+void setProjectiles(uint32_t chaos, uint32_t guided, uint32_t rapido) {
+    g_projectiles = {chaos, chaos, guided, rapido};
+}
+
 void install(PS2Runtime& runtime) {
-    if (!drakan_region::build().identityAddresses || !runtime.hasFunction(kMoveActor) ||
+    if (!drakan_region::supports(drakan_region::Feature::OotfEncounters) || !runtime.hasFunction(kMoveActor) ||
         !runtime.hasFunction(kFlushActors) || !runtime.hasFunction(kPlayAnimation) ||
         !runtime.hasFunction(kAimTransform) || !runtime.hasFunction(kLaunchProjectile) ||
         !runtime.hasFunction(kCreatureMessages))

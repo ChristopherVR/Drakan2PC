@@ -188,11 +188,11 @@ camera-chain offsets are profile data. See [disc support](regions.md#pc-settings
 and remaining gaps. Right-stick mouse emulation is enforced at initialization and every configuration reload
 when direct camera hooks are unavailable. The `DRAKAN_INPUT_INI` override is shared with the settings host.
 
-`DirectMouseLook` is now independent of the remaining PAL-only `AdvancedInput` features. Both integrations install
+`DirectMouseLook` is now independent of `AdvancedInput`. Both integrations install
 `drakanInstallDirectMouse`, use the same `InputModule` camera code, and take the camera layout, native pitch
 predicates, turn function/vector and PadMgr fields from the disc profile. Profile addresses remain authoritative
 through initialization and settings reloads. Direct pitch/yaw, persistent pitch, free-combat eligibility and camera
-follow are enabled on USA; modern bow aim remains unavailable. An active physical right stick
+follow work on USA, as does modern bow aim. An active physical right stick
 or RSTICK binding owns native look; raw mouse counts are discarded during that ownership. Camera eligibility no
 longer mistakes the native Auto Mount Dragon option for a gameplay-enable flag.
 

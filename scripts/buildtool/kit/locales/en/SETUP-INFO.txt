@@ -3,11 +3,8 @@ DRAKAN: THE ANCIENTS' GATES - PC VERSION
 
 This setup builds a native Windows version of the PlayStation 2 game from YOUR OWN
 copy of the disc. Supply a disc image (.iso) of the PAL release (SCES-500.06)
-or the experimental USA release (SCUS-971.28). The game is built on this PC.
-Choose PAL if you have both discs. USA is English-only, cannot load PAL saves
-and lacks foliage wind. Use PAL for Order of the Flame. Missing magic crystal
-effects and encounter logic can block progress on USA. A full USA playthrough
-has yet to be verified.
+or the USA release (SCUS-971.28, English only). The game is built on this PC.
+Convert English saves between PAL and USA with the save editor or builder tools. Build Order of the Flame with the selected disc.
 
 What happens:
 

@@ -1,8 +1,8 @@
 DRAKAN PC – INSTALACIÓN
 
-El instalador compila el juego para Windows a partir de tu propia imagen ISO: PAL (SCES-500.06) o estadounidense (SCUS-971.28, experimental). El juego sigue leyendo la ISO al jugar, así que déjala donde está.
+El instalador compila el juego para Windows a partir de tu propia imagen ISO: PAL (SCES-500.06) o estadounidense (SCUS-971.28, solo en inglés). El juego sigue leyendo la ISO al jugar, así que déjala donde está.
 
-La versión USA solo incluye inglés, no carga partidas PAL y no tiene viento en la vegetación. Usa PAL para Order of the Flame. Faltan efectos de cristales y eventos que pueden impedir el avance.
+Puedes convertir partidas en inglés entre PAL y USA. Crea Order of the Flame con la ISO seleccionada.
 
 Elige la carpeta del compilador, la ISO y una carpeta de juego separada. Puedes añadir NVIDIA DLSS, la versión web (WSL con Ubuntu), texturas HD y tu copia de Order of the Flame. También puedes generar subtítulos de Order of the Flame a partir de tus grabaciones.
 

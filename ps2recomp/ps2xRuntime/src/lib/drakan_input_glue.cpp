@@ -1652,7 +1652,7 @@ void hookBowAttackReset(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 // The bow channel override applies to attack start's first archer-clip call (return 0x301b7c).
 void hookPlayerMotion(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 #if defined(PS2X_HAVE_DRAKAN_SETTINGS)
-    if constexpr (drakan_region::build().identityAddresses)
+    if constexpr (drakan_region::supports(drakan_region::Feature::OotfEncounters))
         if (c->pc == kPlayerBowMotion)
             drakan_crystals::selectUseMotion(rdram, *c);
 #endif

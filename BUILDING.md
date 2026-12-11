@@ -325,7 +325,7 @@ interactive run and remembers the answer and the HD generation choice in `build/
 
 ## Point the tool at your ISO
 
-PAL **SCES_500.06** is verified; USA **SCUS_971.28** is [experimental with known limitations](docs/guides/install.md#usa-disc-support-experimental)
+Both PAL **SCES_500.06** and [USA **SCUS_971.28** (English only)](docs/guides/install.md#usa-disc-support) are supported
 (`scripts/buildtool/regions.json`, [disc regions](docs/reference/regions.md)): the extractor picks the region
 from `SYSTEM.CNF`, the USA recompiler config is `configs/drakan-usa.toml`, CMake gets
 `DRAKAN_GAME_REGION=usa`, and `Build-LocalGame.ps1` deploys a USA build to `dist/DrakanPC-usa`.
@@ -601,7 +601,7 @@ assets `DrakanEditor-Setup.exe`, `DrakanEditor-Portable.zip`, `DrakanSaveEditor-
 
 ## Linux and browser ISO builds
 
-The native Linux, AppImage and browser builds accept verified PAL (SCES-500.06) and experimental USA (SCUS-971.28) ISOs.
+The native Linux, AppImage and browser builds accept verified PAL (SCES-500.06) and USA (SCUS-971.28) ISOs.
 The Android preview also accepts both ISOs. The Linux bootstrap installs missing public
 Debian/Ubuntu build dependencies, downloads checksum-pinned Python, PowerShell and Node.js when needed, and calls
 `Build-LocalGame.ps1`. No ELF, VU image, BIOS or separately extracted game assets are required.
@@ -630,7 +630,7 @@ If FUSE is unavailable, place `--appimage-extract-and-run` before the ISO argume
 launching the image.
 
 Android is in preview and you may encounter issues while playing. Use `-TargetPlatform android` with
-`Build-LocalGame.ps1` to produce a private ARM64 APK with your PAL ISO bundled inside.
+`Build-LocalGame.ps1` to produce a private ARM64 APK with your PAL or USA ISO bundled inside.
 See the [Android preview guide](docs/guides/android.md) for the SDK and installation steps.
 
 Windows can build the browser player through an installed WSL Ubuntu distribution:

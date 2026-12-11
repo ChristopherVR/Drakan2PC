@@ -1770,6 +1770,7 @@ void ModManager::resetMerged() {
     soundSwapFiles_.clear();
     bowAimFiles_.clear();
     crystalFiles_.clear();
+    ootfResources_.clear();
     iceBreath_.clear();
     objectiveFiles_.clear();
     texts_ = std::make_shared<XdbTextOverride>();
@@ -2369,6 +2370,7 @@ void ModManager::prefetchFiles(const std::string& languageRoot) {
 }
 
 size_t ModManager::installFiles(IsoFs& fsys) {
+    ootfResources_.clear();
     size_t served = 0;
     const std::string language = fsys.languageRoot();
     using Clock = std::chrono::steady_clock;
@@ -2497,8 +2499,19 @@ size_t ModManager::installFiles(IsoFs& fsys) {
             logf("mods: %s: cannot read %s", src.modId.c_str(), src.path.c_str());
             continue;
         }
-        if (src.modId == "ootf-levels" && k.file == "RESOURES.ODB" && p.type == 0x0102)
+        if (src.modId == "ootf-levels" && k.file == "RESOURES.ODB" && p.type == 0x0102) {
             fixOotfInventoryModels(p.data, resourceModels);
+            if (p.data.size() >= 2) {
+                const size_t size = rd16(p.data.data());
+                if (size && size <= p.data.size() - 2) {
+                    std::string name(reinterpret_cast<const char*>(p.data.data() + 2), size);
+                    while (!name.empty() && name.back() == '\0')
+                        name.pop_back();
+                    if (!name.empty())
+                        ootfResources_[name] = 0x30000u | k.id;
+                }
+            }
+        }
         byFile[k.file].push_back({src.modIndex, 1, std::move(p)});
     }
     for (auto& [file, items] : byFile) {

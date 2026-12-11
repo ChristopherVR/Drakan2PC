@@ -1,19 +1,15 @@
 # Disc regions: PAL SCES-500.06 and USA SCUS-971.28
 
-**PAL is the reference release. USA is experimental.** Both discs build on Windows, native Linux,
-AppImage, browser and Android preview. See the [player guide](../guides/install.md#usa-disc-support-experimental)
+Both discs build on Windows, native Linux,
+AppImage, browser and Android preview. See the [player guide](../guides/install.md#usa-disc-support)
 for disc selection and the [feature matrix](#feature-matrix) for the scope of testing.
 
-## Known USA limitations
+## Switching editions
 
-- The USA disc has English game content only. Saves and disc-specific packs must match the build.
-- Optional foliage wind is disabled. The USA profile sets `identity_addresses` to false, so
-  `drakan_foliage.cpp` skips installation even if the setting is enabled.
-- Order of the Flame packs can target USA. The guided Linux builder (`bootstrap_linux.py`) skips USA conversion.
-  Windows and native Linux tests reached Ruined Village and restored saves with matching packs.
-  A full playthrough may be blocked by PAL-only mechanics. The runtime skips magic crystal effects
-  (`drakan_crystals.cpp`), Alwarren barriers and flames (`drakan_overrides.cpp`, `drakan_alwarren_flames.cpp`),
-  and Rift crystal and boss behavior (`drakan_rift_crystal.cpp`, `drakan_rift_boss.cpp`).
+USA is English only. [Convert English slots](../guides/saves.md#convert-english-saves-between-pal-and-usa)
+or [check pack replacements](../guides/mods.md#convert-a-pack-between-pal-and-usa) in either direction.
+The editor reads USA level names from LVL headers because the disc omits `LEVELLST.TXT`.
+Build Order of the Flame with the selected disc. [USA compatibility checks](../journal/2026-12-12/usa-support.md)
 
 Full campaign completion and longer combat sessions on portable devices **still need testing**. A USA browser crash
 remains under investigation. See [What is left](#what-is-left) for individual test results.
@@ -29,7 +25,7 @@ remains under investigation. See [What is left](#what-is-left) for individual te
 | Memory card id | `BESCES-50006` (`…Slot1`, `…Settings`) | `BASCUS-97128` |
 | IOP replacement image | `IOP\IOPRP23.IMG` | `IOP\IOP.IMG` (+ `IOP\VSSVER.SSC`) |
 | Languages | `ENGLISH FRENCH GERMAN ITALIAN SPANISH` | `ENGLISH` only |
-| Builder status | validated | experimental: plays by keyboard and mouse in Level 1A ([Feature matrix](#feature-matrix)) |
+| Builder status | validated | validated ([Feature matrix](#feature-matrix)) |
 
 ## Disc layout
 
@@ -232,13 +228,13 @@ chooses each disc's save directory prefix.
 
 ## Feature matrix
 
-Windows validation is current through 11 December 2026. See [Validation](#validation) and the
+Windows validation is current through 12 December 2026. See [Validation](#validation) and the
 [11 December journal](../journal/2026-12-11/usa-memory-and-menus.md) for the paired runs.
 
 | Feature | PAL | USA |
 | --- | --- | --- |
-| Optional foliage wind | yes | disabled |
-| Order of the Flame | yes | partial, see [known limitations](#known-usa-limitations) |
+| Optional foliage wind | yes | Windows Surdana reported trees, plants and animated leaf vertices |
+| Order of the Flame | yes | matching pack and encounter hooks tested, see [known limitations](#known-usa-limitations) |
 | Build from the ISO, boot, memory-card screen, title, New Game, Level 1A | yes | ran |
 | Keyboard in menus (arrows), Esc pause, WASD movement | yes | ran |
 | Mouse look | direct (camera hooks) | direct yaw/pitch, persistence, idle stability and sensitivity reload measured by harness |

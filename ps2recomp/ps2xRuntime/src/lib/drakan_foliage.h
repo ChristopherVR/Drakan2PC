@@ -15,8 +15,8 @@
 //   like a tree (world::foliage::looksLikeTree), which also covers converted Order of the Flame levels.
 // * classic: the first version, whole trees lean with the same shear as the grass.
 // Nothing outside the render call sees a change: saves, physics, collision and the ray tracing scene export keep the
-// true transforms and the model's own arrays. PAL only (the addresses are PAL values; other disc profiles never
-// install it). Wind model and leaf rules: runtime/world/include/world/Foliage.h (world_foliage_test).
+// true transforms and the model's own arrays. Wind model and leaf rules: runtime/world/include/world/Foliage.h
+// (world_foliage_test).
 #pragma once
 
 #include <cstdint>
@@ -25,8 +25,7 @@ class PS2Runtime;
 
 namespace drakan_foliage {
 
-// Installs the render hooks when the disc profile has PAL addresses and the functions exist. Safe to call more than
-// once.
+// Installs the render hooks when the disc profile supports wind and the functions exist. Safe to call repeatedly.
 void install(PS2Runtime& runtime);
 // True when the hook is installed (the settings page greys the options out otherwise).
 bool available();

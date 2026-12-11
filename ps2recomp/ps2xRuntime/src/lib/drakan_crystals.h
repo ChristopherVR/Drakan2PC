@@ -5,7 +5,7 @@
 // (drakan_crystals_policy.h) names the effect each crystal casts on the PC; this module hooks the power-up's message
 // handler 392aa0 and, on the use message (0x10cb) of a listed crystal, spawns that effect at Rynn through the engine's
 // public spawn 0x181ad8 with Rynn as the owner, once the game is back in play. The native use is untouched (it still
-// consumes one charge). PAL only. DRAKAN_CRYSTALS=0 turns it off.
+// consumes one charge). DRAKAN_CRYSTALS=0 turns it off.
 #pragma once
 
 #include <cstdint>

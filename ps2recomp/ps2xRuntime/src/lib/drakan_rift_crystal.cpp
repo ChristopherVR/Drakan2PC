@@ -4,19 +4,21 @@
 #include "drakan_guest_call.h"
 #include "drakan_lifecycle.h"
 #include "drakan_region.h"
+#include "drakan_world_globals.h"
 #include "runtime/guest_access.h"
-#include "world/Reader.h"
 
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 
 namespace drakan_rift_crystal {
 namespace {
 
 constexpr char kLevel[] = "OotF 08 - Rift Crystal";
-constexpr uint32_t kRelayReceive = 0x396c80, kBroadcast = 0x170310, kOnPayload = 0x4fbc48;
-constexpr uint32_t kUsePoint = 0x31a048;
-constexpr uint32_t kSetVisible = 0x17e418, kActorEvent = 0x17a540;
+const uint32_t kRelayReceive = drakan_region::guestAddress(0x396c80),
+               kBroadcast = drakan_region::guestAddress(0x170310), kOnPayload = drakan_region::guestAddress(0x4fbc48);
+const uint32_t kUsePoint = drakan_region::guestAddress(0x31a048);
+const uint32_t kSetVisible = drakan_region::guestAddress(0x17e418), kActorEvent = drakan_region::guestAddress(0x17a540);
 constexpr uint32_t kMessageManager = 0x33c, kLinkCount = 0x98, kVisible = 1, kPlacedItem = 4;
 constexpr uint16_t kOn = 0x1001, kOff = 0x1002, kTestCombination = 0x1101;
 constexpr uint32_t kSaveMark = 0x52430000, kReleased = 8;
@@ -63,7 +65,7 @@ bool near(uint8_t* ram, uint32_t actor, const Placement& place) {
 
 uint32_t find(uint8_t* ram, uint32_t engine, const Placement& place) {
     const guest::RamView<world::IGuestMemory> memory(ram);
-    const world::Globals globals;
+    const auto globals = drakan_region::worldGlobals();
     const uint32_t table = memory.read32(engine + world::ctx::kRegistryTable);
     const uint32_t capacity = memory.read32(engine + world::ctx::kRegistryCapacity);
     const uint32_t last = memory.read32(engine + world::ctx::kRegistryHighWater);
@@ -100,8 +102,10 @@ void makeSwitchRepeatable(const drakan_lifecycle::Event& event, uint32_t actor) 
     const auto mode =
         drakan_guest::callImmediate(ram, *event.ctx, *event.runtime,
                                     drakan_input::GuestCall(getter).arg(props + adjustment).arg(0).arg(UINT32_MAX));
-    if (mode)
+    if (mode && guest::isHeapPtr(*mode, 4)) {
         guest::writeHeap32(ram, *mode, 1); // Toggle, as authored for both switches on PC.
+        std::fprintf(stderr, "[rift-crystal] restored toggle mode for switch %x\n", actor);
+    }
 }
 
 void afterLoad(const drakan_lifecycle::Event& event) {
@@ -119,7 +123,8 @@ void usePoint(uint8_t* ram, R5900Context* ctx, PS2Runtime* runtime) {
     if (ctx->pc != kUsePoint || !guest::isHeapPtr(output, 12))
         return originalUsePoint(ram, ctx, runtime);
     const bool left = near(ram, actor, kLeftSwitch);
-    if ((!left && !near(ram, actor, kRightSwitch)) || !isChamber(ram, guest::read32(ram, world::Globals{}.contextPtr)))
+    if ((!left && !near(ram, actor, kRightSwitch)) ||
+        !isChamber(ram, guest::read32(ram, drakan_region::worldGlobals().contextPtr)))
         return originalUsePoint(ram, ctx, runtime);
 
     // The model's interaction marker rotates into the wall. Keep the native approach on the walkable side.
@@ -131,7 +136,7 @@ void usePoint(uint8_t* ram, R5900Context* ctx, PS2Runtime* runtime) {
 
 void receive(uint8_t* ram, R5900Context* ctx, PS2Runtime* runtime) {
     const uint32_t relay = guest::readHeap32(ram, GPR_U32(ctx, 4) + 8);
-    const uint32_t engine = guest::read32(ram, world::Globals{}.contextPtr);
+    const uint32_t engine = guest::read32(ram, drakan_region::worldGlobals().contextPtr);
     if (ctx->pc != kRelayReceive || !near(ram, relay, kLock) || !isChamber(ram, engine))
         return originalReceive(ram, ctx, runtime);
 
@@ -197,7 +202,7 @@ bool restoreVisibility(uint8_t* ram, R5900Context& ctx, PS2Runtime& runtime, uin
     const bool isSwap = near(ram, toggler, kReleaseToggler);
     if (!isSwap && !near(ram, toggler, kInitialHider))
         return false;
-    const uint32_t engine = guest::read32(ram, world::Globals{}.contextPtr);
+    const uint32_t engine = guest::read32(ram, drakan_region::worldGlobals().contextPtr);
     if (!isChamber(ram, engine))
         return false;
 
@@ -225,7 +230,7 @@ bool restoreVisibility(uint8_t* ram, R5900Context& ctx, PS2Runtime& runtime, uin
 }
 
 void install(PS2Runtime& runtime) {
-    if (!drakan_region::build().identityAddresses || !drakan_lifecycle::saveRestoreInstalled() ||
+    if (!drakan_region::supports(drakan_region::Feature::OotfEncounters) || !drakan_lifecycle::saveRestoreInstalled() ||
         !runtime.hasFunction(kRelayReceive) || !runtime.hasFunction(kBroadcast) || !runtime.hasFunction(kSetVisible) ||
         !runtime.hasFunction(kActorEvent) || !runtime.hasFunction(kUsePoint))
         return;

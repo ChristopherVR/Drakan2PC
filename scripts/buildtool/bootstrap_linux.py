@@ -211,7 +211,7 @@ def path_answer(prompt):
 
 
 def prompt_iso():
-    while path := path_answer("Path to your Drakan: The Ancients' Gates ISO (PAL or USA): "):
+    while path := path_answer("Path to your Drakan: The Ancients' Gates ISO (PAL or USA, USA English only): "):
         if path.is_file() and os.access(path, os.R_OK):
             return path
         print(f"Choose a readable ISO file. Could not open {path}.")
@@ -370,14 +370,8 @@ def main(argv=None):
         region = disc_region(python, iso)
     except subprocess.CalledProcessError as error:
         parser.error((error.stderr or "Could not read the ISO.").strip())
-    if region != "pal" and args.ootf_source not in (None, "", "none"):
-        print(
-            "Order of the Flame packs currently require the PAL disc. Continuing with The Ancients' Gates.",
-            file=sys.stderr,
-        )
-        args.ootf_source = "none"
     if interactive and not args.web:
-        if region == "pal" and args.ootf_source is None:
+        if args.ootf_source is None:
             args.ootf_source = prompt_campaign()
         if args.hd_textures is None and args.texture_dir is None and prompt_hd():
             args.hd_textures = "on"

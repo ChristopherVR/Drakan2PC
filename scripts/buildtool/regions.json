@@ -30,7 +30,7 @@
       "functions_csv": "analysis/regions/usa/functions.csv",
       "jump_tables_csv": "analysis/regions/usa/jumptables.csv",
       "vu_chunks": [[4035200, 2048], [4037256, 2048], [4039312, 2048], [4041368, 2048], [4043424, 2048], [4045480, 1944]],
-      "status": "experimental"
+      "status": "validated"
     }
   }
 }

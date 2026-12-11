@@ -9,8 +9,7 @@ The Linux builder produces an x86-64 play folder at `dist/DrakanPC-linux` for PA
 ## Before you start
 
 Use your own **PAL (SCES-500.06)** or **USA (SCUS-971.28)** release as a plain `.iso` file. The builder detects the
-edition and verifies the boot executable. USA support is experimental. The guided Linux builder offers Order of the Flame
-only with PAL. See [USA limitations and tested features](install.md#usa-disc-support-experimental).
+edition and verifies the boot executable. USA is English only. The guided builder converts Order of the Flame for the selected disc. See [USA disc support](install.md#usa-disc-support).
 
 ### Build specs (one time)
 
@@ -67,9 +66,9 @@ Run this from the builder folder to start guided setup:
 bash scripts/buildtool/Build-Drakan.sh
 ```
 
-The builder asks for your ISO and whether to **generate HD textures**. With PAL it also asks for an optional
+The builder asks for your ISO and whether to **generate HD textures**. With either disc it also asks for an optional
 **Order of the Flame** source. Press Enter to skip either extra. Supplying an option skips its question. For example,
-this selects both extras with a PAL ISO:
+this selects both extras with either ISO:
 
 ```sh
 bash scripts/buildtool/Build-Drakan.sh "/path/to/Drakan.iso" \
@@ -181,7 +180,7 @@ to `Build-Drakan.sh`. This stages the pack in the play folder so the default `te
 ## Order of the Flame
 
 You can play the original PC game's campaign in the same launcher. Use your own **Drakan: Order of the Flame** install
-folder (the one containing `Dragon.rrc`) and your **The Ancients' Gates** PAL ISO to create a local campaign pack.
+folder (the one containing `Dragon.rrc`) and your **The Ancients' Gates** PAL or USA ISO to create a local campaign pack.
 Enter the source when prompted or pass `--ootf-source "/path/to/Order of the Flame"`. The builder converts the campaign,
 installs the ZIP and enables it. For a manual install without rebuilding, set `play_dir` from the builder folder:
 
@@ -239,7 +238,7 @@ with the default layout.
 
 ## Build the browser version on Linux
 
-The same bootstrap can prepare WebAssembly from a PAL ISO:
+The same bootstrap can prepare WebAssembly from a PAL or USA ISO:
 
 ```sh
 bash scripts/buildtool/Build-Drakan.sh "/path/to/Drakan.iso" --web

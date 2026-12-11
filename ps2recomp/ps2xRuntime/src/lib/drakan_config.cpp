@@ -210,7 +210,7 @@ constexpr Entry kEntries[] = {
     {"video", "foliage_wind", "off",
      "experimental wind in the vegetation, render only, nothing is saved: off | grass (grass, flowers and ferns bend "
      "in the wind and away from the player) | all (also the leaves of trees, trunks and branches stay still; 1 = all) "
-     "| classic (whole trees lean, the first version) (PAL only; env DRAKAN_FOLIAGE_WIND)"},
+     "| classic (whole trees lean, the first version) (env DRAKAN_FOLIAGE_WIND)"},
     {"video", "foliage_wind_strength", "1.0",
      "how far foliage leans and how hard the gusts blow, 0.25 .. 2 (env DRAKAN_FOLIAGE_STRENGTH)"},
     {"video", "vertex_processing", "cpu",

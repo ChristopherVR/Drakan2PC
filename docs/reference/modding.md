@@ -993,7 +993,7 @@ when the use message is sent. The Modern Inventory and quick inventory strip loa
 The converted campaign casts the PC Fire Crystal FX (a native FX.ODB class: a ring of fire that burns what it reaches),
 Rynn's Ice Ring for the Ice Shield (it freezes and hurts; the PS2 Frost Shield draws and does nothing when spawned alone)
 and the Lightning Blade's secondary-attack generator for the charged bolt (two seeking bolts, no hold-to-charge). Log:
-`[crystals] <name> (resource ...) used`, `effect ... spawned at Rynn`. `DRAKAN_CRYSTALS=0` turns it off. PAL only.
+`[crystals] <name> (resource ...) used`, `effect ... spawned at Rynn`. `DRAKAN_CRYSTALS=0` turns it off. Both disc profiles supply the hook addresses and active item offset.
 See the [original effect investigation](../journal/2026-11-16/ootf-fire-crystal.md) and
 [cast and icon verification](../journal/2026-12-03/ootf-crystal-cast-and-icons.md).
 

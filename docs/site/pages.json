@@ -1,6 +1,6 @@
 [
   {"source":"docs/guides/enhancements.md","url":"guides/enhancements.html","title":"PC enhancements","section":"Start here","description":"What the PC version adds, side by side with the PS2 original."},
-  {"source":"docs/guides/install.md","url":"guides/install.html","title":"Install on Windows","section":"Start here","description":"From your own PAL disc image to your first game."},
+  {"source":"docs/guides/install.md","url":"guides/install.html","title":"Install on Windows","section":"Start here","description":"From your own PAL or USA disc image to your first game."},
   {"source":"docs/guides/linux.md","url":"guides/linux.html","title":"Install on Linux","section":"Start here","description":"Build the native Linux player from your own disc on x86-64 Ubuntu or Debian."},
   {"source":"docs/guides/android.md","url":"guides/android.html","title":"Build the Android preview","section":"Start here","description":"Build a private ARM64 APK that includes your PAL ISO. You may encounter issues in the preview."},
   {"source":"docs/guides/browser.md","url":"guides/browser.html","title":"Play in your browser","section":"Start here","description":"Play your local browser build in desktop Chrome or Edge."},

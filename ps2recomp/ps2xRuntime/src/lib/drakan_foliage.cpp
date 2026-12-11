@@ -29,16 +29,24 @@ namespace {
 
 namespace wf = world::foliage;
 
-constexpr uint32_t kRenderObject =
-    drakan_layout::fn::kRenderObject;        // per-object render method, a0 = the registered handle
-constexpr uint32_t kInlineParts = 0x1ed8f0u; // a1 = prepared mesh: parts (+0xc count, +0x10 array of 0x30)
-constexpr uint32_t kCoreParts[2] = {0x1ec160u, 0x1ec8f0u};         // a0 = VU renderer, renderer +0xc = position source
-constexpr uint32_t kContextPtr = drakan_layout::kEngineContextPtr; // word holding the engine object
-constexpr uint32_t kHandleVtable = drakan_layout::kHandleVtable;
-constexpr uint32_t kResourceDb = 0x4db4c0u; // record +8 = the object's class
-constexpr uint32_t kModelManager = drakan_layout::kModelManager, kModelVt = 0x51cc98u, kModelLodVt = 0x519a00u;
-constexpr uint32_t kTextureManager = drakan_layout::kTextureManager, kTextureVt = 0x51cfe8u;
-constexpr uint32_t kMalloc = drakan_layout::fn::kMalloc, kSignalSema = 0x4bc180u, kHeapSemaWord = 0x515260u;
+const uint32_t kRenderObject = drakan_region::guestAddress(
+    drakan_layout::fn::kRenderObject); // per-object render method, a0 = the registered handle
+const uint32_t kInlineParts =
+    drakan_region::guestAddress(0x1ed8f0u); // a1 = prepared mesh: parts (+0xc count, +0x10 array of 0x30)
+const uint32_t kCoreParts[2] = {
+    drakan_region::guestAddress(0x1ec160u),
+    drakan_region::guestAddress(0x1ec8f0u)}; // a0 = VU renderer, renderer +0xc = position source
+const uint32_t kContextPtr =
+    drakan_region::guestAddress(drakan_layout::kEngineContextPtr); // word holding the engine object
+const uint32_t kHandleVtable = drakan_region::guestAddress(drakan_layout::kHandleVtable);
+const uint32_t kResourceDb = drakan_region::guestAddress(0x4db4c0u); // record +8 = the object's class
+const uint32_t kModelManager = drakan_region::guestAddress(drakan_layout::kModelManager),
+               kModelVt = drakan_region::guestAddress(0x51cc98u), kModelLodVt = drakan_region::guestAddress(0x519a00u);
+const uint32_t kTextureManager = drakan_region::guestAddress(drakan_layout::kTextureManager),
+               kTextureVt = drakan_region::guestAddress(0x51cfe8u);
+const uint32_t kMalloc = drakan_region::guestAddress(drakan_layout::fn::kMalloc),
+               kSignalSema = drakan_region::guestAddress(0x4bc180u),
+               kHeapSemaWord = drakan_region::guestAddress(0x515260u);
 constexpr uint32_t kRamMask = 0x1fffffffu;
 constexpr uint32_t kRamSize = PS2_RAM_SIZE;
 // Static prop classes (level pieces 0x100d3 / 0x100d8, the tree class 0x10011): the only objects the tree look
@@ -729,8 +737,9 @@ bool available() {
 void install(PS2Runtime& rt) {
     if (g_installed.load())
         return;
-    if (!drakan_region::build().identityAddresses || !rt.hasFunction(kRenderObject) || !rt.hasFunction(kInlineParts) ||
-        !rt.hasFunction(kCoreParts[0]) || !rt.hasFunction(kCoreParts[1]) || !rt.hasFunction(kMalloc))
+    if (!drakan_region::supports(drakan_region::Feature::FoliageWind) || !rt.hasFunction(kRenderObject) ||
+        !rt.hasFunction(kInlineParts) || !rt.hasFunction(kCoreParts[0]) || !rt.hasFunction(kCoreParts[1]) ||
+        !rt.hasFunction(kMalloc))
         return;
     configure(
         modeFromText(drakan_cfg::getString("video", "foliage_wind", "DRAKAN_FOLIAGE_WIND", "off").c_str()),

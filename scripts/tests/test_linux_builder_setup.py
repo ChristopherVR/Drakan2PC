@@ -124,18 +124,21 @@ class LinuxBuilderSetupTests(unittest.TestCase):
         self.assertEqual(hd[2], "hd")
         self.assertNotIn("--ootf-pack", hd)
 
-    def test_usa_native_build_uses_its_own_paths_and_only_offers_hd(self):
+    def test_usa_native_build_converts_campaign_for_the_selected_disc(self):
         self.disc_region.return_value = "usa"
-        self.answer.return_value = "yes"
+        self.answer.side_effect = [str(self.source), "yes"]
         builder.main([str(self.iso)])
 
-        game, hd = self.commands()
-        self.assertIn(self.root / "build/final-game-usa", game)
-        self.assertIn(self.root / "dist/DrakanPC-usa-linux", hd)
-        self.assertIn(self.iso, hd)
-        self.answer.assert_called_once()
-        self.assertIn("HD textures", self.answer.call_args.args[0])
-        self.verify.assert_not_called()
+        game, convert, install, hd = self.commands()
+        work = self.root / "build/final-game-usa"
+        play = self.root / "dist/DrakanPC-usa-linux"
+        self.assertIn(work, game)
+        self.assertIn(work / "ootf-linux", convert)
+        self.assertIn(self.iso, convert)
+        self.assertIn(self.source, convert)
+        self.assertIn(play / "mods", install)
+        self.assertIn(play, hd)
+        self.assertIn("--ootf-pack", hd)
 
     def test_usa_appimage_uses_a_separate_filename_and_settings_folder(self):
         self.disc_region.return_value = "usa"
@@ -147,9 +150,22 @@ class LinuxBuilderSetupTests(unittest.TestCase):
             patch.object(builder, "download", side_effect=lambda url, path, digest: path.touch()),
             patch.object(builder, "package_appimage") as package,
         ):
-            builder.main([str(self.iso), "--appimage", "--tool-cache", str(cache), "--hd-textures", "on"])
+            builder.main(
+                [
+                    str(self.iso),
+                    "--appimage",
+                    "--tool-cache",
+                    str(cache),
+                    "--hd-textures",
+                    "on",
+                    "--ootf-source",
+                    str(self.source),
+                ]
+            )
 
-        _, hd = self.commands()
+        _, convert, install, hd = self.commands()
+        self.assertIn(self.iso, convert)
+        self.assertIn(state / "mods", install)
         image = package.call_args.args[1]
         self.assertEqual(image, self.root / "build/final-game-usa/DrakanPC-usa-x86_64.AppImage")
         self.assertEqual(package.call_args.kwargs["region"], "usa")

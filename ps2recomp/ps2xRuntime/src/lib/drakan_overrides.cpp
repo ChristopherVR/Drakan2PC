@@ -2548,7 +2548,7 @@ void installEngineModules(PS2Runtime& runtime) {
     drakan_texture_budget::install(runtime);
     drakan_save_reference_probe::install(runtime);
     drakan_lifecycle::install(runtime);
-    if constexpr (drakan_region::build().identityAddresses)
+    if constexpr (drakan_region::supports(drakan_region::Feature::OotfEncounters))
         drakan_alwarren_barriers::install();
     drakan_alwarren_flames::install(runtime);
     drakan_visibility_restore::install(runtime);
@@ -2733,6 +2733,9 @@ void installModPacks(HleHost& host) {
 #endif
         g_mods->install(host.iop.res);
         g_mods->installFiles(host.fs); // files/, LVL entry overrides, new/ entries, LEVELLST.TXT
+        drakan_rift_boss::setProjectiles(g_mods->ootfResource("Dr. Evil Chaos"),
+                                         g_mods->ootfResource("Dr.Evil Guided Attack"),
+                                         g_mods->ootfResource("Dr. Evil Rapido Attack"));
 #ifdef PS2X_HAVE_DRAKAN_SETTINGS
         for (const hle::mods::ModStatus& st : g_mods->status())
             if (st.state == hle::mods::ModState::Loaded && !st.manifest.menuLanguage.empty())

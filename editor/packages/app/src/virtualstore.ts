@@ -19,6 +19,7 @@ export interface StoredLevels {
 
 /** Which disc (and language tree) the stored pack was converted for. */
 export interface DiscKey {
+    region?: 'pal' | 'usa' | null;
     volumeId: string;
     language: string;
 }
@@ -26,9 +27,9 @@ export interface DiscKey {
 const sameDisc = (a: DiscKey | undefined, b: DiscKey): boolean =>
     !!a && a.volumeId === b.volumeId && a.language === b.language;
 
-function open(): Promise<IDBDatabase> {
+function open(disc?: DiscKey): Promise<IDBDatabase> {
     return new Promise((resolve, reject) => {
-        const req = indexedDB.open(DB_NAME, 1);
+        const req = indexedDB.open(disc?.region === 'usa' ? DB_NAME + '-usa' : DB_NAME, 1);
         req.onupgradeneeded = () => {
             req.result.createObjectStore(FILES);
             req.result.createObjectStore(META);
@@ -69,7 +70,7 @@ export function storeFailureMessage(e: unknown): string {
  * disc or language is replaced. The write is one transaction: a failure (quota, private window) leaves the store as it was.
  */
 export async function saveConverted(data: StoredLevels, disc: DiscKey): Promise<void> {
-    const db = await open();
+    const db = await open(disc);
     try {
         const tx = db.transaction([FILES, META], 'readwrite');
         const files = tx.objectStore(FILES);
@@ -133,7 +134,7 @@ async function readBatch(
 
 /** The stored pack for this disc, or null when nothing is stored or it belongs to another disc or language. */
 export async function loadConverted(disc: DiscKey, batchBytes = LOAD_BATCH_BYTES): Promise<StoredLevels | null> {
-    const db = await open();
+    const db = await open(disc);
     try {
         const tx = db.transaction(META, 'readonly');
         const [storedDisc, levels] = await Promise.all([
@@ -155,8 +156,8 @@ export async function loadConverted(disc: DiscKey, batchBytes = LOAD_BATCH_BYTES
     }
 }
 
-export async function clearConverted(): Promise<void> {
-    const db = await open();
+export async function clearConverted(disc?: DiscKey): Promise<void> {
+    const db = await open(disc);
     try {
         const tx = db.transaction([FILES, META], 'readwrite');
         tx.objectStore(FILES).clear();

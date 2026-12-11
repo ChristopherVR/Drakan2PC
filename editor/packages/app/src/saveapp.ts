@@ -57,10 +57,10 @@ discBtn.title = 'Open your own disc image for item names, pictures and quest tex
 async function openIso(src: IsoSource): Promise<void> {
     discBtn.textContent = 'Disc: opening...';
     try {
-        await call('open', src);
+        const { profile } = await call('open', src);
         itemArt.reset();
         storyArt.reset();
-        discBtn.textContent = 'Disc: open';
+        discBtn.textContent = profile?.profile ? 'Disc: ' + profile.profile.toUpperCase() : 'Disc: open';
         discBtn.title = `${src.name}: item names, pictures and quest text come from it.`;
     } catch (e) {
         discBtn.textContent = 'Disc: none';

@@ -45,6 +45,8 @@ class KitAntivirusPatternTests(unittest.TestCase):
         self.assertTrue(kit.excluded("ps2recomp/ps2xRuntime/tests/run_object_motion.ps1"))
         self.assertFalse(kit.excluded("scripts/buildtool/Build-Drakan.ps1"))
         self.assertFalse(kit.excluded("scripts/harness/map_previews.py"))
+        for path in ("scripts/buildtool/convert_pack.py", "scripts/savetool/savetool.py", "docs/guides/mods.md"):
+            self.assertFalse(kit.excluded(path))
 
     def test_shipped_scripts_have_no_downloader_patterns(self):
         hits = []

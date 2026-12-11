@@ -27,6 +27,28 @@ current format. Keep the whole slot folder, including its `.mods` files, when ba
 If your installation has a `save-migrations/ootf` folder, keep it with your backups when moving to a new installation.
 It contains the verified conversions for specific historical saves. Rebuilds preserve it.
 
+## Convert English saves between PAL and USA
+
+Close the game and back up your slot. In the save editor, choose **Convert slot** and select the
+entire slot folder. Extract the new ZIP into the destination game's `mc0` directory. Check that
+the numbered slot is free before extracting. The original folder stays intact.
+
+With Python 3.11 or later, the builder also lets you choose an unused destination number.
+These examples copy PAL slot 1 to USA slot 4 and USA slot 4 to PAL slot 5.
+
+```sh
+python scripts/savetool/savetool.py import-usa "dist/DrakanPC/mc0/BESCES-50006Slot1" "dist/DrakanPC-usa/mc0" --slot 4
+python scripts/savetool/savetool.py import-pal "dist/DrakanPC-usa/mc0/BASCUS-97128Slot4" "dist/DrakanPC/mc0" --slot 5
+```
+
+For the Windows installer, both editions use `dist/DrakanPC/mc0`. Omit `--slot` to keep the source
+number. Slots 1–32 are manual and 33 is quicksave. The command refuses occupied destinations.
+
+Conversion supports English **The Ancients' Gates** slots with a recognized player record. It updates
+the main save and companion level files together and keeps the mod records. Install matching mods before
+loading. Custom campaigns have their own records and need their original edition. Renaming a folder
+alone leaves the player data in the wrong format.
+
 ## Quicksave and quickload
 
 **F5** quicksaves during controllable gameplay. **F8** quickloads during gameplay or from the title. These actions can be rebound.

@@ -32,6 +32,30 @@ Most packs change something you meet in the campaign: start a **New Game** or lo
 3. Tick the box that also installs the pack into the game's mods folder and turns it on to try it yourself, or just write the `.zip` and share that file.
 4. In the desktop app **Play** (F5) does all of this in one step and starts the game straight in your level, using a test memory card so your own saves are not touched.
 
-A pack only works with the disc it was made for: packs made from the PAL disc need the PAL disc. Tell players which disc you used. Share what you made, and do not add files extracted from the game (textures, sounds, movies) to a pack by hand.
+Choose a pack that targets your disc. [Check a pack against both discs](#convert-a-pack-between-pal-and-usa) before switching editions. Tell players which disc you used. Share what you made, and do not add files extracted from the game (textures, sounds, movies) to a pack by hand.
 
 Technical details of the pack format, `mods.ini` and the merge rules: [Mod packs reference](../reference/modding.md).
+
+## Convert a pack between PAL and USA
+
+A pack marked PAL may replace a texture, a level object or another record by number. That number
+can point to different data on USA. For example, 92 of 98 interface texture records match across the
+two discs. Changing the region label alone would also enable the six that differ.
+
+With both ISOs and Python 3.11+, run the builder's converter. Keep the ISO arguments in PAL, USA order
+for either direction. The source ZIP determines the direction.
+
+```sh
+python scripts/buildtool/convert_pack.py "PAL.iso" "USA.iso" "my-pal-pack.zip" "my-usa-pack.zip"
+python scripts/buildtool/convert_pack.py "PAL.iso" "USA.iso" "my-usa-pack.zip" "another-pal-copy.zip"
+```
+
+The tool checks the root `mod.toml` or `mod.json` profile and optional hash. It compares each
+`overrides/<FILE>/<type>_<id>_<sub>.bin` against the English originals, including every match for
+a wildcard `x`. If all originals match byte for byte, it writes a new ZIP targeting the other disc.
+Test the result in game, especially if a replacement refers to other records.
+
+If an original differs or a member needs rebuilding, the tool lists the affected paths and leaves
+the output untouched. Reapply those edits in the editor with the destination ISO. Packs that add
+levels or files, patch strings or supply a campaign need to be built from source. For Order of the
+Flame, run the builder with the ISO you play from.

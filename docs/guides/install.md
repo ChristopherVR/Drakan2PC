@@ -6,7 +6,7 @@ If you already have the game, see [Update an existing installation](#update-an-e
 
 ## Before you start
 
-Use your own plain `.iso` image. **PAL SCES-500.06 is recommended.** Before choosing **USA SCUS-971.28**, check the [experimental USA limitations](#usa-disc-support-experimental). Other regions and BIN/CUE images are not supported. The builder validates the disc and stops if it does not match. Keep the ISO in a stable location: the game continues to read it during play.
+Use your own plain `.iso` image. Choose PAL SCES-500.06 or [USA SCUS-971.28 (English only)](#usa-disc-support). Other regions and BIN/CUE images are not supported. The builder validates the disc and stops if it does not match. Keep the ISO in a stable location: the game continues to read it during play.
 
 There are two sets of requirements. **Building** the game is a one-time job that needs far more memory than playing it. **Playing** the finished game needs an ordinary gaming PC.
 
@@ -114,40 +114,14 @@ Press Enter to continue from there, or type **S** to start over (`Build-Drakan.c
 
 Before changing installations, back up your saves and settings as described in [Saves & updates](saves.md). For failures, see [Troubleshooting](troubleshooting.md).
 
-## USA disc support (experimental)
+## USA disc support
 
-**Choose PAL if you have both discs**, especially for Order of the Flame. The USA ISO (SCUS-971.28)
-can build and play The Ancients' Gates. A complete USA playthrough has yet to be verified.
+**USA (SCUS-971.28) is English only.** The game, level editor and save editor support both discs.
+Open the same ISO you play from when editing levels, looking up items or building Order of the Flame.
 
-### What USA does not support yet
-
-| Area | What this means for you |
-| --- | --- |
-| Game languages | The USA disc contains English only. Changing the installer language cannot add the PAL translations. |
-| PAL saves and packs | You cannot continue a PAL save on USA. Use the ISO you built with and use a USA build of any disc-specific pack. |
-| Foliage wind | The optional wind effect for grass and trees is disabled on USA. |
-| Order of the Flame | USA packs can start, but magic crystal effects, Alwarren barriers and flames, and Rift crystal and boss logic still require PAL. These gaps can block progress. The guided Linux builder skips the campaign on USA. |
-
-### What still needs testing
-
-- **The Ancients' Gates** has passed individual level transitions and save prompts. Later missions, movies and
-  the ending still need a continuous playthrough.
-- **Browser** passed saving and reloading in Surdana. An earlier USA crash is still under investigation.
-- **Android preview** passed touch movement, pause and save/reload in Surdana. Longer combat sessions and
-  Order of the Flame gameplay still need testing.
-
-### What has worked in testing
-
-- **Windows** tests covered New Game, WASD and mouse look, F1 PC Settings, native menu mouse controls,
-  Modern title and pause menus, Tab inventory, Journal, map, modern bow aim and controller quick bar.
-- **Saving** passed manual Save / Load, F5 quicksave, F8 quickload and the Kragmor to Surdana save prompt.
-- **Graphics** tests covered widescreen, FOV, 30 FPS, 60 FPS, uncapped gameplay and HD textures.
-  DLSS Super Resolution and DXR ran in Surdana on Windows.
-- **Multiplayer** tests covered same-disc campaign co-op and arena PvP on Windows.
-- **Native Linux and AppImage** passed startup checks. Native Linux also passed quicksave and quickload.
-
-See the [feature matrix](../reference/regions.md#feature-matrix) for test coverage by feature and the
-[Linux](linux.md), [browser](browser.md) and [Android](android.md) guides for platform details.
+- [Convert English saves between PAL and USA](saves.md#convert-english-saves-between-pal-and-usa) to carry your progress over.
+- [Convert a mod pack](mods.md#convert-a-pack-between-pal-and-usa) to check which replacements work on the other disc.
+- See the [test results by feature](../reference/regions.md#feature-matrix) for platform and campaign coverage.
 
 ### Switching discs
 
@@ -156,8 +130,7 @@ See the [feature matrix](../reference/regions.md#feature-matrix) for test covera
   release later rebuilds from scratch.
 - **Wrong disc or build:** an incremental rebuild with the other release's ISO stops with an error (build it into a
   fresh work folder); a `drakan.exe` started with the other release's disc image shows "wrong disc for this build" and
-  exits. Saves are region-specific: the USA game writes `mc0/BASCUS-97128…`, the PAL game `mc0/BESCES-50006…`, so a
-  save from one release does not appear in the other.
+  exits. Saves are region-specific: the USA game writes `mc0/BASCUS-97128…`, the PAL game `mc0/BESCES-50006…`, so each build lists its own slots.
 
 ## Build from source or on Linux
 

@@ -56,28 +56,36 @@ class Iso:
         name = data[33 : 33 + data[32]].decode("ascii").split(";", 1)[0].upper()
         return name, lba, size, bool(data[25] & 2)
 
+    def children(self, node):
+        if not node[3]:
+            raise ValueError("Expected an ISO directory")
+        if node[2] > 16 * 1024 * 1024:
+            raise ValueError("ISO directory too large")
+        directory = self.read(node[1] * SECTOR, node[2])
+        offset = 0
+        while offset < len(directory):
+            size = directory[offset]
+            if size == 0:
+                offset = (offset // SECTOR + 1) * SECTOR
+                continue
+            if offset + size > len(directory) or offset % SECTOR + size > SECTOR:
+                raise ValueError("Truncated ISO directory entry")
+            record = self.record(directory[offset : offset + size])
+            if record[0] not in ("\x00", "\x01"):
+                yield record
+            offset += size
+
     def lookup(self, path):
         node = self.root
         for part in path.replace("\\", "/").split("/"):
             if not part or part in (".", "..") or not node[3]:
                 raise ValueError("Invalid ISO boot path")
-            if node[2] > 16 * 1024 * 1024:
-                raise ValueError("ISO directory too large")
-            directory = self.read(node[1] * SECTOR, node[2])
-            offset, found = 0, None
-            while offset < len(directory):
-                size = directory[offset]
-                if size == 0:
-                    offset = (offset // SECTOR + 1) * SECTOR
-                    continue
-                if offset + size > len(directory) or offset % SECTOR + size > SECTOR:
-                    raise ValueError("Truncated ISO directory entry")
-                record = self.record(directory[offset : offset + size])
+            found = None
+            for record in self.children(node):
                 if record[0] == part.upper():
                     if found is not None:
                         raise ValueError("Ambiguous ISO filename")
                     found = record
-                offset += size
             if found is None:
                 raise ValueError(f"ISO file not found: {part}")
             node = found

@@ -1,4 +1,4 @@
-// Drakan: Order of the Flame Magic Crystals (drakan_crystals.h). PAL addresses.
+// Drakan: Order of the Flame Magic Crystals (drakan_crystals.h).
 #include "drakan_crystals.h"
 #include "drakan_combat_guest.h"
 #include "drakan_guest_layout.h"
@@ -26,9 +26,10 @@ namespace {
 
 // The mana power-up's message handler (class 0x100ab, event 2 of its handler 392978): (item instance, message); for the
 // use message it adds the class's Mana Boost to the player's mana. The item's actor handle is item + 0xc.
-constexpr uint32_t kUseHandler = 0x392aa0u;
+const uint32_t kUseHandler = drakan_region::guestAddress(0x392aa0u);
 // Public spawn (docs/journal/2026-10-31/actor-spawn.md): (engine, owner, transform*, extra*, extraLen, resIndex).
-constexpr uint32_t kFactory = drakan_layout::fn::kSpawnActor, kContextPtr = drakan_layout::kEngineContextPtr;
+const uint32_t kFactory = drakan_region::guestAddress(drakan_layout::fn::kSpawnActor),
+               kContextPtr = drakan_region::guestAddress(drakan_layout::kEngineContextPtr);
 constexpr uint32_t kRynnClass = 0x10009u;
 constexpr uint32_t kFrame = 0x60u; // the trampoline's stack frame (transform at +0x10)
 
@@ -131,7 +132,7 @@ uint32_t actorInstance(const uint8_t* ram, uint32_t handle) {
 }
 
 void hookPlayerDamage(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == drakan_combat_guest::kPlayerDamage && !g_casts.empty()) {
+    if (c->pc == drakan_region::guestAddress(drakan_combat_guest::kPlayerDamage) && !g_casts.empty()) {
         const uint32_t source = getRegU32(c, 6), victim = getRegU32(c, 4);
         const drakan_lifecycle::Event e{.rdram = ram};
         // A crystal spawns its effect directly. The native damage call names the effect as its source,
@@ -188,7 +189,8 @@ void stage2(uint8_t* ram, R5900Context* c, PS2Runtime*) {
 } // namespace
 
 void selectUseMotion(uint8_t* ram, R5900Context& c) {
-    constexpr uint32_t kBeginUse = 0x30386cu, kContinueUpperBodyMotion = 0x325500u, kDrinkPotion = 0x2081bu;
+    const uint32_t kBeginUse = drakan_region::guestAddress(0x30386cu),
+                   kContinueUpperBodyMotion = drakan_region::guestAddress(0x325500u), kDrinkPotion = 0x2081bu;
     const uint32_t caller = getRegU32(&c, 31);
     if (!g_enabled || getRegU32(&c, 5) != kDrinkPotion || (caller != kBeginUse && caller != kContinueUpperBodyMotion))
         return;
@@ -201,7 +203,7 @@ void selectUseMotion(uint8_t* ram, R5900Context& c) {
 
     if (caller == kBeginUse) {
         // The native use action has attached the selected item to Rynn's right hand by this point.
-        const uint32_t itemRef = guest::readHeap16(ram, player + 0xed0u);
+        const uint32_t itemRef = guest::readHeap16(ram, player + drakan_region::build().activeItemRef);
         if (!itemRef || itemRef > guest::readHeap32(ram, ctx + 0x84u))
             return;
         const uint32_t registry = guest::readHeap32(ram, ctx + 0x7cu);
@@ -252,41 +254,39 @@ void install(PS2Runtime& rt) {
     if (const char* v = std::getenv("DRAKAN_CRYSTALS_LOG"))
         g_log = v[0] != '0';
     g_trace = std::getenv("DRAKAN_CRYSTALS_TRACE") != nullptr; // test aid: every call of the use handler
-    if constexpr (!drakan_region::build().identityAddresses) {
-        std::fprintf(stderr, "[crystals] off: PAL addresses only\n");
+    if constexpr (!drakan_region::supports(drakan_region::Feature::OotfEncounters)) {
         return;
-    } else {
-        g_origUse = rt.lookupFunction(kUseHandler);
-        if (!g_origUse) {
-            std::fprintf(stderr, "[crystals] off: %x missing\n", kUseHandler);
-            return;
-        }
-        for (uint32_t a = 0x100500u; a < 0x100600u && !(g_slot1 && g_slot2); a += 4) {
-            if (rt.hasFunction(a))
-                continue;
-            if (!g_slot1 && rt.registerFunction(a, &stage1))
-                g_slot1 = a;
-            else if (g_slot1 && !g_slot2 && rt.registerFunction(a, &stage2))
-                g_slot2 = a;
-        }
-        if (!g_slot1 || !g_slot2) {
-            std::fprintf(stderr, "[crystals] off: no free trampoline slots\n");
-            return;
-        }
-        rt.replaceFunction(kUseHandler, &hookUse);
-        g_origPlayerDamage = rt.lookupFunction(drakan_combat_guest::kPlayerDamage);
-        if (g_origPlayerDamage) {
-            rt.replaceFunction(drakan_combat_guest::kPlayerDamage, &hookPlayerDamage);
-            const auto clear = [](const drakan_lifecycle::Event&) {
-                g_casts.clear();
-                std::lock_guard<std::mutex> lock(g_mutex);
-                g_pending.clear();
-            };
-            drakan_lifecycle::subscribe(drakan_lifecycle::Kind::BeforeLevelLoad, clear);
-            drakan_lifecycle::subscribe(drakan_lifecycle::Kind::BeforeSaveRestore, clear);
-        }
-        g_enabled = true;
     }
+    g_origUse = rt.lookupFunction(kUseHandler);
+    if (!g_origUse) {
+        std::fprintf(stderr, "[crystals] off: %x missing\n", kUseHandler);
+        return;
+    }
+    for (uint32_t a = 0x100500u; a < 0x100600u && !(g_slot1 && g_slot2); a += 4) {
+        if (rt.hasFunction(a))
+            continue;
+        if (!g_slot1 && rt.registerFunction(a, &stage1))
+            g_slot1 = a;
+        else if (g_slot1 && !g_slot2 && rt.registerFunction(a, &stage2))
+            g_slot2 = a;
+    }
+    if (!g_slot1 || !g_slot2) {
+        std::fprintf(stderr, "[crystals] off: no free trampoline slots\n");
+        return;
+    }
+    rt.replaceFunction(kUseHandler, &hookUse);
+    g_origPlayerDamage = rt.lookupFunction(drakan_region::guestAddress(drakan_combat_guest::kPlayerDamage));
+    if (g_origPlayerDamage) {
+        rt.replaceFunction(drakan_region::guestAddress(drakan_combat_guest::kPlayerDamage), &hookPlayerDamage);
+        const auto clear = [](const drakan_lifecycle::Event&) {
+            g_casts.clear();
+            std::lock_guard<std::mutex> lock(g_mutex);
+            g_pending.clear();
+        };
+        drakan_lifecycle::subscribe(drakan_lifecycle::Kind::BeforeLevelLoad, clear);
+        drakan_lifecycle::subscribe(drakan_lifecycle::Kind::BeforeSaveRestore, clear);
+    }
+    g_enabled = true;
 }
 
 void beforePadMgr(drakan_input::IGuest& guest, uint8_t* rdram, bool gameplay) {

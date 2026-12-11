@@ -79,10 +79,9 @@ A short excerpt from the locally generated 4x HD intro pack. The movie pack itse
 
 [More screenshots, setup instructions and optional features](docs/guides/enhancements.md).
 
-## Supported disc
+## Supported discs
 
-Use your own plain `.iso` file. **PAL (SCES-500.06) is recommended.** USA (SCUS-971.28) is experimental.
-See [USA disc support and known limitations](docs/guides/install.md#usa-disc-support-experimental).
+Use your own plain `.iso` file for PAL (SCES-500.06) or [USA (SCUS-971.28, English only)](docs/guides/install.md#usa-disc-support).
 
 ## Getting started
 
@@ -122,7 +121,7 @@ On x86-64 Ubuntu 22.04+ or Debian, run guided setup from the builder folder:
 bash scripts/buildtool/Build-Drakan.sh
 ```
 
-Choose a PAL or USA ISO. The builder offers HD textures for either disc and Order of the Flame with PAL. Start the
+Choose a PAL or USA ISO. The builder offers HD textures and Order of the Flame for either disc. Start the
 native build with `dist/DrakanPC-linux/Play-Drakan.sh` for PAL or `dist/DrakanPC-usa-linux/Play-Drakan.sh` for USA.
 See **[Install on Linux](docs/guides/linux.md)** for requirements, controls, saves and troubleshooting.
 
@@ -131,7 +130,7 @@ See **[Install on Linux](docs/guides/linux.md)** for requirements, controls, sav
 **Android is in preview. You may encounter issues while playing.**
 
 Extract `DrakanPC-Builder.zip` from a release that lists Android support, or use a source checkout. After setting up
-the Android SDK on an x86-64 Windows or Linux PC, build a private ARM64 APK from your own PAL or experimental USA ISO.
+the Android SDK on an x86-64 Windows or Linux PC, build a private ARM64 APK from your own PAL or USA ISO.
 
 ```powershell
 pwsh -File scripts/buildtool/Build-LocalGame.ps1 -IsoPath "/path/to/Drakan.iso" -TargetPlatform android -WorkDir build/final-game
@@ -190,7 +189,7 @@ All bindings can be changed in F1 or in `drakan_input.ini`. Gamepads use the ori
 | --- | --- |
 | Windows x64 | Playable; D3D11 renderer, native settings and input |
 | Linux x64 | Playable software-rendered build from your ISO |
-| Android ARM64 | Preview from a PAL or experimental USA ISO. Launcher and campaign picker tested on a Galaxy S25 Ultra |
+| Android ARM64 | Preview from a PAL or USA ISO. Launcher and campaign picker tested on a Galaxy S25 Ultra |
 | Browser (WebAssembly) | Playable from your ISO; built with WSL/Linux |
 | Recompiler tool | Built and tested by CI on Windows and Linux (no game data) |
 

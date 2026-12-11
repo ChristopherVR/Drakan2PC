@@ -12,6 +12,15 @@ describe('persisted converted levels', () => {
         await clearConverted();
     });
 
+    it('keeps PAL and USA conversions separate even with the same volume label', async () => {
+        const usa = { ...disc, region: 'usa' as const };
+        await saveConverted({ levels: [lvl('A')], files: [file('new/a.bin', 4)] }, disc);
+        await saveConverted({ levels: [lvl('B')], files: [file('new/b.bin', 4)] }, usa);
+        expect((await loadConverted(usa))?.levels).toEqual([lvl('B')]);
+        await clearConverted(usa);
+        expect((await loadConverted(disc))?.levels).toEqual([lvl('A')]);
+    });
+
     it('accumulates over several imports instead of keeping only the last', async () => {
         await saveConverted({ levels: [lvl('A')], files: [file('new/a.bin', 4)] }, disc);
         await saveConverted({ levels: [lvl('B')], files: [file('new/b.bin', 4)] }, disc);

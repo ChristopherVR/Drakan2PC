@@ -263,6 +263,11 @@ public:
     // Magic Crystal effect tables (`gameplay/crystals.ini`, <= 64 KiB: crystal class -> the effect its use spawns at
     // Rynn), in enabled pack load order; `first` names the pack and file.
     const std::vector<std::pair<std::string, std::string>>& crystalFiles() const { return crystalFiles_; }
+    // Converted object IDs depend on the base disc and pack version. Available after installFiles.
+    u32 ootfResource(const std::string& name) const {
+        const auto it = ootfResources_.find(name);
+        return it == ootfResources_.end() ? 0 : it->second;
+    }
     const std::string& iceBreath() const { return iceBreath_; }
     // Level objectives (`story/objectives.ini`, <= 64 KiB: per level title the objectives the map and pause screens
     // show, gameui/Objectives.h), in enabled pack load order; `first` = the pack id.
@@ -323,6 +328,7 @@ private:
     std::vector<std::pair<std::string, std::string>> soundSwapFiles_;
     std::vector<std::pair<std::string, std::string>> bowAimFiles_;
     std::vector<std::pair<std::string, std::string>> crystalFiles_;
+    std::map<std::string, u32> ootfResources_;
     std::string iceBreath_;
     std::vector<std::pair<std::string, std::string>> objectiveFiles_;
     std::shared_ptr<XdbTextOverride> texts_;

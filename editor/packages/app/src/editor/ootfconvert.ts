@@ -145,6 +145,7 @@ export async function runConversion(
     readDisc: (path: string) => Promise<Uint8Array | null>,
     progress: (message: string) => void,
 ): Promise<ConvertResult> {
+    if (req.profile !== 'pal' && req.profile !== 'usa') throw new Error('Open a PAL or USA disc before converting.');
     const src = filesSource(req.files);
     const template = await SrscReader.fromBytes(req.templateBytes);
     const tplEntry = template.entries.find((e) => e.type === 0);
@@ -199,7 +200,7 @@ export async function runConversion(
         id: 'ootf-levels',
         name: 'Order of the Flame levels',
         description: 'Levels converted from Drakan: Order of the Flame.',
-        target: { profile: req.profile ?? 'pal' },
+        target: { profile: req.profile },
         ...(start ? { campaign: 'ootf', campaignName: 'Drakan: Order of the Flame', campaignStart: start.title } : {}),
         // Rynn has no spells in Order of the Flame: no Spells page, mana orb or casting while the campaign is played
         ...(start ? { campaignSpells: false } : {}),
