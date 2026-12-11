@@ -18,3 +18,12 @@ their focused CTest checks.
 
 The [parity tracker](../../reference/regions.md) still calls for live terrain and range release, dismount
 release, portable replays and the campaign-specific Rift targeting hooks.
+
+## Mounted breath selection
+
+Separate private Ravenshold quicksaves from each Windows edition were given two additional native breath
+records for this replay. Both games restored Fire, Sonic and Ice into Arokh's native list. The wheel selected
+Fire, Sonic, Ice, Sonic and Fire in order. The longer firing replay spawned the actual Sonic and Ice
+projectiles on each edition. All four runs exited through the script. Their logs and snapshots are in
+`{pal,usa}-win-three-breath-wheel` and `{pal,usa}-win-three-breath-landing`. Holding descend lowered Arokh
+over water on both discs. Landing on dry ground remains to verify.

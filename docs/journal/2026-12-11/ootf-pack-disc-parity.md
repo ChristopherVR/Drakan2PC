@@ -57,6 +57,10 @@ The USA replay collected the same rune through live input in `usa-volcanic-earne
 advancing during the lock sequence, and the driver could no longer complete a scripted exit. The paired lock,
 sanctum and later progression checks are still open.
 
+`usa-volcanic-through-lock-no-autosave` reproduced the stall with the scheduled saves disabled. A noninvasive
+debugger snapshot found the game thread in the native item-list draw routine after the rune pickup. The cause of
+the stall remains open.
+
 A separate mounted replay in stock Ravenshold reproduced a difference relevant to the sanctum shot. The USA
 controller levelled to about 0.49 radians down after the mouse stopped. Both controller bodies have the same two
 local rotation calls at the same offsets from their entry points. The runtime now uses the disc profile for those

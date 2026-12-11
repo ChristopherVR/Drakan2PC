@@ -77,3 +77,8 @@ The freshly built PAL Windows client passed all 14 menu checks in `pal-win-nativ
 five native spell hits, the host received the resulting deaths and both clients reported the same 5–0 frag-limit
 result before clean exits. The host equipped and fired the native bow during this run. The accepted PAL arrow hits
 are in the separate native Linux replays.
+
+In `pal-win-native-coop-dragon-clean` and `usa-win-native-coop-dragon-flight`, two players started mounted in
+Ravenshold on each disc. The host climbed and flew while the guest hovered. Each peer created its partner's
+dragon and rider. The native rider links stayed intact and both clients exited cleanly. The PAL replay gave
+the host extra time to let the guest exit first.
