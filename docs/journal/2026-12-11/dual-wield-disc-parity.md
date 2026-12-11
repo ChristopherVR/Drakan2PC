@@ -36,4 +36,18 @@ Surdana enemies. PAL recorded four left-hand and three right-hand hits. USA reco
 three right-hand hits. Both recorded zero hits from the wrong hand. The local reports are under
 `build/harness/pal-dual-wield-hostile` and `build/harness/usa-dual-wield-hostile`.
 
-The Modern inventory and portable replays remain open in the [parity tracker](../../reference/regions.md).
+## Native Linux combat and off-hand restore
+
+Both native Linux builds equipped the dagger and scimitar through Modern Tab. The analyzer confirmed the
+left attachment and owner, measured the mirrored grips and root motion, and found no wrong-hand blade
+windows. The USA encounter landed two left-hand hits and one right-hand hit. PAL landed a left-hand hit
+in the first encounter and a right-hand hit in a second run that approached with a short forward step.
+Both PAL encounters used the same native save and enemy.
+
+The save replay loaded an equipped quicksave, wrote it again on Linux, emptied slot 2 through Modern Tab
+and quickloaded. On each disc the empty slot, attachment and owner read zero. After the reload, slot 2
+again matched the left-hand attachment and the owner's registry reference matched Rynn. Both exited
+cleanly. The private captures are in `*-linux-modern-dual-confirm`, `pal-linux-modern-dual-nearer`
+and `*-linux-modern-offhand-confirm` under the native Linux harness directory.
+
+The browser and Android replays remain open in the [parity reference](../../reference/regions.md).

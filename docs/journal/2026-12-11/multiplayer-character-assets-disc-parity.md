@@ -7,7 +7,7 @@ The PAL and USA ISOs each produced 15 character previews and a motion pack with 
 Each pack had 219 clips per rig for 14 rigged characters. The rebuilt PAL pack has the same data entries and
 manifest as the previous PAL release pack.
 
-The incremental Windows PAL build installed the previews and activated the motion pack in the play folder. A replay
-loaded the pack and a pre-existing PAL quicksave, returned to Surdana and exited cleanly. The USA pack generation
-used the verified USA ISO. Its installed playback and both discs' multiplayer menus, ghost actors and networking
-have separate checks in the [parity reference](../../reference/regions.md).
+Both incremental Windows builds installed 15 previews and activated the motion pack in their own play folder.
+Each build loaded the pack with content hash `28306eff511800af`, restored a pre-existing quicksave from its own disc,
+returned to Surdana and exited cleanly. The multiplayer menus, ghost actors and networking have separate checks in
+the [parity reference](../../reference/regions.md).

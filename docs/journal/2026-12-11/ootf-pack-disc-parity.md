@@ -29,3 +29,11 @@ from its separate campaign card and walked another 382 units on PAL and 379 on U
 cleanly. The USA process that wrote Slot 33 stalled after the save completed, so a separate replay used the
 resulting card. Its reload ran with `DRAKAN_MULTIPLAYER=0`. Later transitions and play on the portable builds
 still need paired replays.
+
+A second USA run restored that card, moved Rynn, wrote Slot 33 again, returned to play and exited cleanly.
+That run used native Pause and Save menus and `DRAKAN_MULTIPLAYER=0`. The cause of the first run's stall
+remains open.
+
+The late-level harness opened Volcanic and Rift World directly from New Game on each disc. Both builds
+confirmed the intended level in the native lifecycle log, accepted movement as Rynn in Volcanic and as
+Arokh in Rift World, and exited cleanly. The harness bypassed the route into those two levels.
