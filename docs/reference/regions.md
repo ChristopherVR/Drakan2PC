@@ -3,15 +3,16 @@
 The port was written against the PAL release. Since 2026-10-29 the builders also accept the USA release and build
 it as an **experimental** version: the game recompiled from the USA executable with the IOP/sound/disc HLE and
 keyboard / mouse / gamepad input, movie pacing/completion protection, stereo-option synchronization, and profile-driven
-PC settings/pause integration, direct mouse look and keyboard strafe/walk (checked with combat and flight harnesses). Most other
-PC features read PAL addresses and PAL object layouts and stay disabled for other profiles until each is ported
-([Feature matrix](#feature-matrix), [What is left](#what-is-left)). This page is
+PC settings/pause integration, direct mouse look and keyboard strafe/walk (checked with combat and flight harnesses).
+The [feature matrix](#feature-matrix) records the migration of PC features that depend on native addresses and
+object layouts. [What is left](#what-is-left) tracks the remaining work. This page is
 the source of truth for the player-facing summaries ([install guide](../guides/install.md#usa-disc-support-experimental),
 `README.md`, the installer text). Investigation notes: [initial USA work](../journal/2026-10-29/usa-region.md), [profile migration](../journal/2026-10-30/disc-profiles.md).
 
 Native Linux and AppImage builds accept either ISO. USA builds use the shared host input setup for their profile's
 pad hooks and have separate work, play and AppImage data folders. USA Linux gameplay remains experimental.
-The browser and Android preview builders accept both discs. The Order of the Flame campaign pack targets PAL.
+The browser and Android preview builders accept both discs. The Order of the Flame converter targets the selected
+disc. PAL campaign playback has been exercised and a full USA conversion and playthrough remain open.
 
 | | PAL | USA |
 | --- | --- | --- |
@@ -282,7 +283,7 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Extra model lights | yes | Catacombs replay folded additional lights into the same four native slots on both Windows builds |
 | DLSS, scene models, ray tracing | yes | both Windows builds evaluated DLSS Super Resolution Quality and DXR using native terrain, water and models in Surdana. The optional DLSS 5 bridge is absent from the current source builds |
 | Projected-polygon near clip and ground texture distance | yes | USA clip stress run passed; both builds changed the view scale to 0.8 at 1.25x in Surdana |
-| Wide terrain chunks | yes | both Windows builds installed the 32-texture layout and completed the Ravenshold replay. Terrain packs that exceed the original limit still need paired checks |
+| Wide terrain chunks | yes | both Windows builds installed the 32-texture layout for stock Ravenshold and automatically selected it for a Surdana pack containing a 20-texture chunk |
 | Ponytail cloth cadence and drag correction | yes | both Windows builds exercised the shared hook while Rynn walked in Surdana |
 | Extended guest heap and terrain page pool | yes | both Windows builds crossed 32 MB and separately allocated native terrain pages from the pool |
 | Level-load, save-write, save-restore and mount lifecycle | yes | paired Windows load and restore event order, quicksave lookup and mounted transition verified |
