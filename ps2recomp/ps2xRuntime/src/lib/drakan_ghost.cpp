@@ -8,6 +8,7 @@
 #include "drakan_local_character_view.h"
 #include "drakan_lifecycle.h"
 #include "drakan_region.h"
+#include "drakan_world.h"
 #include "gameui/GuestMemory.h"
 #include "imgui.h"
 #include "input/DrakanInput.h"
@@ -1008,7 +1009,8 @@ bool localCharacterUpdate(drakan_input::IGuest& guest, uint32_t ctx) {
     globals.playerStats = guestAddress(globals.playerStats);
     globals.handleVtable = guestAddress(kHandleVtable);
     world::PlayerPose pose;
-    if (world::readPlayerPose(GuestMem(guest), globals, g_localRead, g_gameTime, g_tick, pose) != world::PoseStatus::Ok)
+    if (world::readPlayerPose(GuestMem(guest), globals, g_localRead, g_gameTime, g_tick, pose,
+                              drakan_world::weaponHolders()) != world::PoseStatus::Ok)
         return !drakan_local_character::g_view.body;
     uint32_t source = pose.handle;
     if (pose.mounted) {
@@ -1087,7 +1089,8 @@ bool localCharacterUpdate(drakan_input::IGuest& guest, uint32_t ctx) {
     if (guest::isHeapPtr(data))
         for (unsigned hand = 0; hand < 2; ++hand)
             if (it->weapon[hand]) {
-                const uint32_t holder = hand ? world::playerdata::kLeftHolder : world::playerdata::kRightHolder;
+                const auto holders = drakan_world::weaponHolders();
+                const uint32_t holder = hand ? holders.left : holders.right;
                 view.weapons[hand] =
                     localReference(guest, ctx, guest.read16(data + holder + world::playerdata::kHolderWeaponRef));
             }
@@ -1104,7 +1107,8 @@ unsigned g_pendingSince = 0;
 bool g_hideLogged = false;
 
 uint32_t heldItem(drakan_input::IGuest& guest, uint32_t ctx, uint32_t data, unsigned hand) {
-    const uint32_t holder = hand ? world::playerdata::kLeftHolder : world::playerdata::kRightHolder;
+    const auto holders = drakan_world::weaponHolders();
+    const uint32_t holder = hand ? holders.left : holders.right;
     return localReference(guest, ctx, guest.read16(data + holder + world::playerdata::kHolderWeaponRef));
 }
 
@@ -1642,7 +1646,8 @@ void mirrorLocalPlayer(drakan_input::IGuest& guest) {
     gl.playerStats = guestAddress(gl.playerStats);
     gl.handleVtable = guestAddress(kHandleVtable);
     const double now = g_gameTime;
-    const bool ok = world::readPlayerPose(mem, gl, g_readState, now, g_tick, cur) == world::PoseStatus::Ok;
+    const bool ok = world::readPlayerPose(mem, gl, g_readState, now, g_tick, cur, drakan_world::weaponHolders()) ==
+                    world::PoseStatus::Ok;
     if (ok && !cur.mounted)
         g_hist.push_back(cur);
     while (g_hist.size() > g_delayTicks + 1)

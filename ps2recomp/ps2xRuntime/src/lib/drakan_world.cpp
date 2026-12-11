@@ -10,6 +10,7 @@
 #include "runtime/guest_access.h"
 #include "world/Exchange.h"
 #include "world/Json.h"
+#include "world/Pose.h"
 #include "world/Reader.h"
 #include "world/Watch.h"
 
@@ -152,6 +153,11 @@ void watchTick(const RdramMemory& mem, const world::Snapshot& snap) {
 }
 
 } // namespace
+
+world::WeaponHolderLayout weaponHolders() {
+    constexpr auto& camera = drakan_region::build().camera;
+    return {camera.playerRightHolder, camera.playerLeftHolder};
+}
 
 void configure() {
     const char* v = std::getenv("DRAKAN_WORLD");

@@ -140,7 +140,7 @@ ChannelPose blendChannel(const ChannelPose& a, const ChannelPose& b, double span
 } // namespace
 
 PoseStatus readPlayerPose(const IGuestMemory& m, const Globals& g, PoseReadState& st, double nowSec, uint32_t tick,
-                          PlayerPose& out) {
+                          PlayerPose& out, const WeaponHolderLayout& holders) {
     out = PlayerPose{};
     const uint32_t ctx = m.read32(g.contextPtr);
     if (!isRamPointer(ctx) || !isRamPointer(ctx + 0x4c0u))
@@ -207,8 +207,8 @@ PoseStatus readPlayerPose(const IGuestMemory& m, const Globals& g, PoseReadState
         const uint32_t data = isRamPointer(inner) ? m.read32(inner + handle::kInnerData) : 0;
         if (isRamPointer(data) && isRamPointer(data + 0xf00u)) {
             out.attacking = (m.read32(data + playerdata::kState) & playerdata::kStateAttacking) != 0;
-            out.weaponRight = holderResource(m, g, ctx, data, playerdata::kRightHolder);
-            out.weaponLeft = holderResource(m, g, ctx, data, playerdata::kLeftHolder);
+            out.weaponRight = holderResource(m, g, ctx, data, holders.right);
+            out.weaponLeft = holderResource(m, g, ctx, data, holders.left);
         }
     }
     return PoseStatus::Ok;

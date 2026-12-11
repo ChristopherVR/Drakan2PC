@@ -34,10 +34,13 @@ inline constexpr uint32_t kMaxChannels = 32;   // seen 7 (Arokh) .. 19 (Rynn wit
 namespace playerdata {
 inline constexpr uint32_t kState = 0x94;
 inline constexpr uint32_t kStateAttacking = 0x80;
-inline constexpr uint32_t kRightHolder = 0xeb4;    // melee hand
-inline constexpr uint32_t kLeftHolder = 0xe90;     // bow / left hand
 inline constexpr uint32_t kHolderWeaponRef = 0x1c; // u16 registry ref of the held item (0 or 0xff.. = none)
 } // namespace playerdata
+
+struct WeaponHolderLayout {
+    uint32_t right = 0xeb4;
+    uint32_t left = 0xe90;
+};
 
 struct ChannelPose {
     uint32_t clip = 0; // clip resource id (0x2xxxx); changes snap
@@ -88,7 +91,7 @@ void eulerFromRotation(PlayerPose& p);
 
 // Reads the controlled actor (ctx+0x4b0). EE thread, plain reads, no guest calls. `nowSec` must be monotonic.
 PoseStatus readPlayerPose(const IGuestMemory& m, const Globals& g, PoseReadState& st, double nowSec, uint32_t tick,
-                          PlayerPose& out);
+                          PlayerPose& out, const WeaponHolderLayout& holders = {});
 
 // Inventory turns the live actor for its preview. Retain its gameplay transform for replication, while still
 // publishing current clips and equipped items. False means no gameplay transform has been observed yet.

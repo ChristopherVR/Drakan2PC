@@ -96,8 +96,8 @@ Image makeRynn(uint32_t lowerClip, float lowerTime, uint32_t upperClip, float up
     im.w32(rynn + 0xfc, kInst + 0x100);
     im.w32(kInst + 0x100 + 0x10, kInst);
     im.w32(kInst + playerdata::kState, attacking ? playerdata::kStateAttacking : 2);
-    im.w16(kInst + playerdata::kRightHolder + 0x1c, 3);
-    im.w16(kInst + playerdata::kLeftHolder + 0x1c, 0xff01); // "none" marker seen in the game
+    im.w16(kInst + WeaponHolderLayout{}.right + playerdata::kHolderWeaponRef, 3);
+    im.w16(kInst + WeaponHolderLayout{}.left + playerdata::kHolderWeaponRef, 0xff01); // native "none" marker
     return im;
 }
 
@@ -142,6 +142,16 @@ void testRead() {
     PoseReadState st2;
     CHECK(readPlayerPose(memS, Globals{}, st2, 1.0, 1, p) == PoseStatus::Ok);
     CHECK(p.lowerMask == ~0u && !p.attacking);
+
+    // USA moved both holders four bytes earlier. Put a different live item in the left holder.
+    Image usa = im;
+    addRecord(usa, 3, 0x314cd, 10, 0x1000e);
+    addHandle(usa, 3, 10, 3, 0, 0, 0, 0);
+    usa.w16(kInst + 0xeb0 + playerdata::kHolderWeaponRef, 3);
+    usa.w16(kInst + 0xe8c + playerdata::kHolderWeaponRef, 4);
+    usa.w16(kInst + 0xeb4 + playerdata::kHolderWeaponRef, 0);
+    CHECK(readPlayerPose(usa.mem(), Globals{}, st2, 2.0, 2, p, {0xeb0, 0xe8c}) == PoseStatus::Ok);
+    CHECK(p.weaponRight == 0x33cbc && p.weaponLeft == 0x314cd);
 }
 
 void testReadFailures() {

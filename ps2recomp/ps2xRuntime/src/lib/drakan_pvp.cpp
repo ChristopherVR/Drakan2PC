@@ -37,7 +37,9 @@ constexpr uint32_t kContextPtr = drakan_layout::kEngineContextPtr, kBladeHit = 0
                    kStatsBlock = drakan_layout::kPlayerStats, kHpKey = drakan_layout::kHpKey;
 constexpr uint32_t kDeathClip = 0x20577u; // Rynn's death clip (lower channel when the engine kills her)
 constexpr float kDeathClipHold = 4.0f;    // seconds of the clip shown; the last pose is held after that
-constexpr uint32_t kRightHolder = 0xeb4u, kLeftHolder = 0xe90u, kHolderRef = 0x1cu;
+constexpr uint32_t kRightHolder = drakan_region::build().camera.playerRightHolder;
+constexpr uint32_t kLeftHolder = drakan_region::build().camera.playerLeftHolder;
+constexpr uint32_t kHolderRef = 0x1cu;
 constexpr uint32_t kBladeHitCount = 0x1a0u;
 constexpr float kCrumbSpacing = 500.0f; // units of travel between two remembered walkable positions
 constexpr size_t kMaxCrumbs = 24;

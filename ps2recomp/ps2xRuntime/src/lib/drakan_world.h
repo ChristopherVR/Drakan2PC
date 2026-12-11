@@ -6,8 +6,13 @@
 #pragma once
 #include <cstdint>
 
+namespace world {
+struct WeaponHolderLayout;
+}
+
 namespace drakan_world {
 
+world::WeaponHolderLayout weaponHolders();
 void configure(); // env DRAKAN_WORLD=1; resolves the region's addresses
 bool enabled();
 // EE thread, once per frame (after the pad update). Cheap early out unless enabled and the overlay is open.

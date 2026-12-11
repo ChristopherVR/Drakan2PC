@@ -12,6 +12,7 @@
 #include "drakan_modes.h"
 #include "drakan_pvp.h"
 #include "drakan_region.h"
+#include "drakan_world.h"
 #include "net/MatchClient.h"
 #include "net/MatchServer.h"
 #include "net/ServerBrowser.h"
@@ -2357,7 +2358,8 @@ void beforePadMgr(const uint8_t* rdram) {
     world::PlayerPose pose;
     world::PoseStatus status = world::PoseStatus::NoContext;
     if (!transition)
-        status = world::readPlayerPose(RdramMemory(rdram), g_globals, g_poseState, t, ++g_tick, pose);
+        status = world::readPlayerPose(RdramMemory(rdram), g_globals, g_poseState, t, ++g_tick, pose,
+                                       drakan_world::weaponHolders());
     if (transition || myLevel == 0)
         g_inventoryPose = {};
     if (status == world::PoseStatus::Ok) {
