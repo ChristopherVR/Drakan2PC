@@ -33,16 +33,18 @@ def log(msg: str) -> None:
     print(f"[arena-ranged] {msg}", flush=True)
 
 
-def recipe(role: str, fire_s: int, start_ms: int, adopt: bool = False, a_delay_ms: int = 0) -> str:
+def recipe(
+    role: str, fire_s: int, start_ms: int, adopt: bool = False, a_delay_ms: int = 0, cast_hold: int = 150
+) -> str:
     """Times are ms after `sync play`. A draws and releases the bow (attack held 1.3 s) every 3 s, B taps attack (a
     cast) every 3 s; both hold F4 (scoreboard) near the end."""
     a = role == "a"
     lines = ["clock milliseconds", "0 sync play 60", f"2000 shot {role}_spawn", f"9000 shot {role}_arena"]
-    if (
-        a and not adopt
-    ):  # the bow lies at A's feet: walk into it (the engine picks it up by touch), equipping follows by itself
-        for t0, hold in ((12000, 500), (15000, 400)):  # short: past the bow is a lake
-            lines += [f"{t0} key down W", f"{t0 + hold} key up W"]
+    if a and not adopt:
+        # The bow is within a few steps of either spawn. Use it before walking farther toward the lake.
+        lines += ["12000 key down E", "12350 key up E"]
+        for t0 in (15000, 18000):
+            lines += [f"{t0} key down W", f"{t0 + 130} key up W", f"{t0 + 450} key down E", f"{t0 + 800} key up E"]
         lines += ["22000 shot a_bow_picked"]
     lines += [f"{start_ms - 4000} shot {role}_armed"]
     t = start_ms + (a_delay_ms if a else 0)
@@ -51,7 +53,7 @@ def recipe(role: str, fire_s: int, start_ms: int, adopt: bool = False, a_delay_m
         if a:
             lines += [f"{t} button down 1", f"{t + 1300} button up 1"]
         else:
-            lines += [f"{t} button down 1", f"{t + 150} button up 1"]
+            lines += [f"{t} button down 1", f"{t + cast_hold} button up 1"]
         if n % 2 == 1:
             lines.append(f"{t + (1700 if a else 900)} shot {role}_fire_{n:02d}")
         t += 3000
@@ -89,10 +91,13 @@ def main() -> int:
     ap.add_argument("--start", type=int, default=36000, help="ms after play when shooting starts")
     ap.add_argument("--timeout", type=int, default=200)
     ap.add_argument("--spell", type=int, default=0, help="spell index B selects")
+    ap.add_argument("--cast-hold", type=int, default=150, help="milliseconds B holds the attack button per cast")
     ap.add_argument("--exe", type=Path, default=ROOT / "build" / "final-game" / "bin" / "drakan.exe")
     ap.add_argument("--src", type=Path, default=ROOT / "dist" / "DrakanPC")
     ap.add_argument("--env", action="append", default=[], metavar="K=V", help="extra environment for both")
     a = ap.parse_args()
+    if not 0 < a.cast_hold < 900:
+        ap.error("--cast-hold must be between 1 and 899 ms to release before the cast screenshot")
 
     m = find_map(a.map or ("ranged-adopt" if a.adopt else "ranged-test"), a.maps_file)
     out = ROOT / "build" / "harness" / a.name
@@ -104,7 +109,7 @@ def main() -> int:
     for k in "ab":
         shutil.rmtree(exes[k].parent / "dev" / "world", ignore_errors=True)
         (out / k / "recipe.txt").write_text(
-            recipe(k, a.fire, a.start, a.adopt, a.a_delay * 1000), encoding="utf-8", newline="\n"
+            recipe(k, a.fire, a.start, a.adopt, a.a_delay * 1000, a.cast_hold), encoding="utf-8", newline="\n"
         )
     common = {
         "DRAKAN_START_LEVEL": m["level"],

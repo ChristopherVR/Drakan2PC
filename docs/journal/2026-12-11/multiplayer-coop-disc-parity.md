@@ -49,5 +49,9 @@ Alpha and `0x58543` for Bravo on both discs. Both clients quit cleanly in each W
 
 On native Linux USA, **New Game → Co-op → Host Game → Begin Game** opened the campaign lobby and connected the
 local player to a Surdana session. The run used the Modern title and no matchmaking environment switches.
-In `usa-native-coop-join-match`, a guest connected to a local dedicated server through **Join Game** and reached
-the campaign intro when the match started. The first playable level and paired PAL menu replays still need verification.
+In `usa-native-coop-join-live`, a guest connected to a local dedicated server through **Join Game**, reached Surdana
+through the original intro and quit cleanly. The replay sent controller buttons to advance the intro.
+
+In `{pal,usa}-win-native-campaign-coop`, two Windows clients hosted or joined through **New Game → Co-op** and reached
+Surdana. Each guest matched all 137 of the host's creatures, and both runs passed the 17 menu and gameplay checks.
+The PAL clients reached their scripted exits. The USA clients reached the run deadline after streaming creatures.

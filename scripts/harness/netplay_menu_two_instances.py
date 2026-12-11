@@ -583,6 +583,9 @@ def main() -> int:
                 p.kill()
         ta, tb = text_of(run / "a"), text_of(run / "b")
         checks = {
+            "both instances exited cleanly": (
+                pa.returncode == 0 and pb.returncode == 0 and "[in] script quit" in ta and "[in] script quit" in tb
+            ),
             "A hosts through the menu": "multiplayer action HostMatch" in ta,
             "A listens": bool(re.search(r"\[netplay [\d.]+\] host: listening on UDP", ta)),
             "B joins from the LAN list": "multiplayer action JoinMatch" in tb,
