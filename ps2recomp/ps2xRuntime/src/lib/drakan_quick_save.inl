@@ -4,6 +4,7 @@ struct QuickSaveGlue {
     int phase = 0;
     int64_t since = 0, tapAt = 0;
     int sinceFrame = 0;
+    uint32_t slotScreen = 0;
     bool mapped = false;
     bool fromTitle = false;
     bool restored = false;
@@ -125,9 +126,14 @@ void quickSaveTick(uint8_t* ram, R5900Context* c, PS2Runtime* rt, RecompGuest& g
         finish("native error dialog; operation stopped");
         return;
     }
-    if (g_quickSave.phase >= 3 && id < 0 && (gameplay || g_quickSave.restored)) {
+    // A successful restore has finished reading the slot even if the loading screen is still visible.
+    if (g_quickSave.phase >= 3 && (g_quickSave.restored || (id < 0 && gameplay))) {
         finish(g_quickSave.restored ? "restored quicksave" : "returned to gameplay");
         return;
+    }
+    if (g_quickSave.phase == 2 && id == wanted && active != g_quickSave.slotScreen) {
+        g_quickSave.slotScreen = active;
+        g_quickSave.noteProgress();
     }
     // Slow rendering or disc I/O can consume the wall-clock budget in a few guest samples.
     const bool stalled = now - g_quickSave.since > 12000 && m.frameNo() - g_quickSave.sinceFrame >= 12;

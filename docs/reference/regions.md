@@ -203,7 +203,8 @@ controlled dragon class while mounted. An active camera alone does not prove con
 
 The basic and advanced SDK input paths use the same host initialization for Win32, GLFW and the browser event
 backend. Both use the same boot-time `skip_memcard_warning` option and Cross pulse, which stops when the game
-requests the logo movie. The USA Linux and browser builds still need end-to-end validation.
+requests the logo movie. Both discs passed the native Linux quicksave and quickload replay. The paired Linux input
+and browser gameplay and persistence checks are still open.
 
 The basic input backend honors `DRAKAN_INPUT_INI`, polls once per native PadMgr update, releases the cursor
 in interactive menus, and preserves profile camera addresses across settings reloads. PC Settings displays
@@ -281,7 +282,7 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Host-triggered stock level transitions | yes | both Windows builds completed the same three on-foot exits and arrived mounted in Northern Tundra from Ravenshold |
 | Native texture cache budget | yes | both Windows builds raised the native cache to 8 MiB and reported it at level load |
 | Shadow distance, model and animation cache budgets, AI run cap | yes | live Surdana shadow and AI limits agree; resource budget hooks verified on both Windows builds |
-| Native Linux / AppImage builds | yes | both AppImages reached the title and rejected the opposite ISO; the paired native save and input replay is still open |
+| Native Linux / AppImage builds | yes | both AppImages reached the title and rejected the opposite ISO; both native play folders passed title quickload, in-game quicksave, and quickload back to Surdana |
 | Browser builds | yes | both disc builds reached Surdana locally and used separate IndexedDB stores. The USA browser replay hit a guest crash, and the public builder still requires PAL |
 | Android preview | yes | both ARM64 packages installed side by side, started New Game, reached Surdana, and passed pause and movement by touch on the host Vulkan GPU |
 | Wrong-disc guard | yes | both the builder and the deployed executable rejected the opposite ISO in each direction |
@@ -396,7 +397,7 @@ and player guides before marking USA support validated.
 The remaining Windows work includes Advanced Input, the Modern inventory and full-screen map, the scene-model and motion
 readers, arrival dismounts, multiplayer and campaign-specific hooks. The shared lifecycle now provides
 the load and restore events those modules can use. Test multiplayer against matching native cards on each disc.
-Remaining platform checks include paired Linux save and input replays, browser gameplay and persistence, and
+Remaining platform checks include paired Linux input replays, browser gameplay and persistence, and
 Android saves and the other Android preview features beyond the touch gameplay replay.
 
 Commit only public profile metadata, original port code and test sources. Keep ISO/ELF data, generated game code,
@@ -434,7 +435,7 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Mod voice clip subtitles and subtitle test injection | speech buffer and lifecycle hooks | paired live pack cues verified; reset behavior covered by the subtitle contract tests |
 | Level-load/save lifecycle and texture cache | native lifecycle entry points, texture manager and cache callback | migrated; campaign integration still needs audits |
 | Host-triggered level changes | exit and arrival hooks, actor and trigger records, transition return sites | stock on-foot and mounted routes verified on Windows. An arrival in a level without a dragon still needs a paired check |
-| Browser/Linux USA build and play validation (boot filename already profile-driven) | — | still to validate |
+| Browser/Linux USA build and play validation (boot filename already profile-driven) | — | paired Linux saves verified; Linux input and browser gameplay and persistence still open |
 
 Widescreen uses the profile's verified camera chain and screen ID offset. The render, terrain-cell and viewport
 hooks are paired, including the original return offsets in the world-end, first-frustum and inventory crop callers.

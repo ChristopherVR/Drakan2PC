@@ -13,8 +13,14 @@ the opposite disc before executing guest code.
 The USA Linux save replay found a timing problem that applies to both profiles. A native Surdana restore succeeded
 after the quickload timeout had already expired. A separate quicksave attempt used only two guest input samples
 in that time. Quick operations now measure stalled input samples as well as elapsed time and allow native
-serialization and loading to finish. In the follow-up replay, the USA title quickload completed after more than
-20 seconds and reported the restored save. The game reached Surdana and exited through the recipe.
+serialization and loading to finish. Opening the slot screen refreshes the scanning deadline, and a successful
+native restore completes the quickload even while the loading screen is visible.
+
+The paired native Linux runs (`pal-linux-slot-screen-progress` and `usa-linux-slot-screen-progress`) restored each
+disc's isolated Surdana quicksave from the title, replaced it in gameplay, and loaded the new save. The lifecycle
+reported successful native writes and two successful restores on both discs under their own card prefixes. Both
+runs captured the restored world and exited cleanly through the recipe. Linux movement and rebinds still need
+paired checks.
 
 ## Browser build and storage
 
