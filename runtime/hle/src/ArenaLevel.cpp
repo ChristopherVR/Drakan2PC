@@ -1,5 +1,7 @@
 #include "hle/ArenaLevel.h"
 #include <algorithm>
+#include <bit>
+#include <cmath>
 #include <cstring>
 #include <map>
 #include <set>
@@ -110,7 +112,8 @@ struct Object {
     bool keep = false;
 };
 Bytes filterObjects(const Bytes& bytes, const std::map<u16, std::map<u16, u32>>& classes, const std::set<u16>& npcBanks,
-                    size_t& removed, bool keepPlayerDragon, std::span<const uint32_t> preloadItems) {
+                    size_t& removed, bool keepPlayerDragon, std::span<const uint32_t> preloadItems,
+                    std::span<const std::array<float, 3>> placedPickups) {
     Reader r{bytes};
     const u16 count = r.word();
     std::vector<Object> objects;
@@ -126,9 +129,20 @@ Bytes filterObjects(const Bytes& bytes, const std::map<u16, std::map<u16, u32>>&
             throw std::runtime_error("unresolved placed actor class");
         const uint32_t resource = (uint32_t(object.db) << 16) | object.cls;
         const bool preload = std::find(preloadItems.begin(), preloadItems.end(), resource) != preloadItems.end();
+        // Native weapons (including bows) and loose usable items can be adopted at a configured pickup position.
+        bool adopt = false;
+        if (!placedPickups.empty() && (runtimeClass == 0x1000a || runtimeClass == 0x1000e || runtimeClass == 0x1004f ||
+                                       runtimeClass == 0x10059)) {
+            const float x = std::bit_cast<float>(u32at(bytes, r.p + 8));
+            const float y = std::bit_cast<float>(u32at(bytes, r.p + 12));
+            const float z = std::bit_cast<float>(u32at(bytes, r.p + 16));
+            adopt = std::any_of(placedPickups.begin(), placedPickups.end(), [&](const auto& pickup) {
+                return std::hypot(x - pickup[0], z - pickup[2]) < 600.0f && std::abs(y - pickup[1]) < 600.0f;
+            });
+        }
         object.keep =
-            (arenaEnvironmentClass(runtimeClass) || (keepPlayerDragon && runtimeClass == 0x1001c) || preload) &&
-            !npcBanks.contains(object.db);
+            !npcBanks.contains(object.db) &&
+            (arenaEnvironmentClass(runtimeClass) || (keepPlayerDragon && runtimeClass == 0x1001c) || preload || adopt);
         player |= runtimeClass == 0x10009;
         camera |= runtimeClass == 0x1001b;
         if (object.keep)
@@ -213,7 +227,7 @@ bool arenaEnvironmentClass(uint32_t cls) {
 }
 
 bool filterArenaLevel(const IsoFs& fs, IsoFs::Node& level, std::string& error, bool keepPlayerDragon,
-                      std::span<const uint32_t> preloadItems) {
+                      std::span<const uint32_t> preloadItems, std::span<const std::array<float, 3>> placedPickups) {
     try {
         const Bytes original = fs.readAll(level);
         auto records = entries(original);
@@ -250,7 +264,8 @@ bool filterArenaLevel(const IsoFs& fs, IsoFs::Node& level, std::string& error, b
         size_t removed = 0, streams = 0;
         for (Entry& e : records)
             if (e.type == 0x20) {
-                e.bytes = filterObjects(e.bytes, classes, npcBanks, removed, keepPlayerDragon, preloadItems);
+                e.bytes =
+                    filterObjects(e.bytes, classes, npcBanks, removed, keepPlayerDragon, preloadItems, placedPickups);
                 ++streams;
             }
         if (!streams)

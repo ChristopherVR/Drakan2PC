@@ -918,39 +918,44 @@ void captureStart(const uint8_t* rdram, uint32_t player) {
 
 void armLoadout(const uint8_t* rdram, uint32_t player);
 
+const std::vector<std::array<float, 3>>& adoptedLoadoutPositions() {
+    static const auto positions = [] {
+        std::vector<std::array<float, 3>> points;
+        for (const char* p = std::getenv("DRAKAN_ARENA_LOADOUT_ADOPT"); p && *p;) {
+            std::array<float, 3> point;
+            if (std::sscanf(p, "%f,%f,%f", &point[0], &point[1], &point[2]) == 3)
+                points.push_back(point);
+            const char* separator = std::strchr(p, ';');
+            p = separator ? separator + 1 : nullptr;
+        }
+        return points;
+    }();
+    return positions;
+}
+
 void bindAdoptLoadout() {
     g_adoptLoadout.clear();
-    const char* e = std::getenv("DRAKAN_ARENA_LOADOUT_ADOPT");
-    if (!e || !*e)
-        return;
-    for (const char* p = e; *p;) {
-        float at[3];
-        if (std::sscanf(p, "%f,%f,%f", &at[0], &at[1], &at[2]) == 3) {
-            const world::EntitySnapshot* best = nullptr;
-            float bestD = kAdoptRadius * kAdoptRadius;
-            for (const auto& en : g_snap.entities) {
-                if (!isItemEntity(en) || std::fabs(en.position.y - at[1]) > 600.0f)
-                    continue;
-                const float d = dist2xz(en.position, at);
-                if (d < bestD) {
-                    bestD = d;
-                    best = &en;
-                }
-            }
-            if (best) {
-                g_adoptLoadout.push_back(best->handle);
-                arenaLog("loadout adopt: the level's item %x (class %x) at %.0f %.0f %.0f is every player's loadout",
-                         best->handle, best->classId, static_cast<double>(best->position.x),
-                         static_cast<double>(best->position.y), static_cast<double>(best->position.z));
-            } else {
-                arenaLog("loadout adopt: no loose item near %.0f %.0f %.0f", static_cast<double>(at[0]),
-                         static_cast<double>(at[1]), static_cast<double>(at[2]));
+    for (const auto& at : adoptedLoadoutPositions()) {
+        const world::EntitySnapshot* best = nullptr;
+        float bestD = kAdoptRadius;
+        for (const auto& en : g_snap.entities) {
+            if (!isItemEntity(en) || std::fabs(en.position.y - at[1]) >= kAdoptRadius)
+                continue;
+            const float d = dist2xz(en.position, at.data());
+            if (d < bestD) {
+                bestD = d;
+                best = &en;
             }
         }
-        while (*p && *p != ';')
-            ++p;
-        if (*p == ';')
-            ++p;
+        if (best) {
+            g_adoptLoadout.push_back(best->handle);
+            arenaLog("loadout adopt: the level's item %x (class %x) at %.0f %.0f %.0f is every player's loadout",
+                     best->handle, best->classId, static_cast<double>(best->position.x),
+                     static_cast<double>(best->position.y), static_cast<double>(best->position.z));
+        } else {
+            arenaLog("loadout adopt: no loose item near %.0f %.0f %.0f", static_cast<double>(at[0]),
+                     static_cast<double>(at[1]), static_cast<double>(at[2]));
+        }
     }
 }
 
@@ -2492,16 +2497,6 @@ std::vector<MapEntry> maps() {
         m.source = a.source;
         m.game = a.game;
         m.ootfRules = a.ootfRules;
-        if (a.ootfRules != drakan::net::OotfArenaRules::None) {
-            m.preloadItems = a.loadout;
-            for (const auto& pickup : a.pickups) {
-                if (pickup.visual)
-                    m.preloadItems.push_back(pickup.visual);
-                for (const auto& reward : pickup.rewards)
-                    if (reward.kind == drakan::net::ArenaReward::Kind::Item)
-                        m.preloadItems.push_back(reward.value);
-            }
-        }
         m.deathmatch = a.deathmatch;
         m.teamDeathmatch = a.teamDeathmatch;
         m.maxPlayers = a.maxPlayers;
@@ -2588,6 +2583,31 @@ void setSession(bool active, const ArenaDef* def) {
 
 bool active() {
     return g_active.load();
+}
+
+std::optional<LevelFilter> activeLevelFilter() {
+    std::lock_guard<std::mutex> lock(g_sessM);
+    if (!g_active.load() || !g_hasDef)
+        return std::nullopt;
+    using Rules = drakan::net::OotfArenaRules;
+    LevelFilter filter;
+    filter.level = g_def.level;
+    filter.placedPickups = adoptedLoadoutPositions();
+    filter.keepPlayerDragon = g_def.ootfRules == Rules::Air || g_def.ootfRules == Rules::MasterOfTheDragon;
+    if (g_def.ootfRules != Rules::None)
+        filter.preloadItems = g_def.loadout;
+    for (const auto& pickup : g_def.pickups) {
+        if (!pickup.resId && pickup.rewards.empty())
+            filter.placedPickups.push_back({pickup.pos[0], pickup.pos[1], pickup.pos[2]});
+        if (g_def.ootfRules == Rules::None)
+            continue;
+        if (pickup.visual)
+            filter.preloadItems.push_back(pickup.visual);
+        for (const auto& reward : pickup.rewards)
+            if (reward.kind == drakan::net::ArenaReward::Kind::Item)
+                filter.preloadItems.push_back(reward.value);
+    }
+    return filter;
 }
 
 bool hasSpawns() {

@@ -832,7 +832,8 @@ or, when it is 0, toward the middle of the arena (bounds centre): the player's r
 The map's pickup list is the same on every machine, a pickup is its index. Two kinds, both turned into `drakan_arena::Pick`s once
 the level is up: **adopted** (no `res=`: the level's own loose item nearest to the position, within 600 units, becomes the
 pickup; its position is its home) and **spawned** (`res=0x...`: the resource is created through the engine's factory `0x181ad8`
-posted to a guest dispatcher thread, like the ghost's weapons, and found again in the registry at the spot). Per pickup the
+posted to a guest dispatcher thread, like the ghost's weapons, and found again in the registry at the spot). Before the level
+initializes, the selected arena's filter keeps placed weapons and usable items near its adopted pickup positions. Per pickup the
 client watches its actor: gone from its home (the engine moved it into an inventory) without the server having said so is a
 **claim** (`PickupClaim{index}`, reliable); the server (`MatchServer::onPickupClaim`) refuses a claim when not Playing, the
 player is dead or farther than `pickupClaimRange` (4000) from it, or it is already taken; otherwise it marks the pickup taken

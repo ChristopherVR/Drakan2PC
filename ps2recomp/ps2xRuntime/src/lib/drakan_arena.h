@@ -13,6 +13,7 @@
 // setSession). The map list (maps()) is what the multiplayer menu shows. Compiled only with the GS renderer.
 #pragma once
 #include "net/ArenaMaps.h"
+#include <array>
 
 #include <cstdint>
 #include <optional>
@@ -39,7 +40,6 @@ struct MapEntry {
     std::string source; // "built-in", a file, "mod <id>"
     std::string game;   // "Drakan 1" / "Drakan 2" (menu tag), empty = untagged
     drakan::net::OotfArenaRules ootfRules = drakan::net::OotfArenaRules::None;
-    std::vector<uint32_t> preloadItems;
     bool deathmatch = true, teamDeathmatch = true;
     int maxPlayers = 8;
     int spawns = 0, pickups = 0;
@@ -78,6 +78,14 @@ std::string charPreviewDir();
 // is copied. Cleared when the session leaves the Loading / Playing / Results phases or turns into a co-op match.
 void setSession(bool active, const drakan::net::ArenaDef* def);
 bool active();
+
+struct LevelFilter {
+    std::string level;
+    bool keepPlayerDragon = false;
+    std::vector<uint32_t> preloadItems;
+    std::vector<std::array<float, 3>> placedPickups;
+};
+std::optional<LevelFilter> activeLevelFilter();
 bool hasSpawns(); // the map has spawn points the server chooses from
 // The lowest spawn point's height: a floor stand-in for host-driven falls (a dying dragon). False when the map has
 // none. There is no terrain height query in the host; ground spawns sit on the walkable floor, so this is a lower bound

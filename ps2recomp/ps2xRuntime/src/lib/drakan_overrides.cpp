@@ -2828,12 +2828,15 @@ void configureGameChoice(HleHost& host, std::vector<drakan_game::Campaign> campa
         if (!drakan_arena::active() || std::getenv("DRAKAN_ARENA_NOFILTER") || node.key.size() < 4 ||
             node.key.compare(node.key.size() - 4, 4, ".LVL"))
             return true;
+        const auto matches = [&](const std::string& level) {
+            return node.key.ends_with("\\" + hle::mangleComponent(level) + ".LVL");
+        };
+        if (const auto filter = drakan_arena::activeLevelFilter())
+            return !matches(filter->level) || hle::filterArenaLevel(fs, node, error, filter->keepPlayerDragon,
+                                                                    filter->preloadItems, filter->placedPickups);
         for (const auto& map : drakan_arena::maps())
-            if (node.key.ends_with("\\" + hle::mangleComponent(map.level) + ".LVL")) {
-                using Rules = drakan::net::OotfArenaRules;
-                const bool dragon = map.ootfRules == Rules::Air || map.ootfRules == Rules::MasterOfTheDragon;
-                return hle::filterArenaLevel(fs, node, error, dragon, map.preloadItems);
-            }
+            if (matches(map.level))
+                return hle::filterArenaLevel(fs, node, error);
         return true; // unrelated UI / movie / campaign helper levels are not the arena's terrain source
     });
 #endif

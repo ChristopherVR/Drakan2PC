@@ -1,6 +1,7 @@
 // Synthetic pre-init arena filtering and optional smoke test against the player's own ISO. No game content embedded.
 #include "hle/ArenaLevel.h"
 #include "hle/FileService.h"
+#include <bit>
 #include <cassert>
 #include <cstring>
 #include <iostream>
@@ -73,9 +74,12 @@ Bytes cls(u32 rfl, bool model = false) {
     set32(b, body + (model ? 80 : 16), rfl);
     return b;
 }
-void body(Bytes& b, std::initializer_list<u32> links = {}) {
-    for (unsigned i = 0; i < 6; ++i)
-        dword(b, i == 5 ? 1 : 0); // lighting / reserved / position / flags
+void body(Bytes& b, std::initializer_list<u32> links = {}, std::array<float, 3> position = {}) {
+    dword(b, 0); // lighting
+    dword(b, 0); // reserved
+    for (float value : position)
+        dword(b, std::bit_cast<u32>(value));
+    dword(b, 1); // flags
     word(b, 1);
     word(b, static_cast<u16>(links.size()));
     for (u32 link : links)
@@ -105,7 +109,8 @@ int main(int argc, char** argv) {
                                                                   {0x102, 14, cls(0x1003d)},
                                                                   {0x102, 15, cls(0x10033)},
                                                                   {0x102, 16, cls(0x1003e)},
-                                                                  {0x102, 18, cls(0x1001c)}}));
+                                                                  {0x102, 18, cls(0x1001c)},
+                                                                  {0x102, 19, cls(0x1004f)}}));
     fs.addMemoryFile("ENGLISH\\COMMON\\NPC\\NPCS.ODB",
                      srsc({{0x102, 13, cls(0x1009d, true)}, {0x102, 17, cls(0x10011, true)}}));
     Bytes header;
@@ -120,15 +125,22 @@ int main(int argc, char** argv) {
     word(header, 0);
     text(header, "..\\..\\Common\\NPC\\NPCs");
     Bytes objects;
-    word(objects, 9);
+    word(objects, 11);
     for (u16 i = 0; i < 9; ++i) {
         dword(objects, i + 1);
         word(objects, u16(i + 10));
         word(objects, (i == 3 || i == 7) ? 5 : 2);
     }
+    for (u32 id : {10u, 11u}) {
+        dword(objects, id);
+        word(objects, 19); // placed bow
+        word(objects, 2);
+    }
     body(objects, {2, 4});
     for (unsigned i = 1; i < 9; ++i)
         body(objects);
+    body(objects, {}, {1000.0f, 1200.0f, 1500.0f});
+    body(objects, {}, {3000.0f, 1200.0f, 1500.0f});
     const Bytes terrain = {1, 2, 3, 4, 5};
     const Bytes original = srsc({{0, 0, header}, {0x20, 0, objects}, {0x30, 0, terrain}});
     const std::string path = "ENGLISH\\LEVELS\\TEST\\TEST.LVL";
@@ -150,6 +162,11 @@ int main(int argc, char** argv) {
     assert(filterArenaLevel(fs, dragonArena, error, true));
     const Bytes withDragon = entry(fs.readAll(dragonArena), 0x20);
     assert(get16(withDragon, 0) == 4 && get32(withDragon, 26) == 9);
+    auto pickupArena = untouched;
+    const std::array<std::array<float, 3>, 1> pickups{{{1010.0f, 1200.0f, 1500.0f}}};
+    assert(filterArenaLevel(fs, pickupArena, error, false, {}, pickups));
+    const Bytes withPickup = entry(fs.readAll(pickupArena), 0x20);
+    assert(get16(withPickup, 0) == 4 && get32(withPickup, 26) == 10);
     Memory memory;
     FileService files(fs, memory);
     bool arena = true;

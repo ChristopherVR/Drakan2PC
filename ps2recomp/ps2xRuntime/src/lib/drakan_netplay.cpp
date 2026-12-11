@@ -588,9 +588,9 @@ public:
                        client_.playerId(), client_.tickRateHz());
                 wasConnected_ = connected;
             }
+            pumpArenaWorld(now, connected);
             if (connected)
                 pumpMatchPhase();
-            pumpArenaWorld(now, connected);
             pumpHitClaims(connected);
             pumpCoop(connected);
             pumpCharacter(connected);
