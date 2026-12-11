@@ -276,8 +276,9 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Direct New Game level path | yes | both Windows builds started Ravenshold by its own name, then wrote and reloaded a native quicksave with a title confirmation and with automatic input |
 | Native texture cache budget | yes | both Windows builds raised the native cache to 8 MiB and reported it at level load |
 | Shadow distance, model and animation cache budgets, AI run cap | yes | live Surdana shadow and AI limits agree; resource budget hooks verified on both Windows builds |
-| Native Linux / AppImage builds | yes | experimental, with region-specific input enabled and launch testing still open |
+| Native Linux / AppImage builds | yes | native build loaded a Surdana quicksave; AppImage reached the title and rejected the PAL ISO |
 | Browser builds | yes | PAL ISO required |
+| Android preview | yes | private ARM64 build reached the title and accepted touch for New Game; public builder still requires PAL |
 | Wrong-disc guard | yes | both the builder and the deployed executable rejected the opposite ISO in each direction |
 
 ## Validation
@@ -312,9 +313,11 @@ and returns to the title with `quit_exits = 0`.
 same base projection scales at 100° FOV. The frustum and native inventory crop use the translated call sites.
 The Windows builder also retained the cached Visual Studio instance regardless of the CMake cache entry's type.
 
-Android SDK and NDK provisioning passed locally. A USA ARM64 build check reached CMake configuration, then stopped
-because the pinned wgpu-native Android SDK archive could not be fetched from GitHub. The emulator's ADB server was
-also unavailable. WSL denied access when enumerating distributions, so Linux and browser play checks remain open.
+2026-12-11 ([platform verification journal](../journal/2026-12-11/usa-platform-verification.md)): the local WSL
+builds used the verified discs and the normal Linux pipeline. The USA native replay restored a Surdana quicksave
+and the USA AppImage reached the title. A private USA browser build started New Game. The USA Android APK
+installed with its own application ID and accepted touch to start New Game, then the emulator's software
+Vulkan device was lost during loading.
 
 2026-12-10 ([input and build journal](../journal/2026-12-10/usa-parity-input-and-build.md)): the Windows USA build
 deployed to `dist/DrakanPC-usa`. It skipped the memory-card warning and logo, reached the title with an empty card
@@ -388,8 +391,8 @@ and player guides before marking USA support validated.
 The remaining Windows work includes Advanced Input, the Modern inventory and map, the scene-model and motion
 readers, host-triggered level changes, multiplayer and campaign-specific hooks. The shared lifecycle now provides
 the load and restore events those modules can use. Test multiplayer against matching native cards on each disc.
-Linux and browser verification require an accessible Linux host, and Android verification requires the pinned
-WebGPU SDK and an accessible Android test device or emulator.
+Remaining platform checks include paired Linux save and input replays, browser gameplay and persistence, and
+Android gameplay with touch controls on a working Vulkan device.
 
 Commit only public profile metadata, original port code and test sources. Keep ISO/ELF data, generated game code,
 saves and captures local.

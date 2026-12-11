@@ -3,8 +3,14 @@
 struct QuickSaveGlue {
     int phase = 0;
     int64_t since = 0, tapAt = 0;
+    int sinceFrame = 0;
     bool mapped = false;
     bool fromTitle = false;
+    bool restored = false;
+    void noteProgress() {
+        since = menuNowMs();
+        sinceFrame = module().frameNo();
+    }
 };
 QuickSaveGlue g_quickSave;
 
@@ -87,24 +93,46 @@ void quickSaveTick(uint8_t* ram, R5900Context* c, PS2Runtime* rt, RecompGuest& g
                 return;
             }
         }
+        static const auto observeNativeOperations = [] {
+            using drakan_lifecycle::Kind;
+            drakan_lifecycle::subscribe(Kind::AfterSaveRestore, [](const auto& event) {
+                if (g_quickOperation == 2 && g_quickSave.phase == 3) {
+                    g_quickSave.restored = event.ok;
+                    g_quickSave.noteProgress();
+                }
+            });
+            drakan_lifecycle::subscribe(Kind::AfterSaveWrite, [](const auto&) {
+                if (g_quickOperation == 1 && g_quickSave.phase == 3)
+                    g_quickSave.noteProgress();
+            });
+            return true;
+        }();
+        (void)observeNativeOperations;
         g_quickOperation = request;
         drakan_menu_screens::shared().quickOperation.store(request);
         g_quickSave.phase = 1;
         g_quickSave.fromTitle = title;
-        g_quickSave.since = g_quickSave.tapAt = now;
+        g_quickSave.noteProgress();
+        g_quickSave.tapAt = now;
         if (!title)
             m.injectPadTap(Pad::START, 1);
         menuLog("quick %s requested", request == 1 ? "save" : "load");
         return;
     }
     const int wanted = g_quickOperation == 1 ? 5 : 4;
-    if (now - g_quickSave.since > 12000) {
-        finish("timed out; native screen restored");
-        return;
-    }
     // Native error boxes remain visible and interactive. Do not report a failed write as a successful quicksave.
     if (menuIsBox(id)) {
         finish("native error dialog; operation stopped");
+        return;
+    }
+    if (g_quickSave.phase >= 3 && id < 0 && (gameplay || g_quickSave.restored)) {
+        finish(g_quickSave.restored ? "restored quicksave" : "returned to gameplay");
+        return;
+    }
+    // Slow rendering or disc I/O can consume the wall-clock budget in a few guest samples.
+    const bool stalled = now - g_quickSave.since > 12000 && m.frameNo() - g_quickSave.sinceFrame >= 12;
+    if (stalled && !(g_quickSave.phase == 3 && drakan_lifecycle::transitionActive())) {
+        finish("timed out; native screen restored");
         return;
     }
     m.setHostScreen(true); // neutral user input throughout; injected native taps still run
@@ -132,6 +160,7 @@ void quickSaveTick(uint8_t* ram, R5900Context* c, PS2Runtime* rt, RecompGuest& g
         }
         g_quickSave.mapped = true;
         g_quickSave.phase = 2;
+        g_quickSave.noteProgress();
         m.injectPadTap(Pad::CROSS, 1);
         return;
     }
@@ -169,6 +198,7 @@ void quickSaveTick(uint8_t* ram, R5900Context* c, PS2Runtime* rt, RecompGuest& g
             m.injectPadTap(Pad::CROSS, 1); // native empty-slot save
         }
         g_quickSave.phase = 3;
+        g_quickSave.noteProgress();
         menuLog("quick %s: native operation armed", g_quickOperation == 1 ? "save" : "load");
         return;
     }
@@ -177,12 +207,9 @@ void quickSaveTick(uint8_t* ram, R5900Context* c, PS2Runtime* rt, RecompGuest& g
         drakan_menus::endQuickPage(ram, c, rt, active);
         g_quickSave.mapped = false;
         g_quickSave.phase = 4;
+        g_quickSave.noteProgress();
         g_quickSave.tapAt = now;
         m.injectPadTap(Pad::START, 1);
-        return;
-    }
-    if (g_quickSave.phase >= 3 && gameplay && id < 0) {
-        finish("returned to gameplay");
         return;
     }
     if (g_quickSave.phase == 4 && id == kPauseScreenId && now - g_quickSave.tapAt > 750) {
