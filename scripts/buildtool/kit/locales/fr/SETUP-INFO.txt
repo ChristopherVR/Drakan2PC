@@ -2,6 +2,8 @@ DRAKAN PC – INSTALLATION
 
 Ce programme compile le jeu Windows à partir de votre propre image ISO : PAL (SCES-500.06) ou américaine (SCUS-971.28, expérimentale). Le jeu lit encore l’ISO pendant la partie. Gardez-la au même endroit.
 
+La version américaine est en anglais uniquement. Elle ne charge pas les sauvegardes PAL et le vent dans la végétation est désactivé. Choisissez PAL pour Order of the Flame. Certains effets des cristaux et événements manquent, ce qui peut bloquer la progression.
+
 Choisissez les dossiers de compilation et de jeu ainsi que l’ISO. En option, ajoutez NVIDIA DLSS, la version navigateur (WSL avec Ubuntu), des textures HD ou votre copie d’Order of the Flame. Vous pouvez créer les sous-titres d’Order of the Flame à partir de vos propres enregistrements.
 
 La première compilation installe les outils gratuits Visual Studio 2022 Build Tools de Microsoft (environ 3 Go). Windows peut demander votre accord. En continuant, vous acceptez leur licence : https://visualstudio.microsoft.com/license-terms/

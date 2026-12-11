@@ -31,7 +31,7 @@ It contains the verified conversions for specific historical saves. Rebuilds pre
 
 **F5** quicksaves during controllable gameplay. **F8** quickloads during gameplay or from the title. These actions can be rebound.
 
-- Quicksave uses the reserved `mc0/BESCES-50006Slot33` slot, outside the manual save slots (PAL only; the experimental USA build saves only through the game's own save slots, as `BASCUS-97128…`, and does not see PAL saves).
+- Both editions reserve slot 33 for quicksave, outside the manual slots. PAL uses `mc0/BESCES-50006Slot33` and USA uses `mc0/BASCUS-97128Slot33`. Each edition loads only its own saves.
 - A new quicksave replaces the previous quicksave without an overwrite prompt.
 - Quickload discards unsaved progress without a confirmation.
 - If no quicksave exists, quickload does not fall back to a manual save.

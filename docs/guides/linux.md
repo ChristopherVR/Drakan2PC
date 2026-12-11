@@ -9,8 +9,8 @@ The Linux builder produces an x86-64 play folder at `dist/DrakanPC-linux` for PA
 ## Before you start
 
 Use your own **PAL (SCES-500.06)** or **USA (SCUS-971.28)** release as a plain `.iso` file. The builder detects the
-edition and verifies the boot executable. USA support is experimental. Use PAL for the Order of the Flame campaign,
-browser builds and Android. See [Disc regions](../reference/regions.md).
+edition and verifies the boot executable. USA support is experimental. The guided Linux builder offers Order of the Flame
+only with PAL. See [USA limitations and tested features](install.md#usa-disc-support-experimental).
 
 ### Build specs (one time)
 

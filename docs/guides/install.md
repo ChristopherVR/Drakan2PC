@@ -6,7 +6,7 @@ If you already have the game, see [Update an existing installation](#update-an-e
 
 ## Before you start
 
-You need your own **PAL SCES-500.06** disc as a plain `.iso`. The **USA SCUS-971.28** release is also accepted, with fewer features: see [USA disc support](#usa-disc-support-experimental). Other regions and BIN/CUE images are not supported. The builder validates the disc and stops if it does not match. Keep the ISO in a stable location: the game continues to read it during play.
+Use your own plain `.iso` image. **PAL SCES-500.06 is recommended.** Before choosing **USA SCUS-971.28**, check the [experimental USA limitations](#usa-disc-support-experimental). Other regions and BIN/CUE images are not supported. The builder validates the disc and stops if it does not match. Keep the ISO in a stable location: the game continues to read it during play.
 
 There are two sets of requirements. **Building** the game is a one-time job that needs far more memory than playing it. **Playing** the finished game needs an ordinary gaming PC.
 
@@ -116,31 +116,41 @@ Before changing installations, back up your saves and settings as described in [
 
 ## USA disc support (experimental)
 
-The builder also accepts the **USA release, SCUS-971.28**. It builds a separate, experimental version; the PAL release
-remains the supported one. The full feature table is in [disc regions](../reference/regions.md).
+**Choose PAL if you have both discs**, especially for Order of the Flame. The USA ISO (SCUS-971.28)
+can build and play The Ancients' Gates. A complete USA playthrough has yet to be verified.
 
-- **Works (run on Windows, 30 October 2026):** building from the USA ISO; the memory-card screen, title screen and New
-  Game into the first level; keyboard menu navigation, Esc for the pause menu, WASD movement and mouse look (the mouse
-  directly changes the camera angles, with persistent pitch and live sensitivity); the default keys from `drakan_input.ini`.
-- **Harness verified:** F1 PC Settings and Options > PC Settings, with shared native-pause
-  integration and input isolation. Controls requiring unported features are disabled.
-- **Modern Tab and map:** both editions can equip items in Modern Tab and use the full-screen map. [Inventory tests](../journal/2026-12-11/modern-inventory-disc-parity.md)
-- **Multiplayer:** choose **New Game → Co-op** on the Modern title to open the campaign lobby. Same-disc Windows command-line sessions also support campaign co-op. Arena, PvP and the versus lobby require further testing.
-- **Gameplay keys:** open **Pause → Options → Gameplay Keys** to change gameplay bindings. Changes persist across restarts.
-- **Features still being ported:** modern bow aim, DLSS and scene enhancements.
-- **Linux and AppImage:** the guided builder accepts the USA ISO as an experimental target with its own play folder
-  and saves. See [Install on Linux](linux.md#before-you-start).
-- **Browser and Android preview:** both builders accept the USA ISO. The browser keeps separate settings and saves for
-  each disc. The Android preview keeps the two apps and their saves separate. [Browser](browser.md) and [Android](android.md)
-- **Verified on Windows, 10 December 2026:** the automatic memory-card and boot-logo skips, New Game into Surdana,
-  ground texture distance, widescreen and FOV in Surdana, native title Quit, saving and reloading from page 2,
-  F5 quicksave and F8 quickload, and the keyboard and mouse prompts. The native save browser defaults to four
-  pages of four slots.
-- **Verified on Windows, 11 December 2026:** native menu mouse navigation, native options autosave across restarts,
-  independent Voice and Effects controls, gameplay subtitle size, and English intro narration subtitles with the
-  native Show Subtitles toggle. Modern title, pause and manual Save / Load work in Surdana. The three world-rate
-  options passed, and the D3D11 renderer loaded HD texture replacements.
-- **Still to verify on USA:** gamepads, later campaign levels and movies, and level-change save prompts.
+### What USA does not support yet
+
+| Area | What this means for you |
+| --- | --- |
+| Game languages | The USA disc contains English only. Changing the installer language cannot add the PAL translations. |
+| PAL saves and packs | You cannot continue a PAL save on USA. Use the ISO you built with and use a USA build of any disc-specific pack. |
+| Foliage wind | The optional wind effect for grass and trees is disabled on USA. |
+| Order of the Flame | USA packs can start, but magic crystal effects, Alwarren barriers and flames, and Rift crystal and boss logic still require PAL. These gaps can block progress. The guided Linux builder skips the campaign on USA. |
+
+### What still needs testing
+
+- **The Ancients' Gates** has passed individual level transitions and save prompts. Later missions, movies and
+  the ending still need a continuous playthrough.
+- **Browser** passed saving and reloading in Surdana. An earlier USA crash is still under investigation.
+- **Android preview** passed touch movement, pause and save/reload in Surdana. Longer combat sessions and
+  Order of the Flame gameplay still need testing.
+
+### What has worked in testing
+
+- **Windows** tests covered New Game, WASD and mouse look, F1 PC Settings, native menu mouse controls,
+  Modern title and pause menus, Tab inventory, Journal, map, modern bow aim and controller quick bar.
+- **Saving** passed manual Save / Load, F5 quicksave, F8 quickload and the Kragmor to Surdana save prompt.
+- **Graphics** tests covered widescreen, FOV, 30 FPS, 60 FPS, uncapped gameplay and HD textures.
+  DLSS Super Resolution and DXR ran in Surdana on Windows.
+- **Multiplayer** tests covered same-disc campaign co-op and arena PvP on Windows.
+- **Native Linux and AppImage** passed startup checks. Native Linux also passed quicksave and quickload.
+
+See the [feature matrix](../reference/regions.md#feature-matrix) for test coverage by feature and the
+[Linux](linux.md), [browser](browser.md) and [Android](android.md) guides for platform details.
+
+### Switching discs
+
 - **Where it goes:** `Build-LocalGame.ps1` puts a USA build in `dist/DrakanPC-usa`, next to the PAL `dist/DrakanPC`.
   The installer and `Build-Drakan.cmd` build whichever disc you choose into `dist\DrakanPC`; choosing the other
   release later rebuilds from scratch.

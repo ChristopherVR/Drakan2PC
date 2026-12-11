@@ -1,18 +1,24 @@
 # Disc regions: PAL SCES-500.06 and USA SCUS-971.28
 
-The port was written against the PAL release. Since 2026-10-29 the builders also accept the USA release and build
-it as an **experimental** version: the game recompiled from the USA executable with the IOP/sound/disc HLE and
-keyboard / mouse / gamepad input, movie pacing/completion protection, stereo-option synchronization, and profile-driven
-PC settings/pause integration, direct mouse look and keyboard strafe/walk (checked with combat and flight harnesses).
-The [feature matrix](#feature-matrix) records the migration of PC features that depend on native addresses and
-object layouts. [What is left](#what-is-left) tracks the remaining work. This page is
-the source of truth for the player-facing summaries ([install guide](../guides/install.md#usa-disc-support-experimental),
-`README.md`, the installer text). Investigation notes: [initial USA work](../journal/2026-10-29/usa-region.md), [profile migration](../journal/2026-10-30/disc-profiles.md).
+**PAL is the reference release. USA is experimental.** Both discs build on Windows, native Linux,
+AppImage, browser and Android preview. See the [player guide](../guides/install.md#usa-disc-support-experimental)
+for disc selection and the [feature matrix](#feature-matrix) for the scope of testing.
 
-Native Linux and AppImage builds accept either ISO. USA builds use the shared host input setup for their profile's
-pad hooks and have separate work, play and AppImage data folders. USA Linux gameplay remains experimental.
-The browser and Android preview builders accept both discs. The Order of the Flame converter targets the selected
-disc. PAL campaign playback has been exercised and a full USA conversion and playthrough remain open.
+## Known USA limitations
+
+- The USA disc has English game content only. Saves and disc-specific packs must match the build.
+- Optional foliage wind is disabled. The USA profile sets `identity_addresses` to false, so
+  `drakan_foliage.cpp` skips installation even if the setting is enabled.
+- Order of the Flame packs can target USA. The guided Linux builder (`bootstrap_linux.py`) skips USA conversion.
+  Windows and native Linux tests reached Ruined Village and restored saves with matching packs.
+  A full playthrough may be blocked by PAL-only mechanics. The runtime skips magic crystal effects
+  (`drakan_crystals.cpp`), Alwarren barriers and flames (`drakan_overrides.cpp`, `drakan_alwarren_flames.cpp`),
+  and Rift crystal and boss behavior (`drakan_rift_crystal.cpp`, `drakan_rift_boss.cpp`).
+
+Full campaign completion and longer combat sessions on portable devices **still need testing**. A USA browser crash
+remains under investigation. See [What is left](#what-is-left) for individual test results.
+
+## Disc identification
 
 | | PAL | USA |
 | --- | --- | --- |
@@ -101,7 +107,7 @@ This is the reusable path for **migrated** features, not an assertion that all P
 `generate_runtime_profile.py` explicitly blocks the remaining unported capabilities on non-reference ELFs. To migrate
 one, replace its absolute accesses with verified translations, introduce typed class-specific offsets (never a global
 USA `-4` adjustment), audit its callers and renderer dependencies, then define its required addresses and enable it
-in each audited profile. Bow aiming and the Modern inventory and map still need guest layout audits.
+in each audited profile.
 Both input paths use the shared input module and direct camera hooks.
 
 ### Wrong disc or build
@@ -231,6 +237,8 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 
 | Feature | PAL | USA |
 | --- | --- | --- |
+| Optional foliage wind | yes | disabled |
+| Order of the Flame | yes | partial, see [known limitations](#known-usa-limitations) |
 | Build from the ISO, boot, memory-card screen, title, New Game, Level 1A | yes | ran |
 | Keyboard in menus (arrows), Esc pause, WASD movement | yes | ran |
 | Mouse look | direct (camera hooks) | direct yaw/pitch, persistence, idle stability and sensitivity reload measured by harness |
@@ -434,7 +442,6 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Frame rate | profile addresses, return sites, and player motion flags | all three world-rate settings exercised on Windows |
 | Scene camera and GS phases | camera capture, paired render scope and stable GS phase IDs | migrated and exercised on Windows |
 | DLSS scene models and object motion | resource managers, pose reader and per-object renderer call sites | both Windows builds replayed stable object motion and evaluated Super Resolution in Surdana. Other scenes and supported ray backends still need paired checks |
-
 | Inventory / Tab screen and full-screen map (`gameui/Addresses.h`) | profile-backed drawing, native state, and equipment and spell fields | paired Windows and native Linux replays covered equipment, The Palace map marker, mounted Tab and Map, and the return to gameplay. Windows covered spell selection and summon, staged skill points and movement between primary and optional Journal records. Both Windows and native Linux editions scrolled past the first page, reached the final optional quest and returned to the top |
 | Native parry observer | native attack start, update and damage hooks, player fields, HP setter return site | paired Windows runs entered the dagger parry window and correlated native incoming damage with actual HP loss |
 | Dual wield | equipment selection, attachments and mirrored weapon motion | [Windows and native Linux equipment, enemy hits and off-hand quickload, plus browser hits and off-hand persistence across a page reload](../journal/2026-12-11/dual-wield-disc-parity.md). Android combat still needs paired checks |

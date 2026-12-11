@@ -5,6 +5,10 @@ Drakan: The Ancients' Gates source and builders for Windows, Linux and Android (
 and build tools only: run `DrakanPC-Setup.exe`, pick your `.iso`, and the game is built on your PC (one to two hours
 the first time). No game files are included or downloaded.
 
+**PAL is recommended. USA is experimental.** The USA game is English-only, uses separate saves and lacks foliage
+wind. Use PAL for Order of the Flame. Missing magic crystal effects and encounter logic can block USA progress.
+A complete USA playthrough remains unverified.
+
 - `DrakanPC-Setup.exe`: guided installer (bundles PowerShell, Python and the prebuilt recompiler).
 - `DrakanPC-Builder.zip`: the same builder as a zip, for people who already have PowerShell 7, Python 3.11+ and Node.js 22.18+ (no Git needed). It asks where the game goes on its first run.
 - On Linux, extract `DrakanPC-Builder.zip` and run `bash scripts/buildtool/Build-Drakan.sh "/path/to/Drakan.iso"` from the extracted folder. Add `--appimage` to build a private x86-64 AppImage.

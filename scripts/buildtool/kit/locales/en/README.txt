@@ -10,12 +10,12 @@ the built game.
 WHAT YOU NEED
 -------------
 * Your own disc image as a plain .iso file for PAL (SCES-500.06) or USA
-  (SCUS-971.28). The experimental USA build supports PC Settings, mouse look,
-  widescreen, 30 FPS, 60 FPS and uncapped gameplay, Modern title, pause and
-  manual Save / Load, native menu mouse navigation, quicksave and quickload,
-  HD textures, and English narration subtitles on Windows. The Modern
-  inventory and map screens still require the PAL disc. Each release has
-  its own saves. The builder verifies the disc before starting.
+  (SCUS-971.28). Choose PAL if you have both. The experimental USA game
+  is English-only and cannot load PAL saves. Modern inventory, map, F5
+  quicksave and F8 quickload work on USA. Foliage wind is unavailable.
+  Use PAL for Order of the Flame. Missing magic crystal effects and parts
+  of the Alwarren and Rift World encounters can block progress on USA.
+  A complete USA playthrough remains unverified.
 * Windows 10 or 11, 64-bit, and an internet connection for the first build.
 * About 10 GB of free disk space, at least 16 GB of memory (24 GB or more
   recommended: a few files need about 17 GB while compiling), and a DirectX 11

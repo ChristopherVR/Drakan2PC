@@ -325,7 +325,7 @@ interactive run and remembers the answer and the HD generation choice in `build/
 
 ## Point the tool at your ISO
 
-PAL **SCES_500.06** is verified; USA **SCUS_971.28** is accepted as an experimental baseline
+PAL **SCES_500.06** is verified; USA **SCUS_971.28** is [experimental with known limitations](docs/guides/install.md#usa-disc-support-experimental)
 (`scripts/buildtool/regions.json`, [disc regions](docs/reference/regions.md)): the extractor picks the region
 from `SYSTEM.CNF`, the USA recompiler config is `configs/drakan-usa.toml`, CMake gets
 `DRAKAN_GAME_REGION=usa`, and `Build-LocalGame.ps1` deploys a USA build to `dist/DrakanPC-usa`.

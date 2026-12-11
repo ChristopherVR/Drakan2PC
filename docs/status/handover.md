@@ -157,8 +157,7 @@ Engine 5; textures move to UE5-style PBR sets.
 - Bows cannot be spawned from their resource id; the adopt route (`DRAKAN_ARENA_LOADOUT_ADOPT`) has no map-file key.
 - Pickup and quick-save checks failed on inquisitor-depths and city runs under load; recheck.
 - LAN discovery sometimes misses the server under load.
-- USA disc: multiplayer stays off until the address table is filled with `analysis/scripts/mp_region_find.py`
-  (needs a USA disc; object layouts also differ by 4 bytes).
+- USA same-disc campaign co-op and arena PvP passed [paired Windows sessions](../reference/regions.md#what-is-left).
 
 ### Engine portability and textures
 

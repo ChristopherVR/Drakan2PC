@@ -2,7 +2,7 @@
 
 **Android is in preview. You may encounter issues while playing.**
 
-Build a private ARM64 APK on an x86-64 Windows or Linux PC from your own PAL SCES-500.06 or USA SCUS-971.28 ISO. You need an ARM64 phone or tablet with Android 8 or later and a Vulkan GPU. You can play with touch controls or a game controller. The game skips the startup logo and plays the opening movie when you choose **New Game** in The Ancients' Gates.
+Build a private ARM64 APK on an x86-64 Windows or Linux PC from your own PAL SCES-500.06 or USA SCUS-971.28 ISO. USA support is [experimental](install.md#usa-disc-support-experimental). You need an ARM64 phone or tablet with Android 8 or later and a Vulkan GPU. You can play with touch controls or a game controller. The game skips the startup logo and plays the opening movie when you choose **New Game** in The Ancients' Gates.
 
 ## Set up the builder
 
