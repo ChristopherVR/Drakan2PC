@@ -859,6 +859,26 @@ static void filesTests(const fs::path& root, const DiscProfile& pal) {
         std::string txt(lst.begin(), lst.end());
         CHECK(txt == "\\Levels\\Level 1A - Surdana\\Level 1A - Surdana.lvl\r\n"
                      "\\Levels\\Level 9X - Clone Test\\Level 9X - Clone Test.lvl\r\n");
+
+        // The USA disc has the stock level files but no LEVELLST.TXT.
+        const fs::path unindexedDisc = root / "disc_without_level_list";
+        writeFile(unindexedDisc / "ENGLISH/LEVELS/LEVEL1NA/LEVEL1NA.LVL", frLvl);
+        IsoFs unindexed;
+        CHECK(unindexed.openFolder(unindexedDisc.string(), &err));
+        unindexed.setLanguageRoot("\\English");
+        CHECK(!unindexed.lookup("LEVELLST.TXT", n));
+        const fs::path usaMods = root / "mods_without_level_list";
+        writeText(usaMods / "pk/mod.toml",
+                  toml("pk", "1.0", "levels = [\"Level 9X - Clone Test\"]\n", "profile = \"usa\"\n"));
+        writeFile(usaMods / "pk/files/ENGLISH/LEVELS/LEVEL9ST/LEVEL9ST.LVL", frLvl);
+        ModManager unindexedMods({"usa", profileHash("SCUS-97128", "BASCUS-97128")});
+        CHECK(unindexedMods.load(usaMods.string(), {{"pk", true}}) == 1);
+        unindexedMods.installFiles(unindexed);
+        CHECK(unindexedMods.extraLevels().size() == 1 && unindexedMods.extraLevels()[0].listIndex == 0);
+        CHECK(unindexed.lookup("LEVELLST.TXT", n));
+        lst = unindexed.readAll(n);
+        CHECK(std::string(lst.begin(), lst.end()) == "\\Levels\\Level 9X - Clone Test\\Level 9X - Clone Test.lvl\r\n");
+        CHECK(unindexed.lookup("\\Levels\\Level 1A - Surdana\\Level 1A - Surdana.lvl", n) && n.size == frLvl.size());
     }
 
     // the Mods page cover: previews/pack.png of a pack is read even while the pack is off; a pack without one has none

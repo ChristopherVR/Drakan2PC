@@ -446,7 +446,7 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Gameplay subtitle presentation | paired native draw entry, resume sites and text fields | migrated and exercised on Windows |
 | Mod voice clip subtitles and subtitle test injection | speech buffer and lifecycle hooks | paired live pack cues verified; reset behavior covered by the subtitle contract tests |
 | Level-load/save lifecycle and texture cache | native lifecycle entry points, texture manager and cache callback | migrated; campaign integration still needs audits |
-| Order of the Flame pack | disc-bound templates, manifest target and save-layout baseline | paired template extraction and mismatch rejection passed. USA campaign boot, later levels and save restore remain open. [Pack builder check](../journal/2026-12-11/ootf-pack-disc-parity.md) |
+| Order of the Flame pack | disc-bound templates, manifest target, level registration and save-layout baseline | both Windows builds reached Ruined Village from the converted intro and restored their own campaign quicksaves. The USA save-writing run stalled after writing Slot 33. Later levels and portable playback remain open. [Pack and playback checks](../journal/2026-12-11/ootf-pack-disc-parity.md) |
 | Host-triggered level changes | exit and arrival hooks, actor and trigger records, transition return sites | stock on-foot and mounted routes verified on Windows, including walking after a mounted arrival in Crystal Mine |
 | Browser/Linux USA build and play validation | — | paired Linux saves, a custom movement binding and quick-bar navigation, and paired browser New Game, saves and quick-bar navigation verified. Longer combat and later-level workflows remain open |
 

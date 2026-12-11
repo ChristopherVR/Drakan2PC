@@ -2553,13 +2553,10 @@ size_t ModManager::installFiles(IsoFs& fsys) {
     if (!levelDefs_.empty()) {
         IsoFs::Node ln;
         const std::string lkey = fsys.resolveKey("LEVELLST.TXT");
-        if (!fsys.findKey(lkey, ln) || ln.dir) {
-            logf("mods: no LEVELLST.TXT on the disc (%s), %zu level(s) not registered", lkey.c_str(),
-                 levelDefs_.size());
-        } else {
+        std::vector<std::string> lines;
+        if (fsys.lookup("LEVELLST.TXT", ln) && !ln.dir) {
             std::vector<u8> raw = fsys.readAll(ln);
             std::string text(raw.begin(), raw.end());
-            std::vector<std::string> lines;
             for (size_t p = 0; p < text.size();) {
                 size_t e = text.find('\n', p);
                 std::string l = trim(text.substr(p, e == std::string::npos ? std::string::npos : e - p));
@@ -2567,37 +2564,33 @@ size_t ModManager::installFiles(IsoFs& fsys) {
                 if (!l.empty())
                     lines.push_back(l);
             }
-            bool changed = false;
-            for (ExtraLevel d : levelDefs_) {
-                IsoFs::Node lvl;
-                if (!fsys.lookup(d.path, lvl) || lvl.dir) {
-                    logf(
-                        "mods: %s: level '%s' not registered: no file %s on the disc (ship it as files/<ENGLISH/LEVELS/"
-                        "...>)",
-                        d.modId.c_str(), d.name.c_str(), fsys.resolveKey(d.path).c_str());
-                    continue;
-                }
-                bool present = false;
-                for (auto& l : lines)
-                    if (asciiLower(l) == asciiLower(d.path))
-                        present = true;
-                if (present) {
-                    logf("mods: %s: level '%s' is already in LEVELLST.TXT", d.modId.c_str(), d.name.c_str());
-                    continue;
-                }
-                d.listIndex = (int)lines.size();
-                lines.push_back(d.path);
-                extraLevels_.push_back(d);
-                changed = true;
-                logf("mods: %s: level '%s' registered at list index %d", d.modId.c_str(), d.name.c_str(), d.listIndex);
+        }
+        const size_t originalSize = lines.size();
+        for (ExtraLevel d : levelDefs_) {
+            IsoFs::Node lvl;
+            if (!fsys.lookup(d.path, lvl) || lvl.dir) {
+                logf("mods: %s: level '%s' not registered: no file %s on the disc (ship it as files/<ENGLISH/LEVELS/"
+                     "...>)",
+                     d.modId.c_str(), d.name.c_str(), fsys.resolveKey(d.path).c_str());
+                continue;
             }
-            if (changed) {
-                std::string out;
-                for (auto& l : lines)
-                    out += l + "\r\n";
-                fsys.addMemoryFile(lkey, std::vector<u8>(out.begin(), out.end()));
-                ++served;
+            const std::string path = asciiLower(d.path);
+            if (std::any_of(lines.begin(), lines.end(),
+                            [&](const std::string& line) { return asciiLower(line) == path; })) {
+                logf("mods: %s: level '%s' is already in LEVELLST.TXT", d.modId.c_str(), d.name.c_str());
+                continue;
             }
+            d.listIndex = (int)lines.size();
+            lines.push_back(d.path);
+            extraLevels_.push_back(d);
+            logf("mods: %s: level '%s' registered at list index %d", d.modId.c_str(), d.name.c_str(), d.listIndex);
+        }
+        if (lines.size() != originalSize) {
+            std::string out;
+            for (const auto& line : lines)
+                out += line + "\r\n";
+            fsys.addMemoryFile(lkey, std::vector<u8>(out.begin(), out.end()));
+            ++served;
         }
     }
 
