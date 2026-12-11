@@ -37,3 +37,8 @@ remains open.
 The late-level harness opened Volcanic and Rift World directly from New Game on each disc. Both builds
 confirmed the intended level in the native lifecycle log, accepted movement as Rynn in Volcanic and as
 Arokh in Rift World, and exited cleanly. The harness bypassed the route into those two levels.
+
+The native Linux builds also registered the converted levels, reached Ruined Village from a blank card,
+and wrote their own Slot 33. Fresh processes restored those saves and accepted movement. All four runs
+exited cleanly. They used the native Pause and Save menus under Xvfb with Mesa's software renderer.
+The private evidence is in `{pal,usa}-parity-linux-ootf-{opening,restore}` under the Linux harness directory.
