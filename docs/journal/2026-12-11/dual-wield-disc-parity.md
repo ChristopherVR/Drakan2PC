@@ -56,3 +56,9 @@ The native combat trace recorded six left-hand and two right-hand hits on PAL, a
 right-hand hits on USA. Every logged contact matched the active strike. The PAL test copy omitted its receipt for
 the optional multiplayer motion pack because that pack was inactive in the browser. The original save retained
 its receipt. Android combat remains open in the [parity reference](../../reference/regions.md).
+
+In isolated local browser profiles, both discs wrote a new quicksave with dual wield enabled and the dagger and
+scimitar equipped. Reloading the page recovered the exact same save bytes from IndexedDB for each disc. After
+Continue restored Surdana, a second quicksave still marked the same two weapon records equipped. The private
+and original saves used separate profiles. The captured writes are `{pal,usa}-browser-dual-equipped-gameplay.rsg`
+and `{pal,usa}-browser-persisted-reload-write.rsg` under the ignored harness folder.
