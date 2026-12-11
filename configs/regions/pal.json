@@ -47,7 +47,8 @@
     "Lifecycle",
     "TextureBudget",
     "ClipSubtitles",
-    "VertexLighting"
+    "VertexLighting",
+    "ModelLights"
   ],
   "movie": {
     "fps_index": "0xa8",

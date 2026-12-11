@@ -1,4 +1,5 @@
-// Point lights per model (PAL). Rules: runtime/world/include/world/ModelLights.h.
+// Point lights per model. Addresses below use PAL as the profile key.
+// Rules: runtime/world/include/world/ModelLights.h.
 //
 //   * [video] model_lights (env DRAKAN_MODEL_LIGHTS), 4 .. 16, 4 = original: how many lights (the sun included) light
 //     one model. The light set builder 0x1c4148 keeps the sun and the 3 nearest point lights for a model (its callers
@@ -15,7 +16,7 @@ class PS2Runtime;
 
 namespace drakan_model_lights {
 
-// Installs the wrapper when the disc profile has PAL addresses and the function exists. Safe to call more than once.
+// Installs the wrapper when the disc profile supports it. Safe to call more than once.
 void install(PS2Runtime& runtime);
 
 } // namespace drakan_model_lights

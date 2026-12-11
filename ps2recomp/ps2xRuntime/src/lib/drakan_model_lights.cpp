@@ -1,4 +1,4 @@
-// Point lights per model (PAL). See drakan_model_lights.h.
+// Point lights per model. See drakan_model_lights.h.
 #include "drakan_model_lights.h"
 
 #include "drakan_config.h"
@@ -23,14 +23,17 @@ namespace {
 
 namespace ml = world::model_lights;
 
-constexpr uint32_t kBuilder = 0x1c4148u;    // (a0 set, a1 limit, a2 sun, a3 light list, t0 mode, t1 sphere, t2 box,
-                                            //  t3 transform; stack +0 full search, +8 cached light indices)
-constexpr uint32_t kCandidates = 0x56b6c0u; // {entries, capacity, count}; entry = {distance^2, light, list index}
+using drakan_region::guestAddress;
+// (a0 set, a1 limit, a2 sun, a3 light list, t0 mode, t1 sphere, t2 box, t3 transform;
+// stack +0 full search, +8 cached light indices)
+const uint32_t kBuilder = guestAddress(0x1c4148u);
+// {entries, capacity, count}; entry = {distance^2, light, list index}
+const uint32_t kCandidates = guestAddress(0x56b6c0u);
 constexpr uint32_t kCount = 0x20u, kSlotBase = 0x24u, kSlotSize = 0x34u;
 constexpr uint32_t kModelLimit = 4u;
-constexpr uint32_t kPackColour = 0x129370u;
-constexpr uint32_t kModelLightColourReturn = 0x1ea860u;
-constexpr uint32_t kObjectLightColourReturn = 0x1ee484u;
+const uint32_t kPackColour = guestAddress(0x129370u);
+const uint32_t kModelLightColourReturn = guestAddress(0x1e9fa0u) + 0x8c0u;
+const uint32_t kObjectLightColourReturn = guestAddress(0x1edf90u) + 0x4f4u;
 
 std::atomic<bool> g_installed{false};
 int g_setting = ml::kOriginal;
@@ -457,7 +460,7 @@ void builder(uint8_t* ram, R5900Context* ctx, PS2Runtime* rt) {
 } // namespace
 
 void install(PS2Runtime& rt) {
-    if constexpr (!drakan_region::build().identityAddresses)
+    if constexpr (!drakan_region::supports(drakan_region::Feature::ModelLights))
         return;
     if (g_installed.exchange(true))
         return;
@@ -473,7 +476,8 @@ void install(PS2Runtime& rt) {
         rt.replaceFunction(kPackColour, &packColour);
     }
     const char* cadence = std::getenv("DRAKAN_RIFT_MASONRY_CADENCE");
-    if ((!cadence || std::strcmp(cadence, "0") != 0) && rt.hasFunction(kRelight)) {
+    if (drakan_region::build().identityAddresses && (!cadence || std::strcmp(cadence, "0") != 0) &&
+        rt.hasFunction(kRelight)) {
         g_relight = rt.lookupFunction(kRelight);
         rt.replaceFunction(kRelight, &relightMasonry);
         g_logRelight = std::getenv("DRAKAN_RIFT_MASONRY_LOG") != nullptr;
