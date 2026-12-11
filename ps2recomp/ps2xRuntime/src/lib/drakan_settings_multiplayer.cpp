@@ -3,6 +3,8 @@
 #if defined(PS2X_HAVE_DRAKAN_SETTINGS)
 #include "drakan_settings_host_internal.h"
 
+#include "gameui/MenuText.h"
+
 namespace drakan_settings_host::detail {
 
 namespace {
@@ -143,7 +145,9 @@ gameui::mp::MpState mpState(bool wantLan) {
     MpState s;
     const drakan_netplay::State ns = drakan_netplay::state();
     s.available = ns.available;
-    s.unavailableWhy = ns.unavailableWhy.empty() ? std::string() : "Multiplayer is unavailable: " + ns.unavailableWhy;
+    s.unavailableWhy = ns.unavailableWhy.empty()
+                           ? std::string()
+                           : gameui::menuTextOrSelf("Multiplayer is unavailable: ") + ns.unavailableWhy;
     s.conn = ns.conn == drakan_netplay::Conn::Connected    ? Conn::Connected
              : ns.conn == drakan_netplay::Conn::Connecting ? (ns.inSession ? Conn::Connecting : Conn::Offline)
              : ns.conn == drakan_netplay::Conn::Rejected   ? Conn::Rejected
@@ -187,7 +191,7 @@ gameui::mp::MpState mpState(bool wantLan) {
     }
     s.selfReady = ns.selfReady;
     s.endNotice = ns.endNotice;
-    s.message = ns.launching ? std::string("Starting the match ...") : ns.message;
+    s.message = ns.launching ? gameui::menuTextOrSelf("Starting the match ...") : ns.message;
     for (const auto& p : ns.roster) {
         RosterRow r;
         r.id = p.id;
@@ -212,7 +216,8 @@ gameui::mp::MpState mpState(bool wantLan) {
         if (e.id == drakan_coop_character::selected()) // only the shown one is loaded
             c.previewReady = characterPreviewReady(e.id);
         c.model = ((e.recordId & 0xffff0000u) == 0x20000u ? "SYSTEM.MOD #" : "NPCS.MOD #") + std::to_string(e.modelId);
-        c.description = e.id == 0 ? "The dragon rider." : "The original game model, using its own animations.";
+        c.description = e.id == 0 ? gameui::menuTextOrSelf("The dragon rider.")
+                                  : gameui::menuTextOrSelf("The original game model, using its own animations.");
         s.characters.push_back(std::move(c));
     }
     s.selfCharacter = drakan_coop_character::selected();
@@ -259,7 +264,12 @@ gameui::mp::MpState mpState(bool wantLan) {
             continue;
         LevelEntry e;
         e.name = n;
-        e.title = n.rfind("Level ", 0) == 0 ? n.substr(6) : n;
+        {
+            const std::string t = n.rfind("Level ", 0) == 0 ? n.substr(6) : n;
+            const size_t dash = t.find(" - ");
+            e.title =
+                dash == std::string::npos ? t : t.substr(0, dash) + "  " + gameui::menuTextOrSelf(t.substr(dash + 3));
+        }
         e.custom = !ootf && !custom;
         s.levels.push_back(std::move(e));
     }

@@ -26,9 +26,9 @@ struct FrameInput;
 
 namespace quickslot {
 // globals
-inline constexpr uint32_t kContextPtr = 0x5565d4; // ctx; ctx+0x4b0 = player actor handle
+inline constexpr uint32_t kContextPtr = 0x5565d4;   // ctx; ctx+0x4b0 = player actor handle
 inline constexpr uint32_t kScriptedFlag = 0x4fbafc; // flags at player stats + 0x34
-inline constexpr uint32_t kPadTable = 0x740; // PadMgr + 0x740 (0x4e9800): 17 records {action, button mask, ...}
+inline constexpr uint32_t kPadTable = 0x740;        // PadMgr + 0x740 (0x4e9800): 17 records {action, button mask, ...}
 inline constexpr uint32_t kPadTableCount = 17;
 inline constexpr uint32_t kPadTableStride = 12;
 inline constexpr uint32_t kKeymap = 0x8; // PadMgr + 8: u16 command per action id (512)

@@ -3,6 +3,8 @@
 #if defined(PS2X_HAVE_DRAKAN_SETTINGS)
 #include "drakan_settings_host_internal.h"
 
+#include "gameui/MenuText.h"
+
 namespace drakan_settings_host::detail {
 
 namespace {
@@ -210,38 +212,43 @@ void fillHudState(gameui::mp::HudState& hs, const MpHud& h, const drakan_netplay
         hs.results = true;
         std::string who;
         if (sb.tie)
-            who = "Draw";
+            who = gameui::menuTextOrSelf("Draw");
         else if (sb.mode == 1)
-            who = "Team " + hudTeamName(sb.winnerTeam) + " wins";
+            who = gameui::menuTextOrSelf("Team ") + hudTeamName(sb.winnerTeam) + gameui::menuTextOrSelf(" wins");
         else
-            who = (sb.winnerName.empty() ? std::string("?") : sb.winnerName) + " wins";
-        hs.banner = std::string("Match over - ") + who + " (" + sb.reason + ")";
+            who = (sb.winnerName.empty() ? std::string("?") : sb.winnerName) + gameui::menuTextOrSelf(" wins");
+        hs.banner = gameui::menuTextOrSelf("Match over - ") + who + " (" + sb.reason + ")";
         if (sb.reason == "last one standing" && !sb.tie) // the standings alone cannot tell: say what the match decided
-            hs.winnerText =
-                sb.mode == 1 ? "Team " + hudTeamName(sb.winnerTeam) + " is the last team standing"
-                             : (sb.winnerName.empty() ? std::string("?") : sb.winnerName) + " is the last one standing";
-        hs.resultsText = "Choose what happens next";
+            hs.winnerText = sb.mode == 1 ? gameui::menuTextOrSelf("Team ") + hudTeamName(sb.winnerTeam) +
+                                               gameui::menuTextOrSelf(" is the last team standing")
+                                         : (sb.winnerName.empty() ? std::string("?") : sb.winnerName) +
+                                               gameui::menuTextOrSelf(" is the last one standing");
+        hs.resultsText = gameui::menuTextOrSelf("Choose what happens next");
     } else if (sb.phase == drakan_netplay::Phase::Lobby) {
-        hs.banner = "Match finished";
-        hs.resultsText = "Esc > Quit to Title returns to the lobby for the next match";
+        hs.banner = gameui::menuTextOrSelf("Match finished");
+        hs.resultsText = gameui::menuTextOrSelf("Esc > Quit to Title returns to the lobby for the next match");
     } else {
         std::string st;
         if (sb.timeLeftSec >= 0) {
             char t[24];
-            std::snprintf(t, sizeof t, "%d:%02d left", sb.timeLeftSec / 60, sb.timeLeftSec % 60);
+            std::snprintf(t, sizeof t, gameui::menuTextOrSelf("%d:%02d left").c_str(), sb.timeLeftSec / 60,
+                          sb.timeLeftSec % 60);
             st = t;
         }
         // A custom mode: its goal in words (a mode with lives: "Last one standing" and the lives left, the full goal is
         // on the scoreboard).
         if (hudMode && hs.livesMode)
-            st +=
-                std::string(st.empty() ? "" : "   ") +
-                (hudMode->teamCount() >= 2 ? "Last team standing" : "Last one standing") +
-                (sb.selfLives >= 0 && !sb.selfEliminated ? "   Lives " + std::to_string(sb.selfLives) : std::string());
+            st += std::string(st.empty() ? "" : "   ") +
+                  (hudMode->teamCount() >= 2 ? gameui::menuTextOrSelf("Last team standing")
+                                             : gameui::menuTextOrSelf("Last one standing")) +
+                  (sb.selfLives >= 0 && !sb.selfEliminated
+                       ? gameui::menuTextOrSelf("   Lives ") + std::to_string(sb.selfLives)
+                       : std::string());
         else if (hudMode)
             st += std::string(st.empty() ? "" : "   ") + hs.goal;
         else if (sb.fragLimit > 0)
-            st += std::string(st.empty() ? "" : "   ") + "First to " + std::to_string(sb.fragLimit);
+            st += std::string(st.empty() ? "" : "   ") + gameui::menuTextOrSelf("First to ") +
+                  std::to_string(sb.fragLimit);
         hs.status = st;
     }
     if (hs.mode == gameui::mp::GameMode::Coop) { // the party panel: the other players of the session
@@ -287,7 +294,9 @@ void fillHudState(gameui::mp::HudState& hs, const MpHud& h, const drakan_netplay
             hk.selfVictim = hk.selfVictim || (r.self && r.id == k.victim);
         }
         if (hk.selfVictim)
-            hs.deathText = k.killer == 0 ? std::string() : "Killed by " + k.killerName + " (" + k.weaponName + ")";
+            hs.deathText = k.killer == 0
+                               ? std::string()
+                               : gameui::menuTextOrSelf("Killed by ") + k.killerName + " (" + k.weaponName + ")";
         hs.kills.push_back(std::move(hk));
     }
     for (const auto& c : drakan_netplay::chatLog())
@@ -365,20 +374,22 @@ void mpHudDraw(const dsettings::SettingsOverlay::ScreenFrame& f) {
             using gameui::mp::ResultsButtonId;
             const bool host = sb.selfHost && !resultsSent;
             if (hs.mode == gameui::mp::GameMode::Coop)
-                hs.resultsButtons = {{ResultsButtonId::BackToLobby, "Back to lobby", host},
-                                     {ResultsButtonId::Rematch, hs.levelComplete ? "Play again" : "Try again", host},
-                                     {ResultsButtonId::Leave, "Leave", true}};
+                hs.resultsButtons = {{ResultsButtonId::BackToLobby, gameui::menuTextOrSelf("Back to lobby"), host},
+                                     {ResultsButtonId::Rematch,
+                                      gameui::menuTextOrSelf(hs.levelComplete ? "Play again" : "Try again"), host},
+                                     {ResultsButtonId::Leave, gameui::menuTextOrSelf("Leave"), true}};
             else
-                hs.resultsButtons = {{ResultsButtonId::BackToLobby, "Back to lobby", host},
-                                     {ResultsButtonId::NextMap, "Next map", host},
-                                     {ResultsButtonId::Rematch, "Rematch", host},
-                                     {ResultsButtonId::Leave, "Leave", true}};
+                hs.resultsButtons = {{ResultsButtonId::BackToLobby, gameui::menuTextOrSelf("Back to lobby"), host},
+                                     {ResultsButtonId::NextMap, gameui::menuTextOrSelf("Next map"), host},
+                                     {ResultsButtonId::Rematch, gameui::menuTextOrSelf("Rematch"), host},
+                                     {ResultsButtonId::Leave, gameui::menuTextOrSelf("Leave"), true}};
             for (size_t i = 0; i < sb.voteNames.size(); ++i)
                 hs.vote.push_back({sb.voteNames[i], mapPreviewId(sb.voteNames[i]), sb.voteTally[i]});
             hs.voteMine = sb.voteMine;
             hs.voteWinner = sb.voteWinner;
-            hs.resultsNote = sb.selfHost ? (resultsSent ? "Waiting for the server ..." : std::string())
-                                         : "Waiting for the host to choose";
+            hs.resultsNote = sb.selfHost
+                                 ? (resultsSent ? gameui::menuTextOrSelf("Waiting for the server ...") : std::string())
+                                 : gameui::menuTextOrSelf("Waiting for the host to choose");
             const bool take = f.input;
             resultsIn = hostScreenInput(take, false, f.w, f.h);
             static int dbg = 0;

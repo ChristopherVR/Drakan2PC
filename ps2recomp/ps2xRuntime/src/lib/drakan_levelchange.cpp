@@ -580,8 +580,8 @@ void riderInputEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
                 c->pc = dismount; // This also runs the original input setup for the now-controlled actor.
             const uint32_t add = addr(kRegisterActorLists);
             if ((flags & kActorListMask) != kActorUpdateList && rt->hasFunction(add) &&
-                drakan_guest::callImmediate(rdram, *c, *rt,
-                                            drakan_input::GuestCall(addr(kUnregisterActorLists)).arg(engine).arg(rider))) {
+                drakan_guest::callImmediate(
+                    rdram, *c, *rt, drakan_input::GuestCall(addr(kUnregisterActorLists)).arg(engine).arg(rider))) {
                 // Match the native On path: remove the previous list memberships, switch the update-list flag, then
                 // register through the scheduler because the list may grow.
                 r.w32(rider + kHandleFlags, (flags & ~kActorListMask) | kActorUpdateList);
