@@ -3,6 +3,7 @@
 #include "drakan_region.h"
 #include "gs/gs_scene_sync_profile.h"
 #include "drakan_config.h"
+#include "drakan_guest_layout.h"
 #include "drakan_lifecycle.h"
 #include "drakan_vu1_hook.h"
 #include "drakan_scene_camera.h"
@@ -140,10 +141,23 @@ void sceneSink(PS2Runtime& runtime, const gsr::SceneGuideCamera& camera, void*) 
         static unsigned checks = 0;
         static bool wasOn = false;
         const bool on = lease->gs && lease->gs->sceneModelsRequested();
-        const uint64_t currentLayout =
-            on ? drakan_scene_geometry::layoutIdentity(runtime.memory().getRDRAM(), runtime.memory().guestRamInUse())
-               : 0;
-        static drakan_scene_models::Capture capture;
+        const uint32_t terrain = drakan_region::guestAddress(0x4dc110u);
+        const auto* ram = runtime.memory().getRDRAM();
+        const uint32_t bytes = runtime.memory().guestRamInUse();
+        const uint64_t currentLayout = on ? drakan_scene_geometry::layoutIdentity(ram, bytes, terrain) : 0;
+        using drakan_region::guestAddress;
+        static drakan_scene_models::Capture capture(
+            {.cameraPosition = guestAddress(drakan_layout::kWorldView) + drakan_layout::kWorldViewCameraPos,
+             .databaseList = guestAddress(0x4dade8u),
+             .modelResources = guestAddress(drakan_layout::kModelManager),
+             .textureResources = guestAddress(drakan_layout::kTextureManager),
+             .objectResources = guestAddress(0x4db4c0u),
+             .terrain = terrain,
+             .rigidModelVtable = guestAddress(0x519a00u),
+             .objectVtable = guestAddress(drakan_layout::kHandleVtable),
+             .modelVtable = guestAddress(0x51cc98u),
+             .textureVtable = guestAddress(0x51cfe8u),
+             .poseUpdate = guestAddress(0x106aa8u)});
         static std::optional<uint64_t> failedLayout;
         if (!on)
             failedLayout.reset();
@@ -154,12 +168,10 @@ void sceneSink(PS2Runtime& runtime, const gsr::SceneGuideCamera& camera, void*) 
             if (on &&
                 (!wasOn || (++checks % 32) == 0 || layoutChanged || (camera.flags & gsr::SceneGuideCamera::Reset))) {
                 layout = currentLayout;
-                auto geometry = drakan_scene_geometry::capture(runtime.memory().getRDRAM(),
-                                                               runtime.memory().guestRamInUse(), identity);
+                auto geometry = drakan_scene_geometry::capture(ram, bytes, identity, terrain);
                 if (geometry.identity != identity || !wasOn) {
                     if (!wasOn && geometry.identity == identity)
-                        geometry = drakan_scene_geometry::capture(runtime.memory().getRDRAM(),
-                                                                  runtime.memory().guestRamInUse());
+                        geometry = drakan_scene_geometry::capture(ram, bytes, 0, terrain);
                     identity = geometry.identity;
                     topology = geometry.topology;
                     std::fprintf(stderr, "[resident-scene] identity=%llx layers=%u waterLayers=%u triangles=%zu\n",
@@ -195,8 +207,7 @@ void sceneSink(PS2Runtime& runtime, const gsr::SceneGuideCamera& camera, void*) 
                 }();
                 capture.motionOnly = motionOnlyAllowed && lease->gs->sceneModelsMotionOnly();
                 capture.posedFused = drakan_scene_models::Capture::posedFusedDefault() && !gsr::dlssCanyonToggledOff();
-                auto models = capture.capture(runtime.memory().getRDRAM(), runtime.memory().guestRamInUse(), topology,
-                                              includeSkyForComparison, g_riftCrystal);
+                auto models = capture.capture(ram, bytes, topology, includeSkyForComparison, g_riftCrystal);
                 shadowFrame.begin(models);
                 if (!wasOn || checks % 120 == 0)
                     std::fprintf(stderr,

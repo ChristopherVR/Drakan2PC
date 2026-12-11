@@ -67,7 +67,8 @@ inline uint64_t captureHashWide(uint64_t seed, const void* ptr, size_t bytes) {
 struct PoseSource {
     uint32_t address = 0, count = 0, controller = 0;
 };
-inline PoseSource provenPoseSource(const uint8_t* ram, uint32_t size, uint32_t object) {
+inline PoseSource provenPoseSource(const uint8_t* ram, uint32_t size, uint32_t object,
+                                   uint32_t poseUpdate = 0x106aa8u) {
     auto valid = [&](uint32_t p, uint32_t n) { return ramSpan(p, n, size); };
     auto rd = [&](uint32_t p) {
         uint32_t v;
@@ -81,7 +82,7 @@ inline PoseSource provenPoseSource(const uint8_t* ram, uint32_t size, uint32_t o
         return {};
     const uint32_t vt = rd(controller), header = rd(controller + 0x120);
     // This exact vtable slot executes 106aa8 -> 1165b0's bone-matrix path.
-    if (!valid(vt, 0x148) || rd(vt + 0x140) != 0 || rd(vt + 0x144) != 0x106aa8 || !valid(header, 12))
+    if (!poseUpdate || !valid(vt, 0x148) || rd(vt + 0x140) != 0 || rd(vt + 0x144) != poseUpdate || !valid(header, 12))
         return {};
     const uint32_t bones = rd(controller + 0x114), matrices = rd(controller + 0x10c);
     if (!(rd(controller + 8) & 0x100000u) || bones < 2 || bones > 4096 || !valid(matrices, bones * 0x6c))

@@ -100,7 +100,7 @@ This is the reusable path for **migrated** features, not an assertion that all P
 `generate_runtime_profile.py` explicitly blocks the remaining unported capabilities on non-reference ELFs. To migrate
 one, replace its absolute accesses with verified translations, introduce typed class-specific offsets (never a global
 USA `-4` adjustment), audit its callers and renderer dependencies, then define its required addresses and enable it
-in each audited profile. Bow aiming, the Modern inventory and map, and scene models still need their own audits.
+in each audited profile. Bow aiming and the Modern inventory and map still need guest layout audits.
 Both input paths use the shared input module and direct camera hooks.
 
 ### Wrong disc or build
@@ -277,7 +277,7 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Scene camera and ambient occlusion | yes | world, preview, and end-of-world camera events recorded; both SSAO and HBAO ran on Windows |
 | Native per-vertex model lighting | yes | Ravenshold verification matched each disc's guest lighting for every sampled colour word |
 | Extra model lights | yes | Catacombs replay folded additional lights into the same four native slots on both Windows builds |
-| DLSS, scene models, ray tracing | yes | further audit needed |
+| DLSS, scene models, ray tracing | yes | both Windows builds evaluated DLSS Super Resolution Quality and DXR using native terrain, water and models in Surdana. The optional DLSS 5 bridge is absent from the current source builds |
 | Projected-polygon near clip and ground texture distance | yes | USA clip stress run passed; both builds changed the view scale to 0.8 at 1.25x in Surdana |
 | Wide terrain chunks | yes | both Windows builds installed the 32-texture layout and completed the Ravenshold replay. Terrain packs that exceed the original limit still need paired checks |
 | Ponytail cloth cadence and drag correction | yes | both Windows builds exercised the shared hook while Rynn walked in Surdana |
@@ -399,8 +399,8 @@ build and install paths work with either ISO without manual region selection, an
 checks pass. An environment blocker leaves the affected verification open. Update the feature matrix, installer
 and player guides before marking USA support validated.
 
-The remaining Windows work includes Advanced Input, the Modern inventory and full-screen map, the scene-model and motion
-readers, arrival dismounts, multiplayer and campaign-specific hooks. The shared lifecycle now provides
+The remaining Windows work includes Advanced Input, the Modern inventory and full-screen map,
+multiplayer and campaign-specific hooks. The shared lifecycle now provides
 the load and restore events those modules can use. Test multiplayer against matching native cards on each disc.
 Remaining platform checks include Linux controller and combat replays, longer browser play and the guest crash, and
 Android controller and later gameplay checks.
@@ -430,7 +430,7 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Widescreen / FOV | 9 paired functions and render/input globals | migrated on Windows |
 | Frame rate | profile addresses, return sites, and player motion flags | all three world-rate settings exercised on Windows |
 | Scene camera and GS phases | camera capture, paired render scope and stable GS phase IDs | migrated and exercised on Windows |
-| DLSS scene models and object motion | resource data and per-object renderer call sites | further audit needed |
+| DLSS scene models and object motion | resource managers, pose reader and per-object renderer call sites | both Windows builds replayed stable object motion and evaluated Super Resolution in Surdana. Other scenes and supported ray backends still need paired checks |
 
 | Inventory / Tab screen and full-screen map (`gameui/Addresses.h`) | ~80, player object offsets shifted | native section mouse hooks use the disc profiles. Equipment, tabs, shop purchase, Journal, Map input and typography checked. The Modern inventory and map views still need migration |
 | Dual wield, object motion, parry/combat audits | ~40 | 1–2 days |

@@ -224,12 +224,11 @@ int main() {
         featureBit(Feature::ModelLights) | featureBit(Feature::QuickSlots) | featureBit(Feature::VertexLighting) |
         featureBit(Feature::WideTerrainChunks) | featureBit(Feature::DirectCommands) |
         featureBit(Feature::BowEmptyQuiver) | featureBit(Feature::InventoryGridMouse) |
-        featureBit(Feature::InventoryContentMouse);
+        featureBit(Feature::InventoryContentMouse) | featureBit(Feature::SceneHooks);
     assert((build().features & sharedFeatures) == sharedFeatures);
     if (std::strcmp(build().id, "pal") == 0) {
-        assert(build().features ==
-               (sharedFeatures | featureBit(Feature::AdvancedInput) | featureBit(Feature::DualWield) |
-                featureBit(Feature::SceneHooks) | featureBit(Feature::Menus)));
+        assert(build().features == (sharedFeatures | featureBit(Feature::AdvancedInput) |
+                                    featureBit(Feature::DualWield) | featureBit(Feature::Menus)));
         assert(guestAddress(0x1767a0u) == 0x1767a0u);
         assert(guestAddress(0x123456u) == 0x123456u);
         assert(build().frame.playerMotionFlags == 0xab0u);

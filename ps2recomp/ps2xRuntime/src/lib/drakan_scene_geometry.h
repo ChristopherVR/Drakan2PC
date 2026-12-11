@@ -32,7 +32,8 @@ inline uint64_t layoutIdentity(const uint8_t* ram, uint32_t bytes, uint32_t terr
 }
 // Layout follows 152330's layer iteration and 158148/161a78/1ef1c8's
 // grid inputs. The 0x400000 flag stores ONE height, not an entire array.
-inline gsr::SceneGeometry capture(const uint8_t* ram, uint32_t bytes, uint64_t previous = 0) {
+inline gsr::SceneGeometry capture(const uint8_t* ram, uint32_t bytes, uint64_t previous = 0,
+                                  uint32_t terrain = 0x4dc110u) {
     gsr::SceneGeometry out;
     auto span = [&](uint32_t p, uint64_t n) { return p >= 0x100000u && n <= bytes && p <= bytes - n; };
     auto rd = [&](uint32_t p) {
@@ -45,12 +46,12 @@ inline gsr::SceneGeometry capture(const uint8_t* ram, uint32_t bytes, uint64_t p
         std::memcpy(&v, ram + p, 4);
         return v;
     };
-    if (!ram || bytes < 0x4dc124)
+    if (!ram || !span(terrain, 0x14))
         return out;
-    const uint32_t base = rd(0x4dc118), count = rd(0x4dc120);
+    const uint32_t base = rd(terrain + 8), count = rd(terrain + 0x10);
     if (!count || count > 4096 || !span(base, uint64_t(count) * 0x164))
         return out;
-    uint64_t topology = layoutIdentity(ram, bytes);
+    uint64_t topology = layoutIdentity(ram, bytes, terrain);
     uint64_t hash = 14695981039346656037ull;
     const auto mix = [](uint64_t& key, const void* p, size_t n) {
         for (size_t i = 0; i < n; ++i) {

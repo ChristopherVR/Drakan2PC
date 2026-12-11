@@ -1,5 +1,6 @@
 #include "drakan_object_motion.h"
 #include "drakan_guest_layout.h"
+#include "drakan_region.h"
 #include "ps2_vu1_batch_capture.h"
 #include "drakan_scene_models.h"
 #include "runtime/object_motion_capture.h"
@@ -16,6 +17,8 @@
 
 namespace drakan_object_motion {
 namespace {
+using drakan_region::guestAddress;
+
 Tracker tracker;
 PS2Runtime* installed = nullptr;
 Sink output = nullptr;
@@ -207,7 +210,7 @@ void object(uint8_t* ram, R5900Context* c, PS2Runtime* rt, uint32_t expectedRa, 
         return;
     }
     const uint32_t vt = phys(u32(ram, obj));
-    if (vt != drakan_layout::kHandleVtable) {
+    if (vt != guestAddress(drakan_layout::kHandleVtable)) {
         bump(DVtable);
         if (sample(4))
             std::fprintf(stderr, "[object-motion-diag-owner] pc=%x ra=%x sp=%x owner=%x vt=%x mesh=%x\n", pc,
@@ -252,7 +255,7 @@ void part(uint8_t* ram, R5900Context* c, PS2Runtime* rt, uint32_t pc) {
     }
     auto topology = inspectInputTopology(ram, PS2_RAM_SIZE, it->second.meshAddress, address, pc == 0x1ec160u);
     Scope owner = it->second;
-    const auto pose = provenPoseSource(ram, PS2_RAM_SIZE, owner.objectAddress);
+    const auto pose = provenPoseSource(ram, PS2_RAM_SIZE, owner.objectAddress, guestAddress(0x106aa8u));
     const uint32_t source = phys(u32(ram, renderer + 0xc));
     if (pose.address && source == pose.address) {
         if (topology.maxPositionIndex > pose.count)
@@ -275,7 +278,7 @@ void part(uint8_t* ram, R5900Context* c, PS2Runtime* rt, uint32_t pc) {
     trace(p, "engine-part");
 }
 void frameHook(uint8_t* r, R5900Context* c, PS2Runtime* rt) {
-    if (on() && c->pc == 0x152330u && GPR_U32(c, 31) == 0x1392ecu) {
+    if (on() && c->pc == guestAddress(0x152330u) && GPR_U32(c, 31) == guestAddress(0x1392ecu)) {
         tracker.nextFrame();
         active.clear();
         finalSend.clear();
@@ -283,27 +286,27 @@ void frameHook(uint8_t* r, R5900Context* c, PS2Runtime* rt) {
     origFrame(r, c, rt);
 }
 void rigidHook(uint8_t* r, R5900Context* c, PS2Runtime* rt) {
-    if (on() && c->pc == 0x1485c8u)
-        object(r, c, rt, 0x18a700u, 0x38, 0x1485c8);
+    if (on() && c->pc == guestAddress(0x1485c8u))
+        object(r, c, rt, guestAddress(0x18a700u), 0x38, 0x1485c8);
     origRigid(r, c, rt);
 }
 void coreHook(uint8_t* r, R5900Context* c, PS2Runtime* rt) {
-    if (on() && c->pc == 0x1c7410u)
-        object(r, c, rt, 0x18a854u, 0x10, 0x1c7410);
+    if (on() && c->pc == guestAddress(0x1c7410u))
+        object(r, c, rt, guestAddress(0x18a854u), 0x10, 0x1c7410);
     origCore(r, c, rt);
 }
 void indexedHook(uint8_t* r, R5900Context* c, PS2Runtime* rt) {
-    if (on() && c->pc == 0x1ec160u)
+    if (on() && c->pc == guestAddress(0x1ec160u))
         part(r, c, rt, 0x1ec160);
     origIndexed(r, c, rt);
 }
 void sequentialHook(uint8_t* r, R5900Context* c, PS2Runtime* rt) {
-    if (on() && c->pc == 0x1ec8f0u)
+    if (on() && c->pc == guestAddress(0x1ec8f0u))
         part(r, c, rt, 0x1ec8f0);
     origSequential(r, c, rt);
 }
 void inlineHook(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (on() && c->pc == 0x1ed8f0u && GPR_U32(c, 31) == 0x148710u) {
+    if (on() && c->pc == guestAddress(0x1ed8f0u) && GPR_U32(c, 31) == guestAddress(0x148710u)) {
         bump(DInlineCall);
         const auto it = active.find(tid(rt));
         if (it != active.end()) {
@@ -330,12 +333,12 @@ void inlineHook(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 void cpuHook(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     // Diagnostic only: this CPU-clipping/direct-GIF path has no immutable
     // per-face transport yet. Never certify its output using a whole-call key.
-    if (on() && c->pc == 0x18bb90u) {
+    if (on() && c->pc == guestAddress(0x18bb90u)) {
         bump(DCpu);
         static const bool log = std::getenv("DRAKAN_OBJECT_MOTION_LOG") != nullptr;
         const uint32_t object = phys(GPR_U32(c, 4));
-        if (log && valid(object, 0x120) && u32(ram, object) == drakan_layout::kHandleVtable) {
-            const auto pose = provenPoseSource(ram, PS2_RAM_SIZE, object);
+        if (log && valid(object, 0x120) && u32(ram, object) == guestAddress(drakan_layout::kHandleVtable)) {
+            const auto pose = provenPoseSource(ram, PS2_RAM_SIZE, object, guestAddress(0x106aa8u));
             std::fprintf(stderr,
                          "[object-motion-cpu-unsupported] epoch=%llu owner=%08x resource=%08x first=%u count=%u "
                          "order=%08x faces=%08x caller=%08x pose=%08x\n",
@@ -346,7 +349,7 @@ void cpuHook(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     origCpu(ram, c, rt);
 }
 void sendHook(uint8_t* r, R5900Context* c, PS2Runtime* rt) {
-    if (on() && c->pc == 0x1f1420u && GPR_U32(c, 31) == 0x1ed76cu)
+    if (on() && c->pc == guestAddress(0x1f1420u) && GPR_U32(c, 31) == guestAddress(0x1ed76cu))
         finalSend[tid(rt)] = true;
     origSend(r, c, rt);
 }
@@ -361,28 +364,28 @@ void freeHook(uint8_t* r, R5900Context* c, PS2Runtime* rt) {
     origFree(r, c, rt);
 }
 void constructHook(uint8_t* r, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x178d98u)
+    if (c->pc == guestAddress(0x178d98u))
         drakan_scene_models::constructed(GPR_U32(c, 4));
-    if (on() && c->pc == 0x178d98u)
+    if (on() && c->pc == guestAddress(0x178d98u))
         tracker.lifetimeBoundary(phys(GPR_U32(c, 4)));
     origConstruct(r, c, rt);
 }
 void destroyHook(uint8_t* r, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x178f28u)
+    if (c->pc == guestAddress(0x178f28u))
         drakan_scene_models::destroyed(GPR_U32(c, 4));
-    if (on() && c->pc == 0x178f28u)
+    if (on() && c->pc == guestAddress(0x178f28u))
         tracker.lifetimeBoundary(phys(GPR_U32(c, 4)));
     origDestroy(r, c, rt);
 }
 void bufferHook(uint8_t* r, R5900Context* c, PS2Runtime* rt) {
     // Part builders call 159670 after rewinding the command buffer. Reject all
     // outstanding provenance rather than inherit a prior part in the same scene.
-    if (on() && c->pc == 0x159670u)
+    if (on() && c->pc == guestAddress(0x159670u))
         tracker.invalidateTags();
     origBuffer(r, c, rt);
 }
 void endHook(uint8_t* r, R5900Context* c, PS2Runtime* rt) {
-    const bool worldEnd = on() && c->pc == 0x147690u && GPR_U32(c, 31) == 0x139344u;
+    const bool worldEnd = on() && c->pc == guestAddress(0x147690u) && GPR_U32(c, 31) == guestAddress(0x139344u);
     if (worldEnd) {
         active.clear();
         finalSend.clear();
@@ -428,9 +431,10 @@ bool install(PS2Runtime& rt, Sink cb, void* opaque) {
     const uint32_t pcs[] = {0x152330, 0x1485c8, 0x1c7410, 0x1ec160, 0x1ec8f0, 0x1f1420, drakan_layout::fn::kFree,
                             0x147690, 0x178d98, 0x178f28, 0x159670, 0x1ed8f0, 0x18bb90};
     for (auto pc : pcs)
-        if (!rt.hasFunction(pc))
+        if (!rt.hasFunction(guestAddress(pc)))
             return false;
     auto hook = [&](uint32_t pc, PS2Runtime::RecompiledFunction fn, PS2Runtime::RecompiledFunction& orig) {
+        pc = guestAddress(pc);
         orig = rt.lookupFunction(pc);
         rt.replaceFunction(pc, fn);
     };

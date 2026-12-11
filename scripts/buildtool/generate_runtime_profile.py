@@ -14,7 +14,6 @@ from pathlib import Path
 LEGACY_FEATURES = (
     "DualWield",
     "AdvancedInput",
-    "SceneHooks",
     "Menus",
 )
 BASELINE = (0x101710, 0x4C3798, 0x4CE028, 0x518E94, 0x4B91D8, 0x516F80, 0x517000, 0x517050, 0x56DF00, 0x4FB60C)
@@ -238,6 +237,37 @@ REQUIREMENTS = {
         0x4FB60C,
         0x5565C8,
     ),
+    "SceneHooks": (
+        0x106AA8,
+        0x1392EC,
+        0x139344,
+        0x147690,
+        0x1485C8,
+        0x148710,
+        0x152330,
+        0x159670,
+        0x178D98,
+        0x178F28,
+        0x18A700,
+        0x18A854,
+        0x18BB90,
+        0x1C7410,
+        0x1EC160,
+        0x1EC8F0,
+        0x1ED76C,
+        0x1ED8F0,
+        0x1F1420,
+        0x4ACC40,
+        0x4DADE8,
+        0x4DAE20,
+        0x4DB280,
+        0x4DB4C0,
+        0x4DC110,
+        0x519A00,
+        0x51B8B0,
+        0x51CC98,
+        0x51CFE8,
+    ),
     "NativeMenuMouse": (
         0x4FB60C,
         0x5565C8,
@@ -440,6 +470,8 @@ def validate(region, identity, runtime):
         raise ValueError("ModernSave and ModernPause require the hosted menu integration")
     if "SceneCamera" in features and "Widescreen" not in features:
         raise ValueError("SceneCamera requires the shared world render scope")
+    if "SceneHooks" in features and "SceneCamera" not in features:
+        raise ValueError("SceneHooks requires the shared scene camera")
     if set(features) & {"ClipSubtitles", "TextureBudget"} and "Lifecycle" not in features:
         raise ValueError("ClipSubtitles and TextureBudget require Lifecycle")
     if "LevelChange" in features and "Lifecycle" not in features:

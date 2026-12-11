@@ -18,6 +18,21 @@
 #include <vector>
 
 namespace drakan_scene_models {
+struct Layout {
+    uint32_t cameraPosition = 0x4dadc4u;
+    uint32_t databaseList = 0x4dade8u;
+    uint32_t modelResources = 0x4dae20u;
+    uint32_t textureResources = 0x4db280u;
+    uint32_t objectResources = 0x4db4c0u;
+    uint32_t terrain = 0x4dc110u;
+    uint32_t rigidModelVtable = 0x519a00u;
+    uint32_t objectVtable = 0x51b8b0u;
+    uint32_t modelVtable = 0x51cc98u;
+    uint32_t textureVtable = 0x51cfe8u;
+    uint32_t poseUpdate = 0x106aa8u;
+};
+inline constexpr Layout kReferenceLayout{};
+
 inline bool enabled = false;
 inline std::set<uint32_t> live;
 inline std::unordered_map<uint32_t, uint64_t> generations;
@@ -51,6 +66,7 @@ inline bool captureFastDefault() {
 struct Reader {
     const uint8_t* ram;
     uint32_t size;
+    const Layout& layout = kReferenceLayout;
     bool span(uint32_t p, uint64_t n) const { return ram && p >= 0x100000 && n <= size && p <= size - n; }
     uint32_t u(uint32_t p) const {
         uint32_t v;
@@ -173,7 +189,7 @@ inline uint64_t meshContentSignature(const Reader& r, uint32_t m, uint32_t slot,
     uint32_t nv = r.u(m + 0x1c), nf = r.u(m + 0x20), first = 0, vertexFirst = 0;
     if (r.u(m + 0x40) > 4096)
         return 0;
-    if (r.u(m + 0x18) == 0x519a00) {
+    if (r.u(m + 0x18) == r.layout.rigidModelVtable) {
         const auto lods = r.u(m + 0xbc), count = r.u(m + 0xc4);
         if (count > 64 || slot >= count || !r.span(lods, uint64_t(count) * 16))
             return 0;
@@ -498,6 +514,8 @@ inline void applyRiftPillarLighting(const float (&eye)[3], LightSelection::Envir
 // 12b640's resource buckets, 189b38/18bb90's model faces and 1ec160/1ec8f0's
 // packed position selectors, zero-delimited strips and per-output-vertex UVs.
 class Capture {
+    Layout layout_;
+
     // What a pose-independent rebuild of a mesh needs: the vertex indices of every emitted triangle (in order), the
     // vertex count the positions must cover, and whether any triangle was dropped for a non-finite position.
     struct Corners {
@@ -678,7 +696,7 @@ class Capture {
     // id order, at most refreshBudget per call when `sliced`; the finished set replaces `textures` atomically.
     void refreshTextures(const Reader& r, bool sliced) {
         const auto begin = std::chrono::steady_clock::now();
-        const auto resources = r.resources(0x4db280, 0x51cfe8);
+        const auto resources = r.resources(r.layout.textureResources, r.layout.textureVtable);
         unsigned done = 0;
         for (auto it = resources.lower_bound(refreshCursor); it != resources.end(); ++it, ++done) {
             if (sliced && done && std::chrono::steady_clock::now() - begin > refreshBudget) {
@@ -702,9 +720,9 @@ class Capture {
         auto& indices = refreshIndices;
         // 12ad60: the high word is the live database namespace, not a
         // fixed level number. Resolve its exact registered path.
-        if (loadTexture && r.span(0x4dade8, 12)) {
+        if (loadTexture && r.span(r.layout.databaseList, 12)) {
             std::map<uint32_t, std::string> paths;
-            auto list = r.u(0x4dade8), count = r.u(0x4dadf0);
+            auto list = r.u(r.layout.databaseList), count = r.u(r.layout.databaseList + 8);
             if (count < 256 && r.span(list, count * 4))
                 for (unsigned i = 0; i < count; ++i) {
                     auto db = r.u(list + i * 4);
@@ -715,7 +733,8 @@ class Capture {
                     if (end != s + 256)
                         paths[r.u(db)] = std::string(s, end) + ".TXD";
                 }
-            for (const auto& [modelId, m] : r.resources(0x4dae20, 0x51cc98, 0x519a00)) {
+            for (const auto& [modelId, m] :
+                 r.resources(r.layout.modelResources, r.layout.modelVtable, r.layout.rigidModelVtable)) {
                 auto library = r.u(m + 0x38), n = r.u(m + 0x40);
                 if (n > 4096 || !r.span(library, uint64_t(n) * 4))
                     continue;
@@ -770,7 +789,7 @@ class Capture {
                                                     uint32_t slot = 0, Corners* corners = nullptr) {
         auto nv = r.u(m + 0x1c), nf = r.u(m + 0x20), fp = r.u(m + 0x28), uv = r.u(m + 0x30);
         uint32_t vertexStart = 0, faceStart = 0;
-        if (r.u(m + 0x18) == 0x519a00) {
+        if (r.u(m + 0x18) == r.layout.rigidModelVtable) {
             if (!r.span(m, 0xc8) || slot >= r.u(m + 0xc4) || r.u(m + 0xc4) > 64 ||
                 !r.span(r.u(m + 0xbc), uint64_t(r.u(m + 0xc4)) * 16))
                 return {};
@@ -1040,6 +1059,8 @@ class Capture {
     }
 
 public:
+    explicit Capture(Layout layout = {}) : layout_(layout) {}
+
     using TextureLoader = std::function<std::shared_ptr<const gsr::SceneModelTexture>(uint32_t, const std::string&)>;
     TextureLoader loadTexture;
     // CPU time one capture may spend on the resident-texture refresh (tests set it very large for a synchronous pass).
@@ -1093,9 +1114,9 @@ public:
                                               bool includeSkyForComparison = false, bool riftCrystal = false) {
         auto out = std::make_shared<gsr::SceneModels>();
         out->level = scene;
-        Reader r{ram, bytes};
+        Reader r{ram, bytes, layout_};
         profile.begin();
-        if (!r.span(0x4dae20, 0x220))
+        if (!r.span(r.layout.modelResources, 0x220))
             return out;
         if (level != scene)
             lights.reset();
@@ -1104,11 +1125,11 @@ public:
         LightSelection::Environment environment;
         std::vector<LightSelection::Candidate> local;
         uint32_t selected = 0;
-        if (r.span(0x4dc118, 12)) {
-            const auto base = r.u(0x4dc118), count = r.u(0x4dc120);
+        if (r.span(r.layout.terrain, 0x14) && r.span(r.layout.cameraPosition, 12)) {
+            const auto base = r.u(r.layout.terrain + 8), count = r.u(r.layout.terrain + 0x10);
             float eye[3]{};
             for (unsigned c = 0; c < 3; ++c)
-                eye[c] = r.f(0x4dadc4 + c * 4);
+                eye[c] = r.f(r.layout.cameraPosition + c * 4);
             float closest = 1e30f;
             if (count <= 4096 && r.span(base, uint64_t(count) * 0x164))
                 for (unsigned i = 0; i < count; ++i) {
@@ -1180,7 +1201,7 @@ public:
             reset();
             level = scene;
             for (uint32_t p = 0x100000; p + 0x120 <= bytes; p += 4)
-                if (r.u(p) == 0x51b8b0) {
+                if (r.u(p) == r.layout.objectVtable) {
                     live.insert(p);
                     generations[p] = ++nextGeneration;
                 }
@@ -1205,7 +1226,7 @@ public:
         }
         out->textures = textures;
         profile.stage(Profile::Textures);
-        auto resources = r.resources(0x4dae20, 0x51cc98, 0x519a00);
+        auto resources = r.resources(r.layout.modelResources, r.layout.modelVtable, r.layout.rigidModelVtable);
         profile.stage(Profile::Resources);
         std::unordered_map<uint64_t, uint32_t> used;
         used.reserve(256);
@@ -1268,7 +1289,7 @@ public:
                 continue;
             if (out->instances.size() >= 16384)
                 break;
-            if (!r.span(object, 0x120) || r.u(object) != 0x51b8b0)
+            if (!r.span(object, 0x120) || r.u(object) != r.layout.objectVtable)
                 continue;
             // 15f7c8 tests object+4 bit 0 before entering 18b0c8's
             // distance/frustum path. Keep semantic visibility, bypass only
@@ -1278,7 +1299,7 @@ public:
             // RFL 0x1a is the native sky behaviour, including camera-following planet billboards. Those open
             // quads do not satisfy cameraShell's enclosing-volume test, but must not cast shadows on cliffs or
             // appear as nearby physical reflectors. Use ownership, not resource IDs, size or camera proximity.
-            if (!includeSkyForComparison && r.resourceClass(object, 0x4db4c0) == 0x1001a)
+            if (!includeSkyForComparison && r.resourceClass(object, r.layout.objectResources) == 0x1001a)
                 continue;
             auto it = resources.find(r.u(object + 8));
             if (it == resources.end())
@@ -1294,7 +1315,7 @@ public:
                 }
                 slot = r.u(controller + 0x10);
                 uint32_t vertexCount = r.u(it->second + 0x1c);
-                if (r.u(it->second + 0x18) == 0x519a00) {
+                if (r.u(it->second + 0x18) == r.layout.rigidModelVtable) {
                     const auto count = r.u(it->second + 0xc4), lods = r.u(it->second + 0xbc);
                     if (count > 64 || slot >= count || !r.span(lods, uint64_t(count) * 16)) {
                         ++out->rejectedInstances;
@@ -1310,7 +1331,7 @@ public:
                 cacheKey = hashBytes(cacheKey, &slot, 4);
                 templateKey = cacheKey;
                 if (r.u(controller + 8) & 0x100000) {
-                    auto pose = drakan_object_motion::provenPoseSource(ram, bytes, object);
+                    auto pose = drakan_object_motion::provenPoseSource(ram, bytes, object, r.layout.poseUpdate);
                     if (!pose.address || pose.count != vertexCount) {
                         ++out->rejectedInstances;
                         continue;
@@ -1391,8 +1412,9 @@ public:
             }
             if (placed == 2)
                 continue;
-            if (r.span(0x4dadc4, 12)) {
-                const float camera[]{r.f(0x4dadc4), r.f(0x4dadc8), r.f(0x4dadcc)};
+            if (r.span(r.layout.cameraPosition, 12)) {
+                const float camera[]{r.f(r.layout.cameraPosition), r.f(r.layout.cameraPosition + 4),
+                                     r.f(r.layout.cameraPosition + 8)};
                 if (backdrops.exclude(*geometry, instance, camera, !r.u(object + 0x50) && (r.u(object + 4) & 0x1000)))
                     continue;
             }

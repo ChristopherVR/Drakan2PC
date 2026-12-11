@@ -126,6 +126,15 @@ class RegionProfileTests(unittest.TestCase):
         for pc, caller in ((0x42B4A0, 0x42B308), (0x435F9C, 0x435B00)):
             maps[pc] = maps[caller] + (pc - caller)
         for pc, caller in (
+            (0x1392EC, 0x139010),
+            (0x139344, 0x139010),
+            (0x148710, 0x1485C8),
+            (0x18A700, 0x189B38),
+            (0x18A854, 0x189B38),
+            (0x1ED76C, 0x1ED508),
+        ):
+            maps[pc] = maps[caller] + (pc - caller)
+        for pc, caller in (
             (0x34525C, 0x344DE0),
             (0x434720, 0x4346D0),
             (0x438D64, 0x438BE8),
@@ -197,6 +206,7 @@ class RegionProfileTests(unittest.TestCase):
             *runtime_profile.REQUIREMENTS["ModernSave"],
             *runtime_profile.REQUIREMENTS["ModernPause"],
             *runtime_profile.REQUIREMENTS["SceneCamera"],
+            *runtime_profile.REQUIREMENTS["SceneHooks"],
             *runtime_profile.REQUIREMENTS["ModelDetail"],
             *runtime_profile.REQUIREMENTS["DragonLookAhead"],
             *runtime_profile.REQUIREMENTS["ViewDistance"],

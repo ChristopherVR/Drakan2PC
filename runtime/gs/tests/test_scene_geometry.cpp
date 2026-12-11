@@ -266,10 +266,13 @@ int main(int argc, char** argv) {
     put(relocatedTerrain + 0x10, 2u);
     assert(drakan_scene_geometry::layoutIdentity(ram.data(), uint32_t(ram.size()), relocatedTerrain) == layout);
     assert(!drakan_scene_geometry::layoutIdentity(ram.data(), relocatedTerrain + 0x10, relocatedTerrain));
+    const auto relocatedScene = drakan_scene_geometry::capture(ram.data(), uint32_t(ram.size()), 0, relocatedTerrain);
     put(0x4dc120, 2u);
     assert(drakan_scene_geometry::layoutIdentity(ram.data(), uint32_t(ram.size())) == layout);
     auto scene = drakan_scene_geometry::capture(ram.data(), uint32_t(ram.size()));
     assert(scene.layers == 2 && scene.waterLayers == 1 && scene.triangles.size() == 4);
+    assert(relocatedScene.layers == scene.layers && relocatedScene.waterLayers == scene.waterLayers &&
+           relocatedScene.identity == scene.identity && relocatedScene.triangles.size() == scene.triangles.size());
     assert(scene.triangles[0].position[0][1] == 1000 && scene.triangles[2].position[0][1] == 900);
     // Quad bit 0 set: the native draw splits the cell along (x,z)-(x+1,z+1), so both halves share that diagonal.
     for (unsigned half = 0; half < 2; ++half) {
