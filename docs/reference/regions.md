@@ -442,8 +442,8 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Dual wield | equipment selection, attachments and mirrored weapon motion | [Windows and native Linux equipment, enemy hits and off-hand quickload, plus browser hits with both weapons](../journal/2026-12-11/dual-wield-disc-parity.md). Browser off-hand save and reload and Android combat still need paired checks |
 | Multiplayer character assets | verified disc-derived previews and motion pack | [both discs produced all 15 previews and the same motion payloads](../journal/2026-12-11/multiplayer-character-assets-disc-parity.md) |
 | Multiplayer replicas and local peer sessions | native actor creation, weapon attachments, controller lists, lifecycle and fixed-rate UDP | [Windows mirror and same-disc peer sessions passed](../journal/2026-12-11/multiplayer-ghost-disc-parity.md). Roster stand-ins still need paired checks |
-| Campaign co-op | peer sessions, native messages, level following and chest state | [paired Windows exit, chest loot, outgoing claims, incoming damage and late-join chest and door catch-up](../journal/2026-12-11/multiplayer-coop-disc-parity.md). USA also passed off-hand claims on Windows and hosting a session from the native Linux title. Native join, PAL off-hand claims, live door replication and host migration remain open |
-| Multiplayer arenas and PvP | arena and PvP hooks, player and actor layouts | PAL and USA started filtered Surdana Meadow with the HUD active. The repaired native Linux USA run created arena pickups. Paired matches, ranged combat and versus lobby playback remain open |
+| Campaign co-op | peer sessions, native messages, level following and chest state | [paired Windows exit, chest loot, damage, late-join chest and door catch-up, nearby late-join chest loot, dedicated host migration and reciprocal roster animation](../journal/2026-12-11/multiplayer-coop-disc-parity.md). USA passed off-hand claims on Windows and PAL passed them on native Linux. USA hosted and joined from the native Linux title. Same-platform off-hand replays, paired native menu sessions through gameplay and live door replication remain open |
+| Multiplayer arenas and PvP | arena and PvP hooks, player and actor layouts | Both discs started filtered Surdana Meadow with the HUD active. The native Linux USA runs covered distinct spawns, pickup take and return, melee damage, death, respawn and a frag-limit result on both peers. The PAL replay reached a kill and stalled during starting-power setup. Paired complete matches, ranged combat and versus lobby playback remain open |
 | Narration subtitles | shared resource trigger and native option | intro verified on Windows; ending soundtrack compared, live ending still to check |
 | Gameplay subtitle presentation | paired native draw entry, resume sites and text fields | migrated and exercised on Windows |
 | Mod voice clip subtitles and subtitle test injection | speech buffer and lifecycle hooks | paired live pack cues verified; reset behavior covered by the subtitle contract tests |
@@ -475,9 +475,14 @@ stream callback before the level loaded. After filtering, the HUD found that res
 slot cleared. Leaving the level unfiltered bypassed the failure. Disabling PvP and the font overrides and
 increasing the HLE resource delay left the filtered failure reproducible.
 
-The native font hook clears that expired cache entry before the original loader resolves the font. The USA Linux
-replay entered filtered Surdana Meadow and created the configured native pickup actors. Two-peer placement, pickup
-replication and scoring still need paired checks through `scripts/harness/arena_two_instances.py`.
+The native font hook clears that expired cache entry before the original loader resolves the font. In the native Linux
+USA two-peer replay `usa-linux-surdana-scoring`, players entered filtered Surdana Meadow at different spawns, received
+their native starting weapons, and both saw a pickup removed and respawned after the server accepted the claim. A
+native melee kill updated the score and the victim respawned. F5 and F8 were vetoed and both players quit cleanly.
+In a separate run, `usa-linux-surdana-results`, both peers recorded Alpha as the frag-limit winner at 1–0.
+The PAL replay reached a native melee kill and later stopped advancing during starting-power setup. The revised
+spell upgrades run on the guest scheduler so a resource load can wait. Post-sweep dumps and complete paired replays
+are still pending.
 
 ### Finding the multiplayer addresses for a new disc (2026-11-01)
 

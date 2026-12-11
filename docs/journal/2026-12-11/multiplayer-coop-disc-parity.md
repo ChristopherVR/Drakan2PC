@@ -29,14 +29,25 @@ took host-enemy damage and received creature deaths. Both processes quit cleanly
 `usa-parity-coop-offhand-claim`.
 
 In `usa-coop-left-window`, the guest landed two left-hand hits against the creature with key `e9fa4287`. Each
-claim carried 7 damage, the host applied both claims, and both processes quit cleanly. The paired PAL check is
-still open.
+claim carried 7 damage, the host applied both claims, and both processes quit cleanly on Windows. On native Linux
+PAL, `pal-linux-coop-fight` sent and applied several 7-damage left-hand claims against the creature with key
+`b8c48910`. The host quit through its script. The software-rendered guest reached its run deadline after the host
+had applied those claims. The same-platform replays still need to be paired.
 
 In `{pal,usa}-coop-chest-late-join`, each host sent an open door and an open chest to a late guest. The guests
 opened the matching native door and chest and received the host's loot seed. All four processes quit cleanly.
-Late-join loot spawning, live door replication and host migration still need checks. These replays use the
-Windows command-line session switches.
+The nearby guests in `{pal,usa}-coop-chest-late-near` also spawned the host's chest loot. Live door replication
+still needs a separate check. These replays use the Windows command-line session switches.
+
+In `{pal,usa}-win-active-migration`, guest Bravo was receiving creatures before Alpha quit.
+The dedicated server then transferred authority to Bravo, which made all 137 keyed creatures real and continued
+sending creature state. Both clients exited cleanly on each disc.
+
+In `{pal,usa}-win-coop-roster`, Alpha selected stand-in `0xee7` and Bravo selected `0x1798`. The other client
+spawned each named player and mapped its actual movement to the selected body's clips, including `0x58643` for
+Alpha and `0x58543` for Bravo on both discs. Both clients quit cleanly in each Windows session.
 
 On native Linux USA, **New Game → Co-op → Host Game → Begin Game** opened the campaign lobby and connected the
 local player to a Surdana session. The run used the Modern title and no matchmaking environment switches.
-Native join and match start still need paired replays.
+In `usa-native-coop-join-match`, a guest connected to a local dedicated server through **Join Game** and reached
+the campaign intro when the match started. The first playable level and paired PAL menu replays still need verification.
