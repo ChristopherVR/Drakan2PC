@@ -233,7 +233,7 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Build from the ISO, boot, memory-card screen, title, New Game, Level 1A | yes | ran |
 | Keyboard in menus (arrows), Esc pause, WASD movement | yes | ran |
 | Mouse look | direct (camera hooks) | direct yaw/pitch, persistence, idle stability and sensitivity reload measured by harness |
-| Gamepad (XInput through the input module) | yes | not tested |
+| Gamepad (XInput through the input module) | yes | both Windows builds accepted A from a virtual Xbox 360 controller at the title and started Surdana. Physical controller play remains open |
 | Bindings from `drakan_input.ini` | yes | defaults, reconfigured quicksave/quickload keys, and custom `ACT:`/`CMD:` bindings tested on Windows; custom movement tested on Linux |
 | Keyboard/mouse button prompts and HD native fonts | yes | Controller screen and both font atlases checked on Windows |
 | F1 PC settings, Options > PC Settings, overlay input isolation | yes | harness passed; both close policies and preexisting-pause ownership checked |

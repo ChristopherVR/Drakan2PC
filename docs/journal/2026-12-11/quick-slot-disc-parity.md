@@ -15,3 +15,7 @@ Holding R1 opened the two-item bar at index 0. Moving the right stick moved the 
 while the bow remained equipped. Releasing R1 used that selection to put away the bow and closed the bar.
 Both builds reported the native confirmation and exited cleanly. The replay uses the scripted pad,
 so physical controllers and portable hotkeys remain open.
+
+A separate Windows check sent A through the operating system's XInput interface with a temporary virtual
+Xbox 360 controller. With script input and automatic menu taps disabled, both builds started New Game and
+loaded Surdana on empty, separate cards. Both exited with code 0. This covers host polling and title input.
