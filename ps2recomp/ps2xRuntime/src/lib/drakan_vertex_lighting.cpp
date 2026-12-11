@@ -1,4 +1,4 @@
-// Native per-vertex model lighting (PAL). See drakan_vertex_lighting.h.
+// Native per-vertex model lighting. See drakan_vertex_lighting.h.
 #include "drakan_vertex_lighting.h"
 
 #include "drakan_config.h"
@@ -17,11 +17,12 @@
 namespace drakan_vertex_lighting {
 namespace {
 
-constexpr uint32_t kNormals = 0x185a00u;     // (a0 object) -> packed normals of the lit model, or 0
-constexpr uint32_t kLoopCaller = 0x187050u;  // return address of the call at 0x187048 in the relight routine
-constexpr uint32_t kRelight = 0x186260u;     // (a0 object, a1 light set)
-constexpr uint32_t kNormalScale = 0x51d664u; // float: 0x151bc8 decodes a normal byte as (float)(int8) * scale
-constexpr uint32_t kMaxLights = 64u;         // a set larger than this is left to the guest loop
+using drakan_region::guestAddress;
+const uint32_t kNormals = guestAddress(0x185a00u); // (a0 object) -> packed normals of the lit model, or 0
+const uint32_t kRelight = guestAddress(0x186260u); // (a0 object, a1 light set)
+const uint32_t kLoopCaller = kRelight + 0xdf0u;
+const uint32_t kNormalScale = guestAddress(0x51d664u); // signed normal byte scale
+constexpr uint32_t kMaxLights = 64u;                   // a set larger than this is left to the guest loop
 
 // Light set (a1 of the relight routine): +4 eye direction, +0x14 ambient, +0x20 slot count, slots of 0x34 from +0x24.
 // Slot: +0 type (0 directional), +4 direction or position, +0x10 colour, +0x1c radius^2, +0x20 1/radius^2,
@@ -323,7 +324,7 @@ void relightVerify(uint8_t* ram, R5900Context* ctx, PS2Runtime* rt) {
 } // namespace
 
 void install(PS2Runtime& rt) {
-    if constexpr (!drakan_region::build().identityAddresses)
+    if constexpr (!drakan_region::supports(drakan_region::Feature::VertexLighting))
         return;
     if (g_installed.exchange(true))
         return;

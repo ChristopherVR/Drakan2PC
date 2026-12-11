@@ -1,4 +1,4 @@
-// Native per-vertex model lighting (PAL).
+// Native per-vertex model lighting. Addresses below use PAL as the profile key.
 //
 // The model relight routine 0x186260 lights the vertices of a model with smooth normals in a loop at 0x1870a0: for
 // every vertex it decodes the packed normal (three signed bytes through 0x151bc8), adds the ambient colour and every

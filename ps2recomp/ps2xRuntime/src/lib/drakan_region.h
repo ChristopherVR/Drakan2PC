@@ -55,7 +55,8 @@ enum class Feature : uint8_t {
     ViewDistance,
     ItemOverlay,
     MenuTypography,
-    ViewLayer
+    ViewLayer,
+    VertexLighting
 };
 
 constexpr uint64_t featureBit(Feature feature) {

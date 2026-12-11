@@ -265,6 +265,7 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Native 3D item-overlay depth clear | yes | shared hook and paired native draw calls; multipart bounds pass policy tests and still need a live widening check |
 | HD textures | yes | D3D11 texture replacement logged during the same Surdana load on both Windows builds |
 | Scene camera and ambient occlusion | yes | world, preview, and end-of-world camera events recorded; both SSAO and HBAO ran on Windows |
+| Native per-vertex model lighting | yes | Ravenshold verification matched each disc's guest lighting for every sampled colour word |
 | DLSS, scene models, ray tracing | yes | further audit needed |
 | Projected-polygon near clip and ground texture distance | yes | USA clip stress run passed; both builds changed the view scale to 0.8 at 1.25x in Surdana |
 | Ponytail cloth cadence and drag correction | yes | both Windows builds exercised the shared hook while Rynn walked in Surdana |
@@ -278,6 +279,10 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Wrong-disc guard | yes | both the builder and the deployed executable rejected the opposite ISO in each direction |
 
 ## Validation
+
+2026-12-11 ([vertex lighting journal](../journal/2026-12-11/usa-vertex-lighting.md)): both Windows builds
+ran the same Ravenshold replay with the native and guest lighting loops compared in game. Neither disc
+reported a different colour word.
 
 2026-12-11 ([view distance and menus journal](../journal/2026-12-11/usa-view-distance-and-menus.md)): both Windows
 builds used the decorative loading font and matched fog scaling and far scenery in Ravenshold. The alchemist
