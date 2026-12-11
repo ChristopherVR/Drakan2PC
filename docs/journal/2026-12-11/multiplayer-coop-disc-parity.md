@@ -43,7 +43,7 @@ In `{pal,usa}-win-active-migration`, guest Bravo was receiving creatures before 
 The dedicated server then transferred authority to Bravo, which made all 137 keyed creatures real and continued
 sending creature state. Both clients exited cleanly on each disc.
 
-In `{pal,usa}-win-coop-roster`, Alpha selected stand-in `0xee7` and Bravo selected `0x1798`. The other client
+In `{pal,usa}-win-coop-roster`, Alpha selected Male Villager (`0xee7`) and Bravo selected Capn Serris (`0x1798`). The other client
 spawned each named player and mapped its actual movement to the selected body's clips, including `0x58643` for
 Alpha and `0x58543` for Bravo on both discs. Both clients quit cleanly in each Windows session.
 

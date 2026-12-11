@@ -2584,10 +2584,8 @@ void installEngineModules(PS2Runtime& runtime) {
             if constexpr (supports(Feature::CampaignCoop))
                 drakan_coop::install(runtime);
             if constexpr (supports(Feature::Arena)) {
-                if (std::getenv("DRAKAN_NET_HOST") || std::getenv("DRAKAN_NET_CONNECT")) {
-                    drakan_pvp::install(runtime);
-                    drakan_arena::install(runtime);
-                }
+                drakan_pvp::install(runtime);
+                drakan_arena::install(runtime);
             }
         }
     }

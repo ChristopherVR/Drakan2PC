@@ -25,17 +25,18 @@ uint32_t translateGuestAddress(uint32_t palAddress) {
 }
 
 void reportMultiplayerAvailability() {
-    if constexpr (!build().identityAddresses) {
+    constexpr bool arenas = supports(Feature::Arena);
+    constexpr bool coop = supports(Feature::CampaignCoop);
+    if constexpr (!arenas || !coop) {
         static bool reported = false;
         if (reported)
             return;
         reported = true;
-        const char* lobby = supports(Feature::CampaignCoop) ? "Versus lobby" : "multiplayer lobby";
-        const char* arenas = supports(Feature::Arena) ? "" : " and arena modes";
+        const char* modes = arenas ? "Campaign Co-op" : coop ? "Versus lobby and arena modes" : "Multiplayer";
         std::fprintf(stderr,
-                     "[region] %s%s unavailable for disc profile %s (%s). "
+                     "[region] %s unavailable for disc profile %s (%s). "
                      "See docs/reference/regions.md for the current multiplayer validation.\n",
-                     lobby, arenas, build().id, build().serial);
+                     modes, build().id, build().serial);
     }
 }
 
