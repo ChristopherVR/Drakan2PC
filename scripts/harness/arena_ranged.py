@@ -23,7 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arena_tour import find_map
-from netplay_two_instances import game_env, prepare_folder
+from netplay_two_instances import game_env, prepare_folder, wait_for_listen_server
 
 ROOT = Path(__file__).resolve().parents[2]
 MAPS = ROOT / "scripts" / "harness" / "maps" / "arena_ranged_test.ini"
@@ -110,6 +110,7 @@ def main() -> int:
         "DRAKAN_START_LEVEL": m["level"],
         "DRAKAN_START_LEVEL_FROM": "Level 0 - Intro",
         "DRAKAN_MP_MAP": m["id"],
+        "DRAKAN_NET_AUTO_START_PLAYERS": "2",
         "DRAKAN_MP_MAPS": str(a.maps_file.resolve()),
         "DRAKAN_ARENA_SHOTS": "1",
         "DRAKAN_PVP_MAX_HIT_RANGE": "1000000",
@@ -150,8 +151,13 @@ def main() -> int:
                 [str(exes[k])], cwd=exes[k].parent, env=env, stdout=logs[k].open("wb"), stderr=subprocess.STDOUT
             )
             log(f"started {k.upper()} (pid {procs[k].pid})")
-            time.sleep(4)
+            if k == "a" and not wait_for_listen_server(procs[k], logs[k], a.port, min(a.timeout, 120)):
+                log(f"host did not listen on UDP {a.port}; see {logs[k]}")
+                return 1
         while any(p.poll() is None for p in procs.values()):
+            if any(p.returncode not in (None, 0) for p in procs.values()):
+                log("an instance failed; stopping the other client")
+                break
             if time.monotonic() - t0 > a.timeout + 60:
                 log("timeout: stopping the instances (by pid)")
                 for p in procs.values():
@@ -164,7 +170,9 @@ def main() -> int:
                 p.kill()
     text = {k: logs[k].read_bytes().decode("latin-1") for k in "ab"}
     ta, tb = text["a"], text["b"]
-    checks: dict[str, bool] = {}
+    checks: dict[str, bool] = {
+        "both instances exited cleanly": all(procs[k].returncode == 0 and "[in] script quit" in text[k] for k in "ab")
+    }
     if a.adopt:
         checks["A: the level's bow was filed in as the loadout"] = (
             "[arena] loadout adopt:" in ta and "[arena] loadout: 1 items given" in ta
@@ -174,7 +182,9 @@ def main() -> int:
     checks["A: bow equipped"] = (
         "[arena] armed: the bow" in ta or re.search(r"local weapons: right \w+ left 31bc9", ta) is not None
     )
-    checks["B: spells unlocked and spell selected"] = re.search(r"\[arena\] spell: selected 0", tb) is not None
+    checks["B: spells unlocked and spell selected"] = (
+        re.search(rf"\[arena\] spell: selected {a.spell},", tb) is not None
+    )
     # A's arrows -> B
     a_proj = re.findall(r"\[pvp\] projectile \w+ class 1005f damage property (\d+) -> claim damage (\d+)", ta)
     a_cross = re.findall(r"\[pvp\] arrow \w+ hit ghost \d+ \(player 2\) damage (\d+) -> claim", ta)

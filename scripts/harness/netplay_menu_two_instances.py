@@ -418,6 +418,7 @@ def main() -> int:
     ap.add_argument("--screens", action="store_true", help="one instance, a screenshot of each page")
     ap.add_argument("--name", default=None)
     ap.add_argument("--exe", type=Path, default=ROOT / "build" / "final-game" / "bin" / "drakan.exe")
+    ap.add_argument("--src", type=Path, default=SRC, help="regional play folder for the two test clients")
     ap.add_argument("--timeout", type=int, default=150)
     ap.add_argument(
         "--pvp", action="store_true", help="menu -> deathmatch -> results -> next match (see the docstring)"
@@ -474,7 +475,7 @@ def main() -> int:
     run = ROOT / "build" / "harness" / name
     pre = a.prefix or ("mp-full" if a.pvp else "mp-ui")
     folders = {"a": ROOT / "build" / f"{pre}-a", "b": ROOT / "build" / f"{pre}-b"}
-    exes = {k: prepare_folder(SRC, a.exe, v) for k, v in folders.items()}
+    exes = {k: prepare_folder(a.src, a.exe, v) for k, v in folders.items()}
     for k in ("a", "b"):
         (run / k).mkdir(parents=True, exist_ok=True)
         for stale in [*(run / k).glob("*.png"), *(run / k).glob("*.bmp")]:

@@ -231,6 +231,16 @@ def log(msg: str) -> None:
     print(f"[netplay-harness] {msg}", flush=True)
 
 
+def wait_for_listen_server(proc: subprocess.Popen, path: Path, port: int, timeout: float) -> bool:
+    ready = f"host: listening on UDP {port} (".encode()
+    deadline = time.monotonic() + timeout
+    while proc.poll() is None and time.monotonic() < deadline:
+        if ready in path.read_bytes():
+            return True
+        time.sleep(0.25)
+    return False
+
+
 def prepare_folder(src: Path, exe: Path, dst: Path) -> Path:
     src, exe, dst = src.resolve(), exe.resolve(), dst.absolute()
     if not dst.resolve().is_relative_to((ROOT / "build").resolve()):

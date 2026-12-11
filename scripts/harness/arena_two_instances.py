@@ -27,7 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arena_tour import find_map, summarize
-from netplay_two_instances import game_env, prepare_folder
+from netplay_two_instances import game_env, prepare_folder, wait_for_listen_server
 
 ROOT = Path(__file__).resolve().parents[2]
 WINDOW = (1280, 720)
@@ -138,6 +138,7 @@ def main() -> int:
         "DRAKAN_START_LEVEL": m["level"],
         "DRAKAN_START_LEVEL_FROM": "Level 0 - Intro",
         "DRAKAN_MP_MAP": m["id"],
+        "DRAKAN_NET_AUTO_START_PLAYERS": "2",
         "DRAKAN_ARENA_DUMP": "1",
         "DRAKAN_ARENA_SHOTS": "1",
         "DRAKAN_HLE_LOG": "3000",  # the level-filter diagnostic comes after the title screen's resource loads
@@ -176,8 +177,13 @@ def main() -> int:
                 [str(exes[k])], cwd=exes[k].parent, env=env, stdout=logs[k].open("wb"), stderr=subprocess.STDOUT
             )
             log(f"started {k.upper()} (pid {procs[k].pid})")
-            time.sleep(4)
+            if k == "a" and not wait_for_listen_server(procs[k], logs[k], a.port, min(a.timeout, 120)):
+                log(f"host did not listen on UDP {a.port}; see {logs[k]}")
+                return 1
         while any(p.poll() is None for p in procs.values()):
+            if any(p.returncode not in (None, 0) for p in procs.values()):
+                log("an instance failed; stopping the other client")
+                break
             if time.monotonic() - t0 > a.timeout + 60:
                 log("timeout: killing the instances")
                 for p in procs.values():
@@ -200,6 +206,9 @@ def main() -> int:
             stripped or (swept and any(int(count) for count in swept.groups()))
         )
         checks[f"{k}: placed at a spawn point"] = re.search(r"\[arena\] player placed at spawn \d+", t) is not None
+        checks[f"{k}: native starting spells upgraded"] = bool(
+            re.search(r"power: [1-9]\d* spells unlocked at level 3", t)
+        )
         checks[f"{k}: saving vetoed or never attempted"] = (
             "[lifecycle] save write vetoed" in t or "afterSaveWrite" not in t
         )
