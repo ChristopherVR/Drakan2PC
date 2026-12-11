@@ -238,7 +238,7 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Bindings from `drakan_input.ini` | yes | defaults, reconfigured quicksave/quickload keys, and custom `ACT:`/`CMD:` bindings tested on Windows; custom movement tested on Linux |
 | Keyboard/mouse button prompts and HD native fonts | yes | Controller screen and both font atlases checked on Windows |
 | F1 PC settings, Options > PC Settings, overlay input isolation | yes | harness passed; both close policies and preexisting-pause ownership checked |
-| Native in-game key binding screen | yes | no |
+| Native in-game key binding screen | yes | both Windows builds changed and used a primary movement binding through Pause → Options → Gameplay Keys, then used it again after restart |
 | Widescreen / FOV | yes | 16:9 and 100° FOV in Surdana, with native inventory crop exercised on Windows |
 | Frame-rate options, PC frame pacing | yes | 30 FPS, 60 FPS, and uncapped gameplay measured on both Windows builds |
 | Movie pacing / destroyed-screen completion guard | yes | implemented through the profile; see Validation |
@@ -425,6 +425,7 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Native title Quit, save pages and quick save/load | 13 + native screen and slot layouts | migrated and exercised on Windows |
 | Native menu mouse | widget and slider layouts with profiled globals and callbacks | migrated and exercised on Windows |
 | Native option autosave and Controls typography | paired native options table, window hook and text functions | migrated and exercised on Windows |
+| Native in-game key bindings | Pause Options input capture and persistent gameplay bindings | both Windows builds rebound Move Forward from W to H in game, moved about 117 native units with H and repeated the movement after restarting with the saved binding |
 | Voice and Effects volume | paired sound-gain entry and identical instance and descriptor fields | migrated and exercised on Windows |
 | Modern menus | GUI, options and rendering hooks | title, pause, manual Save / Load and inventory views exercised on Windows. The level-change Save prompt remains open |
 | Direct mouse camera look/follow | 8 addresses + explicit camera layout | done; PAL/USA harness measured |
