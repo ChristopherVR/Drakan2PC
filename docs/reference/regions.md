@@ -272,7 +272,7 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Native Equipment and inventory tabs by mouse | yes | both Windows builds selected and equipped the dagger, clicked the Spells tab, dismissed its help box, and returned to gameplay |
 | Native Spells, Skills, Journal and shop mouse input | yes | both Windows builds selected Ice Blast and started its summon, spent and refunded an Archery point, kept the wheel inside the Journal page, and bought the same sword at the blacksmith |
 | Native Map mouse input | yes | both Windows builds captured the Palace marker and returned to gameplay after a right-click on the Map |
-| Numbered quick slots and controller quick bar | yes | both Windows builds equipped the first numbered slot. Paired Windows, browser and Android runs opened a two-item bar, used the right stick to select an item, and committed that selection on release. The Linux PAL play build and USA AppImage passed the same controller replay |
+| Numbered quick slots and controller quick bar | yes | both Windows and native Linux builds used numbered slots. Paired Windows, Linux, browser and Android runs selected an item with the right stick and committed it on release |
 | Native 3D item-overlay depth clear | yes | shared hook and paired native draw calls; multipart bounds pass policy tests and still need a live widening check |
 | HD textures | yes | D3D11 texture replacement logged during the same Surdana load on both Windows builds |
 | Scene camera and ambient occlusion | yes | world, preview, and end-of-world camera events recorded; both SSAO and HBAO ran on Windows |

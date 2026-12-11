@@ -29,7 +29,7 @@ same bar on both builds. USA selected and put away the bow. PAL selected and equ
 dagger, then cycled back to the dagger. PAL loaded the fixture after enabling the existing character-motion
 pack recorded with the save. The test used Android's [uinput tool](https://android.googlesource.com/platform/frameworks/base/+/android-15.0.0_r5/cmds/uinput/README.md).
 
-The PAL native Linux build and the rebuilt USA AppImage selected the second slot, put away the bow and
-exited through the script. The initial USA replay had used an older native play folder. The Windows `1`
-shortcut has paired evidence above. Numbered keyboard shortcuts on the portable targets and physical
-controller hardware still need paired checks.
+Both fresh native Linux builds selected the second slot and put away the bow. Pressing `2` then equipped it
+again. Both logged the native confirmations and exited through the script. The rebuilt USA AppImage also
+passed the controller replay. The initial USA replay had used an older native play folder. Browser and
+Android numbered shortcuts and physical controller hardware still need paired checks.
