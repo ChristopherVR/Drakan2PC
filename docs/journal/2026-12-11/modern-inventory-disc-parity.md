@@ -35,5 +35,6 @@ Both native Linux WebGPU builds restored their own quicksave, equipped the dagge
 Tab, selected The Palace in the full-screen Map, used the item strip and exited each view. Rynn moved after the
 strip closed in both replays. The completed runs are under the Linux build checkout's
 `build/harness/*-linux-modern-inventory-complete`. The initial software-renderer replays reached their deadline
-during Tab. The longer deadline allowed both runs to finish. Mounted Linux inventory and longer Journal entries
-still need paired checks.
+during Tab. The longer deadline allowed both runs to finish. In `build/harness/*-linux-mounted-modern-inventory`,
+both Linux replays recorded Arokh (`0x1001c`) as the controlled actor while Tab and Map were open in Ravenshold.
+Both returned to flight and quit cleanly. Longer Journal entries still need paired checks.

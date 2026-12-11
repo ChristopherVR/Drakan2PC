@@ -124,8 +124,9 @@ remains the supported one. The full feature table is in [disc regions](../refere
   directly changes the camera angles, with persistent pitch and live sensitivity); the default keys from `drakan_input.ini`.
 - **Harness verified:** F1 PC Settings and Options > PC Settings, with shared native-pause
   integration and input isolation. Controls requiring unported features are disabled.
-- **Features still being ported:** the native in-game key binding screen, modern bow aim, the modern Tab inventory and
-  full-screen map, DLSS and scene enhancements, and multiplayer.
+- **Modern Tab and map:** both editions can equip items in Modern Tab and use the full-screen map. [Inventory tests](../journal/2026-12-11/modern-inventory-disc-parity.md)
+- **Multiplayer:** same-disc Windows command-line sessions support campaign co-op. Arena, PvP, and the multiplayer lobby require further testing.
+- **Features still being ported:** the native in-game key binding screen, modern bow aim, DLSS and scene enhancements.
 - **Linux and AppImage:** the guided builder accepts the USA ISO as an experimental target with its own play folder
   and saves. See [Install on Linux](linux.md#before-you-start).
 - **Browser and Android preview:** both builders accept the USA ISO. The browser keeps separate settings and saves for

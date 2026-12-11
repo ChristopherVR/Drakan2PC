@@ -252,7 +252,7 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Mouse on native menus and save pages | yes | clicked Load Game, page 2, Slot 5 and pause Options on Windows. Audio slider drag changed the native US volume. |
 | Native option autosave and restart | yes | changed Master Volume with the mouse, returned to the title, and restored the volume in a fresh process |
 | Native Controls typography | yes | Rynn and Arokh label widths and positions verified against the native canvas on Windows |
-| Modern Tab inventory and M map | yes | no |
+| Modern Tab inventory, full-screen Map and item strip | yes | paired Windows and native Linux runs equipped items, highlighted The Palace and returned to movement. Tab and Map also worked while riding Arokh. Windows covered summoning Ice Blast, staging and refunding a skill point and opening the Journal. [Paired replay](../journal/2026-12-11/modern-inventory-disc-parity.md) |
 | Native title and pause Quit | yes | title Cancel and Yes passed, pause Yes follows `quit_exits` |
 | Native save and load pages (16 slots by default) | yes | created and reloaded Slot 5, and wrapped between page 1 and the quicksave page with all eight manual pages enabled |
 | Quicksave and quickload | yes | F5 wrote and replaced Slot 33, F8 restored it into gameplay on Windows |
@@ -274,7 +274,6 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Native Equipment and inventory tabs by mouse | yes | both Windows builds selected and equipped the dagger, clicked the Spells tab, dismissed its help box, and returned to gameplay |
 | Native Spells, Skills, Journal and shop mouse input | yes | both Windows builds selected Ice Blast and started its summon, spent and refunded an Archery point, kept the wheel inside the Journal page, and bought the same sword at the blacksmith |
 | Native Map mouse input | yes | both Windows builds captured the Palace marker and returned to gameplay after a right-click on the Map |
-| Modern Tab, full-screen Map and item strip | yes | paired Windows and native Linux runs equipped items, highlighted The Palace and closed the inventory views back to movement. Windows also covered summoning Ice Blast, spending and refunding a skill point, and opening the Journal. [Paired replay](../journal/2026-12-11/modern-inventory-disc-parity.md) |
 | Numbered quick slots and controller quick bar | yes | both Windows and native Linux builds used numbered slots. Paired Windows, Linux, browser and Android runs selected an item with the right stick and committed it on release |
 | Native 3D item-overlay depth clear | yes | shared hook and paired native draw calls; multipart bounds pass policy tests and still need a live widening check |
 | HD textures | yes | D3D11 texture replacement logged during the same Surdana load on both Windows builds |
@@ -437,12 +436,12 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Scene camera and GS phases | camera capture, paired render scope and stable GS phase IDs | migrated and exercised on Windows |
 | DLSS scene models and object motion | resource managers, pose reader and per-object renderer call sites | both Windows builds replayed stable object motion and evaluated Super Resolution in Surdana. Other scenes and supported ray backends still need paired checks |
 
-| Inventory / Tab screen and full-screen map (`gameui/Addresses.h`) | profile-backed drawing, native state, and equipment and spell fields | paired Windows and native Linux replays covered equipment, the Palace map marker and the return to gameplay. Windows also covered spell selection and summon, staged skill points, the Journal, and Tab and Map while riding Arokh. Mounted Linux inventory and extended Journal navigation remain open |
+| Inventory / Tab screen and full-screen map (`gameui/Addresses.h`) | profile-backed drawing, native state, and equipment and spell fields | paired Windows and native Linux replays covered equipment, The Palace map marker, mounted Tab and Map, and the return to gameplay. Windows covered spell selection and summon, staged skill points and the Journal. Extended Journal navigation remains open |
 | Native parry observer | native attack start, update and damage hooks, player fields, HP setter return site | paired Windows runs entered the dagger parry window and correlated native incoming damage with actual HP loss |
 | Dual wield | equipment selection, attachments and mirrored weapon motion | [Windows and native Linux equipment, enemy hits and off-hand quickload, plus browser hits with both weapons](../journal/2026-12-11/dual-wield-disc-parity.md). Browser off-hand save and reload and Android combat still need paired checks |
 | Multiplayer character assets | verified disc-derived previews and motion pack | [both discs produced all 15 previews and the same motion payloads](../journal/2026-12-11/multiplayer-character-assets-disc-parity.md) |
 | Multiplayer replicas and local peer sessions | native actor creation, weapon attachments, controller lists, lifecycle and fixed-rate UDP | [Windows mirror and same-disc peer sessions passed](../journal/2026-12-11/multiplayer-ghost-disc-parity.md). Roster stand-ins still need paired checks |
-| Campaign co-op | peer sessions, native messages, level following and chest state | [paired Windows exit, chest-loot and incoming damage replays](../journal/2026-12-11/multiplayer-coop-disc-parity.md). USA outgoing damage claims, late join, doors and host migration still need paired checks |
+| Campaign co-op | peer sessions, native messages, level following and chest state | [paired Windows exit, chest loot, outgoing claims and incoming damage](../journal/2026-12-11/multiplayer-coop-disc-parity.md). Off-hand claims, late join, doors and host migration still need paired checks |
 | Multiplayer arenas and PvP | arena and PvP hooks, player and actor layouts | regional arena and PvP hooks are available to Windows command-line sessions. Paired matches, ranged combat and lobby playback still need verification |
 | Narration subtitles | shared resource trigger and native option | intro verified on Windows; ending soundtrack compared, live ending still to check |
 | Gameplay subtitle presentation | paired native draw entry, resume sites and text fields | migrated and exercised on Windows |

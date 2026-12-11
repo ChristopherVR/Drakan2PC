@@ -23,5 +23,10 @@ death. USA reproduced the creature deaths and the guest's HP stepped from 100 to
 enemies. The USA fixture did not land the guest hit needed to check its claim path. These runs are
 `{pal,usa}-parity-coop-fight-regional`.
 
+A follow-up USA replay started each peer on its own side of the encounter with both weapons already equipped.
+The guest sent two claims from right-hand contacts and the host applied both to the same creature. The guest also
+took host-enemy damage and received creature deaths. Both processes quit cleanly. The run is
+`usa-parity-coop-offhand-claim`. A left-hand contact against a creature still needs to be replayed as a claim.
+
 The first door fixture did not open the host's door in either build. Door replication, late join and host migration
 still need paired passes. The co-op checks use the Windows command-line session switches.
