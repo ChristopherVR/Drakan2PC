@@ -206,31 +206,33 @@ int main() {
     assert(supports(Feature::MoviePacing));
     assert(supports(Feature::StereoSync));
     assert(cameraProfile.bow.enabled);
-    constexpr uint64_t sharedFeatures =
-        featureBit(Feature::FrameRate) | featureBit(Feature::PolyClip) | featureBit(Feature::TerrainDistance) |
-        featureBit(Feature::MovieSkip) | featureBit(Feature::TitleQuit) | featureBit(Feature::SavePages) |
-        featureBit(Feature::UiPrompts) | featureBit(Feature::Widescreen) | featureBit(Feature::NativeMenuMouse) |
-        featureBit(Feature::NativeOptions) | featureBit(Feature::ControlsMenu) |
-        featureBit(Feature::NarrationSubtitles) | featureBit(Feature::DialoguePresentation) |
-        featureBit(Feature::AudioMix) | featureBit(Feature::SoundDebug) | featureBit(Feature::PonytailCloth) |
-        featureBit(Feature::ExtendedHeap) | featureBit(Feature::EngineLimits) | featureBit(Feature::ModernTitle) |
-        featureBit(Feature::ModernSave) | featureBit(Feature::ModernPause) | featureBit(Feature::SceneCamera) |
-        featureBit(Feature::ModelDetail) | featureBit(Feature::DragonLookAhead) | featureBit(Feature::Lifecycle) |
-        featureBit(Feature::TextureBudget) | featureBit(Feature::ClipSubtitles) | featureBit(Feature::SubtitleTest) |
-        featureBit(Feature::MoviePacing) | featureBit(Feature::MovieGuard) | featureBit(Feature::StereoSync) |
-        featureBit(Feature::InputFlow) | featureBit(Feature::OptionsSettings) | featureBit(Feature::DirectMouseLook) |
-        featureBit(Feature::MovementInput) | featureBit(Feature::DebugMenu) | featureBit(Feature::ViewDistance) |
-        featureBit(Feature::ItemOverlay) | featureBit(Feature::MenuTypography) | featureBit(Feature::ViewLayer) |
-        featureBit(Feature::InventoryTypography) | featureBit(Feature::LevelChange) | featureBit(Feature::MapMouse) |
-        featureBit(Feature::ModelLights) | featureBit(Feature::QuickSlots) | featureBit(Feature::VertexLighting) |
-        featureBit(Feature::WideTerrainChunks) | featureBit(Feature::DirectCommands) |
-        featureBit(Feature::BowEmptyQuiver) | featureBit(Feature::BowAim) | featureBit(Feature::InventoryGridMouse) |
-        featureBit(Feature::InventoryContentMouse) | featureBit(Feature::SceneHooks) |
-        featureBit(Feature::MountedRiderRecovery) | featureBit(Feature::ParryAudit) | featureBit(Feature::DualWield) |
-        featureBit(Feature::DragonTargetLock) | featureBit(Feature::InventoryViews);
-    assert((build().features & sharedFeatures) == sharedFeatures);
+    auto expectedFeatures = enabledFeatures({
+        Feature::FrameRate, Feature::PolyClip, Feature::TerrainDistance,
+        Feature::MovieSkip, Feature::TitleQuit, Feature::SavePages,
+        Feature::UiPrompts, Feature::Widescreen, Feature::NativeMenuMouse,
+        Feature::NativeOptions, Feature::ControlsMenu, Feature::NarrationSubtitles,
+        Feature::DialoguePresentation, Feature::AudioMix, Feature::SoundDebug,
+        Feature::PonytailCloth, Feature::ExtendedHeap, Feature::EngineLimits,
+        Feature::ModernTitle, Feature::ModernSave, Feature::ModernPause,
+        Feature::SceneCamera, Feature::ModelDetail, Feature::DragonLookAhead,
+        Feature::Lifecycle, Feature::TextureBudget, Feature::ClipSubtitles,
+        Feature::SubtitleTest, Feature::MoviePacing, Feature::MovieGuard,
+        Feature::StereoSync, Feature::InputFlow, Feature::OptionsSettings,
+        Feature::DirectMouseLook, Feature::MovementInput, Feature::DebugMenu,
+        Feature::ViewDistance, Feature::ItemOverlay, Feature::MenuTypography,
+        Feature::ViewLayer, Feature::InventoryTypography, Feature::LevelChange,
+        Feature::MapMouse, Feature::ModelLights, Feature::QuickSlots,
+        Feature::VertexLighting, Feature::WideTerrainChunks, Feature::DirectCommands,
+        Feature::BowEmptyQuiver, Feature::BowAim, Feature::InventoryGridMouse,
+        Feature::InventoryContentMouse, Feature::SceneHooks, Feature::MountedRiderRecovery,
+        Feature::ParryAudit, Feature::DualWield, Feature::DragonTargetLock,
+        Feature::InventoryViews, Feature::GhostActors, Feature::PeerSessions,
+        Feature::CampaignCoop, Feature::Arena,
+    });
     if (std::strcmp(build().id, "pal") == 0) {
-        assert(build().features == (sharedFeatures | featureBit(Feature::AdvancedInput) | featureBit(Feature::Menus)));
+        expectedFeatures[static_cast<unsigned>(Feature::AdvancedInput)] = true;
+        expectedFeatures[static_cast<unsigned>(Feature::Menus)] = true;
+        assert(build().features == expectedFeatures);
         assert(guestAddress(0x1767a0u) == 0x1767a0u);
         assert(guestAddress(0x123456u) == 0x123456u);
         assert(build().frame.playerMotionFlags == 0xab0u);
@@ -249,7 +251,8 @@ int main() {
         assert(guestAddress(0x4fb6d0u) + build().audio.optionStereo == 0x4fb744u);
     } else {
         assert(std::strcmp(build().id, "usa") == 0);
-        assert(build().features == (sharedFeatures | featureBit(Feature::BasicInput)));
+        expectedFeatures[static_cast<unsigned>(Feature::BasicInput)] = true;
+        assert(build().features == expectedFeatures);
         assert(std::strcmp(build().bootElf, "SCUS_971.28") == 0);
         assert(std::strcmp(build().saveId, "BASCUS-97128") == 0);
         assert(build().frame.playerMotionFlags == 0xaacu);
