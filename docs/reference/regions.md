@@ -270,7 +270,7 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Native inventory typography diagnostics | yes | both Windows builds captured text, glyphs, and both font records from the native inventory |
 | Native Equipment and inventory tabs by mouse | yes | both Windows builds selected and equipped the dagger, clicked the Spells tab, dismissed its help box, and returned to gameplay |
 | Native Map mouse input | yes | both Windows builds captured the Palace marker and returned to gameplay after a right-click on the Map |
-| Numbered quick slots | yes | both Windows builds assigned and equipped the dagger using the native bar. The controller hold gesture and portable input still need paired play tests |
+| Numbered quick slots and controller quick bar | yes | both Windows builds equipped the first numbered slot. A scripted pad hold opened a two-item bar, the right stick selected the bow, and releasing the hold put the bow away. Physical controllers and portable quick slots still need paired checks |
 | Native 3D item-overlay depth clear | yes | shared hook and paired native draw calls; multipart bounds pass policy tests and still need a live widening check |
 | HD textures | yes | D3D11 texture replacement logged during the same Surdana load on both Windows builds |
 | Scene camera and ambient occlusion | yes | world, preview, and end-of-world camera events recorded; both SSAO and HBAO ran on Windows |
@@ -425,7 +425,7 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Modern menus | GUI, options and rendering hooks | title, pause and manual Save / Load exercised on Windows; inventory and level-change save prompts remain |
 | Direct mouse camera look/follow | 8 addresses + explicit camera layout | done; PAL/USA harness measured |
 | Keyboard strafe/native walk | 3 addresses; shares camera stick-map layout | done; PAL/USA movement and flight checked |
-| Remaining input glue (bow aim, mounted breath and wheel cycling, controller quick-bar gesture) | remaining player/item offsets and hooks | numbered quick slots and custom native commands verified on Windows. Further combat and controller workflows need paired checks |
+| Remaining input glue (bow aim, mounted breath and wheel cycling) | remaining player/item offsets and hooks | numbered quick slots, custom native commands and scripted controller quick-bar navigation verified on Windows. Physical controllers and further combat workflows need paired checks |
 | Widescreen / FOV | 9 paired functions and render/input globals | migrated on Windows |
 | Frame rate | profile addresses, return sites, and player motion flags | all three world-rate settings exercised on Windows |
 | Scene camera and GS phases | camera capture, paired render scope and stable GS phase IDs | migrated and exercised on Windows |

@@ -8,5 +8,10 @@ Both runs exited through the script.
 The slot list and inventory controller layout matched. The regional profile supplies the player context,
 scripted-input word, summon state, movement flags, and the native selector and tap hook addresses. The
 input tests exercise a relocated player pointer and the regional refusal conditions. The USA Android
-runtime linked with the portable input changes. Portable hotkeys and the Windows controller hold
-gesture still need paired live checks.
+runtime linked with the portable input changes.
+
+The Windows input harness later marked the Dagger and Short Wood Bow on separate PAL and USA cards.
+Holding R1 opened the two-item bar at index 0. Moving the right stick moved the selection to index 1
+while the bow remained equipped. Releasing R1 used that selection to put away the bow and closed the bar.
+Both builds reported the native confirmation and exited cleanly. The replay uses the scripted pad,
+so physical controllers and portable hotkeys remain open.
