@@ -26,7 +26,13 @@ enemies. The USA fixture did not land the guest hit needed to check its claim pa
 A follow-up USA replay started each peer on its own side of the encounter with both weapons already equipped.
 The guest sent two claims from right-hand contacts and the host applied both to the same creature. The guest also
 took host-enemy damage and received creature deaths. Both processes quit cleanly. The run is
-`usa-parity-coop-offhand-claim`. A left-hand contact against a creature still needs to be replayed as a claim.
+`usa-parity-coop-offhand-claim`.
 
-The first door fixture did not open the host's door in either build. Door replication, late join and host migration
-still need paired passes. The co-op checks use the Windows command-line session switches.
+In `usa-coop-left-window`, the guest landed two left-hand hits against the creature with key `e9fa4287`. Each
+claim carried 7 damage, the host applied both claims, and both processes quit cleanly. The paired PAL check is
+still open.
+
+The first door fixture did not open the host's door in either build. In the USA `usa-coop-chest-late-join` run, a
+late guest received one open door and one open chest. Its native chest opened with the same key and replayed the
+host's loot. A paired door replay, PAL late-join catch-up and host migration remain open. These checks use the
+Windows command-line session switches.

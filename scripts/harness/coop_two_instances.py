@@ -359,6 +359,12 @@ def main() -> int:
                     go["a"].write_text("go", encoding="utf-8")
             for k in keys:  # the teleport waits for the equip sequence (the inventory swaps the controlled actor)
                 if not go[k].exists() and (out / k / "pre.png").is_file():
+                    if (
+                        k == "a"
+                        and a.summon
+                        and not re.search(rb"ghost of player \d+ '[^\n]*' spawned \(id \d+\)", logs[k].read_bytes())
+                    ):
+                        continue  # the host needs a partner body to place creatures beside it
                     go[k].write_text("go", encoding="utf-8")
             if time.monotonic() - t0 > max(a.timeout, timeout) + 40:
                 print("timeout: killing", flush=True)
