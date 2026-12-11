@@ -2026,6 +2026,10 @@ void drakanInputBeforePadMgr(uint8_t* ram, R5900Context* context, PS2Runtime* ru
     drakan_parry_audit::frame = module().frameNo();
 #if defined(PS2X_HAVE_DRAKAN_SETTINGS)
     drakan_dragon_breath::recoverMountedRider(ram, gameplay);
+    if constexpr (drakan_region::supports(drakan_region::Feature::GhostActors)) {
+        drakan_ghost::beforePadMgr(guest, module());
+        drakan_playtest::beforePadMgr(guest, ram);
+    }
 #endif
     if constexpr (drakan_region::supports(drakan_region::Feature::InventoryViews))
         inventoryViewsTick(guest, activeScreenId(ram), gameplay);

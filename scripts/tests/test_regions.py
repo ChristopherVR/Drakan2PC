@@ -175,6 +175,9 @@ class RegionProfileTests(unittest.TestCase):
             maps[pc] = maps[caller] + (pc - caller)
         maps[0x512660] = maps[0x5126B8] - 0x58  # Details renderer argument in the map-region data block.
         maps[0x23CB64] = maps[0x23CAE0] + (0x23CB64 - 0x23CAE0)
+        # Ghost audio and character-shadow strip returns, paired at their native JAL sites.
+        maps[0x10D1C0] = maps[0x10D100] + (0x10D1C0 - 0x10D100)
+        maps[0x1AB71C] = maps[0x1AB530] + (0x1AB71C - 0x1AB530)
         # Rows the maps cannot confirm were read from both bodies by hand (regions.md "Runtime address table").
         hand_checked = {
             0x004BC080,  # SleepThread SDK stub, verified from the worker's direct call and syscall selector.
@@ -221,6 +224,7 @@ class RegionProfileTests(unittest.TestCase):
             *runtime_profile.REQUIREMENTS["ParryAudit"],
             *runtime_profile.REQUIREMENTS["DragonTargetLock"],
             *runtime_profile.REQUIREMENTS["InventoryViews"],
+            *runtime_profile.REQUIREMENTS["GhostActors"],
             *runtime_profile.REQUIREMENTS["DualWield"],
             *runtime_profile.REQUIREMENTS["NativeOptions"],
             *runtime_profile.REQUIREMENTS["ControlsMenu"],
@@ -373,6 +377,7 @@ class RegionProfileTests(unittest.TestCase):
             "ParryAudit",
             "DragonTargetLock",
             "InventoryViews",
+            "GhostActors",
             "DualWield",
             "InventoryContentMouse",
         ):

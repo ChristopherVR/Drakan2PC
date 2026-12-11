@@ -71,7 +71,8 @@ enum class Feature : uint8_t {
     MountedRiderRecovery,
     ParryAudit,
     DragonTargetLock,
-    InventoryViews
+    InventoryViews,
+    GhostActors
 };
 
 constexpr uint64_t featureBit(Feature feature) {

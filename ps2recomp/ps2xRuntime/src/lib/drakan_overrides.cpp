@@ -40,6 +40,9 @@
 #endif
 #include <future>
 #include "settings/Bindings.h"
+#ifdef PS2X_HAVE_DRAKAN_SETTINGS
+#include "drakan_ghost.h"
+#endif
 #ifdef PS2X_HAVE_GSR
 #include <gsr/gsr.h>
 #include "drakan_dlss.h"
@@ -2330,6 +2333,10 @@ void installRegionInput(PS2Runtime& runtime) {
         drakanInitHostInput(ini);
     }
     drakanInstallDirectMouse(runtime);
+#if defined(PS2X_HAVE_DRAKAN_SETTINGS)
+    if constexpr (drakan_region::supports(drakan_region::Feature::GhostActors))
+        drakan_ghost::install(runtime);
+#endif
     if constexpr (drakan_region::supports(drakan_region::Feature::ModernTitle))
         drakanInstallRegionMenus(runtime);
     if constexpr (drakan_region::supports(drakan_region::Feature::InventoryGridMouse))

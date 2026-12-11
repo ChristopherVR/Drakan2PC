@@ -45,6 +45,7 @@ constexpr uint32_t kHandleVtable = drakan_layout::kHandleVtable, kRynnClass = 0x
                    kRynnRecord = 0x20a50u;
 constexpr uint32_t kDikF9 = 0x43u, kDikF10 = 0x44u;
 constexpr uint32_t kBoneAttach = 0x13b878u, kBoneDetach = 0x13b8c8u; // (model, item, bone, 0, 0) / (model, bone)
+constexpr uint32_t kCreateTorsoChannel = 0x102e70u;
 constexpr uint32_t kPropHand[2] = {0x45u, 0x46u};
 // NPC bodies (stand-in characters) have no hand bone properties; every humanoid roster model (30 of 30, disc 0x0208
 // node lists) has the same layout: joint 30 is the node "Rweapon", joint 13 "Lweapon" (Rynn: 37 / 19).
@@ -71,6 +72,7 @@ struct Ghost {
     uint32_t wantRec[2] = {};
     uint32_t haveRec[2] = {};
     uint32_t weapon[2] = {}; // item actor handle, 0 none
+    uint32_t weaponBone[2] = {~0u, ~0u};
     float sectorPos[3] = {}; // position of the last sector update (collision cells), see updateSector
     bool sectorValid = false;
     // Stand-in character (drakan_coop_character): 0 = Rynn's own body. Otherwise the actor is an NPC-class body and the
@@ -451,7 +453,7 @@ void spawnStage2(uint8_t* rdram, R5900Context* c, PS2Runtime*) {
         SET_GPR_U32(c, 4, sk);
         SET_GPR_U32(c, 5, 2u);
         SET_GPR_U32(c, 31, g_channelDone);
-        c->pc = guestAddress(0x102e70u);
+        c->pc = guestAddress(kCreateTorsoChannel);
         return;
     }
     finishSpawn(rdram, c, actor);
@@ -529,6 +531,7 @@ void weaponStage2(uint8_t* rdram, R5900Context* c, PS2Runtime*) {
                 std::memcpy(rdram + ((data + kWeaponOwner) & PS2_RAM_MASK), &ref, 2);
             }
             attach = guest::isHeapPtr(data);
+            it->weaponBone[g_wf.hand] = attach ? g_wf.bone : ~0u;
         } else if (!guest::isHeapPtr(item) && it != g_ghosts.end() && it->info.handle == g_wf.model) {
             it->haveRec[g_wf.hand] = g_wf.rec; // the factory refused this record: do not retry it every tick
         } else if (guest::isHeapPtr(item)) {
@@ -556,6 +559,29 @@ void weaponStage3(uint8_t*, R5900Context* c, PS2Runtime*) {
     weaponFinish(c, g_wf.actor);
 }
 
+void removeControllerEntry(uint8_t* ram, uint32_t actor) {
+    constexpr uint32_t kControllerUpdateList = 0x488u;
+    const uint32_t ctx = guest::read32(ram, guestAddress(kContextPtr));
+    if (!guest::isHeapPtr(ctx, kControllerUpdateList + 12u))
+        return;
+    const uint32_t list = ctx + kControllerUpdateList;
+    const uint32_t entries = guest::read32(ram, list);
+    const uint32_t count = guest::read32(ram, list + 8u);
+    if (count > guest::read32(ram, list + 4u) || count > PS2_RAM_SIZE / 4u || !guest::isHeapPtr(entries, count * 4u))
+        return;
+    uint32_t kept = 0;
+    for (uint32_t i = 0; i < count; ++i) {
+        const uint32_t handle = guest::read32(ram, entries + 4u * i);
+        if (handle == actor)
+            continue;
+        if (kept != i)
+            guest::write32(ram, entries + 4u * kept, handle);
+        ++kept;
+    }
+    if (kept != count)
+        guest::write32(ram, list + 8u, kept);
+}
+
 // The ghost's behaviour handler: handler(actor, event). Forwarded events go to Rynn's real handler, the rest return 0.
 void ghostHandler(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     const uint32_t event = getRegU32(c, 5);
@@ -567,6 +593,8 @@ void ghostHandler(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         std::fprintf(stderr, "[ghost] handler actor=%x event=%x %s\n", getRegU32(c, 4), event,
                      forward ? "forward" : "swallow");
     if (event == 2) { // destroy: the free-cam body's handler removes the actor from the world and frees what it set up
+        // The world removal leaves this frame's controller list intact, including the handle about to be freed.
+        removeControllerEntry(rdram, getRegU32(c, 4));
         uint32_t orig = 0;
         {
             std::lock_guard<std::mutex> lo(g_om);
@@ -1194,11 +1222,21 @@ void destroyAll(const drakan_lifecycle::Event& e) {
         }
     }
     // Destroying an actor runs guest callbacks. Those callbacks may query the ghost registry.
-    for (const Ghost& g : retiring)
-        for (uint32_t w : g.weapon)
-            if (w && drakan_lifecycle::destroyActor(e, w, true))
-                std::fprintf(stderr, "[ghost] destroyed weapon %x of id %d before %s\n", w, g.info.id,
+    for (const Ghost& g : retiring) {
+        const bool bodyAlive = drakan_lifecycle::actorAlive(e, g.info.handle);
+        for (unsigned hand = 0; hand < 2; ++hand) {
+            const uint32_t weapon = g.weapon[hand];
+            if (!drakan_lifecycle::actorAlive(e, weapon))
+                continue;
+            // The skeleton still references the item until native detach completes.
+            if (bodyAlive && g.weaponBone[hand] < 0x100u)
+                drakan_lifecycle::callGuest(e, guestAddress(kBoneDetach), g.info.handle, g.weaponBone[hand]);
+            removeControllerEntry(e.rdram, weapon);
+            if (drakan_lifecycle::destroyActor(e, weapon, true))
+                std::fprintf(stderr, "[ghost] destroyed weapon %x of id %d before %s\n", weapon, g.info.id,
                              drakan_lifecycle::kindName(e.kind));
+        }
+    }
     for (const Ghost& g : retiring)
         if (g.info.handle && drakan_lifecycle::destroyActor(e, g.info.handle, true))
             std::fprintf(stderr, "[ghost] destroyed id %d before %s\n", g.info.id, drakan_lifecycle::kindName(e.kind));
@@ -1242,6 +1280,8 @@ void setLocalCharacterEnabled(bool active) {
 }
 
 void install(PS2Runtime& rt) {
+    if constexpr (!drakan_region::supports(drakan_region::Feature::GhostActors))
+        return;
     const char* v = std::getenv("DRAKAN_GHOST");
     const char* mir = std::getenv("DRAKAN_GHOST_MIRROR");
     g_mirror = mir && *mir && mir[0] != '0';
@@ -1252,9 +1292,12 @@ void install(PS2Runtime& rt) {
     const bool mpOn = !(mpEnv && mpEnv[0] == '0');
     if (!g_debugKeys && !mpOn)
         return;
-    if (!guestAddress(kFactory) || !guestAddress(kDestroy) || !guestAddress(kRynnHandler) ||
+    constexpr std::array required{kFactory,    kDestroy,    kRynnHandler,       kFreeCamHandler,
+                                  kBoneAttach, kBoneDetach, kCreateTorsoChannel};
+    if (std::any_of(required.begin(), required.end(),
+                    [&rt](uint32_t pal) { return !rt.hasFunction(guestAddress(pal)); }) ||
         !guestAddress(kContextPtr) || !guestAddress(kHandleVtable)) {
-        std::fprintf(stderr, "[ghost] disabled: no address translation for this disc profile\n");
+        std::fprintf(stderr, "[ghost] disabled: native actor calls or globals are missing from this build\n");
         return;
     }
     g_rynn = rt.lookupFunction(guestAddress(kRynnHandler));
@@ -1534,11 +1577,13 @@ bool startWeaponChange(drakan_input::IGuest& guest, uint32_t ctx) { // g_m held 
                 return guest::isHeapPtr(props) ? guest.read32(props + kPropHand[hand] * 4u) : 0xffffffffu;
             }();
             if (g.weapon[hand]) {
-                if (bone < 0x100u)
-                    guest.post(drakan_input::GuestCall(guestAddress(kBoneDetach)).arg(g.info.handle).arg(bone));
+                if (g.weaponBone[hand] < 0x100u)
+                    guest.post(
+                        drakan_input::GuestCall(guestAddress(kBoneDetach)).arg(g.info.handle).arg(g.weaponBone[hand]));
                 guest.post(drakan_input::GuestCall(guestAddress(kDestroy)).arg(ctx).arg(g.weapon[hand]));
                 std::fprintf(stderr, "[ghost] id %d hand %d: weapon %x dropped\n", g.info.id, hand, g.weapon[hand]);
                 g.weapon[hand] = 0;
+                g.weaponBone[hand] = ~0u;
                 g.haveRec[hand] = 0;
                 if (g.wantRec[hand] == 0)
                     return true;
@@ -1622,9 +1667,15 @@ void destroyRequestedGhosts(drakan_input::IGuest& guest, uint32_t ctx) {
             continue;
         }
         if (g.destroyRequested && g.info.handle) {
-            for (uint32_t w : g.weapon)
-                if (w)
-                    guest.post(drakan_input::GuestCall(guestAddress(kDestroy)).arg(ctx).arg(w));
+            for (unsigned hand = 0; hand < 2; ++hand) {
+                const uint32_t weapon = g.weapon[hand];
+                if (!weapon)
+                    continue;
+                if (g.weaponBone[hand] < 0x100u)
+                    guest.post(
+                        drakan_input::GuestCall(guestAddress(kBoneDetach)).arg(g.info.handle).arg(g.weaponBone[hand]));
+                guest.post(drakan_input::GuestCall(guestAddress(kDestroy)).arg(ctx).arg(weapon));
+            }
             guest.post(drakan_input::GuestCall(guestAddress(kDestroy)).arg(ctx).arg(g.info.handle));
             std::fprintf(stderr, "[ghost] destroy id %d handle %x queued\n", g.info.id, g.info.handle);
             if (g.info.id == g_localId)

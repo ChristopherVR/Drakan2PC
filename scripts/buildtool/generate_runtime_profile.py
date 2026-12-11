@@ -315,6 +315,29 @@ REQUIREMENTS = {
         0x5565D4,
         0x5B5D20,
     ),
+    "GhostActors": (
+        0x102E70,
+        0x10D1C0,
+        0x139010,
+        0x139344,
+        0x13B878,
+        0x13B8C8,
+        0x1413C0,
+        0x147690,
+        0x173658,
+        0x181AD8,
+        0x189B38,
+        0x1AB71C,
+        0x1AB890,
+        0x1B7F30,
+        0x2A3378,
+        0x30EA30,
+        0x4DF434,
+        0x4FBAC8,
+        0x4FE86C,
+        0x51B8B0,
+        0x5565D4,
+    ),
     "TextureBudget": (0x1BF3E0, 0x4DB280),
     "ViewDistance": (
         0x142F70,
@@ -569,6 +592,8 @@ def validate(region, identity, runtime):
         raise ValueError("MountedRiderRecovery requires the profiled gameplay input boundary")
     if "DragonTargetLock" in features and "DirectMouseLook" not in features:
         raise ValueError("DragonTargetLock requires the profiled gameplay input boundary")
+    if "GhostActors" in features and "DirectMouseLook" not in features:
+        raise ValueError("GhostActors requires the profiled player layout")
     if "ParryAudit" in features and not {"BowAim", "FrameRate"} <= set(features):
         raise ValueError("ParryAudit requires the profiled player motion layout")
     if "DualWield" in features and "DirectMouseLook" not in features:
@@ -603,6 +628,8 @@ def validate(region, identity, runtime):
         raise ValueError("SceneHooks requires the shared scene camera")
     if set(features) & {"ClipSubtitles", "TextureBudget"} and "Lifecycle" not in features:
         raise ValueError("ClipSubtitles and TextureBudget require Lifecycle")
+    if "GhostActors" in features and "Lifecycle" not in features:
+        raise ValueError("GhostActors requires Lifecycle")
     if "LevelChange" in features and "Lifecycle" not in features:
         raise ValueError("LevelChange requires Lifecycle")
     if "DragonTargetLock" in features and "Lifecycle" not in features:

@@ -441,7 +441,8 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Native parry observer | native attack start, update and damage hooks, player fields, HP setter return site | paired Windows runs entered the dagger parry window and correlated native incoming damage with actual HP loss |
 | Dual wield | equipment selection, attachments and mirrored weapon motion | [Windows and native Linux equipment, enemy hits and off-hand quickload](../journal/2026-12-11/dual-wield-disc-parity.md). Browser and Android replays remain open |
 | Multiplayer character assets | verified disc-derived previews and motion pack | [both discs produced all 15 previews and the same motion payloads](../journal/2026-12-11/multiplayer-character-assets-disc-parity.md) |
-| Multiplayer arenas / PvP (`drakan_arena`, `drakan_pvp`, `drakan_ghost`; logs "disabled: no address translation") | ~20 addresses, all `exact` or `neighbour` in `analysis/regions/usa/*_map.csv` (below), plus the typed player layout | further layout audit and paired play tests needed |
+| Multiplayer replicas | native actor creation, weapon attachments, controller lists and lifecycle | [Windows mirror runs saved, restored and respawned the armed replica on both discs](../journal/2026-12-11/multiplayer-ghost-disc-parity.md). Same-region networked replicas and roster stand-ins still need paired tests |
+| Multiplayer arenas, co-op and PvP | arena and co-op hooks, player and actor layouts | further layout audit and paired multiplayer tests needed |
 | Narration subtitles | shared resource trigger and native option | intro verified on Windows; ending soundtrack compared, live ending still to check |
 | Gameplay subtitle presentation | paired native draw entry, resume sites and text fields | migrated and exercised on Windows |
 | Mod voice clip subtitles and subtitle test injection | speech buffer and lifecycle hooks | paired live pack cues verified; reset behavior covered by the subtitle contract tests |
