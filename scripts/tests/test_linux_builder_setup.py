@@ -156,3 +156,13 @@ class LinuxBuilderSetupTests(unittest.TestCase):
         self.assertIn(state, hd)
         self.assertFalse((self.root / "drakanpc/appimage").exists())
         self.answer.assert_not_called()
+
+    def test_usa_browser_build_uses_its_own_work_directory(self):
+        self.disc_region.return_value = "usa"
+        builder.main([str(self.iso), "--web"])
+
+        (game,) = self.commands()
+        self.assertIn(self.iso, game)
+        self.assertEqual(game[game.index("-WorkDir") + 1], self.root / "build/final-game-usa")
+        self.assertEqual(game[game.index("-TargetPlatform") + 1], "web")
+        self.answer.assert_not_called()

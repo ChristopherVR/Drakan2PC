@@ -13,8 +13,8 @@ the first time). No game files are included or downloaded.
   [Android build guide](https://christophervr.github.io/Drakan2PC/guides/android.html)
 - `DrakanEditor-Setup.exe` / `DrakanEditor-Portable.zip`: the level and mod editor. `DrakanSaveEditor-Setup.exe` /
   `DrakanSaveEditor-Portable.zip`: the save editor. They read your own disc image and saves; no game data is included.
-- Browser version: use a PAL ISO and tick it in the installer (needs WSL with Ubuntu), then play it with `Play-Browser.cmd` or on the
-  [browser player page](https://christophervr.github.io/Drakan2PC/).
+- Browser version. Choose a PAL or USA ISO and enable the browser build in the installer (needs WSL with Ubuntu).
+  Play with `Play-Browser.cmd` or on the [browser player page](https://christophervr.github.io/Drakan2PC/).
 
 **Antivirus warnings.** Windows Defender checks the downloads before publishing. The VirusTotal section below
 reports the results from other engines, including any detections. A matching SHA-256 confirms that your copy matches

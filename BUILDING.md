@@ -601,8 +601,8 @@ assets `DrakanEditor-Setup.exe`, `DrakanEditor-Portable.zip`, `DrakanSaveEditor-
 
 ## Linux and browser ISO builds
 
-The native Linux and AppImage builds accept verified PAL (SCES-500.06) and experimental USA (SCUS-971.28) ISOs.
-Browser and Android builds require PAL. The Linux bootstrap installs missing public
+The native Linux, AppImage and browser builds accept verified PAL (SCES-500.06) and experimental USA (SCUS-971.28) ISOs.
+The Android preview also accepts both ISOs. The Linux bootstrap installs missing public
 Debian/Ubuntu build dependencies, downloads checksum-pinned Python, PowerShell and Node.js when needed, and calls
 `Build-LocalGame.ps1`. No ELF, VU image, BIOS or separately extracted game assets are required.
 The current native target is **x86-64 Linux**; Ubuntu 22.04 or newer is the local validation environment.

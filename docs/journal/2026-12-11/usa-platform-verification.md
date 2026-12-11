@@ -28,11 +28,12 @@ combat workflows still need paired checks.
 
 ## Browser build and storage
 
-A private USA browser build loaded its own boot executable, played the intro at 29.970 FPS, and reached Surdana
-through WebGPU. PAL played its intro at 25 FPS and also reached Surdana. The browser stored the PAL Surdana
-quicksave in the existing IndexedDB card. The USA build opened its own IndexedDB store for options and
-cards. A later USA replay left gameplay after a native indirect guest call resolved to zero. The public browser
-builder still requires PAL while the gameplay fault and the paired save and reload checks remain open.
+The USA browser build loaded its own boot executable, played the intro at 29.970 FPS, and reached playable
+Surdana through WebGPU. PAL played its intro at 25 FPS and reached the same scene. Each build wrote Slot 33
+with F5, then restored it from the title with F8 after a page reload. The two records and settings coexisted on
+the same loopback origin in `/persist` for PAL and `/persist-usa` for USA, with the correct disc save prefixes.
+Each title only listed its own save. Both discs can now use the standard browser builders. A native indirect guest
+call resolved to zero in an earlier USA replay. It did not recur in the paired save and reload runs.
 
 ## Android package and touch input
 

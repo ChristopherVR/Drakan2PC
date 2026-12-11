@@ -370,10 +370,6 @@ def main(argv=None):
         region = disc_region(python, iso)
     except subprocess.CalledProcessError as error:
         parser.error((error.stderr or "Could not read the ISO.").strip())
-    if args.web and region != "pal":
-        parser.error(
-            "The browser build needs the PAL release (SCES-500.06). USA discs work with native Linux and AppImage builds."
-        )
     if region != "pal" and args.ootf_source not in (None, "", "none"):
         print(
             "Order of the Flame packs currently require the PAL disc. Continuing with The Ancients' Gates.",
@@ -409,7 +405,8 @@ def main(argv=None):
             parser.error(f"The HD texture folder has no pack images: {args.texture_dir}")
     region_suffix = "" if region == "pal" else f"-{region}"
     work = (args.work_dir or ROOT / f"build/final-game{region_suffix}").expanduser().resolve()
-    play = (args.play_dir or ROOT / f"dist/DrakanPC{region_suffix}-linux").expanduser().resolve()
+    platform_suffix = "-web" if args.web else "-linux"
+    play = (args.play_dir or ROOT / f"dist/DrakanPC{region_suffix}{platform_suffix}").expanduser().resolve()
     if args.appimage:
         play = (
             Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / f"drakanpc/appimage{region_suffix}"

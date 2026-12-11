@@ -634,7 +634,9 @@ try {
         Write-BuildHeading (Get-BuildText 'browser_start')
         try {
             & (Join-Path $PSScriptRoot 'Build-LocalGame.ps1') -IsoPath $IsoPath -TargetPlatform web -WorkDir $WorkDir -Jobs $jobs -TextureDirectory $textureSource
-            Write-BuildValue (Get-BuildText 'browser_folder') (Join-Path $RepoRoot 'dist/DrakanPC-web')
+            $browserRegion = (Get-Content -LiteralPath $prepared -Raw | ConvertFrom-Json).region
+            $browserSuffix = if ($browserRegion -and $browserRegion -ne 'pal') { "-$browserRegion" } else { '' }
+            Write-BuildValue (Get-BuildText 'browser_folder') (Join-Path $RepoRoot "dist/DrakanPC$browserSuffix-web")
             Write-Host ('  ' + (Get-BuildText 'browser_play' @($webPlayerUrl)))
         } catch {
             Write-Warning (Get-BuildText 'browser_failed')

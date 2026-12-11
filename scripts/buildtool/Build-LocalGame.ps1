@@ -116,7 +116,6 @@ if ($webBuild -and $windowsHost) {
     $wslTargetArgs = if ($distribution) { @('--distribution',$distribution) } else { @() }
     $nativeRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
     $nativeIso = (Resolve-Path -LiteralPath $IsoPath).Path
-    if (-not $WorkDir) { $WorkDir = Join-Path $nativeRoot 'build/final-game' }
     function Convert-WslPath([string]$Path) {
         $converted = & wsl @wslTargetArgs --exec wslpath -a -u ([IO.Path]::GetFullPath($Path))
         if ($LASTEXITCODE -ne 0) { throw 'Cannot translate the build path into WSL. Ensure an Ubuntu distribution is installed.' }
@@ -124,8 +123,8 @@ if ($webBuild -and $windowsHost) {
     }
     $linuxRoot = Convert-WslPath $nativeRoot
     $linuxIso = Convert-WslPath $nativeIso
-    $linuxWork = Convert-WslPath $WorkDir
-    $wslArgs = $wslTargetArgs + @('--exec','bash',"$linuxRoot/scripts/buildtool/Build-Drakan.sh",$linuxIso,'--web','--work-dir',$linuxWork,'--jobs',"$Jobs")
+    $wslArgs = $wslTargetArgs + @('--exec','bash',"$linuxRoot/scripts/buildtool/Build-Drakan.sh",$linuxIso,'--web','--jobs',"$Jobs")
+    if ($WorkDir) { $wslArgs += @('--work-dir',(Convert-WslPath $WorkDir)) }
     if ($TextureDirectory) { $wslArgs += @('--texture-dir',(Convert-WslPath $TextureDirectory)) }
     & wsl @wslArgs
     if ($LASTEXITCODE -ne 0) { throw 'The browser build in WSL failed; see the tool output above.' }
@@ -376,9 +375,6 @@ Invoke-Checked $Python $prepare
 # before regions existed have no "region" and are PAL. See docs/reference/regions.md.
 $localInput = Get-Content -LiteralPath (Join-Path $WorkDir 'local-input.json') -Raw | ConvertFrom-Json
 $gameRegion = if ($localInput.region) { [string]$localInput.region } else { 'pal' }
-if ($webBuild -and $gameRegion -ne 'pal') {
-    throw 'The browser build requires a PAL SCES-500.06 ISO (docs/reference/regions.md).'
-}
 $regionProfile = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'regions.json') -Raw | ConvertFrom-Json).regions.$gameRegion
 if (-not $regionProfile) { throw "Unknown disc region '$gameRegion' in $WorkDir/local-input.json" }
 $bootElf = Join-Path $WorkDir $regionProfile.boot

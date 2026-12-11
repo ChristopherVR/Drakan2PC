@@ -11,7 +11,7 @@ the source of truth for the player-facing summaries ([install guide](../guides/i
 
 Native Linux and AppImage builds accept either ISO. USA builds use the shared host input setup for their profile's
 pad hooks and have separate work, play and AppImage data folders. USA Linux gameplay remains experimental.
-Public browser builds require PAL. The Android preview accepts both discs. The Order of the Flame campaign pack targets PAL.
+The browser and Android preview builders accept both discs. The Order of the Flame campaign pack targets PAL.
 
 | | PAL | USA |
 | --- | --- | --- |
@@ -286,7 +286,7 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Native texture cache budget | yes | both Windows builds raised the native cache to 8 MiB and reported it at level load |
 | Shadow distance, model and animation cache budgets, AI run cap | yes | live Surdana shadow and AI limits agree; resource budget hooks verified on both Windows builds |
 | Native Linux / AppImage builds | yes | both AppImages reached the title and rejected the opposite ISO; both native play folders passed title quickload, in-game quicksave, and quickload back to Surdana |
-| Browser builds | yes | both disc builds reached Surdana locally and used separate IndexedDB stores. The USA browser replay hit a guest crash, and the public builder still requires PAL |
+| Browser builds | yes | both disc builds reached Surdana, saved in separate IndexedDB stores on the same origin, and restored the save after a page reload. A guest crash from an earlier USA replay remains under investigation |
 | Android preview | yes | both ARM64 packages installed side by side, started New Game, reached Surdana, and passed pause and movement by touch on the host Vulkan GPU |
 | Wrong-disc guard | yes | both the builder and the deployed executable rejected the opposite ISO in each direction |
 
@@ -324,8 +324,8 @@ The Windows builder also retained the cached Visual Studio instance regardless o
 
 2026-12-11 ([platform verification journal](../journal/2026-12-11/usa-platform-verification.md)): the standard WSL
 pipeline built two AppImages that reached the title and rejected each other's ISO. Both browser builds
-reached Surdana, and the USA build used its own IndexedDB store. A USA browser replay stopped at a missing
-guest call target. The USA Android build reached Surdana with the host GPU and passed touch movement and
+reached Surdana and reloaded their own quicksave after a page reload. An earlier USA browser replay stopped
+at a missing guest call target. The USA Android build reached Surdana with the host GPU and passed touch movement and
 pause navigation after the software Vulkan attempt failed.
 
 2026-12-10 ([input and build journal](../journal/2026-12-10/usa-parity-input-and-build.md)): the Windows USA build
@@ -390,7 +390,7 @@ and have profile generation reject any missing dependencies for features that ar
 | 1 | Establish the current Windows baseline and inventory the missing features. Audit `LEGACY_FEATURES`, `identityAddresses` gates, PAL address constants and renderer `sourcePc` checks, plus build and harness assumptions. Check PAL instruction patches and function variants separately because the USA config generator drops them. | Build and boot from each owned ISO using the standard builder. Record which current PAL features, fixes and defaults are present, disabled or unverified for USA. |
 | 2 | Migrate menus, controller and keyboard bindings, save UI, inventory, map, quick slots, advanced combat and flight. Start with menus and saves, where `drakan_menus.cpp` already uses the profile's save ID. | Run equivalent traces on both discs with native saves and isolated test cards. Cover title and pause navigation, custom bindings, quicksave/quickload, save pages, inventory, map, combat and mounted flight. |
 | 3 | Migrate runtime fixes, rendering and content integration. Include frame pacing, widescreen/FOV, scene hooks, subtitles, heap and engine limits, HD textures, supported DLSS paths, and shipped mod/campaign integration. Verify USA instruction patches individually where needed. | Compare the same scenes and settings on both discs, with equivalent audio/video and English subtitle timing on each disc. Check later campaign transitions, save reloads and a representative set of shipped fixes. |
-| 4 | Migrate the multiplayer hooks and test fixtures, then verify the remaining build targets. The native Linux, AppImage and Android builders accept USA. The browser builder still requires PAL. | Pass two-instance arena, co-op and PvP tests where supported. Compare Linux gameplay and saves and complete the remaining Android and browser checks before validating USA. |
+| 4 | Migrate the multiplayer hooks and test fixtures, then verify the remaining build targets. The native Linux, AppImage, browser and Android builders accept USA. | Pass two-instance arena, co-op and PvP tests where supported. Compare Linux gameplay and saves and complete the remaining Android and browser checks before validating USA. |
 
 Close the goal when every shipped PC feature has paired PAL/USA evidence on its supported targets, the stock
 build and install paths work with either ISO without manual region selection, and the wrong-disc and save-isolation
@@ -400,7 +400,7 @@ and player guides before marking USA support validated.
 The remaining Windows work includes Advanced Input, the Modern inventory and full-screen map, the scene-model and motion
 readers, arrival dismounts, multiplayer and campaign-specific hooks. The shared lifecycle now provides
 the load and restore events those modules can use. Test multiplayer against matching native cards on each disc.
-Remaining platform checks include Linux controller and combat replays, browser gameplay and persistence, and
+Remaining platform checks include Linux controller and combat replays, longer browser play and the guest crash, and
 Android saves and the other Android preview features beyond the touch gameplay replay.
 
 Commit only public profile metadata, original port code and test sources. Keep ISO/ELF data, generated game code,
@@ -438,7 +438,7 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Mod voice clip subtitles and subtitle test injection | speech buffer and lifecycle hooks | paired live pack cues verified; reset behavior covered by the subtitle contract tests |
 | Level-load/save lifecycle and texture cache | native lifecycle entry points, texture manager and cache callback | migrated; campaign integration still needs audits |
 | Host-triggered level changes | exit and arrival hooks, actor and trigger records, transition return sites | stock on-foot and mounted routes verified on Windows. An arrival in a level without a dragon still needs a paired check |
-| Browser/Linux USA build and play validation (boot filename already profile-driven) | — | paired Linux saves and a custom movement binding verified; Linux controller and combat, and browser gameplay and persistence still open |
+| Browser/Linux USA build and play validation | — | paired Linux saves and a custom movement binding, and paired browser saves across reloads verified. Linux controller and combat and longer browser play remain open |
 
 Widescreen uses the profile's verified camera chain and screen ID offset. The render, terrain-cell and viewport
 hooks are paired, including the original return offsets in the world-end, first-frustum and inventory crop callers.

@@ -125,10 +125,11 @@ remains the supported one. The full feature table is in [disc regions](../refere
 - **Harness verified:** F1 PC Settings and Options > PC Settings, with shared native-pause
   integration and input isolation. Controls requiring unported features are disabled.
 - **Features still being ported:** the native in-game key binding screen, modern bow aim, the modern Tab inventory and
-  M map screens, quick slots, mod voice clip subtitles, DLSS and the scene enhancements, and browser and Android builds
-  (the builders stop with a message for a USA disc).
+  full-screen map, DLSS and scene enhancements, and multiplayer.
 - **Linux and AppImage:** the guided builder accepts the USA ISO as an experimental target with its own play folder
   and saves. See [Install on Linux](linux.md#before-you-start).
+- **Browser and Android preview:** both builders accept the USA ISO. The browser keeps separate settings and saves for
+  each disc. The Android preview keeps the two apps and their saves separate. [Browser](browser.md) and [Android](android.md)
 - **Verified on Windows, 10 December 2026:** the automatic memory-card and boot-logo skips, New Game into Surdana,
   ground texture distance, widescreen and FOV in Surdana, native title Quit, saving and reloading from page 2,
   F5 quicksave and F8 quickload, and the keyboard and mouse prompts. The native save browser defaults to four
