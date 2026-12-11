@@ -125,7 +125,7 @@ remains the supported one. The full feature table is in [disc regions](../refere
 - **Harness verified:** F1 PC Settings and Options > PC Settings, with shared native-pause
   integration and input isolation. Controls requiring unported features are disabled.
 - **Modern Tab and map:** both editions can equip items in Modern Tab and use the full-screen map. [Inventory tests](../journal/2026-12-11/modern-inventory-disc-parity.md)
-- **Multiplayer:** same-disc Windows command-line sessions support campaign co-op. Arena, PvP, and the multiplayer lobby require further testing.
+- **Multiplayer:** choose **New Game → Co-op** on the Modern title to open the campaign lobby. Same-disc Windows command-line sessions also support campaign co-op. Arena, PvP and the versus lobby require further testing.
 - **Gameplay keys:** open **Pause → Options → Gameplay Keys** to change gameplay bindings. Changes persist across restarts.
 - **Features still being ported:** modern bow aim, DLSS and scene enhancements.
 - **Linux and AppImage:** the guided builder accepts the USA ISO as an experimental target with its own play folder

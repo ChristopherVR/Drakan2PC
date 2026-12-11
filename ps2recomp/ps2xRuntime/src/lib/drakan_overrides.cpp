@@ -2579,13 +2579,15 @@ void installEngineModules(PS2Runtime& runtime) {
         drakanInstallInput(runtime);
 #if defined(PS2X_HAVE_DRAKAN_SETTINGS)
     else if constexpr (supports(Feature::BasicInput) && supports(Feature::PeerSessions)) {
-        if (g_regionInput && (std::getenv("DRAKAN_NET_HOST") || std::getenv("DRAKAN_NET_CONNECT"))) {
+        if (g_regionInput && drakan_netplay::wanted()) {
             drakan_netplay::install(runtime);
             if constexpr (supports(Feature::CampaignCoop))
                 drakan_coop::install(runtime);
             if constexpr (supports(Feature::Arena)) {
-                drakan_pvp::install(runtime);
-                drakan_arena::install(runtime);
+                if (std::getenv("DRAKAN_NET_HOST") || std::getenv("DRAKAN_NET_CONNECT")) {
+                    drakan_pvp::install(runtime);
+                    drakan_arena::install(runtime);
+                }
             }
         }
     }

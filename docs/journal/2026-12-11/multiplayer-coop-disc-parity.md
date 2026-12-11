@@ -32,7 +32,11 @@ In `usa-coop-left-window`, the guest landed two left-hand hits against the creat
 claim carried 7 damage, the host applied both claims, and both processes quit cleanly. The paired PAL check is
 still open.
 
-The first door fixture did not open the host's door in either build. In the USA `usa-coop-chest-late-join` run, a
-late guest received one open door and one open chest. Its native chest opened with the same key and replayed the
-host's loot. A paired door replay, PAL late-join catch-up and host migration remain open. These checks use the
-Windows command-line session switches.
+In `{pal,usa}-coop-chest-late-join`, each host sent an open door and an open chest to a late guest. The guests
+opened the matching native door and chest. The chest replayed the host's loot on USA. All four processes quit
+cleanly. The first live door fixture did not open the host's door in either build. Live door replication and host
+migration remain open. These checks use the Windows command-line session switches.
+
+On native Linux USA, **New Game → Co-op → Host Game → Begin Game** opened the campaign lobby and connected the
+local player to a Surdana session. The run used the Modern title and no matchmaking environment switches.
+Native join and match start still need paired replays.

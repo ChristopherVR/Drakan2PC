@@ -236,8 +236,8 @@ void titleDraw(const dsettings::SettingsOverlay::ScreenFrame& f, bool background
         cfg.screen.measure = tu.renderer.measure();
         cfg.pcSettingsPages = cfg.unifiedOptions = g_pcs != nullptr && !debugNoPages;
         cfg.showMultiplayer = drakan_region::build().identityAddresses && drakan_netplay::wanted();
-        cfg.showSwitchCampaigns = true;     // shown only while more than one game is installed
-        cfg.showCoop = cfg.showMultiplayer; // New Game asks Solo / Co-op (Co-op is not in the Multiplayer menu)
+        cfg.showSwitchCampaigns = true; // shown only while more than one game is installed
+        cfg.showCoop = drakan_region::supports(drakan_region::Feature::CampaignCoop) && drakan_netplay::wanted();
         return cfg;
     };
     if (visible && sh.titleSession.load() == ui.session && ui.skin != &gameui::activeUiSkin() &&
