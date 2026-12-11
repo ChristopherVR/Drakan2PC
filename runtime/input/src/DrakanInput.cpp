@@ -111,7 +111,7 @@ void InputModule::applyCameraProfile() {
     cfg_.addrStickModeFlag = camera_.stickMode;
     cfg_.addrStickMap = camera_.stickMap;
     cfg_.turnCallAbi = CallAbi::FprFloat;
-    if (!camera_.advancedInput)
+    if (!camera_.bow.enabled)
         cfg_.bowAimModern = cfg_.bowHoldAim = false;
     if (!camera_.movementInput)
         cfg_.strafeKeys = false;
@@ -1489,7 +1489,9 @@ void InputModule::updateMenuMouse(IGuest& g) {
 
 std::vector<GuestCall> InputModule::afterCommandInput(IGuest& g) {
     std::lock_guard<std::mutex> lock(m_);
-    return dispatchCommands(g);
+    auto breathCallbacks = dispatchCommands(g);
+    updateMouseBowSight(g);
+    return breathCallbacks;
 }
 
 std::vector<GuestCall> InputModule::dispatchCommands(IGuest& g) {
@@ -1546,13 +1548,7 @@ std::vector<GuestCall> InputModule::dispatchCommands(IGuest& g) {
     return breathCallbacks;
 }
 
-std::vector<GuestCall> InputModule::afterPadMgrUpdate(IGuest& g) {
-    std::lock_guard<std::mutex> lock(m_);
-    restorePadMapping(g);
-    updateWalkCommand(g);
-    auto breathCallbacks = dispatchCommands(g);
-    const bool blocked = hostOwned() || !frame_.focused;
-
+void InputModule::updateMouseBowSight(IGuest& g) {
     // Native Circle toggles the bow sight (camera bit 5), as on the original PC. Optional modern mouse aiming is held:
     // a second native press closes only a sight acquired by held RMB. Keep its
     // release on a separate tick so the controller can consume the close press.
@@ -1572,7 +1568,8 @@ std::vector<GuestCall> InputModule::afterPadMgrUpdate(IGuest& g) {
     const bool sightOpen = sightCam && (g.read32(sightCam + 0x48) & 0x20u);
     if (!sightOpen || sightCam != mouseBowCamera_ || !mouseKeyboardOwner_ || !cfg_.bowAimModern)
         mouseBowCamera_ = 0;
-    if (cfg_.bowAimModern && !blocked && !layerIsMenu_ && frame_.captured && !dragon_ && mouseKeyboardOwner_) {
+    if (cfg_.bowAimModern && !hostOwned() && frame_.focused && !layerIsMenu_ && frame_.captured && !dragon_ &&
+        mouseKeyboardOwner_) {
         const bool bound = std::any_of(cfg_.game.begin(), cfg_.game.end(), [](const Binding& b) {
             return b.src == Binding::Mouse && b.code == MBTN_RIGHT && b.act == Binding::PadBtn &&
                    b.value == Pad::CIRCLE;
@@ -1586,10 +1583,17 @@ std::vector<GuestCall> InputModule::afterPadMgrUpdate(IGuest& g) {
             mouseBowCamera_ = 0;
         }
     }
+}
 
+std::vector<GuestCall> InputModule::afterPadMgrUpdate(IGuest& g) {
+    std::lock_guard<std::mutex> lock(m_);
+    restorePadMapping(g);
+    updateWalkCommand(g);
+    auto breathCallbacks = dispatchCommands(g);
+    updateMouseBowSight(g);
     updateMenuMouse(g);
     // ---- legacy menu cursor / clicks (UNVERIFIED, behind config flags)
-    if (blocked || !layerIsMenu_)
+    if (hostOwned() || !frame_.focused || !layerIsMenu_)
         return breathCallbacks;
     if (cfg_.menuCursor && frame_.clientW > 0 && frame_.clientH > 0) {
         uint32_t scr = g.read32(cfg_.addrScreenPtr);

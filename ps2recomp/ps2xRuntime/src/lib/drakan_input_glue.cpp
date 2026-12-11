@@ -1539,8 +1539,18 @@ void hookCameraObjects(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
                  g_followTargetAt[1], g_followTargetAt[2], getRegU32(c, 2));
     }
 }
+const uint32_t kBowSightController = drakan_region::guestAddress(0x311220u);
+const uint32_t kBowSightFinalize = drakan_region::guestAddress(0x32a608u);
+const uint32_t kBowSightFinalizeReturn = drakan_region::guestAddress(0x218794u);
+const uint32_t kBowSightGuard = drakan_region::guestAddress(0x458090u);
+const uint32_t kBowSightClose = drakan_region::guestAddress(0x421418u);
+const uint32_t kBowSightAxis = drakan_region::guestAddress(0x1e4c70u);
+const uint32_t kBowAttackReset = drakan_region::guestAddress(0x307198u);
+const uint32_t kPlayerBowMotion = drakan_region::guestAddress(0x32cf30u);
+const uint32_t kArcherMotionReturn = drakan_region::guestAddress(0x301b7cu);
+
 void hookBowSightController(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x311220u) {
+    if (c->pc == kBowSightController) {
         RecompGuest g(rdram, c, rt);
         module().captureBowSightJump(g, getRegU32(c, 4));
     }
@@ -1550,14 +1560,14 @@ void hookBowSightController(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 // Camera dispatcher218350 selects32a608 for mode6+sight, separately from generic mode1 first-person.
 void hookBowSightFinalize(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     g_origBowSightFinalize(rdram, c, rt);
-    if (c->pc == 0x218794u && getRegU32(c, 31) == 0x218794u) {
+    if (c->pc == kBowSightFinalizeReturn && getRegU32(c, 31) == kBowSightFinalizeReturn) {
         RecompGuest g(rdram, c, rt);
         module().stabilizeBowSightOrientation(g, cameraObject(g), c->pc);
     }
 }
 
 void hookBowSightGuard(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x458090u && getRegU32(c, 4) == getRegU32(c, 20)) {
+    if (c->pc == kBowSightGuard && getRegU32(c, 4) == getRegU32(c, 20)) {
         RecompGuest g(rdram, c, rt);
         if (module().restoreBowSightJump(g, getRegU32(c, 4), getRegU32(c, 31)) && bowLog())
             ilog("[bow] sight jump command preserved: player=%x\n", getRegU32(c, 4));
@@ -1567,7 +1577,7 @@ void hookBowSightGuard(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 }
 
 void hookBowSightClose(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x421418u) {
+    if (c->pc == kBowSightClose) {
         RecompGuest g(rdram, c, rt);
         if (module().keepBowSightOnJump(g, getRegU32(c, 18), getRegU32(c, 4), getRegU32(c, 31))) {
             if (bowLog())
@@ -1580,7 +1590,7 @@ void hookBowSightClose(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 }
 
 void hookBowSightAxis(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x1e4c70u) {
+    if (c->pc == kBowSightAxis) {
         RecompGuest g(rdram, c, rt);
         if (module().suppressBowSightForwardLook(g, getRegU32(c, 19), getRegU32(c, 31), getRegU32(c, 5))) {
             c->f[0] = 0.0f;
@@ -1593,26 +1603,26 @@ void hookBowSightAxis(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 
 void installBowSightControls(PS2Runtime& rt) {
     // The committed keyboard-forward pitch correction is independent of the all-or-none sight controls below.
-    g_origBowSightAxis = rt.lookupFunction(0x1e4c70u);
+    g_origBowSightAxis = rt.lookupFunction(kBowSightAxis);
     if (g_origBowSightAxis)
-        rt.replaceFunction(0x1e4c70u, &hookBowSightAxis);
-    g_origBowSightFinalize = rt.lookupFunction(0x32a608u);
-    g_origBowSightController = rt.lookupFunction(0x311220u);
-    g_origBowSightGuard = rt.lookupFunction(0x458090u);
-    g_origBowSightClose = rt.lookupFunction(0x421418u);
+        rt.replaceFunction(kBowSightAxis, &hookBowSightAxis);
+    g_origBowSightFinalize = rt.lookupFunction(kBowSightFinalize);
+    g_origBowSightController = rt.lookupFunction(kBowSightController);
+    g_origBowSightGuard = rt.lookupFunction(kBowSightGuard);
+    g_origBowSightClose = rt.lookupFunction(kBowSightClose);
     if (g_origBowSightFinalize && g_origBowSightController && g_origBowSightGuard && g_origBowSightClose) {
         g_bowSightControls = true;
-        rt.replaceFunction(0x32a608u, &hookBowSightFinalize);
-        rt.replaceFunction(0x311220u, &hookBowSightController);
-        rt.replaceFunction(0x458090u, &hookBowSightGuard);
-        rt.replaceFunction(0x421418u, &hookBowSightClose);
+        rt.replaceFunction(kBowSightFinalize, &hookBowSightFinalize);
+        rt.replaceFunction(kBowSightController, &hookBowSightController);
+        rt.replaceFunction(kBowSightGuard, &hookBowSightGuard);
+        rt.replaceFunction(kBowSightClose, &hookBowSightClose);
     }
 }
 
 // FUN_0031da90's reset callback preserves the attack mask in s2 across this call. Change that register only at
 // its known callback, preserving the actor's real airborne flags for the subsequent native animation setup.
 void hookBowAttackReset(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x307198u && getRegU32(c, 4) == getRegU32(c, 16)) {
+    if (c->pc == kBowAttackReset && getRegU32(c, 4) == getRegU32(c, 16)) {
         RecompGuest g(rdram, c, rt);
         const auto mask = getRegU32(c, 18);
         const auto adjusted = module().bowAttackMask(g, getRegU32(c, 4), getRegU32(c, 31), mask);
@@ -1627,13 +1637,14 @@ void hookBowAttackReset(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 // The bow channel override applies to attack start's first archer-clip call (return 0x301b7c).
 void hookPlayerMotion(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 #if defined(PS2X_HAVE_DRAKAN_SETTINGS)
-    if (c->pc == 0x32cf30u)
-        drakan_crystals::selectUseMotion(rdram, *c);
+    if constexpr (drakan_region::build().identityAddresses)
+        if (c->pc == kPlayerBowMotion)
+            drakan_crystals::selectUseMotion(rdram, *c);
 #endif
-    if (c->pc == 0x32cf30u && bowLog2())
+    if (c->pc == kPlayerBowMotion && bowLog2())
         ilog("[bow] motion call: ret=%x player=%x source=%x channel=%u\n", getRegU32(c, 31), getRegU32(c, 4),
              getRegU32(c, 5), getRegU32(c, 6));
-    if (c->pc == 0x32cf30u && getRegU32(c, 31) == 0x301b7cu && getRegU32(c, 6) == 0) {
+    if (c->pc == kPlayerBowMotion && getRegU32(c, 31) == kArcherMotionReturn && getRegU32(c, 6) == 0) {
         RecompGuest g(rdram, c, rt);
         if (bowLog())
             ilog("[bow] archer clip call: player=%x source=%x blend=%g\n", getRegU32(c, 4), getRegU32(c, 5), 0.0);
@@ -1645,7 +1656,7 @@ void hookPlayerMotion(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 
 // FUN_0020e6c8 (a0 = bow object): launches the nocked arrow along its matrix, retargeted for a native target.
 void hookBowLaunch(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc != kBowLaunch) {
+    if (c->pc != drakan_region::guestAddress(kBowLaunch)) {
         g_origBowLaunch(rdram, c, rt);
         return;
     }
@@ -1684,6 +1695,20 @@ void hookBowLaunch(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         return;
     }
     g_origBowLaunch(rdram, c, rt);
+}
+
+void installBowAimHooks(PS2Runtime& rt) {
+    g_origBowAttackReset = rt.lookupFunction(kBowAttackReset);
+    if (g_origBowAttackReset)
+        rt.replaceFunction(kBowAttackReset, &hookBowAttackReset);
+    g_origPlayerMotion = rt.lookupFunction(kPlayerBowMotion);
+    if (g_origPlayerMotion)
+        rt.replaceFunction(kPlayerBowMotion, &hookPlayerMotion);
+    installBowSightControls(rt);
+    const auto launch = drakan_region::guestAddress(kBowLaunch);
+    g_origBowLaunch = rt.lookupFunction(launch);
+    if (g_origBowLaunch)
+        rt.replaceFunction(launch, &hookBowLaunch);
 }
 
 // FUN_002113b8 (a0 = player): the player's "no arrows" handler (message 0x104c). After the quiver's last arrow it left
@@ -1914,6 +1939,9 @@ void drakanInstallDirectMouse(PS2Runtime& rt) {
         rt.replaceFunction(guestAddress(kCameraUpdateLook), &hookCameraUpdateLook);
     if (!(skip & 32))
         rt.replaceFunction(guestAddress(kCameraFollowTick), &hookCameraFollow);
+    if constexpr (supports(Feature::BowAim))
+        if (!(skip & 64))
+            installBowAimHooks(rt);
     if (build().identityAddresses) {
         g_origRotateLocal = rt.lookupFunction(kRotateLocal);
         if (g_origRotateLocal)
@@ -1941,6 +1969,8 @@ void drakanInputBeforePadMgr(uint8_t* ram, R5900Context* context, PS2Runtime* ru
     RecompGuest guest(ram, context, runtime);
     module().beforePadMgrUpdate(guest, module().controlledDragon(guest),
                                 drakan_game::current() == drakan_game::Game::Ootf);
+    if constexpr (drakan_region::supports(drakan_region::Feature::BowAim))
+        module().updateBowAim(guest);
 }
 
 void drakanTickQuickSave(uint8_t* ram, R5900Context* context, PS2Runtime* runtime, int screen, bool gameplay) {
@@ -2094,21 +2124,9 @@ void drakanInstallInput(PS2Runtime& rt) {
         drakan_debug_menu::install(rt);
     if constexpr (drakan_region::supports(drakan_region::Feature::QuickSlots))
         drakanInstallQuickSlots(rt);
-    g_origBowLaunch = rt.lookupFunction(kBowLaunch);
     if constexpr (drakan_region::build().identityAddresses &&
-                  drakan_region::supports(drakan_region::Feature::AdvancedInput)) {
-        g_origBowAttackReset = rt.lookupFunction(0x307198u);
-        if (g_origBowAttackReset && !(skip & 64))
-            rt.replaceFunction(0x307198u, &hookBowAttackReset);
-        g_origPlayerMotion = rt.lookupFunction(0x32cf30u);
-        if (g_origPlayerMotion && !(skip & 64))
-            rt.replaceFunction(0x32cf30u, &hookPlayerMotion);
-        if (!(skip & 64))
-            installBowSightControls(rt);
+                  drakan_region::supports(drakan_region::Feature::AdvancedInput))
         installBowHudHooks(rt);
-    }
-    if (g_origBowLaunch && !(skip & 64)) // 64: no modern bow aim hook
-        rt.replaceFunction(kBowLaunch, &hookBowLaunch);
     rt.replaceFunction(kPadInit, &hookPadInit);
     rt.replaceFunction(kPadPortOpen, &hookPadPortOpen);
     rt.replaceFunction(kPadGetState, &hookPadGetState);
@@ -2129,20 +2147,11 @@ void drakanInstallPortableMenuHooks(PS2Runtime& rt) {
     installMapMouseHooks(rt);
     if constexpr (drakan_region::supports(drakan_region::Feature::InventoryGridMouse))
         installNativeInventoryInteractionHooks(rt);
+    if constexpr (drakan_region::supports(drakan_region::Feature::BowAim))
+        installBowAimHooks(rt);
     if constexpr (drakan_region::build().identityAddresses &&
-                  drakan_region::supports(drakan_region::Feature::AdvancedInput)) {
-        g_origBowAttackReset = rt.lookupFunction(0x307198u);
-        if (g_origBowAttackReset)
-            rt.replaceFunction(0x307198u, &hookBowAttackReset);
-        g_origPlayerMotion = rt.lookupFunction(0x32cf30u);
-        if (g_origPlayerMotion)
-            rt.replaceFunction(0x32cf30u, &hookPlayerMotion);
-        installBowSightControls(rt);
+                  drakan_region::supports(drakan_region::Feature::AdvancedInput))
         installBowHudHooks(rt);
-        g_origBowLaunch = rt.lookupFunction(kBowLaunch);
-        if (g_origBowLaunch)
-            rt.replaceFunction(kBowLaunch, &hookBowLaunch);
-    }
 }
 void drakanPortableDebugShop(drakan_input::IGuest& guest, R5900Context* context, bool gameplay) {
     static unsigned controlledFrames = 0;

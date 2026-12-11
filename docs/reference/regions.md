@@ -245,7 +245,8 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Free mouse combat / camera follow | yes | shared code; native melee/target/block and flight steering checked |
 | Keyboard strafing / native walk command | yes | profile-driven; movement and native walk press/release checked |
 | Bow recovery after the last arrow | yes | both Windows builds fired the last arrow, cleared the attack state, and allowed Rynn to walk after another attack on an empty bow |
-| Modern bow aim and dual wield | yes | no |
+| Modern bow aim and first-person bow sight | yes | both Windows builds held the draw, fired on release and ran the first-person sight correction |
+| Dual wield | yes | no |
 | Mouse on native menus and save pages | yes | clicked Load Game, page 2, Slot 5 and pause Options on Windows. Audio slider drag changed the native US volume. |
 | Native option autosave and restart | yes | changed Master Volume with the mouse, returned to the title, and restored the volume in a fresh process |
 | Native Controls typography | yes | Rynn and Arokh label widths and positions verified against the native canvas on Windows |
@@ -426,7 +427,7 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Modern menus | GUI, options and rendering hooks | title, pause and manual Save / Load exercised on Windows; inventory and level-change save prompts remain |
 | Direct mouse camera look/follow | 8 addresses + explicit camera layout | done; PAL/USA harness measured |
 | Keyboard strafe/native walk | 3 addresses; shares camera stick-map layout | done; PAL/USA movement and flight checked |
-| Remaining input glue (bow aim, mounted breath and wheel cycling) | remaining player/item offsets and hooks | numbered quick slots, custom native commands and scripted controller quick-bar navigation verified on Windows. Physical controllers and further combat workflows need paired checks |
+| Remaining input glue (mounted breath and wheel cycling) | remaining player/item offsets and hooks | bow aim, numbered quick slots, custom native commands and scripted quick-bar navigation verified on Windows. Portable controller and further combat workflows need paired checks |
 | Widescreen / FOV | 9 paired functions and render/input globals | migrated on Windows |
 | Frame rate | profile addresses, return sites, and player motion flags | all three world-rate settings exercised on Windows |
 | Scene camera and GS phases | camera capture, paired render scope and stable GS phase IDs | migrated and exercised on Windows |

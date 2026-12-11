@@ -107,14 +107,15 @@ InputModule::BowDrawAction InputModule::updateBowAimLocked(IGuest& g) {
     const uint32_t ctx = g.read32(cfg_.addrCtxPtr);
     const uint32_t cam = contextCamera(g, ctx);
     const uint32_t player = contextPlayer(g, ctx);
-    if (!player || !g.read32(0x4fb730)) {
+    if (!player || !g.read32(camera_.bow.worldActive)) {
         bowSightJumpPlayer_ = 0;
         bowSightLocomotionPlayer_ = bowSightLocomotionMotion_ = 0;
     }
     const bool camOk = cam && g.read32(cam + 0x14c) == 6 && !(g.read32(cam + 0x48) & kCameraSightFlag);
     const bool ready = bowHoldAim() && camOk && player && !dragon_ && mouseKeyboardOwner_ &&
-                       (g.read32(player + 0xe90) == kBowMode || g.read32(player + 0xe90) == kCrossbowMode) &&
-                       g.read32(0x4fb730) && !g.read32(0x4fbafc);
+                       (g.read32(player + camera_.layout.playerLeftHolder) == kBowMode ||
+                        g.read32(player + camera_.layout.playerLeftHolder) == kCrossbowMode) &&
+                       g.read32(camera_.bow.worldActive) && !g.read32(camera_.scripted);
     const uint16_t attack = ready ? nativePadButton(g, cfg_.addrPadMgr, quickslot::kCmdAttack) : 0;
     if (attack != bowAttackButton_ && bowAiming_.exchange(false)) {
         bowReleaseTapped_ = false;
@@ -267,7 +268,8 @@ bool InputModule::beforeBowSightLaunch(IGuest& g, uint32_t bow) {
     // Native Arrow class95 uses field16 (0x10) for SeekType. The audited 192e48 reader with default=-1
     // returns *(reader+4)+field*4 directly. Read only this proven flat layout, never modify its shared properties.
     const auto reader = g.read32(arrow + 0x54), readerVt = valid(reader, 12) ? g.read32(reader + 8) : 0;
-    if (!valid(readerVt, 0x20) || g.read32(readerVt + 0x1c) != 0x192e48u || g.readS16(readerVt + 0x18) != 0)
+    if (!valid(readerVt, 0x20) || g.read32(readerVt + 0x1c) != camera_.bow.readArrowProperty ||
+        g.readS16(readerVt + 0x18) != 0)
         return false;
     const auto fields = g.read32(reader + 4);
     if (!valid(fields, 0x44) || g.read32(fields + 0x40) != 0)
@@ -330,9 +332,10 @@ uint32_t InputModule::bowAttackMask(IGuest& g, uint32_t player, uint32_t caller,
     // adds that bit for bows. The PS2 reset callback 307198 returns to 31de5c with the mask in s2. Preserve
     // the optional held-object refusal bit1000, falling bit20, and every other native gate.
     // Applies in modern mode too: its release tap mid-jump would otherwise be refused and the aimed shot lost.
-    if (cfg_.bowAimNative || dragon_ || caller != 0x31de5cu || (mask & ~0x1000u) != 0x104b70u || !player ||
-        player != contextPlayer(g, g.read32(cfg_.addrCtxPtr)) || g.read32(player + 0xe90) != kBowMode ||
-        !(g.read32(player + 0x94) & 0x10u) || !g.read32(0x4fb730) || g.read32(0x4fbafc))
+    if (cfg_.bowAimNative || dragon_ || caller != camera_.bow.jumpingAttackReturn || (mask & ~0x1000u) != 0x104b70u ||
+        !player || player != contextPlayer(g, g.read32(cfg_.addrCtxPtr)) ||
+        g.read32(player + camera_.layout.playerLeftHolder) != kBowMode || !(g.read32(player + 0x94) & 0x10u) ||
+        !g.read32(camera_.bow.worldActive) || g.read32(camera_.scripted))
         return mask;
     return mask & ~0x10u;
 }
@@ -361,15 +364,20 @@ bool validPtr(uint32_t p) {
     return p >= 0x100000u && p < 0x1ff0000u;
 }
 
+bool hasBowRootMotion(IGuest& g, uint32_t vtable, const BowProfile& bow) {
+    return validPtr(vtable) && g.read32(vtable + 0xb4) == bow.modelMotionModeFunctions[0] &&
+           g.read32(vtable + 0xbc) == bow.modelMotionModeFunctions[1] &&
+           g.read32(vtable + 0xc4) == bow.modelMotionModeFunctions[2];
+}
+
 // Starting a clip through the motion setter 0x32cf30 also stops the model's root motion (the running / strafing
 // travel); give the flags back as they were so the legs keep moving (the same callbacks Controller C uses).
-void playKeepingRootMotion(IGuest& g, uint32_t model, const GuestCall& play) {
+void playKeepingRootMotion(IGuest& g, uint32_t model, const GuestCall& play, const BowProfile& bow) {
     const auto modelVt = g.read32(model);
     const uint32_t before = g.read32(model + 8);
     g.call(play);
     const uint32_t after = g.read32(model + 8);
-    if (!validPtr(modelVt) || g.read32(modelVt + 0xb4) != 0x11a488u || g.read32(modelVt + 0xbc) != 0x11a4e8u ||
-        g.read32(modelVt + 0xc4) != 0x11a548u)
+    if (!hasBowRootMotion(g, modelVt, bow))
         return;
     const auto mode = [&](uint32_t slot, uint32_t enabled) {
         g.call(GuestCall(g.read32(modelVt + slot))
@@ -407,8 +415,9 @@ void InputModule::runBowDrawAction(IGuest& g, const BowDrawAction& a) {
     uint32_t clip = 0;
     float phase = -1.0f, rate = 1.0f; // Controller C's transition defaults: native start phase and rate
     if (a.act == BowDrawAct::Start) {
-        const uint32_t stand = g.read32(player + 0xabc); // native cached Stand, mapped for the equipped bow
-        clip = stand ? g.call(GuestCall(0x325650u).arg(player).arg(stand).arg(0).arg(0xffffffffu)) : 0;
+        const uint32_t stand =
+            g.read32(player + camera_.bow.standMotion); // native cached Stand, mapped for the equipped bow
+        clip = stand ? g.call(GuestCall(camera_.bow.resolveMotion).arg(player).arg(stand).arg(0).arg(0xffffffffu)) : 0;
     } else {
         const int baseIndex = g.readS16(chans);
         if (baseIndex < 0 || baseIndex >= static_cast<int>(kDrawRecords))
@@ -424,10 +433,10 @@ void InputModule::runBowDrawAction(IGuest& g, const BowDrawAction& a) {
     }
     if (!clip || clip == 0xffffffffu)
         return;
-    GuestCall play(0x32cf30u);
+    GuestCall play(camera_.bow.setMotion);
     play.argf(0.15f).argf(phase).argf(rate);
     play.arg(player).arg(clip).arg(torso).arg(0).arg(0);
-    playKeepingRootMotion(g, model, play);
+    playKeepingRootMotion(g, model, play, camera_.bow);
     if (a.act == BowDrawAct::Start) {
         std::lock_guard<std::mutex> lock(m_);
         bowHoldClip_ = clip;
@@ -503,10 +512,12 @@ uint32_t InputModule::bowShotChannel(IGuest& g, uint32_t player, uint32_t caller
     // legs running, strafing or backing away (walk and shoot in every direction, as in the original PC game).
     const bool walking = bowHoldAim() && bowChannelFrames_ > 0 && player &&
                          (g.read32(player + 0x504) != 0 || g.read32(player + 0x508) != 0);
-    if (cfg_.bowAimNative || caller != 0x301b7cu || channel != 0 || dragon_ || !player ||
+    if (cfg_.bowAimNative || caller != camera_.bow.archerMotionReturn || channel != 0 || dragon_ || !player ||
         player != contextPlayer(g, g.read32(cfg_.addrCtxPtr)) ||
-        (g.read32(player + 0xe90) != kBowMode && !(walking && g.read32(player + 0xe90) == kCrossbowMode)) ||
-        !((g.read32(player + 0x94) & 0x10u) || walking) || !g.read32(0x4fb730) || g.read32(0x4fbafc))
+        (g.read32(player + camera_.layout.playerLeftHolder) != kBowMode &&
+         !(walking && g.read32(player + camera_.layout.playerLeftHolder) == kCrossbowMode)) ||
+        !((g.read32(player + 0x94) & 0x10u) || walking) || !g.read32(camera_.bow.worldActive) ||
+        g.read32(camera_.scripted))
         return channel;
     const auto valid = [](uint32_t p, uint32_t bytes) { return p >= 0x100000u && p <= kGuestRamEnd - bytes; };
     const auto actor = g.read32(player + 0x80);
@@ -523,7 +534,7 @@ uint32_t InputModule::bowShotChannel(IGuest& g, uint32_t player, uint32_t caller
     const auto torso = valid(field, 4) ? g.read32(field) : 0;
     if (torso == 0 || torso > 15)
         return channel;
-    g.write32(player + 0xaec, torso);
+    g.write32(player + camera_.bow.shotChannel, torso);
     if (std::getenv("DRAKAN_BOW_LOG"))
         std::fprintf(stderr, "[bow] airborne shot on torso channel %u: player=%x\n", torso, player);
     return torso;
@@ -548,8 +559,9 @@ bool bowAttackLeftWithoutArrows(IGuest& g, uint32_t player, const CameraLayout& 
 bool InputModule::bowSightCrosshair(IGuest& g) const {
     const auto ctx = g.read32(cfg_.addrCtxPtr), cam = contextCamera(g, ctx), player = contextPlayer(g, ctx);
     return !cfg_.bowAimNative && cam && player && !dragon_ && g.read32(cam + 0x14c) == 6 &&
-           (g.read32(cam + 0x48) & kCameraSightFlag) && g.read32(player + 0xe90) == kBowMode && g.read32(0x4fb730) &&
-           !g.read32(0x4fbafc);
+           (g.read32(cam + 0x48) & kCameraSightFlag) &&
+           g.read32(player + camera_.layout.playerLeftHolder) == kBowMode && g.read32(camera_.bow.worldActive) &&
+           !g.read32(camera_.scripted);
 }
 
 uint32_t InputModule::ootfBowSightCamera(IGuest& g, uint32_t player) const {
@@ -557,11 +569,12 @@ uint32_t InputModule::ootfBowSightCamera(IGuest& g, uint32_t player) const {
         frame_.gamepad.enabled(cfg_.gamepadEnabled) && (frame_.gamepad.lx != 0.0f || frame_.gamepad.ly != 0.0f ||
                                                         frame_.gamepad.rx != 0.0f || frame_.gamepad.ry != 0.0f);
     if (cfg_.bowAimModern || cfg_.bowAimNative || dragon_ || !player || !mouseKeyboardOwner_ || padSteering ||
-        cfg_.lookMode != LookMode::Direct || nativeLookControlActive() || !g.read32(0x4fb730) || g.read32(0x4fbafc))
+        cfg_.lookMode != LookMode::Direct || nativeLookControlActive() || !g.read32(camera_.bow.worldActive) ||
+        g.read32(camera_.scripted))
         return 0;
     const auto ctx = g.read32(cfg_.addrCtxPtr), cam = contextCamera(g, ctx);
-    if (player != contextPlayer(g, ctx) || g.read32(player + 0xe90) != kBowMode || !cam || g.read32(cam + 0x14c) != 6 ||
-        !(g.read32(cam + 0x48) & kCameraSightFlag))
+    if (player != contextPlayer(g, ctx) || g.read32(player + camera_.layout.playerLeftHolder) != kBowMode || !cam ||
+        g.read32(cam + 0x14c) != 6 || !(g.read32(cam + 0x48) & kCameraSightFlag))
         return 0;
     return cam;
 }
@@ -576,7 +589,7 @@ void InputModule::captureBowSightJump(IGuest& g, uint32_t player) {
 
 bool InputModule::restoreBowSightJump(IGuest& g, uint32_t player, uint32_t caller) {
     std::lock_guard<std::mutex> lock(m_);
-    if (caller != 0x311314u || player != bowSightJumpPlayer_)
+    if (caller != camera_.bow.sightJumpReturn || player != bowSightJumpPlayer_)
         return false;
     bowSightJumpPlayer_ = 0;
     if (!ootfBowSightCamera(g, player) || g.read32(player + 0x94) || g.read32(player + 0x50c))
@@ -588,7 +601,7 @@ bool InputModule::restoreBowSightJump(IGuest& g, uint32_t player, uint32_t calle
 bool InputModule::keepBowSightOnJump(IGuest& g, uint32_t player, uint32_t cam, uint32_t caller) {
     std::lock_guard<std::mutex> lock(m_);
     // Native jump start closes the sight here; original PC jump transitions do not. All other closes stay native.
-    return caller == 0x2f9610u && cam && cam == ootfBowSightCamera(g, player);
+    return caller == camera_.bow.sightCloseReturn && cam && cam == ootfBowSightCamera(g, player);
 }
 
 bool InputModule::suppressBowSightForwardLook(IGuest& g, uint32_t player, uint32_t caller, uint32_t axis) {
@@ -597,7 +610,7 @@ bool InputModule::suppressBowSightForwardLook(IGuest& g, uint32_t player, uint32
     // movement commands; direct mouse displacement already owns pitch. A physical stick retains its native read.
     const bool padSteering =
         frame_.gamepad.enabled(cfg_.gamepadEnabled) && (frame_.gamepad.lx != 0.0f || frame_.gamepad.ly != 0.0f);
-    return caller == 0x44e680u && axis == 2 && mouseKeyboardOwner_ && !padSteering &&
+    return caller == camera_.bow.sightAxisReturn && axis == 2 && mouseKeyboardOwner_ && !padSteering &&
            cfg_.lookMode == LookMode::Direct && !nativeLookControlActive() && ootfBowSightCamera(g, player);
 }
 
@@ -606,7 +619,7 @@ bool InputModule::suppressBowSightForwardLook(IGuest& g, uint32_t player, uint32
 // bow-sight writer32a608 (mode6+sight, return218794), after its animated basis and native positional bob.
 bool InputModule::stabilizeBowSightOrientation(IGuest& g, uint32_t camera, uint32_t caller) {
     std::lock_guard<std::mutex> lock(m_);
-    if (caller != 0x218794u)
+    if (caller != camera_.bow.sightFinalizeReturn)
         return false;
     const bool padSteering =
         frame_.gamepad.enabled(cfg_.gamepadEnabled) && (frame_.gamepad.lx != 0.0f || frame_.gamepad.ly != 0.0f ||
@@ -666,27 +679,32 @@ void InputModule::releaseBowSightLocomotion(IGuest& g, uint32_t player) {
     const auto actor = g.read32(player + 0x80), model = actor ? g.read32(actor + 0x50) : 0;
     const auto records = model ? g.read32(model + 0xe8) : 0, channels = model ? g.read32(model + 0xdc) : 0;
     const auto modelVt = model ? g.read32(model) : 0;
-    if (!records || !channels || !modelVt || g.read32(modelVt + 0xcc) != 0x11a5a8u)
+    if (!records || !channels || !modelVt || g.read32(modelVt + 0xcc) != camera_.bow.clearRootMotion)
         return;
     const int channel = g.readS16(channels);
     if (channel < 0 || channel > 255)
         return;
     if (g.read32(records + static_cast<uint32_t>(channel) * 0x80 + 0x50) == bowSightLocomotionMotion_) {
-        const auto pose =
-            g.call(GuestCall(0x325650u).arg(player).arg(g.read32(player + 0xabc)).arg(0).arg(0xffffffffu));
+        const auto pose = g.call(GuestCall(camera_.bow.resolveMotion)
+                                     .arg(player)
+                                     .arg(g.read32(player + camera_.bow.standMotion))
+                                     .arg(0)
+                                     .arg(0xffffffffu));
         if (!pose || pose == 0xffffffffu)
             return;
-        GuestCall play(0x3253a0u);
+        GuestCall play(camera_.bow.restoreBaseMotion);
         play.argf(0.2f).argf(-1.0f).argf(1.0f).arg(player).arg(pose).arg(0).arg(0);
         g.call(play);
-        g.call(GuestCall(0x11a5a8u).arg(model + static_cast<uint32_t>(g.readS16(modelVt + 0xc8))).arg(0));
+        g.call(GuestCall(camera_.bow.clearRootMotion)
+                   .arg(model + static_cast<uint32_t>(g.readS16(modelVt + 0xc8)))
+                   .arg(0));
     }
     bowSightLocomotionPlayer_ = bowSightLocomotionMotion_ = 0;
 }
 
 bool InputModule::updateBowSightLocomotion(IGuest& g, uint32_t player, uint32_t caller) {
     std::lock_guard<std::mutex> lock(m_);
-    if (caller != 0x311314u || !player || player != contextPlayer(g, g.read32(cfg_.addrCtxPtr)))
+    if (caller != camera_.bow.sightJumpReturn || !player || player != contextPlayer(g, g.read32(cfg_.addrCtxPtr)))
         return false;
     // Controller C records forward input from the left stick in +504 while sighted, but skips the locomotion
     // transition just as it does for W. Use that same transition with either input device. The pad keeps its look code.
@@ -706,11 +724,10 @@ bool InputModule::updateBowSightLocomotion(IGuest& g, uint32_t player, uint32_t 
     const auto channels = model ? g.read32(model + 0xdc) : 0;
     const auto modelVt = model ? g.read32(model) : 0;
     const auto valid = [](uint32_t p) { return p >= 0x100000u && p < 0x1ff0000u; };
-    if (!valid(records) || !valid(channels) || !vt || g.read32(vt + 0x144) != 0x32cf30u)
+    if (!valid(records) || !valid(channels) || !vt || g.read32(vt + 0x144) != camera_.bow.setMotion)
         return false;
     // Audited native model root-motion predicates/setters used by Controller C immediately after PlayMotion.
-    if (!modelVt || g.read32(modelVt + 0xb4) != 0x11a488u || g.read32(modelVt + 0xbc) != 0x11a4e8u ||
-        g.read32(modelVt + 0xc4) != 0x11a548u || g.read32(modelVt + 0xcc) != 0x11a5a8u)
+    if (!hasBowRootMotion(g, modelVt, camera_.bow) || g.read32(modelVt + 0xcc) != camera_.bow.clearRootMotion)
         return false;
     const int channel = g.readS16(channels);
     if (channel < 0 || channel > 255)
@@ -727,17 +744,17 @@ bool InputModule::updateBowSightLocomotion(IGuest& g, uint32_t player, uint32_t 
     const bool moving = (forward & 1u) && !otherDirection;
     // Native cached Stand / Run / Walk, resolved for the actually equipped bow by the same weapon motion mapper
     // used by Controller C. Its sight branch skips these transitions, which otherwise start AND stop root motion.
-    const auto source = g.read32(player + (moving ? (walkActive_ ? 0xac4 : 0xac0) : 0xabc));
+    const auto source = g.read32(player + camera_.bow.standMotion + (moving ? (walkActive_ ? 8u : 4u) : 0u));
     if (!source)
         return false;
-    const auto motion = g.call(GuestCall(0x325650u).arg(player).arg(source).arg(0).arg(0xffffffffu));
+    const auto motion = g.call(GuestCall(camera_.bow.resolveMotion).arg(player).arg(source).arg(0).arg(0xffffffffu));
     if (!motion || motion == 0xffffffffu)
         return false;
     bowSightLocomotionPlayer_ = moving ? player : 0;
     bowSightLocomotionMotion_ = moving ? motion : 0;
     bool changed = motion != current;
     if (changed) {
-        GuestCall play(0x32cf30u);              // native base-motion transition, without owning a torso layer
+        GuestCall play(camera_.bow.setMotion);  // native base-motion transition, without owning a torso layer
         play.argf(0.2f).argf(-1.0f).argf(1.0f); // Controller C's native transition/default playback arguments
         play.arg(player).arg(motion).arg(0).arg(0).arg(0);
         g.call(play);
@@ -857,10 +874,12 @@ uint16_t InputModule::bowAutoTarget(IGuest& g, uint32_t bow, uint32_t scratch) {
                      "[bow] autoaim state: ctx=%x cam=%x player=%x cameraMode=%u sight=%x weapon=%u target=%u "
                      "gameplay=%u scripted=%u\n",
                      ctx, cam, player, cam ? g.read32(cam + 0x14c) : 0, cam ? g.read32(cam + 0x48) : 0,
-                     player ? g.read32(player + 0xe90) : 0, player ? g.read16(player + 0x4da) : 0, g.read32(0x4fb730),
-                     g.read32(0x4fbafc));
+                     player ? g.read32(player + camera_.layout.playerLeftHolder) : 0,
+                     player ? g.read16(player + 0x4da) : 0, g.read32(camera_.bow.worldActive),
+                     g.read32(camera_.scripted));
     if (!ctx || !cam || !player || g.read32(cam + 0x14c) != 6 || (g.read32(cam + 0x48) & kCameraSightFlag) ||
-        g.read32(player + 0xe90) != kBowMode || g.read16(player + 0x4da) || !g.read32(0x4fb730) || g.read32(0x4fbafc))
+        g.read32(player + camera_.layout.playerLeftHolder) != kBowMode || g.read16(player + 0x4da) ||
+        !g.read32(camera_.bow.worldActive) || g.read32(camera_.scripted))
         return 0;
     const uint32_t owner = objectFromHandle(g, ctx, g.read16(bow + 0x60));
     const uint32_t obj = g.read32(cam + 0x148);
@@ -903,7 +922,7 @@ uint16_t InputModule::bowAutoTarget(IGuest& g, uint32_t bow, uint32_t scratch) {
     if (range == 0)
         return 0;
     const uint32_t target =
-        g.call(GuestCall(0x49ec60).arg(owner).arg(scratch).arg(scratch + 16).argf(cone).argf(range));
+        g.call(GuestCall(camera_.bow.selectTarget).arg(owner).arg(scratch).arg(scratch + 16).argf(cone).argf(range));
     if (std::getenv("DRAKAN_BOW_LOG"))
         std::fprintf(stderr, "[bow] autoaim properties: resource=%x cone=%g range=%g\n", resource, cone, range);
     const uint16_t handle = target ? g.read16(target + 0x12) : 0;
@@ -929,6 +948,11 @@ void InputModule::bowShoulderUndo(IGuest& g, uint32_t cam) {
     }
     for (uint32_t i = 0; i < 3; ++i)
         g.writeF(obj + 0x14 + 4 * i, bowShiftPos_[i] - bowShift_[i]);
+}
+
+void InputModule::undoBowCameraShift(IGuest& g, uint32_t cam) {
+    std::lock_guard<std::mutex> lock(m_);
+    bowShoulderUndo(g, cam);
 }
 
 void InputModule::afterCameraFollow(IGuest& g, uint32_t cam) {

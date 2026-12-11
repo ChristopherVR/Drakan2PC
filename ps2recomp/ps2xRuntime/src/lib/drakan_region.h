@@ -66,7 +66,8 @@ enum class Feature : uint8_t {
     DirectCommands,
     BowEmptyQuiver,
     InventoryGridMouse,
-    InventoryContentMouse
+    InventoryContentMouse,
+    BowAim
 };
 
 constexpr uint64_t featureBit(Feature feature) {
@@ -128,6 +129,11 @@ struct LoadingMenuLayout {
     uint32_t engineModeFlags;
 };
 
+struct BowLayout {
+    uint32_t standMotion;
+    uint32_t shotChannel;
+};
+
 struct Profile {
     const char* id;
     const char* bootElf;
@@ -148,6 +154,7 @@ struct Profile {
     LoadingMenuLayout loadingMenu;
     uint32_t quickSlotMoveFlags;
     InventoryContentLayout inventoryContent;
+    BowLayout bow;
 };
 
 struct AddressPair {
@@ -203,7 +210,24 @@ inline drakan_input::CameraProfile inputCameraProfile() {
             guestAddress(0x131fa8),
             guestAddress(0x4af7f8),
             guestAddress(0x4dba68),
-            supports(Feature::QuickSlots)};
+            supports(Feature::QuickSlots),
+            {supports(Feature::BowAim),
+             guestAddress(0x4fb730),
+             build().bow.standMotion,
+             build().bow.shotChannel,
+             guestAddress(0x325650),
+             guestAddress(0x32cf30),
+             guestAddress(0x31de5c),
+             guestAddress(0x301b7c),
+             guestAddress(0x311314),
+             guestAddress(0x2f9610),
+             guestAddress(0x44e680),
+             guestAddress(0x218794),
+             guestAddress(0x192e48),
+             guestAddress(0x49ec60),
+             guestAddress(0x3253a0),
+             guestAddress(0x11a5a8),
+             {guestAddress(0x11a488), guestAddress(0x11a4e8), guestAddress(0x11a548)}}};
 }
 
 } // namespace drakan_region

@@ -67,6 +67,31 @@ REQUIREMENTS = {
     "QuickSlots": (0x23CB64, 0x33EAF8, 0x341388, 0x4E90C0, 0x4FBAFC, 0x5565D4),
     "DirectCommands": (0x131FA8, 0x4AF7F8, 0x4E90C0),
     "BowEmptyQuiver": (0x2113B8, 0x305460),
+    "BowAim": (
+        0x11A488,
+        0x11A4E8,
+        0x11A548,
+        0x11A5A8,
+        0x192E48,
+        0x1E4C70,
+        0x20E6C8,
+        0x218794,
+        0x2F9610,
+        0x301B7C,
+        0x307198,
+        0x311220,
+        0x311314,
+        0x31DE5C,
+        0x3253A0,
+        0x325650,
+        0x32A608,
+        0x32CF30,
+        0x421418,
+        0x44E680,
+        0x458090,
+        0x49EC60,
+        0x4FB730,
+    ),
     "InventoryGridMouse": (0x2C8FF8, 0x33EAF8, 0x42A4B0, 0x42B308, 0x42B4A0, 0x435F9C, 0x437170, 0x51B8B0),
     "InventoryContentMouse": (
         0x283AC8,
@@ -314,6 +339,7 @@ REQUIREMENTS = {
 FEATURES = (*LEGACY_FEATURES, *REQUIREMENTS)
 MOVIE_FIELDS = ("fps_index", "frame_count", "screen_entries", "screen_count", "fps_numerator", "fps_denominator")
 AUDIO_FIELDS = ("option_stereo", "manager_stereo")
+BOW_FIELDS = ("stand_motion", "shot_channel")
 FLOW_FIELDS = (
     "screen_id",
     "title_screen",
@@ -451,6 +477,8 @@ def validate(region, identity, runtime):
         raise ValueError("DirectCommands requires the profiled PadMgr and timer")
     if "BowEmptyQuiver" in features and "DirectMouseLook" not in features:
         raise ValueError("BowEmptyQuiver requires the profiled player layout")
+    if "BowAim" in features and not {"DirectMouseLook", "MovementInput"} <= set(features):
+        raise ValueError("BowAim requires the profiled camera, player and PadMgr layouts")
     if "MapMouse" in features and not {"InputFlow", "NativeMenuMouse"} <= set(features):
         raise ValueError("MapMouse requires InputFlow and NativeMenuMouse")
     if "InventoryGridMouse" in features and "NativeMenuMouse" not in features:
@@ -495,6 +523,7 @@ def validate(region, identity, runtime):
         ("DirectMouseLook", "camera", CAMERA_FIELDS),
         ("FrameRate", "frame", FRAME_FIELDS),
         ("InventoryContentMouse", "inventory_content", INVENTORY_CONTENT_FIELDS),
+        ("BowAim", "bow", BOW_FIELDS),
         ("ModernSave", "save_menu", SAVE_MENU_FIELDS),
         ("MenuTypography", "loading_menu", LOADING_MENU_FIELDS),
     ):
@@ -533,9 +562,9 @@ def validate(region, identity, runtime):
             offset = values["player_motion_flags"]
             if not 0 < offset <= 65532 or offset % 4:
                 raise ValueError("Invalid frame-rate offset")
-        elif feature == "InventoryContentMouse":
+        elif feature in {"InventoryContentMouse", "BowAim"}:
             if any(not 0 < offset <= 65532 or offset % 4 for offset in values.values()):
-                raise ValueError("Invalid inventory content offset")
+                raise ValueError(f"Invalid {name} offset")
         elif feature == "ModernSave":
             offset = values["level_change_mode"]
             if offset > 65532 or offset % 4 or not 0 < values["load_failure_property"] <= 65535:
@@ -625,6 +654,7 @@ def render(region, identity, runtime):
     settings = ", ".join(str(number(runtime.get("settings", {}).get(key, 0))) + "u" for key in SETTINGS_FIELDS)
     camera = ", ".join(str(number(runtime.get("camera", {}).get(key, 0))) + "u" for key in CAMERA_FIELDS)
     frame = ", ".join(str(number(runtime.get("frame", {}).get(key, 0))) + "u" for key in FRAME_FIELDS)
+    bow = ", ".join(str(number(runtime.get("bow", {}).get(key, 0))) + "u" for key in BOW_FIELDS)
     inventory_content = ", ".join(
         str(number(runtime.get("inventory_content", {}).get(key, 0))) + "u" for key in INVENTORY_CONTENT_FIELDS
     )
@@ -641,7 +671,7 @@ def render(region, identity, runtime):
         f"inline constexpr Profile kProfile{{{fields}, {str(identity['vmode'] == 'NTSC').lower()},\n"
         f"    {str(runtime['identity_addresses']).lower()}, {features}, {{{movie}}}, {{{audio}}},\n"
         f"    {{{flow}}}, {{{settings}}}, {runtime['language_count']}u, {{{camera}}}, {{{frame}}}, {{{save_menu}}},\n"
-        f"    {{{loading_menu}}}, {runtime.get('quick_slot_move_flags', 0)}u, {{{inventory_content}}}}};\n"
+        f"    {{{loading_menu}}}, {runtime.get('quick_slot_move_flags', 0)}u, {{{inventory_content}}}, {{{bow}}}}};\n"
         f"inline constexpr std::array<AddressPair, {len(pairs)}> kAddressPairs = {{{{\n{rows}\n}}}};\n"
         "} // namespace drakan_region\n"
     )

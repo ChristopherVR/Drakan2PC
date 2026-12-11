@@ -1,5 +1,6 @@
 // Camera ABI supplied by the selected disc profile. Defaults preserve the standalone PAL input API.
 #pragma once
+#include <array>
 #include <cstdint>
 
 namespace drakan_input {
@@ -51,6 +52,27 @@ struct CameraLayout {
     uint32_t playerRightHolder = 0xeb4;  // mode at +0, drawn weapon reference at +0x1c
     uint32_t playerLeftHolder = 0xe90;   // mode 5 is the native drawn bow
 };
+
+struct BowProfile {
+    bool enabled = true;
+    uint32_t worldActive = 0x4fb730;
+    uint32_t standMotion = 0xabc;
+    uint32_t shotChannel = 0xaec;
+    uint32_t resolveMotion = 0x325650;
+    uint32_t setMotion = 0x32cf30;
+    uint32_t jumpingAttackReturn = 0x31de5c;
+    uint32_t archerMotionReturn = 0x301b7c;
+    uint32_t sightJumpReturn = 0x311314;
+    uint32_t sightCloseReturn = 0x2f9610;
+    uint32_t sightAxisReturn = 0x44e680;
+    uint32_t sightFinalizeReturn = 0x218794;
+    uint32_t readArrowProperty = 0x192e48;
+    uint32_t selectTarget = 0x49ec60;
+    uint32_t restoreBaseMotion = 0x3253a0;
+    uint32_t clearRootMotion = 0x11a5a8;
+    std::array<uint32_t, 3> modelMotionModeFunctions = {0x11a488, 0x11a4e8, 0x11a548}; // vtable slots 0xb4/bc/c4
+};
+
 struct CameraProfile {
     CameraLayout layout;
     uint32_t context = 0x5565d4;
@@ -68,5 +90,6 @@ struct CameraProfile {
     uint32_t timerMs = 0x4af7f8;
     uint32_t sequenceManager = 0x4dba68;
     bool quickSlots = true;
+    BowProfile bow;
 };
 } // namespace drakan_input

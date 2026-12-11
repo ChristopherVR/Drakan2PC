@@ -72,6 +72,7 @@ public:
     // (src/BowAim.cpp). The shift only changes the presented view: beforeCameraFollow takes it back out before the
     // next native tick, so the native easing and collision always work on the unshifted position.
     void afterCameraFollow(IGuest& g, uint32_t cam);
+    void undoBowCameraShift(IGuest& g, uint32_t cam);
     // ---- modern bow aiming (`[mouse] bow_aim = modern`, src/BowAim.cpp, docs/reference/input.md section 16)
     // EE thread, before every PadMgr_Update: is Rynn's bow out (player+0xe90 == 5, native sight closed, on foot in
     // gameplay, mouse / keyboard owner)? Also runs the aim zoom on the camera's target FOV (cam+0x60).
@@ -248,6 +249,7 @@ private:
     float pitchViewGain(IGuest& g, uint32_t player, uint32_t cam) const;
     bool bowHoldAim() const { return cfg_.bowHoldAim && !cfg_.bowAimNative; } // hold LMB to aim, release to shoot
     void bowAimFrame(); // beginFrame, m_ held: when LMB is bound to Attack, hold to aim and release to fire
+    void updateMouseBowSight(IGuest& g); // m_ held, after native pad commands
     bool bowLmbIsAttack() const;
     uint16_t bowAttackButton_ = 0; // m_ held: native Attack button while a bow is ready for mouse aiming
     std::atomic<bool> bowAiming_{false}, bowSightOpen_{false};

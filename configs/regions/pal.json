@@ -51,6 +51,7 @@
     "QuickSlots",
     "DirectCommands",
     "BowEmptyQuiver",
+    "BowAim",
     "InventoryGridMouse",
     "InventoryContentMouse",
     "TextureBudget",
@@ -164,6 +165,10 @@
       402657345,
       268439625
     ]
+  },
+  "bow": {
+    "stand_motion": "0xabc",
+    "shot_channel": "0xaec"
   },
   "inventory_content": {
     "spell_list": 4136,

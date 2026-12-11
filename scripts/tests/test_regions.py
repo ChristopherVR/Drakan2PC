@@ -126,6 +126,11 @@ class RegionProfileTests(unittest.TestCase):
         for pc, caller in ((0x42B4A0, 0x42B308), (0x435F9C, 0x435B00)):
             maps[pc] = maps[caller] + (pc - caller)
         for pc, caller in (
+            (0x218794, 0x218350),
+            (0x2F9610, 0x2F9520),
+            (0x301B7C, 0x3016E8),
+            (0x311314, 0x311220),
+            (0x31DE5C, 0x31DA90),
             (0x1392EC, 0x139010),
             (0x139344, 0x139010),
             (0x148710, 0x1485C8),
@@ -154,6 +159,7 @@ class RegionProfileTests(unittest.TestCase):
             0x00516F80,  # sceSdRemote's end-function slot
             0x0056DF00,  # sceSdRemote's RPC buffer
             0x0054E3A0,  # load-slot caption format, verified against the native slot builders
+            0x0044E680,  # axis getter return after the USA camera look routine's changed prologue
         }
         for pal, usa in pairs:
             if pal in hand_checked:
@@ -188,6 +194,7 @@ class RegionProfileTests(unittest.TestCase):
             *runtime_profile.REQUIREMENTS["NativeMenuMouse"],
             *runtime_profile.REQUIREMENTS["InventoryGridMouse"],
             *runtime_profile.REQUIREMENTS["InventoryContentMouse"],
+            *runtime_profile.REQUIREMENTS["BowAim"],
             *runtime_profile.REQUIREMENTS["NativeOptions"],
             *runtime_profile.REQUIREMENTS["ControlsMenu"],
             *runtime_profile.REQUIREMENTS["DialoguePresentation"],
@@ -244,7 +251,7 @@ class RegionProfileTests(unittest.TestCase):
 
     def test_input_and_settings_layouts_fail_closed(self):
         identity, profile = runtime_profile.load_profile(ROOT / "scripts/buildtool/regions.json", ROOT, "usa")
-        for layout in ("input_flow", "settings", "camera", "save_menu", "loading_menu", "inventory_content"):
+        for layout in ("input_flow", "settings", "camera", "save_menu", "loading_menu", "inventory_content", "bow"):
             for field in profile[layout]:
                 invalid = copy.deepcopy(profile)
                 del invalid[layout][field]
@@ -325,6 +332,7 @@ class RegionProfileTests(unittest.TestCase):
             "QuickSlots",
             "DirectCommands",
             "BowEmptyQuiver",
+            "BowAim",
             "InventoryContentMouse",
         ):
             invalid["features"].remove(feature)

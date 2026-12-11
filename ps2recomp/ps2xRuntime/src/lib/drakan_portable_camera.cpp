@@ -209,7 +209,7 @@ void pad(uint8_t* memory, R5900Context* context, PS2Runtime* runtime) {
     drakanTickPortableMenuHooks(memory, context, runtime);
     g_controls.beforePadMgrUpdate(guest, actor.dragon, drakan_game::current() == drakan_game::Game::Ootf);
     const bool gameplay = !menu && !scripted && controls.focused && !actor.dragon;
-    if constexpr (supports(Feature::AdvancedInput))
+    if constexpr (supports(Feature::BowAim))
         g_controls.updateBowAim(guest);
     if constexpr (supports(Feature::QuickSlots)) {
         const int slot = drakan_input::quickSlotPressed(g_controls.config(), controls);
@@ -252,8 +252,12 @@ void look(uint8_t* memory, R5900Context* context, PS2Runtime* runtime) {
 void follow(uint8_t* memory, R5900Context* context, PS2Runtime* runtime) {
     CameraGuest guest(memory, context, runtime);
     const uint32_t camera = getRegU32(context, 4);
+    if constexpr (supports(Feature::BowAim))
+        g_controls.undoBowCameraShift(guest, camera);
     g_camera.beforeCameraFollow(guest, camera);
     g_follow(memory, context, runtime);
+    if constexpr (supports(Feature::BowAim))
+        g_controls.afterCameraFollow(guest, camera);
     static const bool metrics = [] {
         const char* value = std::getenv("DRAKAN_FRAME_METRICS");
         return value && std::strcmp(value, "1") == 0;
