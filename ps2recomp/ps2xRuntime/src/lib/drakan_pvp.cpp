@@ -959,8 +959,7 @@ void install(PS2Runtime& rt) {
         return;
     drakan_mp_death::install(rt); // environmental deaths (falls, lava, drowning) never reach the engine's game over
     const uint32_t a = guestAddress(kBladeHit);
-    if (!guestAddress(kContextPtr) || !rt.hasFunction(guestAddress(drakan_combat_guest::kPlayerDamage)) ||
-        !rt.hasFunction(a)) {
+    if (!guestAddress(kContextPtr) || !rt.hasFunction(a) || !drakan_combat_guest::installPlayerDamage(rt)) {
         std::fprintf(stderr, "[pvp] disabled: no address translation / function for this disc profile\n");
         return;
     }

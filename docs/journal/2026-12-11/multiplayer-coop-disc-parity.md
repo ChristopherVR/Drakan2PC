@@ -1,0 +1,27 @@
+# Campaign co-op across PAL and USA discs
+
+The USA runtime installs campaign co-op after the regional lifecycle and peer session hooks. Both profiles resolve
+the game's message dispatcher from the live context and use their own chest component, open, gold generation and
+random-number generator addresses. Posted engine messages carry their payload on the guest dispatcher's stack for
+the duration of the native call. The PAL implementation used an address in the idle speech buffer for that payload.
+
+On Windows, the two-instance transition replay opened a co-op session on each disc. The guest was refused an exit
+attempt, followed the host after the latter took the exit, and saw the host's replica move again in the destination.
+Every instance exited cleanly. The paired harness runs are `{pal,usa}-parity-campaign-coop-transition`.
+
+The chest replay relocated copies of the respective native Slot 33 saves near the same Surdana chest. The harness
+now releases its positioning step when the renderer produces `pre.png`. The old log marker varied with the capture
+path. The guest opened the chest, the host opened its copy and sent the loot, and the guest reproduced the exact set
+of pickup keys for its match. PAL matched six keys and USA matched eight. The runs are
+`{pal,usa}-parity-coop-chest-timed`. All four processes quit cleanly.
+
+The first USA fight found two remaining PAL assumptions. Attacker recognition used fixed player weapon-holder offsets.
+The guest damage method also took its amount from a word in PAL's idle speech buffer. Attacker recognition now reads
+the regional holder layout. Co-op and PvP post player damage through the guest scheduler with the amount on the
+dispatcher's stack. The PAL fight passed all harness checks, including a guest hit claim and the resulting creature
+death. USA reproduced the creature deaths and the guest's HP stepped from 100 to 50 as it took damage from host
+enemies. The USA fixture did not land the guest hit needed to check its claim path. These runs are
+`{pal,usa}-parity-coop-fight-regional`.
+
+The first door fixture did not open the host's door in either build. Door replication, late join and host migration
+still need paired passes. The co-op checks use the Windows command-line session switches.

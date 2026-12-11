@@ -353,7 +353,7 @@ def main() -> int:
                 if b"client: keyed" in logs["b"].read_bytes():  # B has the level keyed: events can be applied
                     go["a"].write_text("go", encoding="utf-8")
             for k in keys:  # the teleport waits for the equip sequence (the inventory swaps the controlled actor)
-                if not go[k].exists() and logs[k].is_file() and b"screenshot pre -> ok" in logs[k].read_bytes():
+                if not go[k].exists() and (out / k / "pre.png").is_file():
                     go[k].write_text("go", encoding="utf-8")
             if time.monotonic() - t0 > max(a.timeout, timeout) + 40:
                 print("timeout: killing", flush=True)

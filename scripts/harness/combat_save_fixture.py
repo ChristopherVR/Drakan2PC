@@ -1,5 +1,5 @@
 """Private native-disc fixture: relocate Rynn/camera; never edit the source card.
-Usage: python combat_save_fixture.py SOURCE_ELF_DIR NEW_DIR X Y Z [--region=pal|usa] [--dragon-near-player] [--dragon-landed] [--dragon-ground-state]
+Usage: python combat_save_fixture.py SOURCE_ELF_DIR NEW_DIR X Y Z [--region=pal|usa] [--slot=1] [--dragon-near-player] [--dragon-landed] [--dragon-ground-state]
 Positions change for Rynn/cameras and optionally the observed dragon. The explicit
 landed option also clears the dragon's saved airborne bit (not quest progression).
 Ground-state additionally sets native +9c to 1; neither option is quest progress.
@@ -29,6 +29,13 @@ if len(region_options) > 1:
     raise SystemExit("Specify one region")
 region = region_options[0].partition("=")[2] if region_options else "pal"
 options.difference_update(region_options)
+slot_options = [option for option in options if option.startswith("--slot=")]
+if len(slot_options) > 1:
+    raise SystemExit("Specify one slot")
+slot = slot_options[0].partition("=")[2] if slot_options else "1"
+if not slot.isascii() or not slot.isdecimal() or not 1 <= int(slot) <= 33:
+    raise SystemExit("Save slot must be between 1 and 33")
+options.difference_update(slot_options)
 registry = json.loads(
     (pathlib.Path(__file__).resolve().parents[1] / "buildtool/regions.json").read_text(encoding="utf-8")
 )
@@ -42,7 +49,7 @@ if "--dragon-ground-state" in options and "--dragon-landed" not in options:
     raise SystemExit("Ground state requires --dragon-landed")
 profile_path = pathlib.Path(__file__).resolve().parents[2] / registry["regions"][region]["runtime_profile"]
 profile = json.loads(profile_path.read_text(encoding="utf-8"))["save_fixture"]
-folder = registry["regions"][region]["save_id"] + "Slot1"
+folder = f"{registry['regions'][region]['save_id']}Slot{int(slot)}"
 name = "Level 1A - Surdana.rsg"
 src = source / "mc0" / folder / name
 d = src.read_bytes()

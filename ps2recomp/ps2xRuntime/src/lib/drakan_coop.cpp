@@ -10,12 +10,14 @@
 #include "drakan_region.h"
 #include "input/GuestInterface.h"
 #include "drakan_netplay.h"
+#include "drakan_world.h"
 #include "net/Protocol.h"
 #include "net/Transport.h"
 #include "ps2_runtime.h"
 #include "ps2_runtime_macros.h"
 #include "runtime/guest_access.h"
 #include "world/Inventory.h"
+#include "world/Pose.h"
 #include "world/Reader.h"
 
 #include <algorithm>
@@ -485,7 +487,7 @@ void setCreatureHp(uint8_t* rdram, uint32_t h, int32_t hp) {
 }
 
 // The weapon actors in the local player's hands: the damage message's sender is the weapon actor of the attacker, not
-// the attacker (right holder at data+0xeb4, left at +0xe90, the holder's actor ref at +0x1c; registry slot = ref - 1).
+// the attacker.
 uint32_t registryObject(const uint8_t* rdram, uint32_t ref) {
     const uint32_t ctx = engineCtx(rdram);
     if (!guest::isHeapPtr(ctx) || !ref || ref > guest::read32(rdram, ctx + 0x84) + 1)
@@ -502,8 +504,9 @@ bool isLocalAttacker(const uint8_t* rdram, uint32_t sender) {
     const uint32_t data = guest::isHeapPtr(inner) ? guest::read32(rdram, inner + 0x10) : 0;
     if (!guest::isHeapPtr(data))
         return false;
-    for (uint32_t holder : {0xeb4u, 0xe90u})
-        if (registryObject(rdram, guest::read16(rdram, data + holder + 0x1c)) == sender)
+    const auto holders = drakan_world::weaponHolders();
+    for (uint32_t holder : {holders.right, holders.left})
+        if (registryObject(rdram, guest::read16(rdram, data + holder + world::playerdata::kHolderWeaponRef)) == sender)
             return true;
     return false;
 }
@@ -1088,10 +1091,40 @@ void destroyActor(drakan_input::IGuest& guest, uint8_t* rdram, uint32_t actor) {
 
 // The engine's message send (vtable +0x14 of the message object at ctx+0x33c = 0x171150): replays a message on an
 // object.
+constexpr uint32_t kMessageBytes = 0x34u, kMessageFrame = 0x60u, kMessageOffset = 0x20u;
+constexpr uint32_t kMessageSavedReturn = kMessageOffset + kMessageBytes;
+static_assert(kMessageSavedReturn + 4u <= kMessageFrame);
+std::array<uint8_t, kMessageBytes> g_replayMessage;
+uint32_t g_messageDispatchSlot = 0, g_messageReturnSlot = 0;
+
+void dispatchEngineMessage(uint8_t* rdram, R5900Context* c, PS2Runtime*) {
+    const uint32_t fn = getRegU32(c, 4);
+    const uint32_t sp = getRegU32(c, 29) - kMessageFrame;
+    const uint32_t message = sp + kMessageOffset;
+    // Keep the packet on the dispatcher stack until the native call has finished.
+    std::memcpy(rdram + guest::phys(message), g_replayMessage.data(), g_replayMessage.size());
+    guest::write32(rdram, sp + kMessageSavedReturn, getRegU32(c, 31));
+    SET_GPR_U32(c, 4, getRegU32(c, 5));
+    SET_GPR_U32(c, 5, getRegU32(c, 6));
+    SET_GPR_U32(c, 6, getRegU32(c, 7));
+    SET_GPR_U32(c, 7, message);
+    SET_GPR_U32(c, 8, kMessageBytes);
+    SET_GPR_U32(c, 9, 1);
+    SET_GPR_U32(c, 29, sp);
+    SET_GPR_U32(c, 31, g_messageReturnSlot);
+    c->pc = fn;
+}
+
+void finishEngineMessage(uint8_t* rdram, R5900Context* c, PS2Runtime*) {
+    const uint32_t sp = getRegU32(c, 29);
+    const uint32_t ra = guest::read32(rdram, sp + kMessageSavedReturn);
+    SET_GPR_U32(c, 29, sp + kMessageFrame);
+    SET_GPR_U32(c, 31, ra);
+    c->pc = ra;
+}
+
 bool sendEngineMessage(drakan_input::IGuest& guest, uint8_t* rdram, uint32_t sender, uint32_t target,
-                       const uint8_t msg[0x34]) {
-    constexpr uint32_t kScratchMsg =
-        0x5b84c0u; // inside the speech controller's idle text buffer (drakan_pvp's scratch)
+                       const uint8_t msg[kMessageBytes]) {
     const uint32_t ctx = engineCtx(rdram);
     const uint32_t obj = guest::isHeapPtr(ctx) ? guest::read32(rdram, ctx + 0x33c) : 0;
     const uint32_t vt = guest::isHeapPtr(obj) ? guest::read32(rdram, obj) : 0;
@@ -1099,21 +1132,14 @@ bool sendEngineMessage(drakan_input::IGuest& guest, uint8_t* rdram, uint32_t sen
         return false;
     const uint32_t fn = guest::read32(rdram, vt + 0x14);
     const int16_t adj = static_cast<int16_t>(guest::read16(rdram, vt + 0x10));
-    const uint32_t scratch = drakan_region::guestAddress(kScratchMsg);
-    if (!fn || !scratch)
+    if (!fn || !g_rt || !g_rt->hasFunction(fn))
         return false;
-    for (uint32_t i = 0; i < 0x34; i += 4) {
-        uint32_t w;
-        std::memcpy(&w, msg + i, 4);
-        guest.write32(scratch + i, w);
-    }
-    return guest.post(drakan_input::GuestCall(fn)
+    std::memcpy(g_replayMessage.data(), msg, g_replayMessage.size());
+    return guest.post(drakan_input::GuestCall(g_messageDispatchSlot)
+                          .arg(fn)
                           .arg(obj + static_cast<uint32_t>(static_cast<int32_t>(adj)))
                           .arg(sender)
-                          .arg(target)
-                          .arg(scratch)
-                          .arg(0x34)
-                          .arg(1));
+                          .arg(target));
 }
 
 // ------------------------------------------------------------------------------------------------- message hook
@@ -1494,10 +1520,11 @@ void clientEvents(drakan_input::IGuest& guest, uint8_t* rdram) {
             const int32_t hp = playerHp(rdram);
             const int d = std::clamp(g_pendingHurt, 0, std::max(0, hp - 1));
             const bool lethal = g_pendingHurt >= hp;
-            g_pendingHurt = 0;
             if (lethal) {
+                g_pendingHurt = 0;
                 startDeath(rdram);
             } else if (d > 0 && drakan_combat_guest::postPlayerDamage(guest, data, static_cast<uint32_t>(d))) {
+                g_pendingHurt = 0;
                 ++g_st.hurtApplied;
                 coopLog("client: took %d damage from a host enemy (hp %d)", d, hp);
             }
@@ -2616,6 +2643,10 @@ void install(PS2Runtime& rt) {
         coopLog("disabled: lifecycle hooks are not installed (unsupported disc profile)");
         return;
     }
+    if (!drakan_combat_guest::installPlayerDamage(rt)) {
+        coopLog("disabled: native damage dispatch unavailable");
+        return;
+    }
     world::Globals g;
     g.contextPtr = drakan_region::guestAddress(g.contextPtr);
     g.hpKey = drakan_region::guestAddress(g.hpKey);
@@ -2697,22 +2728,23 @@ void install(PS2Runtime& rt) {
     if (const char* s = std::getenv("DRAKAN_COOP_TEST_CLAIM"))
         g_claimEveryMs = static_cast<uint32_t>(std::strtoul(s, nullptr, 10));
     g_rt = &rt;
-    for (uint32_t a = 0x100100u; a < 0x100600u && (!g_handlerSlot || !g_aiSlot || !g_deadSlot); a += 4) {
-        if (rt.hasFunction(a))
-            continue;
-        if (!g_handlerSlot) {
-            if (rt.registerFunction(a, &proxyHandler))
-                g_handlerSlot = a;
-        } else if (!g_aiSlot) {
-            if (rt.registerFunction(a, &aiHandler))
-                g_aiSlot = a;
-        } else if (rt.registerFunction(a, &deadHandler)) {
-            g_deadSlot = a;
+    const std::pair<uint32_t*, PS2Runtime::RecompiledFunction> handlers[] = {
+        {&g_handlerSlot, &proxyHandler},
+        {&g_aiSlot, &aiHandler},
+        {&g_deadSlot, &deadHandler},
+        {&g_messageDispatchSlot, &dispatchEngineMessage},
+        {&g_messageReturnSlot, &finishEngineMessage},
+    };
+    uint32_t address = 0x100100u;
+    for (const auto& [slot, handler] : handlers) {
+        for (; address < 0x100600u && !*slot; address += 4) {
+            if (!rt.hasFunction(address) && rt.registerFunction(address, handler))
+                *slot = address;
         }
-    }
-    if (!g_handlerSlot || !g_aiSlot || !g_deadSlot) {
-        coopLog("disabled: no free function slot");
-        return;
+        if (!*slot) {
+            coopLog("disabled: no free function slot");
+            return;
+        }
     }
     if (const uint32_t sendAddr = drakan_region::guestAddress(0x171150u); rt.hasFunction(sendAddr)) {
         const auto original = rt.lookupFunction(sendAddr);

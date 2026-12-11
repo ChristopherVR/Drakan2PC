@@ -58,6 +58,7 @@
     "InventoryViews",
     "GhostActors",
     "PeerSessions",
+    "CampaignCoop",
     "InventoryGridMouse",
     "InventoryContentMouse",
     "TextureBudget",

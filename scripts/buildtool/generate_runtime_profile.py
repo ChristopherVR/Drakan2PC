@@ -339,6 +339,7 @@ REQUIREMENTS = {
         0x5565D4,
     ),
     "PeerSessions": (0x4FBAC8, 0x4FE86C, 0x51B8B0, 0x5565D4),
+    "CampaignCoop": (0x1413C0, 0x171150, 0x227D80, 0x227EC8, 0x314AB0, 0x4FBEE0, 0x518E94, 0x523150),
     "TextureBudget": (0x1BF3E0, 0x4DB280),
     "ViewDistance": (
         0x142F70,
@@ -597,6 +598,8 @@ def validate(region, identity, runtime):
         raise ValueError("GhostActors requires the profiled player layout")
     if "PeerSessions" in features and "GhostActors" not in features:
         raise ValueError("PeerSessions requires GhostActors")
+    if "CampaignCoop" in features and "PeerSessions" not in features:
+        raise ValueError("CampaignCoop requires PeerSessions")
     if "ParryAudit" in features and not {"BowAim", "FrameRate"} <= set(features):
         raise ValueError("ParryAudit requires the profiled player motion layout")
     if "DualWield" in features and "DirectMouseLook" not in features:

@@ -41,6 +41,7 @@
 #include <future>
 #include "settings/Bindings.h"
 #ifdef PS2X_HAVE_DRAKAN_SETTINGS
+#include "drakan_coop.h"
 #include "drakan_ghost.h"
 #endif
 #ifdef PS2X_HAVE_GSR
@@ -2562,8 +2563,11 @@ void installEngineModules(PS2Runtime& runtime) {
         drakanInstallInput(runtime);
 #if defined(PS2X_HAVE_DRAKAN_SETTINGS)
     else if constexpr (supports(Feature::BasicInput) && supports(Feature::PeerSessions)) {
-        if (g_regionInput && (std::getenv("DRAKAN_NET_HOST") || std::getenv("DRAKAN_NET_CONNECT")))
+        if (g_regionInput && (std::getenv("DRAKAN_NET_HOST") || std::getenv("DRAKAN_NET_CONNECT"))) {
             drakan_netplay::install(runtime);
+            if constexpr (supports(Feature::CampaignCoop))
+                drakan_coop::install(runtime);
+        }
     }
 #endif
 #else

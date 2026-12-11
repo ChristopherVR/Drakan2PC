@@ -2030,6 +2030,8 @@ void drakanInputBeforePadMgr(uint8_t* ram, R5900Context* context, PS2Runtime* ru
         drakan_ghost::beforePadMgr(guest, module());
     if constexpr (drakan_region::supports(drakan_region::Feature::PeerSessions))
         drakan_netplay::beforePadMgr(ram);
+    if constexpr (drakan_region::supports(drakan_region::Feature::CampaignCoop))
+        drakan_coop::beforePadMgr(guest, ram);
     if constexpr (drakan_region::supports(drakan_region::Feature::GhostActors))
         drakan_playtest::beforePadMgr(guest, ram);
 #endif

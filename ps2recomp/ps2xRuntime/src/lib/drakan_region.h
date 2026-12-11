@@ -73,7 +73,8 @@ enum class Feature : uint8_t {
     DragonTargetLock,
     InventoryViews,
     GhostActors,
-    PeerSessions
+    PeerSessions,
+    CampaignCoop
 };
 
 constexpr uint64_t featureBit(Feature feature) {
