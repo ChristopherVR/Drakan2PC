@@ -541,7 +541,18 @@ constexpr uint32_t kDragonWord = 0xc1cu; // sp+3100
 // arrival it is cleared here the way 0x456de0 does.
 constexpr uint32_t kRiderInput = 0x44d6c8u;
 constexpr uint32_t kRiderInputRet = 0x3640b8u;
+constexpr uint32_t kFinishRiderDismount = 0x32d760u;
+constexpr uint32_t kCharacterHandle = 0x80u;
+constexpr uint32_t kScriptedMotion = 0x84u;
 constexpr uint32_t kControlWord = 0x94u;
+constexpr uint32_t kRiderMount = 0x4d8u;
+constexpr uint32_t kHandleFlags = 4;
+constexpr uint32_t kHandleMotionFlags = 0x104u;
+constexpr uint32_t kAttachedToParent = 0x80u;
+constexpr uint32_t kActorListMask = 0x30u;
+constexpr uint32_t kActorUpdateList = 0x20u;
+constexpr uint32_t kRegisterActorLists = 0x141578u;
+constexpr uint32_t kUnregisterActorLists = 0x141778u;
 bool g_footArrival = false;   // EE thread (the transition)
 bool g_restoreDragon = false; // EE thread, checked once at the first pad update after a checkpoint restore
 PS2Runtime::RecompiledFunction g_origRespawn = nullptr, g_origRiderInput = nullptr;
@@ -554,6 +565,30 @@ void riderInputEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
             std::fprintf(stderr, "[levelchange] Rynn takes control on foot (control word %x cleared)\n",
                          r.u32(data + kControlWord));
             r.w32(data + kControlWord, 0);
+        }
+        const uint32_t engine = r.u32(addr(kContextPtr)), rider = r.u32(data + kCharacterHandle);
+        if (Ram::ok(data, kRiderMount + 2) && Ram::ok(rider, kHandleMotionFlags + 4) &&
+            rider == r.u32(engine + drakan_layout::engine::kControlledActor) && r.u16(data + kRiderMount) == 0) {
+            // Native dismount (0x27ce00) clears the scripted motion override before it re-enables player updates.
+            r.w32(data + kScriptedMotion, 0);
+            r.w32(rider + kHandleMotionFlags, r.u32(rider + kHandleMotionFlags) & ~0x00400000u);
+            // The carried rider has no parent model left to perform the detach (0x103df0).
+            const uint32_t flags = r.u32(rider + kHandleFlags) & ~kAttachedToParent;
+            r.w32(rider + kHandleFlags, flags);
+            const uint32_t dismount = addr(kFinishRiderDismount);
+            if (rt->hasFunction(dismount))
+                c->pc = dismount; // This also runs the original input setup for the now-controlled actor.
+            const uint32_t add = addr(kRegisterActorLists);
+            if ((flags & kActorListMask) != kActorUpdateList && rt->hasFunction(add) &&
+                drakan_guest::callImmediate(rdram, *c, *rt,
+                                            drakan_input::GuestCall(addr(kUnregisterActorLists)).arg(engine).arg(rider))) {
+                // Match the native On path: remove the previous list memberships, switch the update-list flag, then
+                // register through the scheduler because the list may grow.
+                r.w32(rider + kHandleFlags, (flags & ~kActorListMask) | kActorUpdateList);
+                drakan_guest::runCurrentSequence(rdram, *c, *rt, {drakan_input::GuestCall(add).arg(engine).arg(rider)});
+            }
+            if (c->pc == dismount)
+                return;
         }
     }
     g_origRiderInput(rdram, c, rt);
@@ -583,7 +618,6 @@ void respawnEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 }
 
 constexpr uint32_t kDragonMessage = 0x27d0e0u;
-constexpr uint32_t kDragonHandle = 0x80u; // instance data -> registered handle
 constexpr uint32_t kDragonFlags = 0x590u;
 constexpr uint32_t kDragonOff = 0x80000u; // set by the native Off handler
 constexpr uint16_t kActorOnMessage = 0x1001u;
@@ -595,7 +629,7 @@ void dragonMessageEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         const Ram r{rdram};
         const uint32_t message = getRegU32(c, 5);
         const uint32_t eng = r.u32(addr(kContextPtr));
-        const uint32_t dragon = r.u32(getRegU32(c, 4) + kDragonHandle);
+        const uint32_t dragon = r.u32(getRegU32(c, 4) + kCharacterHandle);
         // A restored exit can still link to the carried mount. Its arrival broadcast turns linked actors Off,
         // which would remove the controlled dragon from both update lists before the checkpoint is written.
         if (r.u32(message) == g_mountedArrivalExit && r.u16(r.u32(message + 4)) == kActorOffMessage && dragon &&
@@ -620,7 +654,7 @@ void restoreDragonFromCheckpoint(uint8_t* rdram, R5900Context* c, PS2Runtime* rt
         (r.u32(dragon + 4) & 0x8000003cu) || r.u32(dragon + 0x9c) || classOf(r, eng, dragon) != 0x1001cu)
         return;
     const uint32_t data = r.u32(r.u32(dragon + 0xfc) + 0x10);
-    if (r.u32(data + kDragonHandle) != dragon || !(r.u32(data + kDragonFlags) & kDragonOff))
+    if (r.u32(data + kCharacterHandle) != dragon || !(r.u32(data + kDragonFlags) & kDragonOff))
         return;
 
     // Use the game's On message so it restores the actor's list membership and clears its Off flag together.

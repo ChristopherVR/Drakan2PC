@@ -439,7 +439,7 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Gameplay subtitle presentation | paired native draw entry, resume sites and text fields | migrated and exercised on Windows |
 | Mod voice clip subtitles and subtitle test injection | speech buffer and lifecycle hooks | paired live pack cues verified; reset behavior covered by the subtitle contract tests |
 | Level-load/save lifecycle and texture cache | native lifecycle entry points, texture manager and cache callback | migrated; campaign integration still needs audits |
-| Host-triggered level changes | exit and arrival hooks, actor and trigger records, transition return sites | stock on-foot and mounted routes verified on Windows. An arrival in a level without a dragon still needs a paired check |
+| Host-triggered level changes | exit and arrival hooks, actor and trigger records, transition return sites | stock on-foot and mounted routes verified on Windows, including walking after a mounted arrival in Crystal Mine |
 | Browser/Linux USA build and play validation | — | paired Linux saves and a custom movement binding, and paired browser saves across reloads verified. Linux controller and combat and longer browser play remain open |
 
 Widescreen uses the profile's verified camera chain and screen ID offset. The render, terrain-cell and viewport
