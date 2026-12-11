@@ -861,7 +861,9 @@ def convert_ootf(
         write_mods_ini(mods)
         return mods
     mark = time.time()
-    data = work / "ps2" / "data"
+    # The template, hosts and player data must all come from the ISO passed to the converter.
+    iso_cache_key = hashlib.sha256(json.dumps(state["iso"]).encode("utf-8")).hexdigest()
+    data = work / "ps2" / iso_cache_key / "data"
     module = ps2_data()
     if not module.is_complete(data, TEMPLATE):
         print("Reading the level template from your Drakan 2 ISO", flush=True)

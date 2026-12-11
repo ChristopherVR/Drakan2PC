@@ -7,7 +7,9 @@ views before enabling them. The inventory, Pause and quicksave code share the al
 Both Windows builds restored their own Surdana quicksave, opened Modern Tab, equipped Rynn's Dagger in the
 right hand and Rusty Scimitar in the left, and displayed the correct slots, details and icons. They opened the
 Spells page and dismissed the native help. A second paired replay unlocked spells via the native debug menu,
-selected Ice Blast and displayed its name, skill requirement, damage and mana cost.
+selected Ice Blast and displayed its name, skill requirement, damage and mana cost. Confirming Summon advanced the
+native summon state to `1` on both discs. A paired Journal replay opened the Surdana objective, dismissed the
+native help and returned to gameplay.
 
 Both full-screen maps drew the current objective and highlighted The Palace when its row was clicked. The PAL
 renderer uses a 512×512 native GUI frame and USA uses 640×448. Fitting the authored map and markers to those
@@ -20,6 +22,7 @@ walked roughly 159 native units from the same Surdana checkpoint and exited clea
 also covers a held controller Start. Inventory format strings resolve in all six menu languages.
 
 Private Windows evidence is under `build/harness/*-modern-paired-final` and
-`build/harness/*-modern-inventory-skills-survey`. The logic and locale tests also cover the fitted map geometry,
-button ownership and localized templates. Native Linux playback, spending and refunding points in the Modern
-Skills page, Journal navigation and mounted inventory still need paired checks.
+`build/harness/*-modern-inventory-skills-survey`. Summon and Journal evidence is under
+`build/harness/*-parity-summon-confirm` and `build/harness/*-parity-skill-points-confirm`. The logic and locale tests
+also cover fitted map geometry, button ownership and localized templates. Native Linux playback, spending and
+refunding points in the Modern Skills page, longer Journal navigation and mounted inventory remain open.

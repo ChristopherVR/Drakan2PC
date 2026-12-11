@@ -64,6 +64,7 @@ import {
     reclassifiedLevelObjects,
     Iso9660,
     SrscReader,
+    parseSystemCnf,
     parseSubtitleFile,
     convertOotfLevels,
     chunkTextureLimit,
@@ -170,6 +171,43 @@ if (list) {
 }
 
 const ps2 = need('ps2');
+const isoFile = ((): string | undefined => {
+    if (opt['iso']) return opt['iso'];
+    if (process.env['DRAKAN_ISO']) return process.env['DRAKAN_ISO'];
+    const ini = join(import.meta.dirname, '..', '..', 'dist', 'DrakanPC', 'drakan.ini');
+    const m = existsSync(ini) ? /^\s*iso\s*=\s*(.+?)\s*$/m.exec(readFileSync(ini, 'utf8')) : null;
+    return m?.[1];
+})();
+const openIso = async (path: string): Promise<Iso9660 | null> => {
+    const fd = openSync(path, 'r');
+    const size = fstatSync(fd).size;
+    process.once('exit', () => closeSync(fd));
+    return Iso9660.open({
+        size,
+        read: async (o: number, n: number) => {
+            const b = new Uint8Array(Math.max(0, Math.min(n, size - o)));
+            readSync(fd, b, 0, b.length, o);
+            return b;
+        },
+    }).catch(() => null);
+};
+const gameDisc = isoFile && existsSync(isoFile) ? await openIso(isoFile) : null;
+const systemCnf = await gameDisc?.find('SYSTEM.CNF');
+const discProfile =
+    gameDisc && systemCnf && !systemCnf.isDir && systemCnf.size < 4096
+        ? parseSystemCnf(new TextDecoder().decode(await gameDisc.read(systemCnf)))
+        : null;
+if ((gameDisc || opt['iso'] || process.env['DRAKAN_ISO']) && !discProfile?.profile)
+    throw new Error(`The PS2 ISO must be Drakan: The Ancients' Gates PAL or USA: ${isoFile}`);
+const templateCnf = join(ps2, 'SYSTEM.CNF');
+const extractedCnf = existsSync(templateCnf) ? readFileSync(templateCnf, 'utf8') : null;
+const templateProfile = extractedCnf === null ? null : parseSystemCnf(extractedCnf);
+if (extractedCnf !== null && !templateProfile?.profile)
+    throw new Error(`Unrecognized Drakan 2 template disc in ${templateCnf}`);
+if (discProfile && templateProfile && discProfile.profile !== templateProfile.profile)
+    throw new Error(`The PS2 template is ${templateProfile.serial}, but the ISO is ${discProfile.serial}`);
+const targetProfile = discProfile?.profile ?? templateProfile?.profile ?? 'pal';
+
 const tplName = need('template').toUpperCase();
 const template = await SrscReader.fromBytes(new Uint8Array(readFileSync(join(ps2, `${tplName}.LVL`))));
 const odbs = new Map<string, SrscReader>();
@@ -257,14 +295,6 @@ let ps2Models: Ps2ModelSwapOptions = {
 };
 if (opt['ps2-model-map'])
     ps2Models = ps2ModelSwapFromEdits(JSON.parse(readFileSync(opt['ps2-model-map'], 'utf8')), ps2Models);
-const isoFile = ((): string | undefined => {
-    if (opt['iso']) return opt['iso'];
-    if (process.env['DRAKAN_ISO']) return process.env['DRAKAN_ISO'];
-    const ini = join(import.meta.dirname, '..', '..', 'dist', 'DrakanPC', 'drakan.ini');
-    const m = existsSync(ini) ? /^\s*iso\s*=\s*(.+?)\s*$/m.exec(readFileSync(ini, 'utf8')) : null;
-    return m?.[1];
-})();
-let iso: Promise<Iso9660 | null> | null = null;
 const readPs2Txd = async (discPath: string): Promise<Uint8Array | null> => {
     const name = discPath.split('/').pop()!.toUpperCase();
     for (const d of [opt['ps2-txd'], join(ps2, 'txd'), ps2, opt['hosts'] ?? join(ps2, '..', 'hosts')]) {
@@ -274,22 +304,8 @@ const readPs2Txd = async (discPath: string): Promise<Uint8Array | null> => {
             readdirSync(d, { withFileTypes: true }).find((e) => e.isFile() && e.name.toUpperCase() === name);
         if (f) return new Uint8Array(readFileSync(join(d, f.name)));
     }
-    if (!isoFile || !existsSync(isoFile)) return null;
-    iso ??= (async () => {
-        const fd = openSync(isoFile, 'r');
-        const size = fstatSync(fd).size;
-        process.once('exit', () => closeSync(fd));
-        return Iso9660.open({
-            size,
-            read: async (o: number, n: number) => {
-                const b = new Uint8Array(Math.max(0, Math.min(n, size - o)));
-                readSync(fd, b, 0, b.length, o);
-                return b;
-            },
-        }).catch(() => null);
-    })();
-    const disc = await iso;
-    return disc && (await disc.find(`ENGLISH/${discPath}`)) ? disc.read(`ENGLISH/${discPath}`) : null;
+    const path = `ENGLISH/${discPath}`;
+    return gameDisc && (await gameDisc.find(path)) ? gameDisc.read(path) : null;
 };
 
 const prefix = opt['prefix'] ?? 'OotF - ';
@@ -327,9 +343,22 @@ if (previousPath) {
             /^overrides\/[^/]+\.(ODB|LVL)\//i.test(f.name) ||
             /^files\/.*\.(LVL|ODB)$/i.test(f.name),
     });
-    const build = /^build\s*=\s*"([^"]+)"/m.exec(new TextDecoder().decode(files['mod.toml'] ?? new Uint8Array()))?.[1];
-    if (!build) throw new Error(`Cannot preserve saves: the previous pack ${previousPath} declares no save build`);
-    previous = { build, files };
+    const manifest = new TextDecoder().decode(files['mod.toml'] ?? new Uint8Array());
+    const target = manifest.split(/^\[target\][\t ]*\r?$/m)[1] ?? '';
+    const profileField = /^[\t ]*profile[\t ]*=[\t ]*(.+)$/m.exec(target)?.[1];
+    const previousHash = /^[\t ]*hash[\t ]*=[\t ]*"([a-f0-9]+)"/im.exec(target)?.[1]?.toLowerCase();
+    const targetHash = discProfile?.hash ?? templateProfile?.hash;
+    // Older converter packs without a target were authored against PAL. An explicit target takes precedence.
+    const previousProfile = profileField
+        ? /^"(pal|usa)"/.exec(profileField)?.[1]
+        : previousHash
+          ? targetProfile
+          : 'pal';
+    if (previousProfile === targetProfile && (!previousHash || previousHash === targetHash)) {
+        const build = /^build\s*=\s*"([^"]+)"/m.exec(manifest)?.[1];
+        if (!build) throw new Error(`Cannot preserve saves: the previous pack ${previousPath} declares no save build`);
+        previous = { build, files };
+    }
 }
 const res = await convertOotfLevels(
     src,
@@ -472,7 +501,7 @@ const pack = await buildOotfPack(
     {
         id: opt['id'] ?? 'ootf-levels',
         name: 'Order of the Flame levels',
-        target: { profile: 'pal' },
+        target: { profile: targetProfile },
         // --campaign: the levels are the campaign in play order (the title menu offers "Drakan: Order of the Flame")
         ...(opt['campaign'] !== undefined
             ? { campaign: 'ootf' as const, campaignName: 'Drakan: Order of the Flame' }

@@ -29,6 +29,7 @@ def is_complete(data: Path, template: str) -> bool:
             data / f"{template}.LVL",
             data / f"{template[:6]}TS.TXD",
             data / "paths.json",
+            data / "SYSTEM.CNF",
             data / "RESOURES.MOD",
             data / "PROCTEES.TXD",
             data / "RESOURES.SDB",
@@ -46,6 +47,9 @@ def extract(iso: Path, data: Path, template: str = "LEVEL1NA") -> None:
     stem = template[:6] + "TS"
     dirs: dict[str, str] = {}
     for p in sorted(files):
+        if p.upper() == "/SYSTEM.CNF":
+            (data / "SYSTEM.CNF").write_bytes(read(f, files[p]))
+            continue
         parts = p.strip("/").split("/")
         if parts[0].upper() != "ENGLISH":
             continue

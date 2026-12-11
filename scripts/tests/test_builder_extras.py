@@ -717,6 +717,34 @@ class ConverterTests(unittest.TestCase):
         self.assertEqual(len(runs), 2)
         self.assertIn("ootf-convert", extras.Timings(self.work.parent / "extras-timings.json").load())
 
+    def test_template_cache_keeps_each_disc_extraction_separate(self):
+        runs: list = []
+        extracted: dict[Path, Path] = {}
+
+        class Data:
+            @staticmethod
+            def is_complete(data, template):
+                return data in extracted
+
+            @staticmethod
+            def extract(iso, data, template):
+                extracted[data] = iso
+
+        pal = self.iso
+        usa = self.dir / "usa.iso"
+        usa.write_bytes(b"different iso")
+        with mock.patch.object(self, "fake_data", return_value=Data):
+            self.run_convert(runs)
+            self.iso = usa
+            self.run_convert(runs)
+            self.iso = pal
+            self.run_convert(runs)
+
+        cache_paths = [Path(cmd[cmd.index("--ps2") + 1]) for cmd, _, _ in runs]
+        self.assertEqual(len(extracted), 2)
+        self.assertEqual([extracted[path] for path in cache_paths], [pal, usa, pal])
+        self.assertEqual(cache_paths[0], cache_paths[2])
+
     def test_installed_pack_takes_precedence_over_an_unrelated_cached_pack(self):
         runs: list = []
         mods = self.run_convert(runs)

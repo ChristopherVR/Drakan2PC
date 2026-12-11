@@ -273,7 +273,7 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Native Equipment and inventory tabs by mouse | yes | both Windows builds selected and equipped the dagger, clicked the Spells tab, dismissed its help box, and returned to gameplay |
 | Native Spells, Skills, Journal and shop mouse input | yes | both Windows builds selected Ice Blast and started its summon, spent and refunded an Archery point, kept the wheel inside the Journal page, and bought the same sword at the blacksmith |
 | Native Map mouse input | yes | both Windows builds captured the Palace marker and returned to gameplay after a right-click on the Map |
-| Modern Tab, full-screen Map and item strip | yes | both Windows builds equipped items, selected Ice Blast and highlighted The Palace. Tab, Map and strip each closed back to movement. [Paired replay](../journal/2026-12-11/modern-inventory-disc-parity.md) |
+| Modern Tab, full-screen Map and item strip | yes | both Windows builds equipped items, summoned Ice Blast, opened the Journal and highlighted The Palace. Tab, Map and strip each closed back to movement. [Paired replay](../journal/2026-12-11/modern-inventory-disc-parity.md) |
 | Numbered quick slots and controller quick bar | yes | both Windows and native Linux builds used numbered slots. Paired Windows, Linux, browser and Android runs selected an item with the right stick and committed it on release |
 | Native 3D item-overlay depth clear | yes | shared hook and paired native draw calls; multipart bounds pass policy tests and still need a live widening check |
 | HD textures | yes | D3D11 texture replacement logged during the same Surdana load on both Windows builds |
@@ -436,7 +436,7 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Scene camera and GS phases | camera capture, paired render scope and stable GS phase IDs | migrated and exercised on Windows |
 | DLSS scene models and object motion | resource managers, pose reader and per-object renderer call sites | both Windows builds replayed stable object motion and evaluated Super Resolution in Surdana. Other scenes and supported ray backends still need paired checks |
 
-| Inventory / Tab screen and full-screen map (`gameui/Addresses.h`) | profile-backed drawing, native state, and equipment and spell fields | paired Windows Modern Tab, Map and strip replays covered equipment, learned spell selection, the Palace map marker and the return to gameplay. Skills, Journal, mounted inventory and native Linux replays remain open |
+| Inventory / Tab screen and full-screen map (`gameui/Addresses.h`) | profile-backed drawing, native state, and equipment and spell fields | paired Windows Modern Tab, Map and strip replays covered equipment, spell selection and summon, the Journal, the Palace map marker and the return to gameplay. Skill-point changes, mounted inventory and native Linux replay completion remain open |
 | Native parry observer | native attack start, update and damage hooks, player fields, HP setter return site | paired Windows runs entered the dagger parry window and correlated native incoming damage with actual HP loss |
 | Dual wield | equipment selection, attachments and mirrored weapon motion | [paired Windows equipment, enemy hits and off-hand quickload](../journal/2026-12-11/dual-wield-disc-parity.md). Modern Tab equipped and displayed both hands on Windows. Portable replays remain open |
 | Multiplayer arenas / PvP (`drakan_arena`, `drakan_pvp`, `drakan_ghost`; logs "disabled: no address translation") | ~20 addresses, all `exact` or `neighbour` in `analysis/regions/usa/*_map.csv` (below), plus the typed player layout | further layout audit and paired play tests needed |
@@ -444,6 +444,7 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Gameplay subtitle presentation | paired native draw entry, resume sites and text fields | migrated and exercised on Windows |
 | Mod voice clip subtitles and subtitle test injection | speech buffer and lifecycle hooks | paired live pack cues verified; reset behavior covered by the subtitle contract tests |
 | Level-load/save lifecycle and texture cache | native lifecycle entry points, texture manager and cache callback | migrated; campaign integration still needs audits |
+| Order of the Flame pack | disc-bound templates, manifest target and save-layout baseline | paired template extraction and mismatch rejection passed. USA campaign boot, later levels and save restore remain open. [Pack builder check](../journal/2026-12-11/ootf-pack-disc-parity.md) |
 | Host-triggered level changes | exit and arrival hooks, actor and trigger records, transition return sites | stock on-foot and mounted routes verified on Windows, including walking after a mounted arrival in Crystal Mine |
 | Browser/Linux USA build and play validation | — | paired Linux saves, a custom movement binding and quick-bar navigation, and paired browser New Game, saves and quick-bar navigation verified. Longer combat and later-level workflows remain open |
 
