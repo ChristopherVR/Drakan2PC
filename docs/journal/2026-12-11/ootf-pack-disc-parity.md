@@ -42,3 +42,9 @@ The native Linux builds also registered the converted levels, reached Ruined Vil
 and wrote their own Slot 33. Fresh processes restored those saves and accepted movement. All four runs
 exited cleanly. They used the native Pause and Save menus under Xvfb with Mesa's software renderer.
 The private evidence is in `{pal,usa}-parity-linux-ootf-{opening,restore}` under the Linux harness directory.
+
+Both standard AppImages restored their disc's Ruined Village Slot 33 from the native Linux run and quit cleanly
+after scripted movement. Actor positions moved 548 world units on PAL and 2,873 on USA. The replay supplied the
+matching ISO and locally converted campaign through the launcher's environment variables. The package ran under
+Xvfb using its extract-and-run path. The paired logs and memory snapshots are in
+`{pal,usa}-parity-appimage-ootf-restore-iso` under the Linux harness directory.
