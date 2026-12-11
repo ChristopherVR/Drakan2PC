@@ -37,6 +37,11 @@ call resolved to zero in an earlier USA replay. It did not recur in the paired s
 
 Each browser build also refused the other disc in a separate loopback session before displaying its title.
 
+Rebuilt browser packages from commit `9c149db2` started New Game on both discs and ran in Surdana. In each
+fresh browser session, F5 returned from the native save screen to gameplay and F8 restored the quicksave
+in the same session. The rebuilt USA session ran for about 16 minutes through the restore. The earlier
+null guest call did not recur in this run.
+
 ## Android package and touch input
 
 The USA ARM64 package compiled, was signed locally, and used the `org.drakanpc.game.usa` application ID. The
