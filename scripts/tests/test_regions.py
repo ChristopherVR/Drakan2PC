@@ -91,7 +91,14 @@ class RegionProfileTests(unittest.TestCase):
                 if int(patch["address"], 0) in sites
             },
         )
-        self.assertNotIn("variants", usa)
+
+    def test_usa_config_carries_the_verified_wide_terrain_variant(self):
+        pal = tomllib.loads((ROOT / "configs/drakan.toml").read_text(encoding="utf-8"))
+        usa = tomllib.loads((ROOT / "configs/drakan-usa.toml").read_text(encoding="utf-8"))
+        name = "wide_terrain_chunks"
+        reference = next(variant for variant in pal["variants"] if variant["name"] == name)
+        expected = [{**patch, "address": f"{int(patch['address'], 0) - 0x60:#x}"} for patch in reference["patches"]]
+        self.assertEqual(usa["variants"], [{"name": name, "patches": expected}])
 
     def test_runtime_usa_table_agrees_with_the_maps(self):
         profile = json.loads((ROOT / REGIONS["regions"]["usa"]["runtime_profile"]).read_text())

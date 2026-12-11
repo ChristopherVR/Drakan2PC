@@ -2474,7 +2474,7 @@ void installEngineModules(PS2Runtime& runtime) {
             installHooks(runtime, {{0x2e7708u, &giantCanPickUp, &g_giantCanPickUp}});
         }
     }
-    // Wide terrain chunk records: before any module wraps one of the functions it swaps (PAL).
+    // Install wide terrain chunk records before another module wraps the native routines.
     drakan_terrain_chunks::install(runtime);
     applyTraceEnv(runtime); // DRAKAN_TRACE_FN lists addresses of the running executable, any region
 #if defined(PS2X_HAVE_DRAKAN_INPUT)

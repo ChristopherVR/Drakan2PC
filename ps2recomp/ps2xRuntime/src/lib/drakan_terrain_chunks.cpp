@@ -212,7 +212,8 @@ void installWatch(PS2Runtime& rt) {
 
 bool installVariants(PS2Runtime& rt) {
     const std::vector<Ps2FunctionVariant> variants = ps2FunctionVariants(kVariant);
-    for (uint32_t need : kRequired) {
+    for (uint32_t reference : kRequired) {
+        const uint32_t need = drakan_region::guestAddress(reference);
         bool found = false;
         for (const auto& v : variants)
             found = found || v.start == need;
@@ -307,7 +308,7 @@ bool wide() {
 void install(PS2Runtime& rt) {
     if (g_installed.exchange(true))
         return;
-    if (!drakan_region::build().identityAddresses)
+    if (!drakan_region::supports(drakan_region::Feature::WideTerrainChunks))
         return;
     // A pack whose chunks list more textures than the disc layout holds gets the wide layout whatever the setting says:
     // the disc functions would overwrite the record and hang (docs/journal/2026-11-01/ootf-texture-limit.md).
@@ -325,7 +326,8 @@ void install(PS2Runtime& rt) {
     } else {
         std::fprintf(stderr, "[terrain-chunks] disc layout: up to %u textures per chunk\n", rules::maxTextures(false));
     }
-    if (const char* w = std::getenv("DRAKAN_TERRAIN_CHUNK_WATCH"); w && *w && *w != '0')
+    if (const char* w = std::getenv("DRAKAN_TERRAIN_CHUNK_WATCH");
+        drakan_region::build().identityAddresses && w && *w && *w != '0')
         installWatch(rt);
 }
 

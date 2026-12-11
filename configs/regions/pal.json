@@ -24,6 +24,7 @@
     "DebugMenu",
     "PolyClip",
     "TerrainDistance",
+    "WideTerrainChunks",
     "TitleQuit",
     "SavePages",
     "NativeMenuMouse",

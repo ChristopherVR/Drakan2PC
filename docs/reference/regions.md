@@ -173,8 +173,9 @@ matched PAL entry is also a USA entry (`functions.csv`). Regenerate `configs/dra
 translation tool reads hand-checked entries and `allowed_missing` from `config_overrides.json` beside the maps;
 new missing exports cause an error before output is written. The same file lists the instruction patch sites verified
 on USA. All eight stock water UV sites are 0x60 bytes earlier and contain identical original instructions, so both
-disc configurations use the same signed texture-origin correction. The three mod-dependent variants still require
-runtime support on USA before they can be enabled. There are no USA-specific mapping defaults in the tool.
+disc configurations use the same signed texture-origin correction. The wide terrain chunk variant is enabled on both
+discs. Its 42 patch sites had identical original instructions 0x60 bytes earlier on USA. The two other mod-dependent
+variants still require runtime support on USA. There are no USA-specific mapping defaults in the tool.
 
 ## NTSC
 
@@ -270,6 +271,7 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Extra model lights | yes | Catacombs replay folded additional lights into the same four native slots on both Windows builds |
 | DLSS, scene models, ray tracing | yes | further audit needed |
 | Projected-polygon near clip and ground texture distance | yes | USA clip stress run passed; both builds changed the view scale to 0.8 at 1.25x in Surdana |
+| Wide terrain chunks | yes | both Windows builds installed the 32-texture layout and completed the Ravenshold replay. Terrain packs that exceed the original limit still need paired checks |
 | Ponytail cloth cadence and drag correction | yes | both Windows builds exercised the shared hook while Rynn walked in Surdana |
 | Extended guest heap and terrain page pool | yes | both Windows builds crossed 32 MB and separately allocated native terrain pages from the pool |
 | Level-load, save-write, save-restore and mount lifecycle | yes | paired Windows load and restore event order, quicksave lookup and mounted transition verified |

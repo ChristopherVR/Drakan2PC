@@ -1,6 +1,14 @@
 {
-  "_comment": "Hand-verified SDK entries, absent SDK 2.3 exports, and water UV patch sites; evidence in docs/reference/regions.md.",
+  "_comment": "Audited SDK entries, absent exports, water UVs and terrain variant sites. See docs/reference/regions.md.",
   "manual_addresses": {
+    "0x0015611c": "0x001560bc",
+    "0x0015ca78": "0x0015ca18",
+    "0x0015caa8": "0x0015ca48",
+    "0x0015cad8": "0x0015ca78",
+    "0x0015cb08": "0x0015caa8",
+    "0x0015cb0c": "0x0015caac",
+    "0x0015cb68": "0x0015cb08",
+    "0x001660b8": "0x00166058",
     "0x004b07b8": "0x004aff10",
     "0x004b9140": "0x004ba4f0",
     "0x004c4db0": "0x004c5c20",
@@ -12,6 +20,7 @@
     "sceSifSearchModuleByName@0x004C3668",
     "sceSifSearchModuleByAddress@0x004C3708"
   ],
+  "function_variants": ["wide_terrain_chunks"],
   "instruction_patches": [
     "0x161c10",
     "0x161c14",
