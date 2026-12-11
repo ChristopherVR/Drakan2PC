@@ -50,7 +50,7 @@ class BuilderReleaseTests(unittest.TestCase):
                 bootstrap_linux.main()
                 check_release.assert_called_once_with(bootstrap_linux.ROOT)
 
-    def test_bootstrap_stops_on_a_usa_disc_before_building_for_browser(self):
+    def test_usa_browser_build_skips_native_release_update_checks(self):
         with tempfile.TemporaryDirectory() as temporary:
             iso = Path(temporary) / "Drakan.iso"
             iso.touch()
@@ -62,12 +62,13 @@ class BuilderReleaseTests(unittest.TestCase):
                 patch.object(bootstrap_linux, "dependencies"),
                 patch.object(bootstrap_linux, "tools", return_value=("pwsh", "python", "node")),
                 patch.object(bootstrap_linux, "disc_region", return_value="usa"),
+                patch.object(bootstrap_linux, "update_checks_enabled", return_value=True),
+                patch.object(bootstrap_linux, "builder_release_status") as check_release,
                 patch.object(bootstrap_linux, "run") as build,
-                self.assertRaises(SystemExit) as stopped,
             ):
                 bootstrap_linux.main()
-            self.assertEqual(stopped.exception.code, 2)
-            build.assert_not_called()
+            build.assert_called_once()
+            check_release.assert_not_called()
 
     def test_checks_only_versioned_builders_and_compares_stable_tags_numerically(self):
         with tempfile.TemporaryDirectory() as temporary:

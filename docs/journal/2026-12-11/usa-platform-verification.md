@@ -35,6 +35,8 @@ the same loopback origin in `/persist` for PAL and `/persist-usa` for USA, with 
 Each title only listed its own save. Both discs can now use the standard browser builders. A native indirect guest
 call resolved to zero in an earlier USA replay. It did not recur in the paired save and reload runs.
 
+Each browser build also refused the other disc in a separate loopback session before displaying its title.
+
 ## Android package and touch input
 
 The USA ARM64 package compiled, was signed locally, and used the `org.drakanpc.game.usa` application ID. The
