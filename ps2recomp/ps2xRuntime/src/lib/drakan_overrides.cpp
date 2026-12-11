@@ -115,6 +115,11 @@
 #include "spu2/Spu2.h"
 
 #include "drakan_coop_character.h"
+#if defined(PS2X_HAVE_DRAKAN_SETTINGS)
+#include "drakan_arena.h"
+#include "drakan_playtest.h"
+#include "drakan_pvp.h"
+#endif
 
 #include <algorithm>
 #include <array>
@@ -163,6 +168,8 @@ bool drakanInputGameplay(uint8_t* ram, R5900Context* context, PS2Runtime* runtim
 bool drakanInputAutostartReady(int playRun);
 void drakanInputBeforePadMgr(uint8_t* ram, R5900Context* context, PS2Runtime* runtime, bool gameplay);
 void drakanInputSetScriptClientSize();
+void drakanConfigureLiveInput();
+void drakanPublishLiveInput(uint8_t* rdram, int screen, bool gameplay, int playRun);
 void drakanInputAfterMenu(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
 void drakanInputAfterCommands(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
 void drakanInputDebugOpenShop(uint8_t* ram, R5900Context* context, PS2Runtime* runtime, bool ready);
@@ -2232,10 +2239,16 @@ void hookRegionPadMgr(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     if (m.scripted())
         drakanInputSetScriptClientSize();
     m.beginFrame();
+    drakanPublishLiveInput(rdram, screen, playing, g_regionPlayRun);
     if constexpr (drakan_region::supports(drakan_region::Feature::TitleQuit))
         drakan_menus::nativePauseQuitTick(*rt, screen, drakanKeepTitleAfterModernQuit(screen));
     if (m.scripted()) {
         const auto& ev = m.scriptEvents();
+#if defined(PS2X_HAVE_DRAKAN_SETTINGS)
+        if constexpr (drakan_region::supports(drakan_region::Feature::GhostActors))
+            for (const auto& place : ev.places)
+                drakan_playtest::requestPlace(place.pos, place.yaw, place.hasYaw);
+#endif
         const char* dir = std::getenv("DRAKAN_SHOT_DIR");
         const std::filesystem::path out = dir && *dir ? dir : ".";
         for (const auto& name : ev.shots) {
@@ -2330,6 +2343,7 @@ void installRegionInput(PS2Runtime& runtime) {
             throw std::runtime_error("Input script has rejected lines (DRAKAN_INPUT_SCRIPT_LENIENT=1 skips them): " +
                                      error);
         std::fprintf(stderr, "[input] SCRIPTED host input from '%s'\n", script);
+        drakanConfigureLiveInput();
     } else {
         drakanInitHostInput(ini);
     }
@@ -2487,8 +2501,10 @@ void installEngineModules(PS2Runtime& runtime) {
     using drakan_region::Feature;
     using drakan_region::guestAddress;
     using drakan_region::supports;
-    std::fprintf(stderr, "[drakan] disc profile %s: features=0x%llx\n", drakan_region::build().id,
-                 static_cast<unsigned long long>(drakan_region::build().features));
+    const auto& profile = drakan_region::build();
+    const auto enabled = std::count(profile.features.begin(), profile.features.end(), true);
+    std::fprintf(stderr, "[drakan] disc profile %s: %td of %zu features enabled\n", profile.id, enabled,
+                 profile.features.size());
     // libipu constant tables of this game (docs/reference/fmv.md: matrix data 0x517000, CLUT 0x517050); the stub's
     // defaults belong to another game
     ps2_stubs::setIpuInitTables(guestAddress(0x517000u), guestAddress(0x517050u), 0u);
@@ -2567,6 +2583,10 @@ void installEngineModules(PS2Runtime& runtime) {
             drakan_netplay::install(runtime);
             if constexpr (supports(Feature::CampaignCoop))
                 drakan_coop::install(runtime);
+            if constexpr (supports(Feature::Arena)) {
+                drakan_pvp::install(runtime);
+                drakan_arena::install(runtime);
+            }
         }
     }
 #endif

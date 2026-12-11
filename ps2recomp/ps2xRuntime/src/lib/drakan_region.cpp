@@ -30,10 +30,11 @@ void reportMultiplayerAvailability() {
         if (reported)
             return;
         reported = true;
+        const char* unavailable = supports(Feature::Arena) ? "multiplayer lobby" : "multiplayer lobby and arena modes";
         std::fprintf(stderr,
-                     "[region] multiplayer lobby and arena modes are disabled for disc profile %s (%s). "
+                     "[region] %s unavailable for disc profile %s (%s). "
                      "See docs/reference/regions.md for the current multiplayer validation.\n",
-                     build().id, build().serial);
+                     unavailable, build().id, build().serial);
     }
 }
 

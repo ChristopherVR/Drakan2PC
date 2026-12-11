@@ -4,6 +4,7 @@
 #include "drakan_coop.h"
 #include "drakan_combat_guest.h"
 #include "drakan_coop_target.h"
+#include "drakan_dual_wield.h"
 #include "drakan_ghost.h"
 #include "drakan_lifecycle.h"
 #include "drakan_mp_death.h"
@@ -494,7 +495,7 @@ uint32_t registryObject(const uint8_t* rdram, uint32_t ref) {
         return 0;
     return guest::read32(rdram, guest::read32(rdram, ctx + 0x7c) + (ref - 1) * 8);
 }
-bool isLocalAttacker(const uint8_t* rdram, uint32_t sender) {
+bool isLocalAttacker(uint8_t* rdram, uint32_t sender) {
     const uint32_t me = controlled(rdram);
     if (!sender || !guest::isHeapPtr(me))
         return false;
@@ -508,6 +509,8 @@ bool isLocalAttacker(const uint8_t* rdram, uint32_t sender) {
     for (uint32_t holder : {holders.right, holders.left})
         if (registryObject(rdram, guest::read16(rdram, data + holder + world::playerdata::kHolderWeaponRef)) == sender)
             return true;
+    if constexpr (drakan_region::supports(drakan_region::Feature::DualWield))
+        return drakan_dual_wield::heldOffhandWeapon(rdram, data) == sender;
     return false;
 }
 

@@ -90,13 +90,14 @@ def swings(start: int, count: int, tag: str, every: int = 900, shot_every: int =
 NL = chr(10)
 
 
-def recipes(scenario: str) -> tuple[str, str, int]:
+def recipes(scenario: str, equipped: bool = False) -> tuple[str, str, int]:
     head = "clock milliseconds\n0 sync play 60\n"
     if scenario in ("fight", "death"):
         # B swings from the start (the orcs are forced onto its ghost); A joins 14 s later, so both hit the same orc.
-        a = head + EQUIP + "14000 key down W\n14200 key up W\n" + swings(14500, 70, "a_f", shot_every=5)
+        setup = "0 shot pre\n" if equipped else EQUIP
+        a = head + setup + "14000 key down W\n14200 key up W\n" + swings(14500, 70, "a_f", shot_every=5)
         a += "3000 shot a_end\n3500 quit\n"
-        b = head + EQUIP + "1000 key down W\n2200 key up W\n" + swings(1500, 85, "b_f", shot_every=4)
+        b = head + setup + "1000 key down W\n2200 key up W\n" + swings(1500, 85, "b_f", shot_every=4)
         b += "3000 shot b_end\n3500 quit\n"
         return a, b, 170
     if scenario == "migrate":
@@ -195,6 +196,7 @@ def main() -> int:
     ap.add_argument("--exe", type=Path, default=ROOT / "build" / "final-game" / "bin" / "drakan.exe")
     ap.add_argument("--src", type=Path, default=ROOT / "dist" / "DrakanPC")
     ap.add_argument("--card", type=Path, default=DEFAULT_CARD)
+    ap.add_argument("--guest-card", type=Path, help="different native card for the joining players")
     ap.add_argument("--mode", choices=("follow", "mark"), default="follow")
     ap.add_argument(
         "--port", type=int, default=47830, help="drakan_netplay port (co-op rides the same session since protocol v6)"
@@ -223,6 +225,7 @@ def main() -> int:
         "--swing-hold", type=int, default=60, help="ms the attack button is held per swing (slow machine: 250)"
     )
     ap.add_argument("--summon", action="store_true", help="host test aid: move two orcs to the players")
+    ap.add_argument("--equipped", action="store_true", help="fight or death with an already equipped native save")
     a = ap.parse_args()
     if a.scenario == "chestloot" and not a.spot:
         a.spot = CHESTLOOT_SPOT
@@ -238,13 +241,15 @@ def main() -> int:
         cards = {k: make_fixture(a.card, k, spots[k]) for k in keys}
     elif a.scenario == "gold" and a.card == DEFAULT_CARD:
         cards = {k: make_fixture(a.card, k, GOLD_SPOT) for k in keys}
+    if a.guest_card:
+        cards.update(dict.fromkeys(keys[1:], a.guest_card))
     out = ROOT / "build" / "harness" / a.name
     if out.exists():
         shutil.rmtree(out)
     for k in keys:
         (out / k).mkdir(parents=True)
     exes = {k: prepare_folder(a.src, a.exe, ROOT / "build" / f"{a.folder}-{k}") for k in keys}
-    ra, rb, timeout = recipes(a.scenario)
+    ra, rb, timeout = recipes(a.scenario, a.equipped)
     recipe_of = {"a": ra, "b": rb, "c": rb}
     for k in keys:
         (out / k / "recipe.txt").write_text(recipe_of[k], encoding="utf-8", newline="\n")

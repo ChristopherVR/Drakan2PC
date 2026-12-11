@@ -178,6 +178,9 @@ class RegionProfileTests(unittest.TestCase):
         # Ghost audio and character-shadow strip returns, paired at their native JAL sites.
         maps[0x10D1C0] = maps[0x10D100] + (0x10D1C0 - 0x10D100)
         maps[0x1AB71C] = maps[0x1AB530] + (0x1AB71C - 0x1AB530)
+        for pc in (0x124400, 0x124498, 0x1244FC, 0x124900):
+            maps[pc] = maps[0x1242D8] + (pc - 0x1242D8)
+        maps[0x4FD184] = maps[0x4FCA40] + (0x4FD184 - 0x4FCA40)  # same 155 class records
         # Rows the maps cannot confirm were read from both bodies by hand (regions.md "Runtime address table").
         hand_checked = {
             0x004BC080,  # SleepThread SDK stub, verified from the worker's direct call and syscall selector.
@@ -186,6 +189,7 @@ class RegionProfileTests(unittest.TestCase):
             0x0056DF00,  # sceSdRemote's RPC buffer
             0x0054E3A0,  # load-slot caption format, verified against the native slot builders
             0x0044E680,  # axis getter return after the USA camera look routine's changed prologue
+            0x0051E3C8,  # the same shaman string and surrounding debug-menu data
         }
         for pal, usa in pairs:
             if pal in hand_checked:
@@ -227,6 +231,7 @@ class RegionProfileTests(unittest.TestCase):
             *runtime_profile.REQUIREMENTS["GhostActors"],
             *runtime_profile.REQUIREMENTS["PeerSessions"],
             *runtime_profile.REQUIREMENTS["CampaignCoop"],
+            *runtime_profile.REQUIREMENTS["Arena"],
             *runtime_profile.REQUIREMENTS["DualWield"],
             *runtime_profile.REQUIREMENTS["NativeOptions"],
             *runtime_profile.REQUIREMENTS["ControlsMenu"],
@@ -382,6 +387,7 @@ class RegionProfileTests(unittest.TestCase):
             "GhostActors",
             "PeerSessions",
             "CampaignCoop",
+            "Arena",
             "DualWield",
             "InventoryContentMouse",
         ):

@@ -59,6 +59,7 @@
     "GhostActors",
     "PeerSessions",
     "CampaignCoop",
+    "Arena",
     "InventoryGridMouse",
     "InventoryContentMouse",
     "TextureBudget",

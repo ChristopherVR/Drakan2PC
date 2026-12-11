@@ -4,6 +4,8 @@
 // docs/reference/combat-controls.md "Dual wielding". All hooks run on the EE game thread.
 #pragma once
 
+#include <cstdint>
+
 class PS2Runtime;
 
 namespace drakan_dual_wield {
@@ -12,4 +14,5 @@ namespace drakan_dual_wield {
 void install(PS2Runtime& runtime);
 // Live switch from the settings overlay. Disabling queues native off-hand unequip on the next EE update.
 void setEnabled(bool on);
+uint32_t heldOffhandWeapon(uint8_t* rdram, uint32_t playerData);
 } // namespace drakan_dual_wield

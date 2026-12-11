@@ -340,6 +340,37 @@ REQUIREMENTS = {
     ),
     "PeerSessions": (0x4FBAC8, 0x4FE86C, 0x51B8B0, 0x5565D4),
     "CampaignCoop": (0x1413C0, 0x171150, 0x227D80, 0x227EC8, 0x314AB0, 0x4FBEE0, 0x518E94, 0x523150),
+    "Arena": (
+        0x11A32C,
+        0x11A424,
+        0x124400,
+        0x124498,
+        0x1244FC,
+        0x124900,
+        0x1413C0,
+        0x169C28,
+        0x17EA70,
+        0x181AD8,
+        0x1CCA68,
+        0x240480,
+        0x314AB0,
+        0x31E460,
+        0x320F70,
+        0x341058,
+        0x3414A8,
+        0x341510,
+        0x341858,
+        0x3422C8,
+        0x3D5710,
+        0x3D5A30,
+        0x3DF550,
+        0x44D3B0,
+        0x4979A8,
+        0x498020,
+        0x4FCA40,
+        0x4FD184,
+        0x51E3C8,
+    ),
     "TextureBudget": (0x1BF3E0, 0x4DB280),
     "ViewDistance": (
         0x142F70,
@@ -600,6 +631,8 @@ def validate(region, identity, runtime):
         raise ValueError("PeerSessions requires GhostActors")
     if "CampaignCoop" in features and "PeerSessions" not in features:
         raise ValueError("CampaignCoop requires PeerSessions")
+    if "Arena" in features and not {"PeerSessions", "QuickSlots", "InventoryContentMouse"} <= set(features):
+        raise ValueError("Arena requires PeerSessions, QuickSlots and InventoryContentMouse")
     if "ParryAudit" in features and not {"BowAim", "FrameRate"} <= set(features):
         raise ValueError("ParryAudit requires the profiled player motion layout")
     if "DualWield" in features and "DirectMouseLook" not in features:
@@ -662,7 +695,9 @@ def validate(region, identity, runtime):
         ("MenuTypography", "loading_menu", LOADING_MENU_FIELDS),
     ):
         needs_layout = feature in features or (feature == "FrameRate" and "BowEmptyQuiver" in features)
-        needs_layout = needs_layout or (feature == "Combat" and bool({"DualWield", "ParryAudit"} & set(features)))
+        needs_layout = needs_layout or (
+            feature == "Combat" and bool({"DualWield", "ParryAudit", "Arena"} & set(features))
+        )
         if not needs_layout:
             continue
         layout = runtime.get(name, {})
@@ -783,7 +818,7 @@ def validate(region, identity, runtime):
 def render(region, identity, runtime):
     strings = [region, identity["boot"], identity["serial"], identity["save_id"], identity["label"]]
     fields = ", ".join(json.dumps(s, ensure_ascii=True) for s in strings)
-    features = " | ".join(f"featureBit(Feature::{f})" for f in runtime["features"]) or "0u"
+    features = "enabledFeatures({" + ", ".join(f"Feature::{f}" for f in runtime["features"]) + "})"
     movie = ", ".join(str(number(runtime.get("movie", {}).get(key, 0))) + "u" for key in MOVIE_FIELDS)
     audio = ", ".join(str(number(runtime.get("audio", {}).get(key, 0))) + "u" for key in AUDIO_FIELDS)
     flow = ", ".join(str(number(runtime.get("input_flow", {}).get(key, 0))) + "u" for key in FLOW_FIELDS)

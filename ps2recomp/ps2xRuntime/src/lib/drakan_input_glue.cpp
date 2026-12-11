@@ -120,6 +120,8 @@ void drakanInputSetScriptClientSize() {
 
 extern std::atomic<bool> g_drakanMovieSeen; // drakan_overrides.cpp
 
+void drakanPublishLiveInput(uint8_t* rdram, int screen, bool gameplay, int playRun);
+
 namespace {
 using namespace drakan_input;
 
@@ -1220,16 +1222,7 @@ void hookPadMgrUpdate(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     m.setSampleRefresh(drakan_present_clock::lockedRefreshSeconds());
     if (!(g_skipBits & 16))
         beginFrame();
-    if (g_live) {
-        g_liveStatus.rdram = reinterpret_cast<uintptr_t>(rdram);
-        g_liveStatus.ramSize = PS2_RAM_SIZE;
-        g_liveStatus.frame = m.frameNo();
-        g_liveStatus.playRun = g_playRun;
-        g_liveStatus.screen = scr;
-        g_liveStatus.gameplay = gameplay ? 1 : 0;
-        g_liveStatus.liveApplied = m.liveApplied();
-        ++g_liveStatus.seq;
-    }
+    drakanPublishLiveInput(rdram, scr, gameplay, g_playRun);
     RecompGuest g(rdram, c, rt);
     if constexpr (drakan_region::supports(drakan_region::Feature::DebugMenu))
         drakan_debug_menu::beforePadMgr(g, m, drakan_settings_host::isOpen());
@@ -2032,6 +2025,12 @@ void drakanInputBeforePadMgr(uint8_t* ram, R5900Context* context, PS2Runtime* ru
         drakan_netplay::beforePadMgr(ram);
     if constexpr (drakan_region::supports(drakan_region::Feature::CampaignCoop))
         drakan_coop::beforePadMgr(guest, ram);
+    if constexpr (drakan_region::supports(drakan_region::Feature::Arena)) {
+        drakan_pvp::beforePadMgr(guest, ram);
+        drakan_arena::beforePadMgr(guest, ram);
+        if (drakan_arena::takeUseTap())
+            module().injectPadTap(Pad::L1, 2);
+    }
     if constexpr (drakan_region::supports(drakan_region::Feature::GhostActors))
         drakan_playtest::beforePadMgr(guest, ram);
 #endif
@@ -2043,6 +2042,34 @@ void drakanInputBeforePadMgr(uint8_t* ram, R5900Context* context, PS2Runtime* ru
     module().beforePadMgrUpdate(guest, dragon, drakan_game::current() == drakan_game::Game::Ootf);
     if constexpr (drakan_region::supports(drakan_region::Feature::BowAim))
         module().updateBowAim(guest);
+}
+
+void drakanConfigureLiveInput() {
+    const char* live = std::getenv("DRAKAN_INPUT_LIVE");
+    if (!live || !*live || !module().scripted())
+        return;
+    module().setLiveInput(live);
+    g_live = true;
+    const std::string statusPath = std::string(live) + ".status";
+    if (std::FILE* status = std::fopen(statusPath.c_str(), "w")) {
+        std::fprintf(status, "status 0x%llx\n",
+                     static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(&g_liveStatus)));
+        std::fclose(status);
+    }
+    ilog("[input] live input from '%s' (status block in %s)\n", live, statusPath.c_str());
+}
+
+void drakanPublishLiveInput(uint8_t* rdram, int screen, bool gameplay, int playRun) {
+    if (!g_live)
+        return;
+    g_liveStatus.rdram = reinterpret_cast<uintptr_t>(rdram);
+    g_liveStatus.ramSize = PS2_RAM_SIZE;
+    g_liveStatus.frame = module().frameNo();
+    g_liveStatus.playRun = playRun;
+    g_liveStatus.screen = screen;
+    g_liveStatus.gameplay = gameplay ? 1 : 0;
+    g_liveStatus.liveApplied = module().liveApplied();
+    ++g_liveStatus.seq;
 }
 
 void drakanTickQuickSave(uint8_t* ram, R5900Context* context, PS2Runtime* runtime, int screen, bool gameplay) {
@@ -2135,17 +2162,7 @@ void drakanInstallInput(PS2Runtime& rt) {
             rt.requestStop(); // the normal stop path: logs flush, audio and the GS shut down in order
             return;
         }
-        if (const char* live = std::getenv("DRAKAN_INPUT_LIVE"); live && live[0] && module().scripted()) {
-            module().setLiveInput(live);
-            g_live = true;
-            const std::string statusPath = std::string(live) + ".status";
-            if (std::FILE* sf = std::fopen(statusPath.c_str(), "w")) {
-                std::fprintf(sf, "status 0x%llx\n",
-                             static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(&g_liveStatus)));
-                std::fclose(sf);
-            }
-            ilog("[input] live input from '%s' (status block in %s)\n", live, statusPath.c_str());
-        }
+        drakanConfigureLiveInput();
     } else {
         drakanInitHostInput(ini);
     }
@@ -2182,8 +2199,10 @@ void drakanInstallInput(PS2Runtime& rt) {
     drakan_ghost::install(rt);
     drakan_netplay::install(rt);
     drakan_coop::install(rt);
-    drakan_pvp::install(rt);
-    drakan_arena::install(rt);
+    if constexpr (drakan_region::supports(drakan_region::Feature::Arena)) {
+        drakan_pvp::install(rt);
+        drakan_arena::install(rt);
+    }
     drakan_crystals::install(rt);
     drakan_dragon_breath::install(rt);
 #endif

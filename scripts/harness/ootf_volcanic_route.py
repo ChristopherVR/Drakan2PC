@@ -61,7 +61,7 @@ def spot_toward(target: Sequence[float], centre: Sequence[float], d: float) -> t
 
 def all_near(mem: LD.GuestMemory, p: Sequence[float], r: float) -> list[tuple[int, LD.Actor]]:
     """Registry objects of any class within r (3D) of p, with their slots."""
-    ctx = mem.u32(LD.GAME_CTX)
+    ctx = mem.u32(mem.context_pointer)
     table, count = mem.u32(ctx + 0x7C), min(mem.u32(ctx + 0x84) + 1, 16384)
     if not LD._valid(table, count * 8):
         return []
@@ -69,7 +69,7 @@ def all_near(mem: LD.GuestMemory, p: Sequence[float], r: float) -> list[tuple[in
     out = []
     for s in range(count):
         h = struct.unpack_from("<I", raw, s * 8)[0]
-        if LD._valid(h, 0x100) and mem.u32(h) == LD.ENTITY_VTABLE and math.dist(mem.vec3(h + 0x14), p) < r:
+        if LD._valid(h, 0x100) and mem.u32(h) == mem.actor_vtable and math.dist(mem.vec3(h + 0x14), p) < r:
             out.append((s, LD.read_actor(mem, h)))
     return out
 
@@ -89,7 +89,7 @@ def carry_cells(mem: LD.GuestMemory) -> list[tuple[int, int, int]]:
     if not h:
         return []
     p = mem.u32(mem.u32(h + 0xFC) + 0x10)
-    res = mem.u32(mem.u32(LD.GAME_CTX) + 0x320)
+    res = mem.u32(mem.u32(mem.context_pointer) + 0x320)
     table, count = mem.u32(res + 8), mem.u32(res + 0x10)
     out = []
     for i in range(24):
@@ -108,7 +108,7 @@ def carried(mem: LD.GuestMemory) -> list[int]:
 
 def resource_of(mem: LD.GuestMemory, handle: int) -> int | None:
     """The resource of a world object or item handle (the class records' table, as `carry_cells` reads it)."""
-    res = mem.u32(mem.u32(LD.GAME_CTX) + 0x320)
+    res = mem.u32(mem.u32(mem.context_pointer) + 0x320)
     table, count = mem.u32(res + 8), mem.u32(res + 0x10)
     ix = mem.u16(handle + 0x10)
     return mem.u32(table + ix * 0x24) if ix <= count else None

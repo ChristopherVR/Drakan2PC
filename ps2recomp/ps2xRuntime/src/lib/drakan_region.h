@@ -7,6 +7,7 @@
 #include "input/QuickSlots.h"
 #include <array>
 #include <cstdint>
+#include <initializer_list>
 
 namespace drakan_region {
 
@@ -74,11 +75,18 @@ enum class Feature : uint8_t {
     InventoryViews,
     GhostActors,
     PeerSessions,
-    CampaignCoop
+    CampaignCoop,
+    Arena,
+    Count
 };
 
-constexpr uint64_t featureBit(Feature feature) {
-    return uint64_t{1} << static_cast<unsigned>(feature);
+using Features = std::array<bool, static_cast<unsigned>(Feature::Count)>;
+
+constexpr Features enabledFeatures(std::initializer_list<Feature> enabled) {
+    Features features{};
+    for (Feature feature : enabled)
+        features[static_cast<unsigned>(feature)] = true;
+    return features;
 }
 
 struct MovieLayout {
@@ -156,7 +164,7 @@ struct Profile {
     const char* label;
     bool ntsc;
     bool identityAddresses;
-    uint64_t features;
+    Features features;
     MovieLayout movie;
     AudioLayout audio;
     InputFlowLayout inputFlow;
@@ -188,7 +196,7 @@ constexpr const Profile& build() {
     return kProfile;
 }
 constexpr bool supports(Feature feature) {
-    return (build().features & featureBit(feature)) != 0;
+    return build().features[static_cast<unsigned>(feature)];
 }
 
 uint32_t translateGuestAddress(uint32_t palAddress);

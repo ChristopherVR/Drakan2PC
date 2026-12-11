@@ -65,6 +65,9 @@ AROKH_CLASS = 0x1001C
 class GuestMemory:
     """Little-endian guest RAM reads; addresses are guest addresses (masked to the guest RAM)."""
 
+    context_pointer = GAME_CTX
+    actor_vtable = ENTITY_VTABLE
+
     def read(self, addr: int, size: int) -> bytes:
         raise NotImplementedError
 
@@ -179,7 +182,7 @@ class Actor:
 
 
 def resource_class(mem: GuestMemory, handle: int) -> int | None:
-    ctx = mem.u32(GAME_CTX)
+    ctx = mem.u32(mem.context_pointer)
     res = mem.u32(ctx + 0x320) if _valid(ctx, 0x324) else 0
     if not _valid(handle, 0x14) or not _valid(res, 0x14):
         return None
@@ -235,13 +238,13 @@ def read_actor(mem: GuestMemory, handle: int, with_hp: bool = False) -> Actor | 
 
 
 def controlled(mem: GuestMemory) -> Actor | None:
-    ctx = mem.u32(GAME_CTX)
+    ctx = mem.u32(mem.context_pointer)
     return read_actor(mem, mem.u32(ctx + 0x4B0)) if _valid(ctx, 0x4B8) else None
 
 
 def find_actors(mem: GuestMemory, cls: int) -> list[Actor]:
     """Registry objects of an engine class (slots change after a load, so targets are found by class)."""
-    ctx = mem.u32(GAME_CTX)
+    ctx = mem.u32(mem.context_pointer)
     if not _valid(ctx, 0x400):
         return []
     table, count = mem.u32(ctx + 0x7C), min(mem.u32(ctx + 0x84) + 1, 16384)
@@ -251,7 +254,7 @@ def find_actors(mem: GuestMemory, cls: int) -> list[Actor]:
     out = []
     for s in range(count):
         h = struct.unpack_from("<I", raw, s * 8)[0]
-        if _valid(h, 0x100) and mem.u32(h) == ENTITY_VTABLE and resource_class(mem, h) == cls:
+        if _valid(h, 0x100) and mem.u32(h) == mem.actor_vtable and resource_class(mem, h) == cls:
             a = read_actor(mem, h, with_hp=True)
             if a:
                 out.append(a)
@@ -959,6 +962,7 @@ def prepare_run(args) -> tuple[Path, Path]:  # pragma: no cover
 
 
 def run(args) -> int:  # pragma: no cover
+    profile = json.loads((ROOT / f"configs/regions/{args.region}.json").read_text(encoding="utf-8"))
     out, cmd_file = prepare_run(args)
     env = build_env(args, out, cmd_file)
     exe = Path(args.exe).resolve()
@@ -968,6 +972,9 @@ def run(args) -> int:  # pragma: no cover
     result: dict = {"run": args.name, "mission": args.mission}
     try:
         mem = link.connect()
+        if not profile["identity_addresses"]:
+            mem.context_pointer = int(profile["addresses"][f"0x{GAME_CTX:08x}"], 0)
+            mem.actor_vtable = int(profile["addresses"][f"0x{ENTITY_VTABLE:08x}"], 0)
         go = out / f"{args.go}.ram" if args.go else None
         ready = time.monotonic() + args.setup_timeout
         while link.alive() and time.monotonic() < ready:
@@ -1046,6 +1053,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--name", required=True, help="run folder under --out-root (replaced)")
     ap.add_argument("--out-root", default=str(ROOT / "build/harness/live-drive"))
     ap.add_argument("--exe", default=str(ROOT / "dist/DrakanPC/drakan.exe"))
+    ap.add_argument("--region", choices=("pal", "usa"), default="pal", help="disc profile of the supplied executable")
     ap.add_argument("--mods", help="DRAKAN_MODS folder (a converted pack)")
     ap.add_argument("--level", help="direct start level (DRAKAN_START_LEVEL)")
     ap.add_argument("--card", help="mc0 folder copied in as the run's memory card")

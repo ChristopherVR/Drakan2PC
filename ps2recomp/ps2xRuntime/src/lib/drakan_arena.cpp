@@ -61,10 +61,11 @@ constexpr uint32_t kMoveActor = 0x17ea70u, kRootMotionReturn = 0x11a32cu, kRootB
 // Use button sends (slot 0 right hand / melee, 1 bow hand; the handler draws the weapon). The right hand's item is
 // player+0xa48.
 constexpr uint32_t kStow = 0x320f70u, kEquipPost = 0x341058u, kEquipDirect = 0x31e460u;
-constexpr uint32_t kCtlOffset = 0x584u, kCtlCells = 0x30u, kCellCount = 24u, kHandSlots = 0xa48u;
+constexpr uint32_t kCtlOffset = 0x584u, kCtlCells = 0x30u, kCellCount = 24u;
+constexpr uint32_t kHandSlots = drakan_region::build().combat.equipmentSlots;
+constexpr uint32_t kCastState = drakan_region::build().camera.playerSummonState;
+constexpr auto kSpellLayout = drakan_region::build().inventoryContent;
 constexpr uint32_t kClassMelee = 0x1000eu, kClassBow = 0x1004fu, kClassDragon = 0x1001cu;
-// The tail of the speech controller's idle text buffer: pvp uses 0x5b8480 (4 bytes), coop 0x5b84c0.. (0x34 bytes); the
-// 60 bytes between hold the spawn transform (12 floats) of one pickup / loadout item at a time.
 
 // Classes of the single player story that have no place in an arena (docs/reference/netcode.md "Multiplayer maps").
 struct StoryClass {
@@ -1635,7 +1636,7 @@ void armTick(drakan_input::IGuest& guest, uint8_t* rdram, uint32_t actor) {
         }
         arenaLog("  hands: %x %x %x %x, state %x flags %x, ctl select %d", guest::read32(rdram, player + kHandSlots),
                  guest::read32(rdram, player + kHandSlots + 0x10), guest::read32(rdram, player + kHandSlots + 0x20),
-                 guest::read32(rdram, player + kHandSlots + 0x30), guest::read32(rdram, player + 0x1040),
+                 guest::read32(rdram, player + kHandSlots + 0x30), guest::read32(rdram, player + kCastState),
                  guest::read32(rdram, player + 0x94), static_cast<int>(guest::read32(rdram, ctl + 0x20)));
     }
     arenaLog("armed: equipping cell %d (actor %x) into slot %u (try %d, %s)", cell,
@@ -1646,9 +1647,9 @@ void armTick(drakan_input::IGuest& guest, uint8_t* rdram, uint32_t actor) {
         const uint32_t r858 = guest.call(drakan_input::GuestCall(guestAddress(0x341858u)).arg(item));
         const uint32_t r4a8 = guest.call(drakan_input::GuestCall(guestAddress(0x3414a8u)).arg(ctl).arg(item));
         const uint32_t r510 = guest.call(drakan_input::GuestCall(guestAddress(0x341510u)).arg(ctl).arg(item));
-        arenaLog("  equip checks: stats+0x70 %u, player+0x1040 %u, can %u, 3414a8 %u, 341510 %u",
+        arenaLog("  equip checks: stats+0x70 %u, cast state %u, can %u, 3414a8 %u, 341510 %u",
                  guest::read32(rdram, guestAddress(drakan_layout::kPlayerStats) + 0x70),
-                 guest::read32(rdram, player + 0x1040), r858, r4a8, r510);
+                 guest::read32(rdram, player + kCastState), r858, r4a8, r510);
     }
     // Equipping needs the engine's own use path (a posted message / a direct call did nothing visible): mark the cell
     // as the only quick slot and let the input glue press QUICK1 (the native bar confirms and equips).
@@ -1703,7 +1704,7 @@ void spellTick(drakan_input::IGuest& guest, uint8_t* rdram, uint32_t actor) {
         }
         return;
     }
-    const uint32_t ctl = player + 0x584u; // the inventory controller: selected spell at +0x4b4, spells at player+0x1028
+    const uint32_t ctl = player + kCtlOffset;
     g_spell.next = g_ticks + 90;
     if (g_spell.phase == 0) {
         arenaLog("spell: unlocking the spells (shaman)");
@@ -1711,16 +1712,18 @@ void spellTick(drakan_input::IGuest& guest, uint8_t* rdram, uint32_t actor) {
         g_spell.phase = 1;
     } else if (g_spell.phase == 1) {
         const int idx = std::atoi(e);
-        const uint32_t table = guest::read32(rdram, player + 0x1028u);
+        const uint32_t table = guest::read32(rdram, player + kSpellLayout.spellList);
         arenaLog("spell: selecting spell %d (selected now %d, cast state %u, %u spells, first record level %u)", idx,
-                 static_cast<int>(guest::read32(rdram, ctl + 0x4b4u)), guest::read32(rdram, player + 0x1040u),
-                 guest::read32(rdram, player + 0x1030u), guest::isHeapPtr(table) ? guest::read32(rdram, table) : 0u);
+                 static_cast<int>(guest::read32(rdram, ctl + kSpellLayout.spellSelection)),
+                 guest::read32(rdram, player + kCastState), guest::read32(rdram, player + kSpellLayout.spellCount),
+                 guest::isHeapPtr(table) ? guest::read32(rdram, table) : 0u);
         guest.post(drakan_input::GuestCall(guestAddress(0x3422c8u)).arg(ctl).arg(static_cast<uint32_t>(idx)).arg(1u));
         g_spell.phase = 2;
     } else {
-        arenaLog("spell: selected %d, hand %x, mana word %u", static_cast<int>(guest::read32(rdram, ctl + 0x4b4u)),
-                 guest::read32(rdram, player + kHandSlots), guest::read32(rdram, player + 0x1040u));
-        if (static_cast<int>(guest::read32(rdram, ctl + 0x4b4u)) == std::atoi(e) || ++g_spell.tries > 4)
+        const auto selected = static_cast<int>(guest::read32(rdram, ctl + kSpellLayout.spellSelection));
+        arenaLog("spell: selected %d, hand %x, cast state %u", selected, guest::read32(rdram, player + kHandSlots),
+                 guest::read32(rdram, player + kCastState));
+        if (selected == std::atoi(e) || ++g_spell.tries > 4)
             g_spell.phase = 3;
         else
             g_spell.phase = 1;
@@ -1742,7 +1745,8 @@ struct PowerState {
 } g_power;
 
 uint32_t spellLevelSum(const uint8_t* rdram, uint32_t player) {
-    const uint32_t table = guest::read32(rdram, player + 0x1028u), count = guest::read32(rdram, player + 0x1030u);
+    const uint32_t table = guest::read32(rdram, player + kSpellLayout.spellList);
+    const uint32_t count = guest::read32(rdram, player + kSpellLayout.spellCount);
     if (!guest::isHeapPtr(table) || count == 0 || count > drakan_arena_power::kMaxSpellSlots)
         return 0;
     uint32_t sum = 0;
@@ -1787,8 +1791,8 @@ void powerTick(drakan_input::IGuest& guest, uint8_t* rdram, uint32_t actor) {
     const uint32_t player = dataOf(rdram, actor);
     if (!guest::isHeapPtr(player))
         return;
-    if (!guest::isHeapPtr(guest::read32(rdram, player + 0x1028u)) ||
-        guest::read32(rdram, player + 0x1030u) == 0) { // the spell list is not built yet
+    if (!guest::isHeapPtr(guest::read32(rdram, player + kSpellLayout.spellList)) ||
+        guest::read32(rdram, player + kSpellLayout.spellCount) == 0) { // the spell list is not built yet
         if ((g_power.waited += 30) > 1800) {
             arenaLog("power: no spell list, giving up");
             g_power.spellsDone = true;

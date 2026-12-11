@@ -665,13 +665,7 @@ void hookHolderSwing(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     const uint32_t player = holder - kRightHolder;
     // With a weapon in the left hand the native window on the right hand holder goes to the hand that strikes: the
     // right weapon's request is withheld during a left-handed (mirrored) strike, before the native call.
-    uint32_t left = 0;
-    if (player == r.rynn()) {
-        const Item offhand = r.item(r.slot(player, kSlotOffhand));
-        const uint32_t model = r.u32(player + 0x80);
-        if (offhand.melee() && r.onBone(model, r.prop(model, kPropLeftHand)) == offhand.handle)
-            left = r.data(offhand.handle);
-    }
+    const uint32_t left = r.data(heldOffhandWeapon(rdram, player));
     const bool leftStrike = enabled() && left && g_pose.mirror.valid && g_pose.strikes.attacking && g_pose.strikes.left;
     const BladePlan plan = bladePlan(getRegU32(c, 5) != 0, leftStrike);
     if (left)
@@ -752,6 +746,15 @@ uint32_t freeTableSlot(PS2Runtime& rt) {
     return 0;
 }
 } // namespace
+
+uint32_t heldOffhandWeapon(uint8_t* rdram, uint32_t playerData) {
+    Ram r(rdram);
+    if (!playerData || playerData != r.rynn())
+        return 0;
+    const Item offhand = r.item(r.slot(playerData, kSlotOffhand));
+    const uint32_t model = r.u32(playerData + 0x80);
+    return offhand.melee() && r.onBone(model, r.prop(model, kPropLeftHand)) == offhand.handle ? offhand.handle : 0;
+}
 
 void setEnabled(bool on) {
     if (g_enabled.exchange(on) != on)
