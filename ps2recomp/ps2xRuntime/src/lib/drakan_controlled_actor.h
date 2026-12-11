@@ -1,6 +1,7 @@
-// SCES_500.06: native 0x3d2798 identifies dragon control from the current
+// The native game identifies dragon control from the current
 // context actor's resource class, not from the last optional camera-look call.
 #pragma once
+#include "drakan_region.h"
 #include "runtime/ps2_memory.h"
 #include "drakan_guest_layout.h"
 
@@ -18,7 +19,7 @@ struct State {
 template <class Guest>
 State read(Guest& g) {
     State result;
-    const uint32_t context = g.read32(drakan_layout::kEngineContextPtr);
+    const uint32_t context = g.read32(drakan_region::guestAddress(drakan_layout::kEngineContextPtr));
     if (!ram(context, 0x4b8))
         return result;
     const uint32_t handle = g.read32(context + drakan_layout::engine::kControlledActor);
@@ -44,8 +45,9 @@ State read(Guest& g) {
     if (!result.dragon || !ram(data, 0x98) || !ram(camera, 0x150))
         return result;
     const uint32_t cameraMode = g.read32(camera + 0x14c);
-    result.dragonGameplay =
-        (cameraMode == 1 || cameraMode == 6) && g.read32(0x4fbafcu) == 0 && g.read32(0x4fb730u) != 0;
+    result.dragonGameplay = (cameraMode == 1 || cameraMode == 6) &&
+                            g.read32(drakan_region::guestAddress(0x4fbafcu)) == 0 &&
+                            g.read32(drakan_region::guestAddress(0x4fb730u)) != 0;
     return result;
 }
 } // namespace drakan_controlled_actor

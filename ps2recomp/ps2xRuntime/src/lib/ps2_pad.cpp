@@ -110,7 +110,8 @@ void ps2BeginHostPadFrame(const uint8_t* memory, bool directMouse, bool captureM
     } guest{memory};
     const auto actor = drakan_controlled_actor::read(guest);
 #if !defined(_WIN32) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
-    g_hostGameplay.store(captureMouse && context == 0 && guest.read32(0x4fb730u) != 0 && guest.read32(0x4fbafcu) == 0,
+    g_hostGameplay.store(captureMouse && context == 0 && guest.read32(drakan_region::guestAddress(0x4fb730u)) != 0 &&
+                             guest.read32(drakan_region::guestAddress(0x4fbafcu)) == 0,
                          std::memory_order_release);
 #endif
     static auto last = std::chrono::steady_clock::time_point{};

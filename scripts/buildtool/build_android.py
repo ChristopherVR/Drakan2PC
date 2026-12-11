@@ -48,7 +48,7 @@ def write_launcher_icon(path):
     raise ValueError("The Drakan icon has no 256 x 256 PNG frame")
 
 
-def compile_launcher(work, sdk, java):
+def compile_launcher(work, sdk, java, region):
     platform = sdk / f"platforms/android-{API}/android.jar"
     build_tools = sdk / "build-tools" / BUILD_TOOLS
     classes = work / "classes"
@@ -72,6 +72,7 @@ def compile_launcher(work, sdk, java):
     write_launcher_icon(res / "mipmap-nodpi/drakan_launcher.png")
     resources = work / "launcher-resources.zip"
     run(aapt2, "compile", "--dir", res, "-o", resources)
+    application_id = [] if region == "pal" else ["--rename-manifest-package", f"org.drakanpc.game.{region}"]
     run(
         aapt2,
         "link",
@@ -79,6 +80,7 @@ def compile_launcher(work, sdk, java):
         platform,
         "--manifest",
         SOURCES / "AndroidManifest.xml",
+        *application_id,
         "-o",
         work / "unsigned.apk",
         resources,
@@ -252,7 +254,7 @@ def main():
     run(cmake, "--build", build, "--target", target, "--parallel", args.jobs)
     with tempfile.TemporaryDirectory(prefix=".android-", dir=work) as temporary:
         scratch = Path(temporary)
-        compile_launcher(scratch, sdk, java)
+        compile_launcher(scratch, sdk, java, region)
         if args.iso:
             package(work, scratch, sdk, java, args.iso, args.ootf_pack)
 

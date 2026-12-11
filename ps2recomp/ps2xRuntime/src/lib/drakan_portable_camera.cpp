@@ -4,11 +4,11 @@
 #include "drakan_controlled_actor.h"
 #include "drakan_game.h"
 #include "drakan_guest_call.h"
+#include "drakan_input_flow.h"
 #include "drakan_quick_inventory.h"
 #include "drakan_settings_host.h"
 #if defined(__ANDROID__)
 #include "drakan_android_touch.h"
-#include "drakan_input_flow.h"
 #include "drakan_pause.h"
 #include <thread>
 #endif
@@ -39,6 +39,9 @@ void drakanPortableMenuBoundary(uint8_t*, R5900Context*, PS2Runtime*);
 void drakanPortableDebugShop(drakan_input::IGuest&, R5900Context*, bool gameplay);
 
 namespace {
+using drakan_region::Feature;
+using drakan_region::guestAddress;
+using drakan_region::supports;
 drakan_input::InputModule g_camera;
 drakan_input::InputModule& g_controls = drakan_input::module();
 drakan_input::InputAccumulator g_accumulator;
@@ -70,7 +73,8 @@ public:
     void write8(uint32_t address, uint8_t value) override { guest::write8(memory_, address, value); }
     void write32(uint32_t address, uint32_t value) override { guest::write32(memory_, address, value); }
     std::optional<uint32_t> callImmediate(const drakan_input::GuestCall& call) override {
-        if (g_quickInventory.intercept(
+        if (supports(Feature::AdvancedInput) &&
+            g_quickInventory.intercept(
                 *this, call, !g_controls.menuActive() && g_controls.frame().focused && !g_controls.suspended(),
                 [](const char* text) { std::fputs(text, stderr); }))
             return 1;
@@ -138,10 +142,11 @@ void pad(uint8_t* memory, R5900Context* context, PS2Runtime* runtime) {
     CameraGuest guest(memory, context, runtime);
     const auto actor = drakan_controlled_actor::read(guest);
     const auto mouse = ps2HostMouseFrame();
-    const uint32_t screen = guest.read32(drakan_layout::kActiveScreenPtr);
-    const bool menu = drakan_controlled_actor::ram(screen, 0x1c);
-    const int screenId = menu ? int(guest.read32(screen + 0x18)) : -1;
-    const bool scripted = guest.read32(0x4fbafcu) != 0;
+    const drakan_input_flow::Reader flow({memory, PS2_RAM_SIZE});
+    const int screenId = flow.screen();
+    const bool menu = screenId >= 0;
+    const auto screen = menu ? guest.read32(guestAddress(drakan_layout::kActiveScreenPtr)) : 0;
+    const bool scripted = flow.scripted();
     // Physical input is already cleared by the host on blur. Keep ownership
     // of the idle direct view until a controller takes over; otherwise native
     // stick centering would recenter the camera merely because focus was lost.
@@ -171,13 +176,11 @@ void pad(uint8_t* memory, R5900Context* context, PS2Runtime* runtime) {
     }
 #if defined(__ANDROID__)
     controls.frameSeconds = mouse.seconds;
-    const uint32_t hpKey = guest.read32(drakan_layout::kHpKey);
-    const auto hp =
-        std::bit_cast<int32_t>(std::rotr(guest.read32(drakan_layout::kPlayerStats + world::stats::kHp) ^ hpKey, 8));
-    const auto maxHp =
-        std::bit_cast<int32_t>(std::rotr(guest.read32(drakan_layout::kPlayerStats + world::stats::kHpMax) ^ hpKey, 8));
-    const drakan_input_flow::Reader flow({memory, PS2_RAM_SIZE});
-    drakanAndroidReadTouch(controls, menu ? screen : 0, screenId, flow.gameplay() && guest.read32(0x4fb730u) != 0,
+    const auto hp = drakan_input_flow::playerHealth(guest);
+    const uint32_t hpKey = guest.read32(guestAddress(drakan_layout::kHpKey));
+    const auto maxHp = std::bit_cast<int32_t>(
+        std::rotr(guest.read32(guestAddress(drakan_layout::kPlayerStats) + world::stats::kHpMax) ^ hpKey, 8));
+    drakanAndroidReadTouch(controls, screen, screenId, flow.gameplay() && drakan_input_flow::worldActive(guest),
                            actor.dragon, hp <= 0 && maxHp > 0, g_controls.config().gamepadEnabled,
                            g_controls.config().padDirectionalModifier);
 #endif
@@ -204,6 +207,14 @@ void pad(uint8_t* memory, R5900Context* context, PS2Runtime* runtime) {
     g_controls.beginExternalFrame(controls);
     drakanTickPortableMenuHooks(memory, context, runtime);
     g_controls.beforePadMgrUpdate(guest, actor.dragon, drakan_game::current() == drakan_game::Game::Ootf);
+    if constexpr (!supports(Feature::AdvancedInput)) {
+        g_pad(memory, context, runtime);
+        if constexpr (supports(Feature::MovementInput))
+            g_controls.afterMovementInput(guest);
+        if constexpr (supports(Feature::NativeMenuMouse))
+            g_controls.afterMenuInput(guest);
+        return;
+    }
     g_controls.updateBowAim(guest);
     int quickSlot = 0;
     for (const auto& binding : g_controls.config().game)
@@ -224,10 +235,11 @@ void look(uint8_t* memory, R5900Context* context, PS2Runtime* runtime) {
     CameraGuest guest(memory, context, runtime);
     const uint32_t player = getRegU32(context, 4), limits = getRegU32(context, 5);
     const bool dragon = getRegU32(context, 6) != 0;
+    const auto& flow = drakan_region::build().inputFlow;
     const uint32_t owner = guest.read32(g_camera.config().addrCtxPtr);
-    const uint32_t handle = owner ? guest.read32(owner + 0x4b4) : 0;
-    const uint32_t inner = handle ? guest.read32(handle + 0xfc) : 0;
-    const uint32_t camera = inner ? guest.read32(inner + 0x10) : 0;
+    const uint32_t handle = owner ? guest.read32(owner + flow.contextCamera) : 0;
+    const uint32_t inner = handle ? guest.read32(handle + flow.handleInner) : 0;
+    const uint32_t camera = inner ? guest.read32(inner + flow.innerData) : 0;
     if (!dragon && g_camera.freeCombatAllowed(guest, player, camera))
         guest.writeF(camera + 0x90, 0); // Match the Windows direct-follow camera hook.
     g_camera.beforeCameraUpdateLook(guest, dragon, player);
@@ -250,15 +262,21 @@ void follow(uint8_t* memory, R5900Context* context, PS2Runtime* runtime) {
 } // namespace
 
 void drakanInstallPortableCamera(PS2Runtime& runtime) {
-    g_pad = runtime.lookupFunction(drakan_layout::fn::kPadMgrUpdate);
-    g_look = runtime.lookupFunction(0x44e4a8u);
-    g_follow = runtime.lookupFunction(0x41f848u);
+    const uint32_t padEntry = guestAddress(drakan_layout::fn::kPadMgrUpdate);
+    const uint32_t lookEntry = guestAddress(0x44e4a8u);
+    const uint32_t followEntry = guestAddress(0x41f848u);
+    g_pad = runtime.lookupFunction(padEntry);
+    g_look = runtime.lookupFunction(lookEntry);
+    g_follow = runtime.lookupFunction(followEntry);
     if (!g_pad || !g_look || !g_follow)
         return;
     const char* configured = std::getenv("DRAKAN_INPUT_INI");
     const auto path = configured ? std::string(configured) : drakan_cfg::exeDir() + "drakan_input.ini";
     std::string warnings;
     auto config = drakan_input::Config::loadOrCreate(path, &warnings);
+    const auto profile = drakan_region::inputCameraProfile();
+    g_controls.setCameraProfile(profile);
+    g_camera.setCameraProfile(profile);
     g_controls.initHeadless(config);
     g_controlsReady.store(true, std::memory_order_release);
     // Keep direct-view ownership across focus loss independently of physical
@@ -270,9 +288,9 @@ void drakanInstallPortableCamera(PS2Runtime& runtime) {
     const char* dragonTrace = drakan_cfg::diagnosticValue("DRAKAN_DRAGON_TRACE");
     g_camera.enableDragonTrace(dragonTrace && dragonTrace[0] && dragonTrace[0] != '0');
     drakanInstallPortableMenuHooks(runtime);
-    runtime.replaceFunction(drakan_layout::fn::kPadMgrUpdate, &pad);
-    runtime.replaceFunction(0x44e4a8u, &look);
-    runtime.replaceFunction(0x41f848u, &follow);
+    runtime.replaceFunction(padEntry, &pad);
+    runtime.replaceFunction(lookEntry, &look);
+    runtime.replaceFunction(followEntry, &follow);
     std::fprintf(stderr, "[input] portable direct mouse camera active\n");
 }
 

@@ -37,7 +37,7 @@ public final class LauncherActivity extends Activity {
         try (var disc = getAssets().openFd("game.iso")) {
             prepareAndPlay();
         } catch (IOException error) {
-            status.setText("This APK is missing its bundled disc image. Rebuild it from your PAL ISO.");
+            status.setText("This APK is missing its bundled disc image. Rebuild it from your Drakan ISO.");
         }
     }
 

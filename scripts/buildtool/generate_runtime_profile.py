@@ -57,7 +57,7 @@ REQUIREMENTS = {
     "MovieGuard": (0x440610, 0x4FB600),
     "MovieSkip": (0x440080, 0x4FB600),
     "StereoSync": (0x4DB4F0, 0x4FB6D0),
-    "InputFlow": (0x1E3970, 0x4FB60C, 0x4FBAFC, 0x5565D4),
+    "InputFlow": (0x1E3970, 0x4FB60C, 0x4FB730, 0x4FBAFC, 0x5565D4),
     "OptionsSettings": (0x4424E0,),
     "UiPrompts": (),  # Resource IDs and texture layouts, no guest addresses.
     "MovementInput": (0x4E90C0, 0x131FA8, 0x4AF7F8),

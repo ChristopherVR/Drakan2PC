@@ -2520,13 +2520,13 @@ void installEngineModules(PS2Runtime& runtime) {
         audioMixInstall(runtime);
     if constexpr (supports(Feature::SoundDebug))
         soundDebugInstall(runtime);
-    if constexpr (supports(Feature::AdvancedInput)) {
 #if defined(PS2X_HAVE_DRAKAN_INPUT)
+    if constexpr (supports(Feature::AdvancedInput))
         drakanInstallInput(runtime);
 #else
+    if constexpr (supports(Feature::DirectMouseLook))
         drakanInstallPortableCamera(runtime);
 #endif
-    }
     if constexpr (supports(Feature::Widescreen)) {
         drakan_ws::configure();
         drakan_fpsmeter::configure();

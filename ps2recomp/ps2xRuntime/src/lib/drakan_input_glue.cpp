@@ -1172,9 +1172,10 @@ void hookPadMgrUpdate(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         --g_hookLog;
     }
     g_wasMenu = !gameplay;
-    if (m.scripted()) {
+#if defined(PS2X_HAVE_DRAKAN_INPUT)
+    if (m.scripted())
         drakanInputSetScriptClientSize(); // headless scripts have no HostInput::poll
-    }
+#endif
     // Mouse motion is windowed on the refresh grid the engine tick is snapped to (drakan_frame_rate.h).
     const auto beat = drakan_present_clock::g_guestHeartbeat.fetch_add(1, std::memory_order_relaxed);
     if (static const long freezeAt =
@@ -2077,7 +2078,6 @@ void drakanInstallPortableMenuHooks(PS2Runtime& rt) {
     g_t0 = std::chrono::steady_clock::now();
     installPauseScreenHooks(rt);
     installMenuScreenHooks(rt);
-    g_origBowLaunch = rt.lookupFunction(kBowLaunch);
     if constexpr (drakan_region::build().identityAddresses &&
                   drakan_region::supports(drakan_region::Feature::AdvancedInput)) {
         installNativeInventoryInteractionHooks(rt);
@@ -2090,9 +2090,10 @@ void drakanInstallPortableMenuHooks(PS2Runtime& rt) {
         installBowSightControls(rt);
         installNoArrowsHook(rt);
         installBowHudHooks(rt);
+        g_origBowLaunch = rt.lookupFunction(kBowLaunch);
+        if (g_origBowLaunch)
+            rt.replaceFunction(kBowLaunch, &hookBowLaunch);
     }
-    if (g_origBowLaunch)
-        rt.replaceFunction(kBowLaunch, &hookBowLaunch); // modern bow aim, as on Windows
 }
 void drakanPortableDebugShop(drakan_input::IGuest& guest, R5900Context* context, bool gameplay) {
     static unsigned controlledFrames = 0;
@@ -2111,7 +2112,7 @@ void drakanTickPortableMenuHooks(uint8_t* ram, R5900Context* context, PS2Runtime
     drakan_pause::tickInput(module(), screen, flow.gameplay(), flow.scripted());
     pauseTick(ram, guest);
     menuScreensTick(ram, context, runtime, guest);
-    const bool gameplay = screen < 0 && guest.read32(0x4fbafcu) == 0;
+    const bool gameplay = screen < 0 && !flow.scripted();
     quickSaveTick(ram, context, runtime, guest, screen, gameplay);
 }
 #endif
