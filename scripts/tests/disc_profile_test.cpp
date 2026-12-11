@@ -205,10 +205,33 @@ int main() {
     assert(supports(Feature::MovieGuard));
     assert(supports(Feature::MoviePacing));
     assert(supports(Feature::StereoSync));
+    constexpr uint64_t sharedFeatures =
+        featureBit(Feature::FrameRate) | featureBit(Feature::PolyClip) | featureBit(Feature::TerrainDistance) |
+        featureBit(Feature::MovieSkip) | featureBit(Feature::TitleQuit) | featureBit(Feature::SavePages) |
+        featureBit(Feature::UiPrompts) | featureBit(Feature::Widescreen) | featureBit(Feature::NativeMenuMouse) |
+        featureBit(Feature::NativeOptions) | featureBit(Feature::ControlsMenu) |
+        featureBit(Feature::NarrationSubtitles) | featureBit(Feature::DialoguePresentation) |
+        featureBit(Feature::AudioMix) | featureBit(Feature::SoundDebug) | featureBit(Feature::PonytailCloth) |
+        featureBit(Feature::ExtendedHeap) | featureBit(Feature::EngineLimits) | featureBit(Feature::ModernTitle) |
+        featureBit(Feature::ModernSave) | featureBit(Feature::ModernPause) | featureBit(Feature::SceneCamera) |
+        featureBit(Feature::ModelDetail) | featureBit(Feature::DragonLookAhead) | featureBit(Feature::Lifecycle) |
+        featureBit(Feature::TextureBudget) | featureBit(Feature::ClipSubtitles) | featureBit(Feature::SubtitleTest) |
+        featureBit(Feature::MoviePacing) | featureBit(Feature::MovieGuard) | featureBit(Feature::StereoSync) |
+        featureBit(Feature::InputFlow) | featureBit(Feature::OptionsSettings) | featureBit(Feature::DirectMouseLook) |
+        featureBit(Feature::MovementInput) | featureBit(Feature::DebugMenu) | featureBit(Feature::ViewDistance) |
+        featureBit(Feature::ItemOverlay) | featureBit(Feature::MenuTypography) | featureBit(Feature::ViewLayer);
+    assert((build().features & sharedFeatures) == sharedFeatures);
     if (std::strcmp(build().id, "pal") == 0) {
-        assert(build().features == (0xfffffu & ~featureBit(Feature::BasicInput)));
+        assert(build().features == (sharedFeatures | featureBit(Feature::AdvancedInput) |
+                                    featureBit(Feature::DualWield) | featureBit(Feature::InventoryTypography) |
+                                    featureBit(Feature::SceneHooks) | featureBit(Feature::Menus)));
         assert(guestAddress(0x1767a0u) == 0x1767a0u);
         assert(guestAddress(0x123456u) == 0x123456u);
+        assert(build().frame.playerMotionFlags == 0xab0u);
+        assert(build().saveMenu.levelChangeMode == 0x1e4u);
+        assert(build().saveMenu.loadFailureProperty == 0x105u);
+        assert(guestAddress(0x43d340u) + build().loadingMenu.drawReturn == 0x43d878u);
+        assert(build().loadingMenu.engineModeFlags == 0x4c4u);
         assert(supports(Feature::AdvancedInput));
         assert(!supports(Feature::BasicInput));
         assert(drakan_movie::framePeriod(build().movie).count() == 40000000);
@@ -217,16 +240,26 @@ int main() {
         assert(guestAddress(0x4fb6d0u) + build().audio.optionStereo == 0x4fb744u);
     } else {
         assert(std::strcmp(build().id, "usa") == 0);
-        assert(build().features ==
-               (featureBit(Feature::BasicInput) | featureBit(Feature::MoviePacing) | featureBit(Feature::MovieGuard) |
-                featureBit(Feature::StereoSync) | featureBit(Feature::InputFlow) |
-                featureBit(Feature::OptionsSettings) | featureBit(Feature::DirectMouseLook) |
-                featureBit(Feature::MovementInput) | featureBit(Feature::DebugMenu)));
+        assert(build().features == (sharedFeatures | featureBit(Feature::BasicInput)));
         assert(std::strcmp(build().bootElf, "SCUS_971.28") == 0);
         assert(std::strcmp(build().saveId, "BASCUS-97128") == 0);
+        assert(build().frame.playerMotionFlags == 0xaacu);
+        assert(build().saveMenu.levelChangeMode == 0);
+        assert(build().saveMenu.loadFailureProperty == 0x103u);
+        assert(guestAddress(0x43d340u) + build().loadingMenu.drawReturn == 0x43d588u);
+        assert(build().loadingMenu.engineModeFlags == 0u);
+        assert(guestAddress(0x4bc180u) == 0x4bd440u);
+        assert(guestAddress(0x43bfb0u) == 0x43bcf0u);
+        assert(guestAddress(0x4bc080u) == 0x4bd340u);
         assert(guestAddress(0x1767a0u) == 0x176740u);
         assert(guestAddress(0x440610u) == 0x43ff38u);
+        assert(guestAddress(0x440080u) == 0x43f9a8u);
+        assert(guestAddress(0x43e4c8u) == 0x43dd78u);
+        assert(guestAddress(0x4fe3b8u) == 0x4ff238u);
         assert(guestAddress(0x4fb600u) == 0x4fc480u);
+        assert(guestAddress(0x146880u) == 0x146820u);
+        assert(guestAddress(0x158148u) == 0x1580e8u);
+        assert(guestAddress(0x5565c8u) == 0x555a48u);
         assert(guestAddress(0x123456u) == 0u);
         assert(guestAddress(0u) == 0u);
         assert(!supports(Feature::AdvancedInput));

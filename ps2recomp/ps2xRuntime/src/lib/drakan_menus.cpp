@@ -33,6 +33,7 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <array>
 #include <cmath>
 #include <filesystem>
@@ -45,6 +46,9 @@ namespace drakan_menus {
 namespace {
 using drakan_input::GuestCall;
 using drakan_input::IGuest;
+using drakan_region::Feature;
+using drakan_region::guestAddress;
+using drakan_region::supports;
 
 // ---- SCES_500.06 addresses (docs/reference/save-slots.md)
 // ------------------------------------------------------------------------------------
@@ -53,11 +57,10 @@ constexpr uint32_t kSlotKeyHandler =
 constexpr uint32_t kSprintf = 0x4ce688u; // sprintf(dst, fmt, ...)
 constexpr uint32_t kAnySave =
     0x37e810u; // (0) = "is there a save game on the card" (1 = yes), (1) = settings file check
-constexpr uint32_t kTitleHandler = 0x43e4c8u;  // title menu (screen 8) event handler: (screen, widget, message)
-constexpr uint32_t kSlotNameCells = 0x5325c8u; // "Slot1" .. "Slot4", 8 bytes each (folder = <saveId> + cell)
-constexpr uint32_t kSlotNamePtrs = 0x4fe3b8u;  // char *[4] -> the cells above
-constexpr uint32_t kFmtSlotLoad = 0x54e3a0u;   // "%d - %s" (slot caption on the load / save screens)
-constexpr uint32_t kFmtSlotSave = 0x54f040u;   // "%d - %s" (confirm text of the save screen)
+constexpr uint32_t kTitleHandler = 0x43e4c8u; // title menu (screen 8) event handler: (screen, widget, message)
+constexpr uint32_t kSlotNamePtrs = 0x4fe3b8u; // char *[4] -> four eight-byte name cells
+constexpr uint32_t kFmtSlotLoad = 0x54e3a0u;  // "%d - %s" (slot caption on the load / save screens)
+constexpr uint32_t kFmtSlotSave = 0x54f040u;  // "%d - %s" (confirm text of the save screen)
 constexpr uint32_t kActiveScreenVar = drakan_layout::kActiveScreenPtr;
 constexpr uint32_t kGuiSizeObj =
     drakan_layout::kRenderViewPtr;               // *(u32*) + 0xf8 / 0xfc = GUI coordinate space (512 x 512)
@@ -67,6 +70,9 @@ constexpr uint32_t kFnSetFocus = 0x2be528u;      // (screen, widget) focus a wid
 constexpr uint32_t kFnScreenFactory = 0x2c4458u; // (manager, screen id, parent, request, 1): screen 1 = yes / no box,
                                                  // the answer is message 0x10 to the parent
 constexpr uint32_t kScreenManager = 0x4fb600u;
+constexpr uint32_t kDrawText = 0x286170u;
+constexpr uint32_t kDrawWidgetText = 0x2c8728u;
+constexpr uint32_t kDrawLoading = 0x43d340u;
 constexpr uint32_t kReqPage = 0xFF000u; // unused page below the ELF (0x100000): the quit box request + text
 constexpr uint32_t kSaveScreenCtor =
     0x4442e0u; // (screen, ..., request) save screen; request {mode, char* text, callback node*} -> screen + 0x1e4
@@ -90,25 +96,34 @@ bool g_quickPage = false;
 int g_quickPreviousPage = 0;
 bool g_quickInLoad = true; // [general] quicksave_in_load: Load Game lists the quicksave as a page after the manual ones
 int g_listReturnPage = 0;  // the manual page shown before the quicksave page; restored when Load Game closes
-bool g_titleQuit = true;
-bool g_namesChecked = false, g_namesOk = false;
+bool g_titleQuit = false;
+bool g_namesChecked = false;
+uint32_t g_slotNameCells = 0;
 uint32_t g_quitBoxScreen = 0, g_titleDone = 0;
 PS2Runtime::RecompiledFunction g_origKey = nullptr, g_origSprintf = nullptr, g_origAnySave = nullptr,
                                g_origTitle = nullptr;
 PS2Runtime::RecompiledFunction g_origText = nullptr, g_origTextWidth = nullptr;
 PS2Runtime::RecompiledFunction g_origWidgetText = nullptr;
 PS2Runtime::RecompiledFunction g_origSaveCtor = nullptr;
-int g_loadingLabelX = 0;
+std::optional<int> g_loadingLabelX;
 
 void loadingText(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x286170u && (GPR_U32(c, 31) == 0x43d878u || GPR_U32(c, 31) == 0x43d8a4u)) {
+    constexpr auto layout = drakan_region::build().loadingMenu;
+    static const uint32_t loading = guestAddress(kDrawLoading);
+    static const uint32_t drawText = guestAddress(kDrawText);
+    const uint32_t caller = GPR_U32(c, 31);
+    if (c->pc == drawText &&
+        (caller == loading + layout.drawReturn || caller == loading + layout.alternateDrawReturn)) {
         SET_GPR_U32(c, 8, 1); // same decorative face as the native menu
-        SET_GPR_U32(c, 4, g_loadingLabelX);
+        if (g_loadingLabelX)
+            SET_GPR_U32(c, 4, *g_loadingLabelX);
     }
     g_origText(ram, c, rt);
 }
 void loadingWidth(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == kFnTextWidth && GPR_U32(c, 31) == 0x43d828u)
+    static const uint32_t textWidth = guestAddress(kFnTextWidth);
+    static const uint32_t measureReturn = guestAddress(kDrawLoading) + drakan_region::build().loadingMenu.measureReturn;
+    if (c->pc == textWidth && GPR_U32(c, 31) == measureReturn)
         SET_GPR_U32(c, 5, 1);
     g_origTextWidth(ram, c, rt);
 }
@@ -189,7 +204,8 @@ uint32_t findWidget(IGuest& g, uint32_t screen, uint16_t id) {
 }
 
 void playSound(IGuest& g, uint32_t property) {
-    drakan_input::module().menuMouseRw().playSound(g, property);
+    if constexpr (supports(Feature::NativeMenuMouse))
+        drakan_input::module().menuMouseRw().playSound(g, property);
 }
 
 // ---- language
@@ -239,20 +255,26 @@ std::string labelUtf8(const char* text) {
 // thumbnail / save read, save write, delete, free space check, confirm texts) uses the same table. Verified against
 // the decompile: the table is used by 0x43b6f0 (scan), 0x4442e0 class (save), 0x37e810.
 bool namesUsable(IGuest& g) {
+    if constexpr (!supports(Feature::SavePages))
+        return false;
     if (!g_namesChecked) {
         g_namesChecked = true;
-        g_namesOk = true;
-        for (uint32_t i = 0; i < 4; ++i)
-            if (g.read32(kSlotNamePtrs + 4 * i) != kSlotNameCells + 8 * i)
-                g_namesOk = false;
-        const char* want = "Slot1";
-        for (uint32_t b = 0; b < 6; ++b)
-            if (g.read8(kSlotNameCells + b) != static_cast<uint8_t>(want[b]))
-                g_namesOk = false;
-        if (!g_namesOk)
+        const uint32_t table = guestAddress(kSlotNamePtrs);
+        const uint32_t cells = g.read32(table);
+        bool valid = guest::isHeapPtr(cells, 4 * 8);
+        for (uint32_t i = 0; valid && i < 4; ++i) {
+            const uint32_t cell = cells + 8 * i;
+            const char expected[] = {'S', 'l', 'o', 't', static_cast<char>('1' + i), '\0'};
+            valid = g.read32(table + 4 * i) == cell;
+            for (uint32_t b = 0; valid && b < sizeof(expected); ++b)
+                valid = g.read8(cell + b) == static_cast<uint8_t>(expected[b]);
+        }
+        if (valid)
+            g_slotNameCells = cells;
+        else
             std::fprintf(stderr, "[menus] slot name table not as expected: save pages disabled\n");
     }
-    return g_namesOk;
+    return g_slotNameCells != 0;
 }
 
 void writeSlotNames(IGuest& g, int page) {
@@ -260,7 +282,7 @@ void writeSlotNames(IGuest& g, int page) {
         char buf[8] = {};
         std::snprintf(buf, sizeof buf, "Slot%d", page * 4 + i + 1);
         for (uint32_t b = 0; b < 8; ++b)
-            g.write8(kSlotNameCells + 8u * static_cast<uint32_t>(i) + b, static_cast<uint8_t>(buf[b]));
+            g.write8(g_slotNameCells + 8u * static_cast<uint32_t>(i) + b, static_cast<uint8_t>(buf[b]));
     }
 }
 
@@ -390,7 +412,7 @@ void hookSlotKey(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         }
         // With one page (save_pages = 1, no quicksave listed) the keys keep their native meaning.
         if ((key == static_cast<uint32_t>(kKeyNext) || key == static_cast<uint32_t>(kKeyPrev)) &&
-            policy::logicalCount(g_pages, quickListed(g, scr)) > 1) {
+            policy::logicalCount(g_pages, quickListed(g, scr)) > 1 && namesUsable(g)) {
             changePage(g, scr, key == static_cast<uint32_t>(kKeyNext) ? 1 : -1, 0x2a);
             leave(c, 0);
             return;
@@ -402,7 +424,8 @@ void hookSlotKey(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 // "1 - Surdana": the caption number is the loop index; add the page offset so page 2 reads 5 - 8.
 void hookSprintf(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     const uint32_t fmt = getRegU32(c, 5);
-    if ((fmt == kFmtSlotLoad || fmt == kFmtSlotSave) && g_page.load() > 0)
+    static const uint32_t loadFormat = guestAddress(kFmtSlotLoad), saveFormat = guestAddress(kFmtSlotSave);
+    if ((fmt == loadFormat || fmt == saveFormat) && g_page.load() > 0)
         SET_GPR_U32(c, 6, getRegU32(c, 6) + static_cast<uint32_t>(g_page.load()) * 4u);
     g_origSprintf(rdram, c, rt);
 }
@@ -425,7 +448,7 @@ void hookAnySave(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     for (int p = 0; p < g_pages; ++p) {
         const int q = (keep + p) % g_pages; // the visible page first
         writeSlotNames(g, q);
-        const uint32_t r = g.callWith(g_origAnySave, GuestCall(kAnySave).arg(0)).value_or(0);
+        const uint32_t r = g.callWith(g_origAnySave, GuestCall(guestAddress(kAnySave)).arg(0)).value_or(0);
         if (first)
             result = r;
         first = false;
@@ -437,7 +460,7 @@ void hookAnySave(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     // A card containing only the reserved quicksave must still enable Load Game.
     if (result != 1u) {
         writeSlotNames(g, 8);
-        if (g.callWith(g_origAnySave, GuestCall(kAnySave).arg(0)) == 1u)
+        if (g.callWith(g_origAnySave, GuestCall(guestAddress(kAnySave)).arg(0)) == 1u)
             result = 1u;
     }
     writeSlotNames(g, keep);
@@ -447,7 +470,8 @@ void hookAnySave(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 // ---- pager layout and mouse targets; text is drawn on the presentation thread
 // ------------------------------------------------------
 int measure(MGuest& g, uint32_t str, int len) {
-    return static_cast<int>(g.call(GuestCall(kFnTextWidth).arg(str).arg(0).arg(0).arg(static_cast<uint32_t>(len + 1))));
+    return static_cast<int>(
+        g.call(GuestCall(guestAddress(kFnTextWidth)).arg(str).arg(0).arg(0).arg(static_cast<uint32_t>(len + 1))));
 }
 
 void drawPager(MGuest& g, uint32_t scr) {
@@ -491,13 +515,13 @@ void drawPager(MGuest& g, uint32_t scr) {
         }
     }
 #endif
-    const uint32_t so = g.read32(kGuiSizeObj);
+    const uint32_t so = g.read32(guestAddress(kGuiSizeObj));
     if (!okPtr(so))
         return;
     const int W = static_cast<int>(g.read32(so + 0xf8)), H = static_cast<int>(g.read32(so + 0xfc));
     if (W < 64 || H < 64)
         return;
-    int lh = static_cast<int>(g.call(GuestCall(kFnLineHeight).arg(0)));
+    int lh = static_cast<int>(g.call(GuestCall(guestAddress(kFnLineHeight)).arg(0)));
     if (lh < 8 || lh > 64)
         lh = 20;
 
@@ -659,17 +683,18 @@ void nativeOptionsTick(MGuest& g, int screen) {
         return;
     const std::string path = nativeOptionsPath();
     const auto io = dsettings::FileIO::native();
+    static const uint32_t options = guestAddress(drakan_layout::kOptions);
     if (!g_optionsReady) {
         // The native startup loader already restored and applied these values.
         // Never invoke the blocking audio/controller apply routine from a
         // nested input hook: its semaphore waits need the real guest scheduler.
         for (size_t i = 0; i < g_savedOptions.size(); ++i)
-            g_savedOptions[i] = g.read32(drakan_layout::kOptions + kNativeOptions[i].offset);
+            g_savedOptions[i] = g.read32(options + kNativeOptions[i].offset);
         g_optionsReady = true;
     }
     decltype(g_savedOptions) current;
     for (size_t i = 0; i < current.size(); ++i) {
-        current[i] = g.read32(drakan_layout::kOptions + kNativeOptions[i].offset);
+        current[i] = g.read32(options + kNativeOptions[i].offset);
         if (kNativeOptions[i].offset == 0x2e8)
             publishControllerScheme(static_cast<int32_t>(current[i]));
     }
@@ -706,7 +731,7 @@ void optionsLayout(MGuest& g, uint32_t scr) {
     vcall(g, save, 0x54, 0x64, 0, 1);
     constexpr uint16_t ids[] = {0x2341, 0x2342, 0x2345, 0x2344, 0x2346};
     const uint32_t first = findWidget(g, scr, ids[0]), second = findWidget(g, scr, ids[1]);
-    const uint32_t so = g.read32(kGuiSizeObj);
+    const uint32_t so = g.read32(guestAddress(kGuiSizeObj));
     if (!first || !second || !okPtr(so))
         return;
     const int step = static_cast<int16_t>(g.read16(second + 0x1e)) - static_cast<int16_t>(g.read16(first + 0x1e));
@@ -720,7 +745,7 @@ void optionsLayout(MGuest& g, uint32_t scr) {
 
 // Mouse: slot rectangles (hover = select, click = select + Cross) and the two page buttons.
 void onHotspot(IGuest& g, int id, drakan_input::HotspotEvent ev) {
-    const uint32_t scr = g.read32(kActiveScreenVar);
+    const uint32_t scr = g.read32(guestAddress(kActiveScreenVar));
     if (!isSlotScreen(g, scr))
         return;
     if (id == kHotBack || id == kHotNext) {
@@ -808,7 +833,7 @@ void hookTitle(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         wid = guest::read16(g_ram, widget + 0x14);
     if (msg == 1u && wid == kWidgetQuit) {
         MGuest g(rdram, c, rt);
-        g.call(GuestCall(kFnSetFocus).arg(scr).arg(0)); // as the pause menu does before its quit box
+        g.call(GuestCall(guestAddress(kFnSetFocus)).arg(scr).arg(0)); // as the pause menu does before its quit box
         g_quitBoxScreen = scr;
         // The stock helper (0x427680, property 0x14a) fetches its text from an XDB group that is not resident on the
         // title screen and then silently creates nothing. Build the same box request ourselves ({text, default widget
@@ -821,12 +846,12 @@ void hookTitle(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         g.write32(req + 4, 0x238du);
         g.write32(req + 8, 0xffffffffu);
         g.write32(req + 12, 0xbf800000u);
-        SET_GPR_U32(c, 4, kScreenManager);
+        SET_GPR_U32(c, 4, guestAddress(kScreenManager));
         SET_GPR_U32(c, 5, 1);
         SET_GPR_U32(c, 6, scr);
         SET_GPR_U32(c, 7, req);
         SET_GPR_U32(c, 8, 1);
-        c->pc = kFnScreenFactory;
+        c->pc = guestAddress(kFnScreenFactory);
         return;
     }
     if (msg == 0x10u && g_quitBoxScreen == scr && wid != 0) {
@@ -836,7 +861,7 @@ void hookTitle(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         else {
             MGuest g(rdram, c, rt);
             if (const uint32_t q = findWidget(g, scr, static_cast<uint16_t>(kWidgetQuit)))
-                g.call(GuestCall(kFnSetFocus)
+                g.call(GuestCall(guestAddress(kFnSetFocus))
                            .arg(scr)
                            .arg(q)); // back to the Quit row, like the pause menu returns to its first row
         }
@@ -862,20 +887,26 @@ int page() {
     return g_page.load();
 }
 float loadingGroupOffset(uint8_t* ram, R5900Context* ctx, PS2Runtime* rt) {
+    if constexpr (!supports(Feature::MenuTypography))
+        return 0;
+    g_loadingLabelX.reset();
     MGuest g(ram, ctx, rt);
     const uint32_t self = GPR_U32(ctx, 4) & 0x1fffffffu;
     if (!okPtr(self) || self > PS2_RAM_SIZE - 640)
         return 0;
-    const uint32_t state = g.read32(drakan_layout::kEngineContextPtr);
-    const bool alternate = g.read32(self + 0xa8) == 3 || (okPtr(state) && ((g.read32(state + 0x4c4) >> 3) & 1));
+    constexpr uint32_t modeFlags = drakan_region::build().loadingMenu.engineModeFlags;
+    const uint32_t state = g.read32(guestAddress(drakan_layout::kEngineContextPtr));
+    const bool alternate = g.read32(self + 0xa8) == 3 ||
+                           (modeFlags && guest::isHeapPtr(state, modeFlags + 4) && (g.read32(state + modeFlags) & 8u));
     const uint32_t text = self + (alternate ? 0x1acu : 0xacu);
     unsigned length = 0;
     while (length < 127 && g.read8(text + length))
         ++length;
-    const uint32_t size = g.read32(kGuiSizeObj);
+    const uint32_t size = g.read32(guestAddress(kGuiSizeObj));
     if (!okPtr(size))
         return 0;
-    const float width = static_cast<float>(g.call(GuestCall(kFnTextWidth).arg(text).arg(1).arg(0).arg(length + 1)));
+    const float width =
+        static_cast<float>(g.call(GuestCall(guestAddress(kFnTextWidth)).arg(text).arg(1).arg(0).arg(length + 1)));
     g_loadingLabelX = int(g.read32(size + 0xf8)) - 15 - 178 - 10 - int(width);
     // Retail bar: two floor(128*.7) halves, right margin 15; label gap 10.
     return g.read32(size + 0xf8) * .5f - 15.0f - 89.0f - 5.0f - width * .5f;
@@ -888,15 +919,34 @@ Pager pager() {
     return g_pager;
 }
 
+void nativePauseQuitTick(PS2Runtime& rt, int screen, bool keepTitle) {
+    static int previous = -1;
+    static bool pauseQuestion = false;
+    if (screen == previous)
+        return;
+    const auto& flow = drakan_region::build().inputFlow;
+    const bool confirmed = pauseQuestion && screen == static_cast<int>(flow.titleScreen);
+    pauseQuestion = previous == static_cast<int>(flow.pauseScreen) && screen == 1;
+    previous = screen;
+    if (confirmed && !keepTitle && drakan_cfg::getBool("general", "quit_exits", "DRAKAN_QUIT_EXITS", true)) {
+        std::fprintf(stderr, "[in] Quit confirmed: closing the game\n");
+        rt.requestStop();
+    }
+}
+
 void tick(uint8_t* ram, R5900Context* ctx, PS2Runtime* rt) {
     MGuest g(ram, ctx, rt);
-    const uint32_t scr = g.read32(kActiveScreenVar);
+    const uint32_t scr = g.read32(guestAddress(kActiveScreenVar));
     const int id = okPtr(scr) ? static_cast<int>(g.read32(scr + 0x18)) : -1;
+    if constexpr (supports(Feature::NativeOptions)) {
 #if defined(PS2X_HAVE_DRAKAN_SETTINGS) || defined(PS2X_HAVE_PORTABLE_UI)
-    nativeOptionsTick(g, id);
+        nativeOptionsTick(g, id);
 #endif
-    if (id == 9)
-        optionsLayout(g, scr);
+        if (id == 9)
+            optionsLayout(g, scr);
+    }
+    if constexpr (!supports(Feature::SavePages))
+        return;
     const bool slots = isSlotScreen(g, scr);
     if (!slots) {
         g_slotClosing = false;
@@ -992,12 +1042,14 @@ bool titleQuit() {
 // A warm gold gradient keeps focus visible without the retail 128px fire
 // intermediate, whose different raster face produces blurred, uneven letters.
 void crispSelectedText(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
+    static const uint32_t drawWidgetText = guestAddress(kDrawWidgetText);
+    static const uint32_t activeScreen = guestAddress(kActiveScreenVar);
     const uint32_t widget = GPR_U32(c, 4) & 0x1fffffffu;
     const uint32_t parent = okPtr(widget) ? guest::read32(g_ram, widget + 8) : 0;
     const int screen = okPtr(parent) ? int(guest::read32(g_ram, parent + 0x18)) : -1;
     const bool menu = screen == 1 || screen == 2 || screen == 3 || screen == 4 || screen == 5 || screen == 8 ||
                       screen == 9 || screen == 10 || screen == 13 || screen == 23 || screen == 27 || screen == 28;
-    const bool selected = c->pc == 0x2c8728u && menu && parent == guest::read32(g_ram, kActiveScreenVar) &&
+    const bool selected = c->pc == drawWidgetText && menu && parent == guest::read32(g_ram, activeScreen) &&
                           (guest::read32(g_ram, widget + 0x10) & 0x40u) && guest::read32(g_ram, widget + 0x40) &&
                           guest::read32(g_ram, widget + 0x5c);
     if (!selected) {
@@ -1024,12 +1076,18 @@ void crispSelectedText(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 
 void install(PS2Runtime& rt) {
     g_ram = rt.memory().getRDRAM();
-#if defined(PS2X_HAVE_DRAKAN_SETTINGS) || defined(PS2X_HAVE_PORTABLE_UI)
-    installNativeOptions();
-#endif
-    g_pages = std::clamp(drakan_cfg::getInt("general", "save_pages", "DRAKAN_SAVE_PAGES", 4), 1, 8);
-    g_titleQuit = drakan_cfg::getBool("general", "title_quit", "DRAKAN_TITLE_QUIT", true);
-    g_quickInLoad = drakan_cfg::getBool("general", "quicksave_in_load", "DRAKAN_QUICKSAVE_IN_LOAD", true);
+    if constexpr (supports(Feature::NativeMenuMouse) && !drakan_region::build().identityAddresses) {
+        drakan_input::module().setMenuMouseProfile({.activeScreenVar = guestAddress(kActiveScreenVar),
+                                                    .screenObjVar = guestAddress(kGuiSizeObj),
+                                                    .ctxVar = guestAddress(drakan_layout::kEngineContextPtr),
+                                                    .mouseCallback = guestAddress(0x2cc7c0),
+                                                    .uiEntry = guestAddress(0x2bec48),
+                                                    .capturedWidgetVar = guestAddress(0x4fb19c),
+                                                    .soundPos = guestAddress(0x4e8c28),
+                                                    .textWidth = guestAddress(kFnTextWidth),
+                                                    .postScreenMessage = guestAddress(0x2bcf80),
+                                                    .sliderSkin = guestAddress(0x4fb3d0)});
+    }
     auto hook = [&](uint32_t addr, PS2Runtime::RecompiledFunction& orig, PS2Runtime::RecompiledFunction fn,
                     const char* name) {
         if (!rt.hasFunction(addr)) {
@@ -1039,19 +1097,36 @@ void install(PS2Runtime& rt) {
         orig = rt.lookupFunction(addr);
         rt.replaceFunction(addr, fn);
     };
-    if (g_pages > 1 || g_quickInLoad) { // the quicksave page needs the pager even with one manual page
-        hook(kSlotKeyHandler, g_origKey, &hookSlotKey, "slot key handler");
-        hook(kSprintf, g_origSprintf, &hookSprintf, "sprintf");
-        drakan_input::module().menuMouseRw().setHotspotHandler(&onHotspot);
+    if constexpr (supports(Feature::SavePages)) {
+        g_pages = std::clamp(drakan_cfg::getInt("general", "save_pages", "DRAKAN_SAVE_PAGES", 4), 1, 8);
+        g_quickInLoad = drakan_cfg::getBool("general", "quicksave_in_load", "DRAKAN_QUICKSAVE_IN_LOAD", true);
+        if (g_pages > 1 || g_quickInLoad) { // the quicksave page needs the pager even with one manual page
+            hook(guestAddress(kSlotKeyHandler), g_origKey, &hookSlotKey, "slot key handler");
+            hook(guestAddress(kSprintf), g_origSprintf, &hookSprintf, "sprintf");
+            drakan_input::module().menuMouseRw().setHotspotHandler(&onHotspot);
+        }
+        hook(guestAddress(kAnySave), g_origAnySave, &hookAnySave, "save exists check");
     }
-    hook(kAnySave, g_origAnySave, &hookAnySave, "save exists check");
-    hook(0x2c8728u, g_origWidgetText, &crispSelectedText, "selected menu typography");
-    hook(0x286170u, g_origText, &loadingText, "loading font");
-    hook(kFnTextWidth, g_origTextWidth, &loadingWidth, "loading font metrics");
-    if (g_titleQuit)
-        hook(kTitleHandler, g_origTitle, &hookTitle, "title handler");
-    if (const char* levelSave = std::getenv("DRAKAN_TEST_LEVEL_SAVE"); levelSave && *levelSave == '1')
-        hook(kSaveScreenCtor, g_origSaveCtor, &hookSaveCtor, "save screen (level-change mode)");
+#if defined(PS2X_HAVE_DRAKAN_SETTINGS) || defined(PS2X_HAVE_PORTABLE_UI)
+    if constexpr (supports(Feature::NativeOptions))
+        installNativeOptions();
+#endif
+    if constexpr (supports(Feature::MenuTypography)) {
+        hook(guestAddress(kDrawWidgetText), g_origWidgetText, &crispSelectedText, "selected menu typography");
+        hook(guestAddress(kDrawText), g_origText, &loadingText, "loading font");
+        hook(guestAddress(kFnTextWidth), g_origTextWidth, &loadingWidth, "loading font metrics");
+    }
+    if constexpr (supports(Feature::Menus)) {
+        if (const char* levelSave = std::getenv("DRAKAN_TEST_LEVEL_SAVE"); levelSave && *levelSave == '1')
+            hook(kSaveScreenCtor, g_origSaveCtor, &hookSaveCtor, "save screen (level-change mode)");
+    }
+    if constexpr (supports(Feature::TitleQuit)) {
+        if (drakan_cfg::getBool("general", "title_quit", "DRAKAN_TITLE_QUIT", true) &&
+            rt.hasFunction(guestAddress(kFnScreenFactory)) && rt.hasFunction(guestAddress(kFnSetFocus))) {
+            hook(guestAddress(kTitleHandler), g_origTitle, &hookTitle, "title handler");
+            g_titleQuit = g_origTitle != nullptr;
+        }
+    }
     std::fprintf(stderr, "[menus] save pages: %d, quicksave in Load Game: %s, title Quit: %s\n", g_pages,
                  g_quickInLoad ? "on" : "off", g_titleQuit ? "on" : "off");
 }
@@ -1063,6 +1138,7 @@ void install(PS2Runtime& rt) {
 namespace drakan_menus {
 void install(PS2Runtime&) {}
 void tick(uint8_t*, R5900Context*, PS2Runtime*) {}
+void nativePauseQuitTick(PS2Runtime&, int, bool) {}
 float loadingGroupOffset(uint8_t*, R5900Context*, PS2Runtime*) {
     return 0;
 }

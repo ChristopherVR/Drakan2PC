@@ -161,8 +161,25 @@ def detect_region(iso):
     return found
 
 
-def refresh_config(target, template, repo, iso_region=None):
-    """Rewrite config.toml from the template, leaving the file untouched when nothing changed."""
+def read_verified_boot(path):
+    """Resolve the profile and verify the boot executable from the supplied disc."""
+    iso = Iso(path)
+    try:
+        region, profile = detect_region(iso)
+        data = iso.file_bytes(profile["boot"], 64 * 1024 * 1024)
+    finally:
+        iso.file.close()
+    if len(data) < 52 or data[:6] != b"\x7fELF\x01\x01" or struct.unpack_from("<H", data, 18)[0] != 8:
+        raise ValueError("Boot file is not a little-endian ELF32 MIPS executable")
+    if struct.unpack_from("<I", data, 24)[0] != 0x100008:
+        raise ValueError("Unexpected ELF entry point")
+    if hashlib.sha256(data).hexdigest() != profile["elf_sha256"]:
+        raise ValueError(f"ELF hash differs from the verified {profile['boot']} revision; no output was written")
+    return region, profile, data
+
+
+def prepared_region(target, iso_region=None):
+    """Check that the prepared build and selected disc have the same profile."""
     manifest = target / "local-input.json"
     if not manifest.is_file():
         raise ValueError(f"{target} was not prepared by a full build; run one first")
@@ -174,6 +191,12 @@ def refresh_config(target, template, repo, iso_region=None):
         )
     if not (target / profile["boot"]).is_file():
         raise ValueError(f"{target} was not prepared by a full build; run one first")
+    return region, profile
+
+
+def refresh_config(target, template, repo, iso_region=None):
+    """Rewrite config.toml from the template, leaving the file untouched when nothing changed."""
+    _, profile = prepared_region(target, iso_region)
     if template is None:
         raise ValueError("--refresh-config needs --config-template")
     template = region_template(template, repo, profile)
@@ -195,43 +218,24 @@ def main():
     ap.add_argument(
         "--refresh-config",
         action="store_true",
-        help="re-render config.toml in an existing output directory (incremental builds); nothing else is touched",
+        help="verify the ISO and re-render only config.toml in an existing output directory (incremental builds)",
     )
-    ap.add_argument("--detect", action="store_true", help="print the disc region id (pal / usa) and exit")
+    ap.add_argument("--detect", action="store_true", help="verify the disc and print its region id (pal / usa)")
     args = ap.parse_args()
     if args.detect:
-        iso = Iso(args.iso.resolve())
-        try:
-            print(detect_region(iso)[0])
-        finally:
-            iso.file.close()
+        region, _, _ = read_verified_boot(args.iso.resolve())
+        print(region)
         return
     if args.output_directory is None:
         ap.error("--output-directory is required")
     target = args.output_directory.resolve()
     if args.refresh_config:
-        iso = Iso(args.iso.resolve())
-        try:
-            iso_region = detect_region(iso)[0]
-        finally:
-            iso.file.close()
+        iso_region, _, _ = read_verified_boot(args.iso.resolve())
         refresh_config(target, args.config_template, args.repo_root.resolve(), iso_region)
         return
     if target.exists():
         raise ValueError("Output directory already exists; choose a fresh private build directory")
-    iso = Iso(args.iso.resolve())
-    try:
-        region, profile = detect_region(iso)
-        data = iso.file_bytes(profile["boot"], 64 * 1024 * 1024)
-    finally:
-        iso.file.close()
-    if len(data) < 52 or data[:6] != b"\x7fELF\x01\x01" or struct.unpack_from("<H", data, 18)[0] != 8:
-        raise ValueError("Boot file is not a little-endian ELF32 MIPS executable")
-    if struct.unpack_from("<I", data, 24)[0] != 0x100008:
-        raise ValueError("Unexpected ELF entry point")
-    sha = hashlib.sha256(data).hexdigest()
-    if sha != profile["elf_sha256"]:
-        raise ValueError(f"ELF hash differs from the verified {profile['boot']} revision; no output was written")
+    region, profile, data = read_verified_boot(args.iso.resolve())
     template = region_template(args.config_template, args.repo_root.resolve(), profile)
     config = (
         configure(template, target / profile["boot"], target / "generated", args.repo_root.resolve(), profile)
@@ -246,7 +250,7 @@ def main():
         "region": region,
         "boot": profile["boot"],
         "serial": profile["serial"],
-        "elf_sha256": sha,
+        "elf_sha256": profile["elf_sha256"],
         "elf_size": len(data),
         "private_local_output": True,
         "config_created": config is not None,

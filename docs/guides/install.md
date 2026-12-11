@@ -124,12 +124,20 @@ remains the supported one. The full feature table is in [disc regions](../refere
   directly changes the camera angles, with persistent pitch and live sensitivity); the default keys from `drakan_input.ini`.
 - **Harness verified:** F1 PC Settings and Options > PC Settings, with shared native-pause
   integration and input isolation. Controls requiring unported features are disabled.
-- **Not available on the USA build:** the native in-game key binding screen, widescreen and field of view, the frame-rate options and PC frame pacing, modern bow aim, the modern Tab inventory and M map screens, quick slots, quicksave and quickload, the 16
-  save pages and the title Quit row, subtitles,
-  DLSS and the scene enhancements, browser and Android builds (the builders stop with a message for a USA disc).
+- **Features still being ported:** the native in-game key binding screen, modern bow aim, the modern Tab inventory and
+  M map screens, quick slots, mod voice clip subtitles, DLSS and the scene enhancements, and browser and Android builds
+  (the builders stop with a message for a USA disc).
 - **Linux and AppImage:** the guided builder accepts the USA ISO as an experimental target with its own play folder
   and saves. See [Install on Linux](linux.md#before-you-start).
-- **Not tested yet:** gamepads, saving and loading, sound quality, later levels and movies, HD textures.
+- **Verified on Windows, 10 December 2026:** the automatic memory-card and boot-logo skips, New Game into Surdana,
+  ground texture distance, widescreen and FOV in Surdana, native title Quit, saving and reloading from page 2,
+  F5 quicksave and F8 quickload, and the keyboard and mouse prompts. The native save browser defaults to four
+  pages of four slots.
+- **Verified on Windows, 11 December 2026:** native menu mouse navigation, native options autosave across restarts,
+  independent Voice and Effects controls, gameplay subtitle size, and English intro narration subtitles with the
+  native Show Subtitles toggle. Modern title, pause and manual Save / Load work in Surdana. The three world-rate
+  options passed, and the D3D11 renderer loaded HD texture replacements.
+- **Still to verify on USA:** gamepads, later campaign levels and movies, and level-change save prompts.
 - **Where it goes:** `Build-LocalGame.ps1` puts a USA build in `dist/DrakanPC-usa`, next to the PAL `dist/DrakanPC`.
   The installer and `Build-Drakan.cmd` build whichever disc you choose into `dist\DrakanPC`; choosing the other
   release later rebuilds from scratch.

@@ -198,7 +198,7 @@ cell   = u16 flags, u32 texture, 8 x u16 uv      // row-major, top-left first, l
   vertices with bit 0x100 all drew in game, so the disc keeps a water layer's hole vertices at its surface, under the bank. A
   vertex far above or below the surface near the camera makes the water around it vanish (2048 off already cost part of a small
   pool) [game, journal 2026-11-14/ootf-water-sheets.md].
-  PAL recompiled builds use a signed texture origin in both native water paths (`configs/drakan.toml`). A water layer
+  PAL and USA recompiled builds use a signed texture origin in both native water paths. A water layer
   near the world origin can have a negative tile offset after subtracting half its size. The original unsigned shift
   wrapped that offset and collapsed one texture coordinate in the Wartok Canyons entrance river.
   Native water colour draws use a small reverse-depth adjustment so opaque terrain wins where both passes rasterize

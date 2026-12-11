@@ -261,6 +261,11 @@ int main(int argc, char** argv) {
     assert(drakan_scene_geometry::layoutIdentity(ram.data(), uint32_t(ram.size())) == layout);
     put(0x4dc120, 0u);
     assert(!drakan_scene_geometry::layoutIdentity(ram.data(), uint32_t(ram.size())));
+    constexpr uint32_t relocatedTerrain = 0x4dcf88u;
+    put(relocatedTerrain + 8, 0x700000u);
+    put(relocatedTerrain + 0x10, 2u);
+    assert(drakan_scene_geometry::layoutIdentity(ram.data(), uint32_t(ram.size()), relocatedTerrain) == layout);
+    assert(!drakan_scene_geometry::layoutIdentity(ram.data(), relocatedTerrain + 0x10, relocatedTerrain));
     put(0x4dc120, 2u);
     assert(drakan_scene_geometry::layoutIdentity(ram.data(), uint32_t(ram.size())) == layout);
     auto scene = drakan_scene_geometry::capture(ram.data(), uint32_t(ram.size()));

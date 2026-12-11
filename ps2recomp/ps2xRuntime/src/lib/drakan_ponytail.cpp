@@ -15,7 +15,7 @@
 namespace drakan_ponytail {
 namespace {
 using Fn = PS2Runtime::RecompiledFunction;
-// PAL. The step (cloth state, object) and the three passes it calls: rebase the particles into the body's moved frame
+// The step (cloth state, object) and the three passes it calls: rebase the particles into the body's moved frame
 // (and measure the anchors' velocities), the length constraints, the body collisions. Each pass is called only from
 // the step.
 constexpr uint32_t kClothStep = 0x11d368u, kRebase = 0x11fd58u, kConstraints = 0x11ead8u, kCollide = 0x11f1a0u;
@@ -162,7 +162,7 @@ void clothStep(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 } // namespace
 
 void install(PS2Runtime& rt) {
-    if (!drakan_region::build().identityAddresses)
+    if constexpr (!drakan_region::supports(drakan_region::Feature::PonytailCloth))
         return;
     for (uint32_t a : {kClothStep, kRebase, kConstraints, kCollide})
         if (!rt.hasFunction(drakan_region::guestAddress(a)))

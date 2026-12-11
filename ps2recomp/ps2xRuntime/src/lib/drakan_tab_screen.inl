@@ -95,8 +95,11 @@ void tabLog(const char* fmt, ...) {
 
 // The level path at ctx+0x98 gives its title for the map and pause screens.
 std::string readLevelPath(const uint8_t* ram) {
+    const uint32_t context = drakan_region::guestAddress(gameui::addr::kContextPtr);
+    if (!context)
+        return {};
     uint32_t ctx = 0;
-    std::memcpy(&ctx, ram + 0x5565d4u, 4);
+    std::memcpy(&ctx, ram + context, 4);
     ctx &= PS2_RAM_MASK;
     if (ctx < 0x100000u || ctx >= PS2_RAM_SIZE - 0x200u)
         return {};
@@ -658,7 +661,9 @@ void tabPlaySound(uint8_t* ram, R5900Context* c, PS2Runtime* rt, uint32_t proper
     RecompGuest g(ram, c, rt);
     const auto ok = [](uint32_t a) { return a >= 0x100000u && a < PS2_RAM_SIZE - 0x200u; };
     const auto code = [](uint32_t a) { return a >= 0x100000u && a < 0x600000u; };
-    const uint32_t entry = g.call(GuestCall(module().config().addrUiEntry));
+    const uint32_t uiEntry = drakan_region::build().identityAddresses ? module().config().addrUiEntry
+                                                                      : drakan_region::guestAddress(0x2bec48u);
+    const uint32_t entry = g.call(GuestCall(uiEntry));
     const uint32_t obj = ok(entry) ? g.read32(entry + 0xc) : 0;
     const uint32_t vt = ok(obj) ? g.read32(obj + 8) : 0;
     if (!ok(vt) || !code(g.read32(vt + 0x1c)))
@@ -672,7 +677,7 @@ void tabPlaySound(uint8_t* ram, R5900Context* c, PS2Runtime* rt, uint32_t proper
     uint32_t id = lookup(property);
     if (!id && (property == 0x27u || property == 0x28u)) // no slider / check box sound in the UI entry: the click
         id = lookup(property == 0x27u ? 0x2au : 0x24u);
-    const uint32_t ctx = g.read32(0x5565d4u);
+    const uint32_t ctx = g.read32(drakan_region::guestAddress(0x5565d4u));
     const uint32_t snd = ok(ctx) ? g.read32(ctx + 0x32c) : 0;
     const uint32_t svt = ok(snd) ? g.read32(snd) : 0;
     if (!id || !ok(svt) || !code(g.read32(svt + 0x114)) || !rt->hasFunction(g.read32(svt + 0x114)))
@@ -683,7 +688,7 @@ void tabPlaySound(uint8_t* ram, R5900Context* c, PS2Runtime* rt, uint32_t proper
     call.context.f[12] = 0.0f;
     SET_GPR_U32(&call.context, 4, snd + uint32_t(int32_t(g.readS16(svt + 0x110))));
     SET_GPR_U32(&call.context, 5, id);
-    SET_GPR_U32(&call.context, 6, 0x4e8c28u); // the 3-vector the game passes to its UI sounds
+    SET_GPR_U32(&call.context, 6, drakan_region::guestAddress(0x4e8c28u)); // native UI sound position
     SET_GPR_U32(&call.context, 7, 4u);
     SET_GPR_U32(&call.context, 29, ((getRegU32(c, 29) - 0x500u) & ~15u) - 0x10u);
     SET_GPR_U32(&call.context, 31, 0u);

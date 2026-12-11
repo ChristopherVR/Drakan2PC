@@ -24,11 +24,9 @@ constexpr uint32_t kBase = 0x02000000u, kLimit = 0x10000000u, kStep = 1u << 20;
 } // namespace
 
 int main() {
-    // routing: terrain builder return addresses; the start-up heap probe
-    CHECK(fromBuilder(0x157cd8u) && fromBuilder(0x154060u) && fromBuilder(0x157de4u));
-    CHECK(!fromBuilder(0x15405cu) && !fromBuilder(0x157de8u) && !fromBuilder(0x15ff40u) && !fromBuilder(0));
-    CHECK(fromProbe(0x4ac258u) && fromProbe(0x4ac268u) && !fromProbe(0x4ac2c0u) && !fromProbe(0x4ac1ecu));
-    CHECK(fromProbe(kProbeFreeReturn) && !fromProbe(0x4acf2cu));
+    constexpr CodeRange builder{0x154060u, 0x157de8u};
+    CHECK(builder.contains(0x157cd8u) && builder.contains(builder.begin) && builder.contains(builder.end - 4));
+    CHECK(!builder.contains(builder.begin - 4) && !builder.contains(builder.end) && !builder.contains(0));
 
     // sbrk: retail below the heap end, continue above 32 MB when it is full, grow / shrink there, limits
     constexpr uint32_t kLow = 0x01f00000u, kExt = 0x02000000u, kExtEnd = 0x10000000u;

@@ -24,7 +24,7 @@ bool quickSaveExists() {
 void quickSaveTick(uint8_t* ram, R5900Context* c, PS2Runtime* rt, RecompGuest& g, int id, bool gameplay) {
     auto& m = module();
     const auto now = menuNowMs();
-    const uint32_t active = g.read32(kInvScreenVar);
+    const uint32_t active = g.read32(drakan_region::guestAddress(kInvScreenVar));
     const auto finish = [&](const char* why) {
         menuLog("quick %s: %s", g_quickOperation == 1 ? "save" : "load", why);
         if (g_quickSave.mapped) {
@@ -122,7 +122,8 @@ void quickSaveTick(uint8_t* ram, R5900Context* c, PS2Runtime* rt, RecompGuest& g
             return;
         }
         if (g.read32(active + 0x84) != widget) {
-            g.call(GuestCall(0x2be528u).arg(active).arg(widget));
+            constexpr uint32_t kSetFocus = 0x2be528u;
+            g.call(GuestCall(drakan_region::guestAddress(kSetFocus)).arg(active).arg(widget));
             return;
         }
         if (!drakan_menus::beginQuickPage(ram, c, rt)) {

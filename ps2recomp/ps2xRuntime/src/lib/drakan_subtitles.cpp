@@ -3,6 +3,8 @@
 #include "drakan_text.h"
 #include "drakan_clip_subtitles_policy.h"
 #include "drakan_config.h"
+#include "drakan_guest_layout.h"
+#include "drakan_region.h"
 
 #include <hle/ResourceOverride.h>
 
@@ -22,7 +24,7 @@
 
 namespace drakan_subtitles {
 namespace {
-constexpr uint32_t kGameSubtitleOption = 0x4fb740u; // guest word: Options > Audio > "Show Subtitles" (non zero = on)
+constexpr uint32_t kShowSubtitles = 0x70u; // Options > Audio > "Show Subtitles"
 constexpr uint16_t kTypeSoundData = 0x0304u;
 constexpr uint16_t kNarrationSub = 14u;
 constexpr uint16_t kIntroId = 99u, kOutroId = 100u;
@@ -118,8 +120,9 @@ bool endsWithI(const std::string& s, const char* suffix) {
 bool gameOptionOn() {
     if (!g_rdram)
         return true;
+    static const auto option = drakan_region::guestAddress(drakan_layout::kOptions) + kShowSubtitles;
     uint32_t v = 1;
-    std::memcpy(&v, g_rdram + kGameSubtitleOption, 4);
+    std::memcpy(&v, g_rdram + option, 4);
     return v != 0;
 }
 } // namespace

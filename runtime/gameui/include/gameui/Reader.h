@@ -7,6 +7,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "gameui/Addresses.h"
 #include "gameui/GuestMemory.h"
 #include "gameui/Model.h"
 
@@ -47,6 +48,18 @@ const char* readStatusName(ReadStatus s);
 // Fills `out` completely (it is reused, previous contents are replaced). `out.native.valid` is true for Ok only.
 ReadStatus readSnapshot(const IGuestMemory& m, ReaderState& state, Snapshot& out);
 
+struct SummaryAddresses {
+    uint32_t context = addr::kContextPtr;
+    uint32_t topScreen = addr::kTopScreenPtr;
+    uint32_t stats = addr::kStatsBlock;
+    uint32_t decodeKey = addr::kDecodeKey;
+    uint32_t questTable = addr::kQuestTable;
+};
+
+// The pause screen uses character stats and objectives. Leave the inventory and shop readers to the Tab screen.
+ReadStatus readPauseSnapshot(const IGuestMemory& m, ReaderState& state, Snapshot& out,
+                             const SummaryAddresses& addresses);
+
 // ---- the pieces (exposed for tests and for the glue's own guards) ----
 struct GuestRoots {
     uint32_t ctx = 0, res = 0, strings = 0, key = 0;
@@ -56,7 +69,7 @@ struct GuestRoots {
 };
 // ctx / res / string manager / key, and the player from the top screen (when it is 0x15) or ctx+0x4b0. On the
 // dragon only screen 0x15 holds Rynn's player data (Dragon otherwise).
-ReadStatus findRoots(const IGuestMemory& m, GuestRoots& r);
+ReadStatus findRoots(const IGuestMemory& m, GuestRoots& r, const SummaryAddresses& addresses = {});
 
 // Resident string `id` from the string cache (no load is ever requested). nullopt when not resident.
 std::optional<std::string> lookupString(const IGuestMemory& m, uint32_t stringMgr, uint32_t id);
@@ -69,12 +82,13 @@ uint32_t propIndexed(const IGuestMemory& m, uint32_t block, uint32_t id, uint32_
 
 WeaponEffects readSelectedWeaponEffects(const IGuestMemory& m, uint32_t ctl);
 
-void readStats(const IGuestMemory& m, uint32_t key, CharacterStats& out);
+void readStats(const IGuestMemory& m, uint32_t key, CharacterStats& out, uint32_t statsBlock = addr::kStatsBlock);
 void readSkills(const IGuestMemory& m, uint32_t key, SkillSheet& out);
 // Grid items (records 0..23) with footprints, cellItem, and the shop stock record.
 void readItems(const IGuestMemory& m, const GuestRoots& r, Snapshot& out);
 void readSpells(const IGuestMemory& m, const GuestRoots& r, SpellBook& out);
-void readQuests(const IGuestMemory& m, const GuestRoots& r, std::vector<QuestEntry>& out);
+void readQuests(const IGuestMemory& m, const GuestRoots& r, std::vector<QuestEntry>& out,
+                const SummaryAddresses& addresses = {});
 void readRegions(const IGuestMemory& m, std::vector<MapRegion>& out);
 // The nine details buffers in order, blank ones dropped (the native screen pads with "" and " ").
 std::vector<std::string> readDetails(const IGuestMemory& m, uint32_t ctl);

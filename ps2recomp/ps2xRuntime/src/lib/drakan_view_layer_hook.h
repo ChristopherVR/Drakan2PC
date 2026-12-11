@@ -1,5 +1,5 @@
 #pragma once
-// Hook on the PAL cell lookup 0x14b6b8. The camera caller uses drakan_view_layer.h. The actor reinsertion caller
+// Hook on the cell lookup. The camera caller uses drakan_view_layer.h. The actor reinsertion caller
 // handles the stacked floors under the Ruined Village tomb landing during both save and restore.
 #include "drakan_config.h"
 #include "drakan_guest_layout.h"
@@ -17,6 +17,7 @@
 #include <optional>
 
 namespace drakan_view_layer {
+using drakan_region::guestAddress;
 
 inline PS2Runtime::RecompiledFunction lookupOriginal = nullptr;
 inline std::atomic<uint32_t> changedCount{0};
@@ -28,19 +29,21 @@ inline uint32_t settleActor = 0, settleLayers = 0;
 inline float settlePosition[3] = {0.0f, 0.0f, 0.0f};
 inline Settle settle;
 
-constexpr uint32_t kCellLookup = 0x14b6b8u;       // (f12 x, f13 y, f14 z, a0 world, a1 old layer, a2 flags) -> v0 layer
-constexpr uint32_t kViewLookupReturn = 0x112550u; // the view layer update 0x112488 calls it from here
-constexpr uint32_t kActorInsertReturn = 0x149ab4u;
+inline const uint32_t kCellLookup = guestAddress(0x14b6b8u);
+inline const uint32_t kViewLookupReturn = guestAddress(0x112488u) + 0xc8u;
+inline const uint32_t kActorInsertReturn = guestAddress(0x1499c8u) + 0xecu;
 constexpr float kLandingHeight = 22890.0f, kLandingHeadroom = 1024.0f;
 constexpr uint32_t kLayerStride = 0x164u; // runtime layer record: world +8 array, +0x10 count
 constexpr uint32_t kLayerVisible = 0x70u, kLayerVisibleCount = 0x78u; // u16 layer indices
-constexpr uint32_t kEngineContext = drakan_layout::kEngineContextPtr; // engine object; +0x4b0 the controlled actor
+inline const uint32_t kEngineContext = guestAddress(drakan_layout::kEngineContextPtr);
 constexpr uint32_t kActorPosition = 0x14u, kActorLayer = 0x7cu;
 
 enum class LookupMode { Off, On, Verify };
 inline LookupMode lookupMode = LookupMode::Off;
 inline bool traceLookup = false;
-constexpr uint32_t kNeighborReturn = 0x14a05cu, kNeighborRetryReturn = 0x14a0a8u;
+inline const uint32_t kNeighborUpdate = guestAddress(0x149d10u);
+inline const uint32_t kNeighborReturn = kNeighborUpdate + 0x34cu;
+inline const uint32_t kNeighborRetryReturn = kNeighborUpdate + 0x398u;
 constexpr uint32_t kLayerSelfRank = 0x68u, kLayerRankCutoff = 0x6eu;
 constexpr uint32_t kLayerOrigin = 0x14u, kLayerCells = 0x24u, kLayerHeights = 0x28u, kLayerType = 0x4cu;
 constexpr uint32_t kLayerFormat = 0x50u, kSingleHeight = 1u << 22;
@@ -457,7 +460,7 @@ inline void lookupHook(uint8_t* ram, R5900Context* ctx, PS2Runtime* rt) {
 }
 
 inline void install(PS2Runtime& rt) {
-    if (!drakan_region::build().identityAddresses) // SCES-500.06 addresses only
+    if (!drakan_region::supports(drakan_region::Feature::ViewLayer))
         return;
     if (!rt.hasFunction(kCellLookup)) {
         std::fprintf(stderr, "[view-layer] off\n");

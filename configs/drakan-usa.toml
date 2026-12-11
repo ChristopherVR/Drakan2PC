@@ -856,3 +856,16 @@ critical = [
   "__sfvwrite", # Contains heavy loops
   "_multiply", # Uses SIMD instructions
 ]
+
+[patches]
+# Verified instruction sites from the reference config.
+instructions = [
+  { address = "0x161bb0", value = "0x00031043" },
+  { address = "0x161bb4", value = "0x00000000" },
+  { address = "0x161c00", value = "0x00031043" },
+  { address = "0x161c04", value = "0x00000000" },
+  { address = "0x162e0c", value = "0x00031043" },
+  { address = "0x162e10", value = "0x00000000" },
+  { address = "0x162e60", value = "0x00031043" },
+  { address = "0x162e64", value = "0x00000000" },
+]

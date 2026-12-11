@@ -9,13 +9,13 @@ the built game.
 
 WHAT YOU NEED
 -------------
-* Your own disc image as a plain .iso file: the PAL release, SCES-500.06, or
-  the USA release, SCUS-971.28. The USA build is experimental: keyboard,
-  mouse look and the game's own menus work, but not the PC settings (F1),
-  widescreen, frame-rate options, the modern Tab/map screens, quicksave,
-  the extra save pages or subtitles. USA and PAL saves are separate. BIN/CUE
-  and other versions are not supported; the builder checks the disc and
-  stops if it is a different version.
+* Your own disc image as a plain .iso file for PAL (SCES-500.06) or USA
+  (SCUS-971.28). The experimental USA build supports PC Settings, mouse look,
+  widescreen, 30 FPS, 60 FPS and uncapped gameplay, Modern title, pause and
+  manual Save / Load, native menu mouse navigation, quicksave and quickload,
+  HD textures, and English narration subtitles on Windows. The Modern
+  inventory and map screens still require the PAL disc. Each release has
+  its own saves. The builder verifies the disc before starting.
 * Windows 10 or 11, 64-bit, and an internet connection for the first build.
 * About 10 GB of free disk space, at least 16 GB of memory (24 GB or more
   recommended: a few files need about 17 GB while compiling), and a DirectX 11

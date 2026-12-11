@@ -46,7 +46,7 @@ constexpr const char* kRecordSuffix = ".mods";
 // Default widget OK (0x238c) = a box with OK alone. Its answer (message 0x10, screen +0xa0 = 0) does nothing else.
 constexpr uint32_t kLoadAsk = 0x43d028u;
 constexpr uint32_t kFnMessageBox = 0x428568u;
-constexpr uint32_t kPropLoadFailed = 0x105u; // the game's own "could not be loaded" text (43b4d0's failure path)
+constexpr uint32_t kPropLoadFailed = drakan_region::build().saveMenu.loadFailureProperty;
 constexpr uint32_t kWidgetOk = 0x238cu;
 constexpr uint32_t kScreenId = 0x18u, kScreenLoad = 4u;
 constexpr uint32_t kFlags = 0x9cu, kBoxState = 0xa0u, kSelection = 0xa4u, kEntries = 0xb8u, kCount = 0xc0u;

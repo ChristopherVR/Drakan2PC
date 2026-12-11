@@ -21,7 +21,7 @@ enum class Feature : uint8_t {
     UiPrompts,
     OptionsSettings,
     Menus,
-    Subtitles,
+    SubtitleTest,
     StereoSync,
     BasicInput,
     MoviePacing,
@@ -29,11 +29,37 @@ enum class Feature : uint8_t {
     InputFlow,
     DirectMouseLook,
     MovementInput,
-    DebugMenu
+    DebugMenu,
+    PolyClip,
+    TerrainDistance,
+    MovieSkip,
+    TitleQuit,
+    SavePages,
+    NativeMenuMouse,
+    NativeOptions,
+    NarrationSubtitles,
+    DialoguePresentation,
+    AudioMix,
+    PonytailCloth,
+    ExtendedHeap,
+    EngineLimits,
+    ModernTitle,
+    ModernSave,
+    ModernPause,
+    SceneCamera,
+    ModelDetail,
+    DragonLookAhead,
+    Lifecycle,
+    TextureBudget,
+    ClipSubtitles,
+    ViewDistance,
+    ItemOverlay,
+    MenuTypography,
+    ViewLayer
 };
 
-constexpr uint32_t featureBit(Feature feature) {
-    return 1u << static_cast<unsigned>(feature);
+constexpr uint64_t featureBit(Feature feature) {
+    return uint64_t{1} << static_cast<unsigned>(feature);
 }
 
 struct MovieLayout {
@@ -69,6 +95,22 @@ struct SettingsLayout {
     uint32_t adjustScreenText;
 };
 
+struct FrameLayout {
+    uint32_t playerMotionFlags;
+};
+
+struct SaveMenuLayout {
+    uint32_t levelChangeMode;
+    uint32_t loadFailureProperty;
+};
+
+struct LoadingMenuLayout {
+    uint32_t measureReturn;
+    uint32_t drawReturn;
+    uint32_t alternateDrawReturn;
+    uint32_t engineModeFlags;
+};
+
 struct Profile {
     const char* id;
     const char* bootElf;
@@ -77,13 +119,16 @@ struct Profile {
     const char* label;
     bool ntsc;
     bool identityAddresses;
-    uint32_t features;
+    uint64_t features;
     MovieLayout movie;
     AudioLayout audio;
     InputFlowLayout inputFlow;
     SettingsLayout settings;
     uint32_t languageCount;
     drakan_input::CameraLayout camera;
+    FrameLayout frame;
+    SaveMenuLayout saveMenu;
+    LoadingMenuLayout loadingMenu;
 };
 
 struct AddressPair {
@@ -107,8 +152,8 @@ constexpr bool supports(Feature feature) {
 
 uint32_t translateGuestAddress(uint32_t palAddress);
 
-// Prints once, when the profile is not the reference disc, that the multiplayer / co-op / arena / level-change /
-// lifecycle hooks stay off because they read unverified SCES-500.06 addresses, and how to fill the table
+// Prints once, when the profile is not the reference disc, that the multiplayer, co-op, arena and level-change
+// hooks stay off because they read unverified SCES-500.06 addresses, and how to fill the table
 // (analysis/scripts/mp_region_find.py). A no-op on the reference disc.
 void reportMultiplayerAvailability();
 inline uint32_t guestAddress(uint32_t palAddress) {

@@ -23,24 +23,10 @@
 
 namespace world::extended_heap {
 
-// Return addresses inside the terrain draw-block builder (FUN_00154060 .. FUN_00157a08, PAL).
-inline constexpr uint32_t kBuilderBegin = 0x154060u;
-inline constexpr uint32_t kBuilderEnd = 0x157de8u;
-
-inline bool fromBuilder(uint32_t returnAddress) {
-    return returnAddress >= kBuilderBegin && returnAddress < kBuilderEnd;
-}
-
-// The start-up heap probe (static initialiser, PAL 0x4ac1f0..0x4ac2c0): it mallocs most of the heap, then three
-// 32 MB blocks it expects to fail (each success adds 32 MB to a memory figure and is never freed), then frees the
-// first block (its free returns to kProbeFreeReturn). While it runs, the heap must stay retail.
-inline constexpr uint32_t kProbeBegin = 0x4ac1f0u;
-inline constexpr uint32_t kProbeEnd = 0x4ac2c0u;
-inline constexpr uint32_t kProbeFreeReturn = 0x4ac28cu;
-
-inline bool fromProbe(uint32_t returnAddress) {
-    return returnAddress >= kProbeBegin && returnAddress < kProbeEnd;
-}
+struct CodeRange {
+    uint32_t begin, end;
+    constexpr bool contains(uint32_t address) const { return address >= begin && address < end; }
+};
 
 // One sbrk answer. `result` is the old break (the start of the new bytes) or kSbrkFail; `brk` the new break.
 inline constexpr uint32_t kSbrkFail = 0xffffffffu;

@@ -1,8 +1,24 @@
 # Subtitles: what the game has, how it works, what to add
 
+## English narration on PAL and USA
+
+Both releases use the same PC overlay and subtitle files for the English intro and ending. The runtime starts
+the track from the soundtrack's SPU2 voice key-on and honours the native **Show Subtitles** option. The English
+intro sound resource is byte-identical between discs. Paired Windows intro runs displayed the same first cue
+within 20 ms of each other relative to voice key-on, and disabling Show Subtitles suppressed the text.
+
+The English ending uses the same recording at 22,050 Hz on PAL and 48,000 Hz on USA. The decoded audio is
+within about 130 ms over most of the track, with several edits around 67–73 seconds. Live ending playback
+and cue alignment there still need verification.
+
 ## In-game dialogue size
 
 In PC Settings > Gameplay > Subtitles, **Dialogue subtitle size** scales the game's in-level dialogue and its background together. The setting uses the native bitmap font, including replacement glyphs supplied by mods. The `[subtitles] dialogue_scale` key in `drakan.ini` accepts `0.75` to `1.40` and defaults to `1.0`. **Subtitle size** (`[subtitles] size`) controls the intro and ending narration from SRT files.
+
+Both Windows disc profiles use the same native dialogue layout and renderer scope. The opening dialogue was
+checked through the native text and renderer phase logs at 1.0 and 1.4 on PAL and USA.
+For larger sizes, the runtime measures the longest visible line with the guest's own text routine. The renderer
+limits horizontal growth when needed to leave room for the glyph shadows. Vertical scaling keeps the selected size.
 
 ## Native font and spacing corrections (2026-11-04)
 
@@ -243,7 +259,7 @@ scene's camera (the Book's 19 narration lines); `SetSubtitle` (0x4149a0) was not
 
 A pack therefore stores a clip's subtitle as timed pages, `[[<start s>]]text[[<start s>]]text[[<end s>]]`
 (`dsettings::parseClipCues`, `reference/modding.md` "Subtitles of a pack's voice clips"), and the runtime shows them
-(`drakan_clip_subtitles.cpp`, PAL addresses):
+(the disc profiles supply the hook addresses used by `drakan_clip_subtitles.cpp`):
 
 | Piece | What it does |
 | --- | --- |

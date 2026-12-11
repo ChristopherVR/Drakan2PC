@@ -8,6 +8,14 @@
 // Private host-thread policy; no dependency on generated code or renderer headers.
 namespace drakan_ws::detail {
 inline constexpr float nativeAspect = 4.0f / 3.0f;
+
+struct GuestCallSite {
+    uint32_t entry;
+    uint32_t returnPc;
+
+    bool matches(uint32_t pc, uint32_t ra) const { return pc == entry && ra == returnPc; }
+};
+
 inline float fieldOfViewScale(float degrees) {
     if (!std::isfinite(degrees))
         degrees = 80.0f;
@@ -52,10 +60,11 @@ inline float projectionX(float focal, float width, float aspect) {
 // 0x199ff0's first call in 0x133498 consumes a caller-local {width,height,focal}
 // vector. The second (extended frustum) call inherits its modified width.
 inline bool correctFrustumWidth(const ProjectionScope& scope, int thread, uint32_t pc, uint32_t ra, uint32_t output,
-                                uint32_t renderer, uint32_t input, uint32_t sp, float focal, float sx, float& width) {
-    if (!scope.world(thread) || (scope.aspect == nativeAspect && scope.fovScale == 1.0f) || pc != 0x199ff0u ||
-        ra != 0x133508u || output != renderer + 0x84u || input != sp || !std::isfinite(focal) || focal <= 0 ||
-        !std::isfinite(sx) || sx >= -1e-6f || !std::isfinite(width) || width <= 0)
+                                uint32_t renderer, uint32_t input, uint32_t sp, float focal, float sx, float& width,
+                                GuestCallSite site = {0x199ff0u, 0x133508u}) {
+    if (!scope.world(thread) || (scope.aspect == nativeAspect && scope.fovScale == 1.0f) || !site.matches(pc, ra) ||
+        output != renderer + 0x84u || input != sp || !std::isfinite(focal) || focal <= 0 || !std::isfinite(sx) ||
+        sx >= -1e-6f || !std::isfinite(width) || width <= 0)
         return false;
     const float corrected = focal / -sx;
     if (!std::isfinite(corrected) || corrected <= 0)

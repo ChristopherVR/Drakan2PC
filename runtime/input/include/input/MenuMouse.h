@@ -68,6 +68,9 @@ struct MenuMouseAddrs {
     uint32_t uiEntry = 0x2bec48;           // () -> UI property table entry
     uint32_t capturedWidgetVar = 0x4fb19c; // widget that owns the pressed button
     uint32_t soundPos = 0x4e8c28;          // 3-vector the game passes to its UI sounds
+    uint32_t textWidth = 0x2885c8;         // native label measurement
+    uint32_t postScreenMessage = 0x2bcf80;
+    uint32_t sliderSkin = 0x4fb3d0;
 };
 
 // Pad bits (drakan_input::Pad) the module wants tapped for the next frame (wheel -> D-pad, click on a screen without

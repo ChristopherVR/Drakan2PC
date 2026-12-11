@@ -21,17 +21,22 @@ namespace {
 
 namespace rules = world::extended_heap;
 
-constexpr uint32_t kMalloc = drakan_layout::fn::kMalloc;   // a0 = size
-constexpr uint32_t kRealloc = drakan_layout::fn::kRealloc; // a0 = pointer, a1 = size
-constexpr uint32_t kFree = drakan_layout::fn::kFree;       // a0 = pointer
-constexpr uint32_t kSbrk = 0x4bc7b8u;                      // a0 = signed increment; v0 = old break or -1
-constexpr uint32_t kBreak = 0x517084u;                     // sbrk's current break
+using drakan_region::guestAddress;
+const uint32_t kMalloc = guestAddress(drakan_layout::fn::kMalloc);   // a0 = size
+const uint32_t kRealloc = guestAddress(drakan_layout::fn::kRealloc); // a0 = pointer, a1 = size
+const uint32_t kFree = guestAddress(drakan_layout::fn::kFree);       // a0 = pointer
+const uint32_t kSbrk = guestAddress(0x4bc7b8u);                      // a0 = signed increment; v0 = old break or -1
+const uint32_t kBreak = guestAddress(0x517084u);
+const rules::CodeRange kTerrainBuilder{guestAddress(0x154060u), guestAddress(0x157de8u)};
+const uint32_t kProbeBegin = guestAddress(0x4ac1f0u);
+const rules::CodeRange kStartupProbe{kProbeBegin, kProbeBegin + 0xd0u};
+const uint32_t kProbeFreeReturn = kProbeBegin + 0x9cu;
 constexpr uint32_t kExtBase = PS2_RETAIL_RAM_SIZE;
 constexpr uint32_t kMaxExtendedMb = (PS2_RAM_SIZE - PS2_RETAIL_RAM_SIZE) >> 20;
 constexpr uint32_t kReportStep = 1u << 20; // log each new MB of peak
 
-constexpr uint32_t kEvictTerrainPages = 0x15e5a0u;
-constexpr uint32_t kSplatCacheBudget = 0x4dff0cu; // native terrain draw-page cache, bytes
+const uint32_t kEvictTerrainPages = guestAddress(0x15e5a0u);
+const uint32_t kSplatCacheBudget = guestAddress(0x4dff0cu); // native terrain draw-page cache, bytes
 
 static_assert(PS2_RAM_SIZE > PS2_RETAIL_RAM_SIZE, "the extended heap lives above the retail RAM");
 
@@ -138,7 +143,7 @@ PS2Runtime::RecompiledFunction g_heapOrigMalloc = nullptr, g_heapOrigFree = null
 void hookHeapMalloc(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     if (c->pc == kMalloc) {
         const uint32_t ra = GPR_U32(c, 31);
-        if (rules::fromProbe(ra) && g_probeDepth.exchange(1) == 0 && g_log)
+        if (kStartupProbe.contains(ra) && g_probeDepth.exchange(1) == 0 && g_log)
             std::fprintf(stderr, "[extended-heap] start-up heap probe: retail heap only\n");
     }
     g_heapOrigMalloc(ram, c, rt);
@@ -146,7 +151,7 @@ void hookHeapMalloc(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 
 void hookHeapFree(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     const PS2Runtime::RecompiledFunction original = g_heapOrigFree;
-    if (c->pc == kFree && GPR_U32(c, 31) == rules::kProbeFreeReturn && g_probeDepth.exchange(0)) {
+    if (c->pc == kFree && GPR_U32(c, 31) == kProbeFreeReturn && g_probeDepth.exchange(0)) {
         // The probe runs once, at start: malloc and free get their original entries back (no wrapper from here on).
         rt->replaceFunction(kMalloc, g_heapOrigMalloc);
         rt->replaceFunction(kFree, g_heapOrigFree);
@@ -196,7 +201,7 @@ uint32_t allocateLocked(uint8_t* ram, uint32_t bytes) {
 }
 
 void hookMalloc(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == kMalloc && rules::fromBuilder(GPR_U32(c, 31))) {
+    if (c->pc == kMalloc && kTerrainBuilder.contains(GPR_U32(c, 31))) {
         std::lock_guard<std::mutex> lock(g_poolMutex);
         if (const uint32_t address = allocateLocked(ram, GPR_U32(c, 4))) {
             giveBack(c, address);
@@ -226,7 +231,7 @@ void hookRealloc(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
             giveBack(c, address);
             return;
         }
-        if (old == 0 && rules::fromBuilder(GPR_U32(c, 31))) {
+        if (old == 0 && kTerrainBuilder.contains(GPR_U32(c, 31))) {
             if (const uint32_t address = allocateLocked(ram, bytes)) {
                 giveBack(c, address);
                 return;
@@ -308,7 +313,7 @@ bool installed() {
 }
 
 bool heapWillExtend() {
-    if (!drakan_region::build().identityAddresses)
+    if constexpr (!drakan_region::supports(drakan_region::Feature::ExtendedHeap))
         return false;
     return extendedMb() > 0 && drakan_cfg::getBool("general", "heap_extend", "DRAKAN_HEAP_EXTEND", true);
 }
@@ -316,7 +321,7 @@ bool heapWillExtend() {
 void install(PS2Runtime& rt) {
     if (g_installed.load())
         return;
-    if (!drakan_region::build().identityAddresses)
+    if constexpr (!drakan_region::supports(drakan_region::Feature::ExtendedHeap))
         return;
     g_log = drakan_cfg::diagnosticValue("DRAKAN_EXTENDED_HEAP_LOG") != nullptr ||
             std::getenv("DRAKAN_TERRAIN_PAGES_LOG") != nullptr;

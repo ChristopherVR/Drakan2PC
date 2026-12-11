@@ -1,4 +1,4 @@
-// PS2-era engine budgets the PC lifts (PAL). See drakan_engine_limits.h.
+// PS2-era engine budgets the PC lifts. See drakan_engine_limits.h.
 #include "drakan_engine_limits.h"
 #include "drakan_guest_layout.h"
 #include "drakan_extended_heap.h"
@@ -25,16 +25,18 @@ namespace sd = world::shadow_distance;
 namespace rc = world::resource_cache;
 namespace ai = world::ai_run_max;
 
-constexpr uint32_t kShadowSetter = 0x1431e8u; // (a0 this, a1 start, a2 end, a3, t0): squared distances x 4194.304
-constexpr uint32_t kShadowEnd = 0x4e0ad4u, kShadowCutoff = 0x4e0ad8u, kShadowStart = 0x4e0adcu;
-constexpr uint32_t kCacheTrim = 0x12c850u; // (a0 cache, a1 bytes to make room for, 0 = down to the budget)
-constexpr uint32_t kModelCache = drakan_layout::kModelManager, kAnimationCache = 0x4db050u;
+using drakan_region::guestAddress;
+const uint32_t kShadowSetter = guestAddress(0x1431e8u); // stores three squared distances
+const uint32_t kShadowEnd = guestAddress(0x4e0ad4u), kShadowCutoff = guestAddress(0x4e0ad8u),
+               kShadowStart = guestAddress(0x4e0adcu);
+const uint32_t kCacheTrim = guestAddress(0x12c850u); // (a0 cache, a1 bytes to make room for)
+const uint32_t kModelCache = guestAddress(drakan_layout::kModelManager), kAnimationCache = guestAddress(0x4db050u);
 constexpr uint32_t kBudget = 4u, kInUse = 8u;
 // The AI limiter: 0x5130b0 {+0 slot list, +4 capacity, +8 slots in use, +12 run max}. 0x2dc718 (level load) stores the
 // level's "AI Run Max" at +12 and empties the list; 0x48a4a0 (per limited creature) takes a slot while fewer than +12
 // are in use (the list grows in steps of 8), else gives the farthest creature's slot to a nearer one.
-constexpr uint32_t kAiLoad = 0x2dc718u, kAiLoadEnd = 0x2dc7b0u, kAiLimiter = 0x48a4a0u;
-constexpr uint32_t kAiInUse = 0x5130b8u, kAiRunMax = 0x5130bcu;
+const uint32_t kAiLoad = guestAddress(0x2dc718u), kAiLoadEnd = kAiLoad + 0x98u, kAiLimiter = guestAddress(0x48a4a0u);
+const uint32_t kAiState = guestAddress(0x5130b0u), kAiInUse = kAiState + 8u, kAiRunMax = kAiState + 12u;
 
 std::atomic<bool> g_installed{false};
 float g_shadowFactor = sd::kOff;
@@ -163,7 +165,7 @@ void aiLimiter(uint8_t* ram, R5900Context* ctx, PS2Runtime* rt) {
 } // namespace
 
 void install(PS2Runtime& rt) {
-    if constexpr (!drakan_region::build().identityAddresses)
+    if constexpr (!drakan_region::supports(drakan_region::Feature::EngineLimits))
         return;
     if (g_installed.exchange(true))
         return;

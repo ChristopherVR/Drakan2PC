@@ -1362,7 +1362,8 @@ void GSR_IMPL::mapHudRange(Draw& d, const HudFrame& f, uint32_t b, uint32_t e) {
         return t < 0.4f ? f0 : (t > 0.6f ? f0 + F : f0 + 0.5f * F);
     };
     if (nativeSubtitleOpen) {
-        const auto map = hud::subtitleMap(cornerFrameW, cornerFrameH, hudScale, hudSize, nativeSubtitleBounds.scale);
+        const auto map = hud::subtitleMap(cornerFrameW, cornerFrameH, hudScale, hudSize, nativeSubtitleBounds.scale,
+                                          nativeSubtitleBounds.lineFraction);
         float lo = 1e30f, hi = -1e30f, top = 1e30f, bottom = -1e30f;
         for (uint32_t i = b; i < e; ++i) {
             lo = std::min(lo, v[i].x);

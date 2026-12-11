@@ -97,7 +97,8 @@ def cached(build_dir: Path) -> tuple[str, str] | None:
         return None
     text = cache.read_text(encoding="utf-8", errors="replace")
     gen = re.search(r"^CMAKE_GENERATOR:INTERNAL=(.*)$", text, re.M)
-    inst = re.search(r"^CMAKE_GENERATOR_INSTANCE:INTERNAL=(.*)$", text, re.M)
+    # Passing -DCMAKE_GENERATOR_INSTANCE without a type can leave it UNINITIALIZED.
+    inst = re.search(r"^CMAKE_GENERATOR_INSTANCE:[^=\r\n]+=(.*)$", text, re.M)
     return (gen.group(1).strip() if gen else "", inst.group(1).strip() if inst else "")
 
 

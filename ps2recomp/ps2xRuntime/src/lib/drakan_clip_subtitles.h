@@ -13,7 +13,7 @@
 //     handles already seen;
 //   * the engine's own bar is not given marked text (SetSubtitle 0x4149a0 returns at once for it), so a line spoken
 //     by the player is not drawn twice.
-// Disc text has no page marks and is untouched. PAL addresses; not installed for other regions.
+// Disc text has no page marks and is untouched. The disc profile supplies both hook addresses.
 #pragma once
 
 class PS2Runtime;

@@ -14,6 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from android_toolchain import executable, resolve_toolchain
 from install_private_mods import ootf_save_stamp
+from prepare_iso import prepared_region, read_verified_boot, region_profile
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = ROOT / "runtime/android"
@@ -182,6 +183,15 @@ def main():
     parser.add_argument("--ootf-pack", type=Path, help="Locally converted Order of the Flame pack for this private APK")
     parser.add_argument("--jobs", type=int, default=4)
     args = parser.parse_args()
+    work = args.work_dir.resolve()
+    region, _ = region_profile()
+    if args.iso:
+        try:
+            args.iso = args.iso.resolve(strict=True)
+            iso_region, _, _ = read_verified_boot(args.iso)
+            region, _ = prepared_region(work, iso_region)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
     if args.ootf_pack is not None:
         if not args.iso:
             parser.error("--ootf-pack requires --iso")
@@ -202,7 +212,6 @@ def main():
     cmake_bin = sdk / "cmake" / CMAKE / "bin"
     cmake = executable(cmake_bin, "cmake")
     ndk = sdk / "ndk" / NDK / "build/cmake/android.toolchain.cmake"
-    work = args.work_dir.resolve()
     build = work / "runtime-build-android"
     work.mkdir(parents=True, exist_ok=True)
     options = (
@@ -232,6 +241,7 @@ def main():
         "-DANDROID_PLATFORM=android-26",
         "-DANDROID_STL=c++_static",
         "-DCMAKE_BUILD_TYPE=Release",
+        f"-DDRAKAN_GAME_REGION={region}",
         "-DPS2X_ENABLE_DEBUG_UI=OFF",
         "-DPS2X_ENABLE_AGRESSIVE_LOGS=OFF",
         "-DPS2X_ENABLE_RUNTIME_LOGS=OFF",
@@ -244,7 +254,7 @@ def main():
         scratch = Path(temporary)
         compile_launcher(scratch, sdk, java)
         if args.iso:
-            package(work, scratch, sdk, java, args.iso.resolve(strict=True), args.ootf_pack)
+            package(work, scratch, sdk, java, args.iso, args.ootf_pack)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 // Drakan: optional DLSS glue, see drakan_dlss.h and docs/reference/dlss.md.
 #include "drakan_dlss.h"
+#include "drakan_region.h"
 #include "gs/gs_scene_sync_profile.h"
 #include "drakan_config.h"
 #include "drakan_lifecycle.h"
@@ -104,7 +105,8 @@ void sceneSink(PS2Runtime& runtime, const gsr::SceneGuideCamera& camera, void*) 
         const char* value = std::getenv("DRAKAN_SCENE_SHADOW_RESEND");
         return value && value[0] == '1';
     }();
-    if ((camera.flags & gsr::SceneGuideCamera::EndWorld) &&
+    constexpr bool sceneModels = drakan_region::supports(drakan_region::Feature::SceneHooks);
+    if (sceneModels && (camera.flags & gsr::SceneGuideCamera::EndWorld) &&
         (camera.sourcePc == 0x147690u || camera.sourcePc == 0x139010u)) {
         const bool rayReaders = lease->gs && lease->gs->waterRenderingRequested();
         if (!alwaysResend && !gsr::dlssPathToggledOff() && (!rayReaders || !shadowFrame.owns()))
@@ -125,7 +127,7 @@ void sceneSink(PS2Runtime& runtime, const gsr::SceneGuideCamera& camera, void*) 
     send([camera](GsrBridge& bridge) { bridge.noteSceneCamera(camera); });
     // World entry precedes camera culling; export resident level layers, not
     // just the current GIF stream. Hash checks avoid reuploading static data.
-    if (camera.sourcePc == 0x139010u && !(camera.flags & gsr::SceneGuideCamera::EndWorld)) {
+    if (sceneModels && camera.sourcePc == 0x139010u && !(camera.flags & gsr::SceneGuideCamera::EndWorld)) {
         struct Timed { // PS2X_SCENE_PACING: the capture's EE time, in the [scene-pacing] line
             drakan_pacing::SceneSyncProfile& p;
             std::chrono::steady_clock::time_point begin = p.captureBegin();
@@ -313,12 +315,22 @@ void configure(gsr::Config& cfg) {
     cfg.upscaleSharpness = (float)drakan_cfg::getFloat("video", "dlss_sharpness", "DRAKAN_DLSS_SHARPNESS", 0.0);
 }
 
-void installSceneHooks(PS2Runtime& runtime) {
-    g_ticks.store(&runtime.memory().gs().vsyncTick, std::memory_order_release);
-    if (!drakan_scene_camera::install(runtime, &runtime.memory().gs().vsyncTick, &sceneSink, nullptr))
-        std::fprintf(stderr, "[dlss] engine scene camera hooks unavailable\n");
-    if (!drakan_object_motion::install(runtime, &objectSink, nullptr))
-        std::fprintf(stderr, "[dlss] engine object motion hooks unavailable\n");
+void installRenderHooks(PS2Runtime& runtime) {
+    using drakan_region::Feature;
+    using drakan_region::supports;
+    const auto* tick = &runtime.memory().gs().vsyncTick;
+    if constexpr (supports(Feature::SceneCamera)) {
+        g_ticks.store(tick, std::memory_order_release);
+        if (!drakan_scene_camera::install(runtime, tick, &sceneSink, nullptr))
+            std::fprintf(stderr, "[dlss] engine scene camera hooks unavailable\n");
+    }
+    if constexpr (supports(Feature::SceneHooks)) {
+        if (!drakan_object_motion::install(runtime, &objectSink, nullptr))
+            std::fprintf(stderr, "[dlss] engine object motion hooks unavailable\n");
+    }
+    if constexpr (supports(Feature::DialoguePresentation))
+        if (!drakan_scene_camera::installSubtitlePresentation(runtime, tick, &sceneSink))
+            std::fprintf(stderr, "[subtitles] gameplay subtitle presentation hook unavailable\n");
 }
 
 void attach(GsrBridge* bridge, gsr::Renderer* gs) {

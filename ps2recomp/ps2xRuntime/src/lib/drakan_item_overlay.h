@@ -1,4 +1,4 @@
-// Depth clear under the native 3D item overlays (PAL; GitHub issue 22). Math and evidence:
+// Depth clear under the native 3D item overlays (GitHub issue 22). Math and evidence:
 // drakan_item_overlay_policy.h, docs/journal/2026-11-28/issue-22-quick-slot-depth.md.
 //
 // The Quick Inventory bar (and the other callers of the item overlay draw 0x3aff40) clears the world depth only under
@@ -13,7 +13,7 @@ class PS2Runtime;
 
 namespace drakan_item_overlay {
 
-// Installs the wrapper when the disc profile has PAL addresses and the function exists. Safe to call more than once.
+// Installs the wrapper when the disc profile supports item overlays. Safe to call more than once.
 void install(PS2Runtime& runtime);
 
 } // namespace drakan_item_overlay

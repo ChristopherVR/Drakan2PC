@@ -63,11 +63,11 @@ const char* pauseOptionName(PauseOption o) {
     return "?";
 }
 
-bool readPauseOptions(const IGuestMemory& m, PauseOptionsState& out) {
+bool readPauseOptions(const IGuestMemory& m, PauseOptionsState& out, uint32_t optionsBase) {
     bool ok = true;
     for (int i = 0; i < kPauseOptionCount; ++i) {
         const auto o = static_cast<PauseOption>(i);
-        const int32_t raw = m.readS32(pauseOptionAddress(o));
+        const int32_t raw = m.readS32(optionsBase + (pauseOptionAddress(o) - addr::options::kObject));
         const PauseOptionRange r = pauseOptionRange(o);
         if (raw < r.lo || raw > r.hi)
             ok = false;

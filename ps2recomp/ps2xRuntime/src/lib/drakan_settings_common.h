@@ -59,7 +59,7 @@ public:
         using drakan_region::Feature;
         using drakan_region::supports;
         c.promptStyle = supports(Feature::UiPrompts);
-        if (!drakan_region::build().identityAddresses || !supports(Feature::SoundDebug))
+        if (!supports(Feature::AudioMix))
             c.unavailableSettings.insert({"audio.voice_volume", "audio.effects_volume"});
         c.directMouseLook = supports(Feature::DirectMouseLook);
         auto require = [&](Feature feature, std::initializer_list<const char*> keys) {
@@ -71,20 +71,28 @@ public:
                  "input.mouse.dragon_mode", "input.mouse.dragon_sensitivity", "input.mouse.dragon_smoothing",
                  "input.mouse.dragon_camera_carry"});
         require(Feature::MovementInput, {"input.keyboard.strafe", "input.keyboard.dragon_strafe"});
-        require(Feature::AdvancedInput, {"input.mouse.bow_aim", "input.menu.inventory_mouse",
-                                         "general.skip_memcard_warning", "general.skip_intro_videos"});
+        require(Feature::AdvancedInput, {"input.mouse.bow_aim", "input.menu.inventory_mouse"});
+        require(Feature::MovieSkip, {"general.skip_intro_videos"});
         if (!supports(Feature::AdvancedInput))
-            c.unavailableBindingActions = {"QUICKSAVE", "QUICKLOAD", "QUICK1",    "QUICK2",   "QUICK3",
-                                           "QUICK4",    "QUICK5",    "QUICK6",    "QUICK7",   "QUICK8",
-                                           "QUICK9",    "ACT:0x114", "ACT:0x115", "ACT:0x0e", "ACT:0x17"};
+            c.unavailableBindingActions = {"QUICK1",    "QUICK2",   "QUICK3",  "QUICK4", "QUICK5",
+                                           "QUICK6",    "QUICK7",   "QUICK8",  "QUICK9", "ACT:0x114",
+                                           "ACT:0x115", "ACT:0x0e", "ACT:0x17"};
+        if (!supports(Feature::SavePages))
+            c.unavailableBindingActions.insert({"QUICKSAVE", "QUICKLOAD"});
         require(Feature::Widescreen, {"video.aspect", "video.hud_scale", "video.fov", "video.hud_aspect_correct",
                                       "video.smooth_menu_highlight"});
         require(Feature::FrameRate, {"video.world_rate"});
-        require(Feature::Menus,
-                {"general.inventory_screen", "general.pause_menu", "general.save_menu", "general.title_menu"});
+        require(Feature::Menus, {"general.inventory_screen"});
+        require(Feature::ModernTitle, {"general.title_menu"});
+        require(Feature::ModernSave, {"general.save_menu"});
+        require(Feature::ModernPause, {"general.pause_menu"});
         require(Feature::DualWield, {"general.dual_wield"});
         require(Feature::DebugMenu, {"general.debug_menu", "general.ootf_debug_gold"});
-#if !defined(PS2X_HAVE_DRAKAN_INPUT)
+#if defined(PS2X_HAVE_DRAKAN_INPUT)
+        if (!supports(Feature::AdvancedInput) && !supports(Feature::BasicInput))
+            c.unavailableSettings.insert("general.skip_memcard_warning");
+#else
+        require(Feature::AdvancedInput, {"general.skip_memcard_warning"});
         c.unavailableSettings.insert("general.debug_menu"); // drives the input glue's PadMgr hook
         c.unavailableSettings.insert("general.ootf_debug_gold");
 #endif
@@ -92,9 +100,10 @@ public:
             c.unavailableBindingActions.insert("DEBUG_MENU");
             c.unavailableSettings.insert("input.gamepad.debug_menu_combo");
         }
-        require(Feature::Subtitles, {"subtitles.narration", "subtitles.size"});
+        require(Feature::NarrationSubtitles, {"subtitles.narration", "subtitles.size"});
 #if defined(PS2X_HAVE_GSR)
-        require(Feature::SceneHooks, {"subtitles.dialogue_scale", "video.ambient_occlusion"});
+        require(Feature::DialoguePresentation, {"subtitles.dialogue_scale"});
+        require(Feature::SceneCamera, {"video.ambient_occlusion"});
 #else
         c.unavailableSettings.insert({"subtitles.dialogue_scale", "video.ambient_occlusion"});
 #endif

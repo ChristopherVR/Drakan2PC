@@ -13,6 +13,30 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "buildtool"))
 import android_toolchain as tools
+import build_android
+
+
+class AndroidBuildProfileTests(unittest.TestCase):
+    def test_cmake_and_packaging_use_the_verified_disc_profile(self):
+        with tempfile.TemporaryDirectory() as temp:
+            work = Path(temp).resolve()
+            iso = work / "game.iso"
+            iso.touch()
+            for region in ("pal", "usa"):
+                with (
+                    self.subTest(region=region),
+                    patch.object(sys, "argv", ["build_android.py", "--work-dir", str(work), "--iso", str(iso)]),
+                    patch.object(build_android, "read_verified_boot", return_value=(region, {}, b"")),
+                    patch.object(build_android, "prepared_region", return_value=(region, {})) as prepared,
+                    patch.object(build_android, "resolve_toolchain", return_value=(work, work)),
+                    patch.object(build_android, "run") as run,
+                    patch.object(build_android, "compile_launcher"),
+                    patch.object(build_android, "package") as package,
+                ):
+                    build_android.main()
+                prepared.assert_called_once_with(work, region)
+                self.assertIn(f"-DDRAKAN_GAME_REGION={region}", run.call_args_list[0].args)
+                self.assertEqual(package.call_args.args[4], iso)
 
 
 class AndroidToolchainTests(unittest.TestCase):
@@ -148,17 +172,17 @@ class AndroidToolchainTests(unittest.TestCase):
             self.assertTrue(run.call_args.kwargs["check"])
 
     def test_long_windows_paths_use_short_absolute_profile_cache(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp).resolve()
-            short = root / "build"
-            deep = root / ("nested" * 20) / "build"
-            with patch.dict(os.environ, {"LOCALAPPDATA": str(root)}):
-                self.assertEqual(tools.cache_directory(short, "windows"), Path(str(short) + "-toolchain"))
-                self.assertEqual(tools.cache_directory(deep, "windows"), root / "DrakanPC/android-toolchain")
-                self.assertEqual(tools.cache_directory(deep, "linux"), Path(str(deep) + "-toolchain"))
-            with patch.dict(os.environ, {"LOCALAPPDATA": "relative-only"}):
-                with self.assertRaisesRegex(RuntimeError, "shorter Drakan Builder installation folder"):
-                    tools.cache_directory(deep, "windows")
+        # This test only resolves paths. The sandbox's real temporary directory may already exceed the SDK limit.
+        root = Path(Path.cwd().anchor) / "drakan-test"
+        short = root / "build"
+        deep = root / ("nested" * 20) / "build"
+        with patch.dict(os.environ, {"LOCALAPPDATA": str(root)}):
+            self.assertEqual(tools.cache_directory(short, "windows"), Path(str(short) + "-toolchain"))
+            self.assertEqual(tools.cache_directory(deep, "windows"), root / "DrakanPC/android-toolchain")
+            self.assertEqual(tools.cache_directory(deep, "linux"), Path(str(deep) + "-toolchain"))
+        with patch.dict(os.environ, {"LOCALAPPDATA": "relative-only"}):
+            with self.assertRaisesRegex(RuntimeError, "shorter Drakan Builder installation folder"):
+                tools.cache_directory(deep, "windows")
 
     def test_windows_staging_paths_support_local_and_unc_names(self):
         self.assertEqual(tools.extended_windows_path(r"C:\cache"), r"\\?\C:\cache")

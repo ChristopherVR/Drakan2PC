@@ -1,4 +1,4 @@
-// Depth clear under the native 3D item overlays (PAL). See drakan_item_overlay.h.
+// Depth clear under the native 3D item overlays. See drakan_item_overlay.h.
 #include "drakan_item_overlay.h"
 
 #include "drakan_guest_layout.h"
@@ -17,9 +17,13 @@
 namespace drakan_item_overlay {
 namespace {
 
-constexpr uint32_t kDepthClear = 0x1342e0u;         // render object vtable +0x44 (a0 object, a1 int[4] rect, a2 0)
-constexpr uint32_t kOverlayClearReturn = 0x3b0784u; // its call in the item overlay draw 0x3aff40
-constexpr unsigned kItemRegister = 21;              // s5 = 0x3aff40's a0, the item handle, kept for the whole draw
+using drakan_region::guestAddress;
+const uint32_t kDepthClear = guestAddress(0x1342e0u); // render object vtable +0x44
+const uint32_t kOverlayClearReturn = guestAddress(0x3aff40u) + 0x844u;
+const uint32_t kWorldView = guestAddress(drakan_layout::kWorldView);
+const uint32_t kRenderViewPtr = guestAddress(drakan_layout::kRenderViewPtr);
+const uint32_t kEngineContextPtr = guestAddress(drakan_layout::kEngineContextPtr);
+constexpr unsigned kItemRegister = 21; // s5 = 0x3aff40's a0, the item handle, kept for the whole draw
 // Handle fields (region independent).
 constexpr uint32_t kHandleBox = 0xb8;      // Box: origin, three edge vectors (12 floats), kept by 0x17f938
 constexpr uint32_t kHandleState = 0x104;   // bit 0x2000: the box is current
@@ -57,8 +61,8 @@ Vec3 vec(const uint8_t* ram, uint32_t a) {
 }
 
 bool readProjector(const uint8_t* ram, Projector& p, int32_t& frameW, int32_t& frameH) {
-    const uint32_t view = drakan_layout::kWorldView;
-    const uint32_t obj = u32(ram, drakan_layout::kRenderViewPtr) & 0x1fffffffu;
+    const uint32_t view = kWorldView;
+    const uint32_t obj = u32(ram, kRenderViewPtr) & 0x1fffffffu;
     if (!inRam(view, 0x80) || !inRam(obj, 0x120))
         return false;
     p.camera = vec(ram, view + drakan_layout::kWorldViewCameraPos);
@@ -103,7 +107,7 @@ void addParts(const uint8_t* ram, uint32_t item, const Projector& projector, Cov
         return;
     const int32_t count = std::min<int32_t>(int32_t(u32(ram, parts + kPartCount)), kMaxParts);
     const uint32_t refs = u32(ram, parts + kPartRefs) & 0x1fffffffu;
-    const uint32_t ctx = u32(ram, drakan_layout::kEngineContextPtr) & 0x1fffffffu;
+    const uint32_t ctx = u32(ram, kEngineContextPtr) & 0x1fffffffu;
     if (count <= 0 || !inRam(refs, uint32_t(count) * 2) || !inRam(ctx, world::ctx::kRegistryHighWater + 4))
         return;
     const uint32_t table = u32(ram, ctx + world::ctx::kRegistryTable) & 0x1fffffffu;
@@ -157,7 +161,7 @@ void depthClear(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 } // namespace
 
 void install(PS2Runtime& rt) {
-    if constexpr (!drakan_region::build().identityAddresses)
+    if constexpr (!drakan_region::supports(drakan_region::Feature::ItemOverlay))
         return;
     if (g_installed.exchange(true))
         return;

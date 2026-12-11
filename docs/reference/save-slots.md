@@ -1,5 +1,11 @@
 # Save pages (16 slots), title "Quit", text-bound menu hit areas
 
+On Windows, both the PAL and USA builds share the native title Quit, the native four-slot-per-page save browser,
+and F5/F8 quicksave and quickload. The default four manual pages are configurable up to eight. USA uses
+`BASCUS-97128SlotN` folders while PAL uses `BESCES-50006SlotN`. The native pager accepts PgUp/PgDn or L1/R1.
+The PC Settings binding editor can reassign F5 and F8 for either disc. The USA build uses the native screens,
+with modern menu and mouse navigation support still tracked in [Disc regions](regions.md).
+
 ## Order of the Flame corridor visibility
 
 Toggle Visibility groups can contain opposing sets of Ground Objects that start with different visibility. The PAL save stores the first linked object's state. On restore, the runtime uses that state to recover whether the group was flipped and applies that phase to each piece's starting visibility. This keeps the alternate wall panels complementary in Rift Crystal, including on existing saves. See [the Slot 1 corridor review](../journal/2026-12-03/ootf-rift-slot1-wall-ceiling.md#save-restore-keeps-complementary-walls).

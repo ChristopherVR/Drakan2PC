@@ -135,6 +135,11 @@ void testReadOptions() {
     CHECK(o.get(PauseOption::MasterVolume) == 70 && o.get(PauseOption::MusicVolume) == 35);
     CHECK(o.get(PauseOption::Subtitles) == 1 && o.get(PauseOption::Stereo) == 1);
     CHECK(o.get(PauseOption::Scheme) == 2 && o.get(PauseOption::Vibration) == 0 && o.get(PauseOption::ReversePitch));
+    constexpr uint32_t otherBase = addr::options::kObject + 0x1000;
+    put(otherBase + (addr::options::kMasterVolume - addr::options::kObject), 61);
+    put(otherBase + (addr::options::kControllerScheme - addr::options::kObject), 1);
+    CHECK(readPauseOptions(m, o, otherBase));
+    CHECK(o.get(PauseOption::MasterVolume) == 61 && o.get(PauseOption::Scheme) == 1);
     // Out of range: invalid, stored clamped.
     put(addr::options::kMasterVolume, 250);
     put(addr::options::kControllerScheme, -1);

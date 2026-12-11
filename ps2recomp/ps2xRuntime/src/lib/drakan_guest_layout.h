@@ -41,6 +41,8 @@ inline constexpr uint32_t kWorldViewLayer = 0x8cu;     // layer index, -1 for no
 // Resident model and texture managers (resource lists walked by the scene / foliage / detail code).
 inline constexpr uint32_t kModelManager = 0x4dae20u;
 inline constexpr uint32_t kTextureManager = 0x4db280u;
+// Speech controller's text storage (0x2800 bytes on both discs).
+inline constexpr uint32_t kSpeechTextBuffer = 0x5b5d20u;
 // World tick length in seconds (float); its reciprocal follows at +4.
 inline constexpr uint32_t kWorldDt = 0x4de604u;
 

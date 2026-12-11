@@ -29,7 +29,8 @@ bool g_chosen = false;
 std::string g_setting = "ask"; // what [general] game / DRAKAN_GAME said
 bool g_settingFromEnv = false;
 bool g_rewrite = false; // the campaign's New Game path rewrite is armed (not while DRAKAN_START_LEVEL drives the start)
-bool g_mpRedirect = false; // a multiplayer launch holds its own file redirect: no campaign rewrite meanwhile
+std::string g_playtestStart; // editor Play replaces the intro with this level
+bool g_mpRedirect = false;   // a multiplayer launch holds its own file redirect: no campaign rewrite meanwhile
 std::filesystem::path g_baseCard;
 std::atomic<bool> g_spells{true};      // the current game has spells (updated with g_index, under g_m)
 std::atomic<bool> g_treasure{true};    // the current game deals out gold and trinkets (likewise)
@@ -79,8 +80,11 @@ std::string rewriteLevelPath(const std::string& path, bool fromSave) {
     if (fromSave)
         return {};
     std::lock_guard<std::mutex> l(g_m);
-    const Campaign* c = cur();
-    if (!c || !g_rewrite || g_mpRedirect || c->start.empty() || equalNoCase(c->start, kIntroLevel))
+    const Campaign* campaign = g_rewrite ? cur() : nullptr;
+    if (g_mpRedirect || (g_rewrite && !campaign))
+        return {};
+    const std::string& level = campaign ? campaign->start : g_playtestStart;
+    if (level.empty() || equalNoCase(level, kIntroLevel))
         return {};
     const size_t slash = path.find_last_of("/\\");
     const std::string file = slash == std::string::npos ? path : path.substr(slash + 1);
@@ -91,12 +95,15 @@ std::string rewriteLevelPath(const std::string& path, bool fromSave) {
     std::string out;
     for (size_t i = 0; i < path.size();) {
         if (equalNoCase(path.substr(i, intro.size()), intro)) {
-            out += c->start;
+            out += level;
             i += intro.size();
         } else
             out += path[i++];
     }
-    std::fprintf(stderr, "[game] New Game of '%s' opens '%s'\n", c->id.c_str(), c->start.c_str());
+    if (campaign)
+        std::fprintf(stderr, "[game] New Game of '%s' opens '%s'\n", campaign->id.c_str(), level.c_str());
+    else
+        std::fprintf(stderr, "[playtest] New Game opens '%s' in place of '%s'\n", level.c_str(), kIntroLevel);
     return out;
 }
 
@@ -192,12 +199,14 @@ void configure(std::vector<Campaign> campaigns, RedirectFn redirect, SkinFn skin
     for (const Campaign& c : g_campaigns)
         std::fprintf(stderr, "[game] campaign '%s' (%s) from pack '%s', New Game opens '%s', saves in <card>_%s\n",
                      c.id.c_str(), nameOf(&c).c_str(), c.modId.c_str(), c.start.c_str(), c.saves.c_str());
-    // The DRAKAN_START_LEVEL test aid (drakan_overrides / drakan_playtest) installed its own start before the campaign
+    // The DRAKAN_START_LEVEL test aid (drakan_overrides) installed its own file redirect before the campaign
     // was known: keep it, or a multiplayer arena started next to a campaign pack loads the campaign's first level
     // instead (the "dark Relic"). Choosing a game on the title arms the rewrite again.
     const char* sl = std::getenv("DRAKAN_START_LEVEL");
+    const char* from = std::getenv("DRAKAN_START_LEVEL_FROM");
     g_rewrite = !(sl && *sl);
-    if (g_rewrite && !g_campaigns.empty())
+    g_playtestStart = !g_rewrite && from && equalNoCase(from, kIntroLevel) ? sl : "";
+    if (!g_campaigns.empty() || !g_playtestStart.empty())
         drakan_lifecycle::setLevelPathRewriter(rewriteLevelPath);
     applyCard();
     applyBase(false);
@@ -291,7 +300,6 @@ bool select(int cardIndex) {
         g_index = index;
         if (!g_rewrite && index > 0) { // the title's choice: the campaign start replaces a test aid's start
             g_rewrite = true;
-            drakan_lifecycle::setLevelPathRewriter(rewriteLevelPath);
         }
         applyCard();
         applyBase(true);

@@ -25,7 +25,8 @@
 namespace saveui = gameui::addr::saveui;
 namespace titleui = gameui::addr::title;
 
-constexpr uint32_t kGameCtxVar = 0x5565d4u;
+const uint32_t kGameCtxVar = drakan_region::guestAddress(0x5565d4u);
+const uint32_t kGridDraw = drakan_region::guestAddress(saveui::kFnGridDraw);
 // Time-outs are in milliseconds: the EE runs at very different rates in these menus (~1000 updates per second on the
 // title, ~250 in a paused level), so frame counts do not make a usable time-out here.
 constexpr int64_t kMenuActionMs = 4000;
@@ -156,7 +157,9 @@ void slotsBegin(RecompGuest& g, uint32_t screen, int id, bool fromTitle) {
     g_slots = {};
     g_slots.screen = screen;
     g_slots.id = id;
-    const bool levelChange = id == static_cast<int>(saveui::kScreenSave) && g.read32(screen + saveui::kSaveMode) == 1;
+    const uint32_t levelChangeMode = drakan_region::build().saveMenu.levelChangeMode;
+    const bool levelChange =
+        id == static_cast<int>(saveui::kScreenSave) && levelChangeMode && g.read32(screen + levelChangeMode) == 1;
     g_slots.context = fromTitle     ? gameui::SaveLoadContext::Title
                       : levelChange ? gameui::SaveLoadContext::LevelChange
                                     : gameui::SaveLoadContext::Pause;
@@ -236,9 +239,9 @@ void slotsFinish(gameui::Outcome o, bool reactivate = false) {
 // at most five lines, the block centred in the 0x71 high picture. Caption and date stay. The thumbnail request is
 // skipped (+0x154 set before the grid's first draw of the entry); the text is drawn with the grid's own text routine
 // after the grid, and only when the grid finished in the call.
-constexpr uint32_t kFnText = 0x286170u;     // (x, y, str, 0, font, colours[4], 0, 0)
-constexpr uint32_t kFnTextW = 0x2885c8u;    // (str, font, 0, len + 1) -> width
-constexpr uint32_t kFnLineH = 0x288658u;    // (font) -> line height
+const uint32_t kFnText = drakan_region::guestAddress(0x286170u);  // (x, y, str, 0, font, colours[4], 0, 0)
+const uint32_t kFnTextW = drakan_region::guestAddress(0x2885c8u); // (str, font, 0, len + 1) -> width
+const uint32_t kFnLineH = drakan_region::guestAddress(0x288658u); // (font) -> line height
 constexpr uint32_t kNoteScratch = 0xFF800u; // unused low page below the ELF (drakan_menus uses 0xFF000..0xFF7ff)
 std::map<std::string, std::vector<std::string>> g_noteLines; // UTF-8 note -> Latin-1 lines (the measure is the font's)
 
@@ -335,7 +338,7 @@ void nativeGridDraw(uint8_t* ram, R5900Context* c, PS2Runtime* rt, uint32_t scre
 
 void hookGridDraw(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     const uint32_t screen = getRegU32(c, 4) & 0x1fffffffu;
-    if (c->pc != saveui::kFnGridDraw) {
+    if (c->pc != kGridDraw) {
         g_origGridDraw(ram, c, rt);
         return;
     }
@@ -646,14 +649,15 @@ void slotsExecute(uint8_t* ram, R5900Context* c, PS2Runtime* rt, RecompGuest& g,
 
 void slotsTick(uint8_t* ram, R5900Context* c, PS2Runtime* rt, RecompGuest& g, uint32_t titleScreen) {
     auto& sh = drakan_menu_screens::shared();
-    const uint32_t active = g.read32(kInvScreenVar);
+    const uint32_t active = g.read32(kMenuActiveScreen);
     const int id = pauseScreenId(g, active);
     const bool autoContinue = continueStep(ram, c, rt, g, active, id);
     const bool slotScreen = id == static_cast<int>(saveui::kScreenLoad) || id == static_cast<int>(saveui::kScreenSave);
     if (g_slots.screen && slotScreen && active != g_slots.screen)
         slotsEnd("another slot screen");
     if (!g_slots.screen) {
-        if (slotScreen && drakan_menu_screens::saveModern() && drakan_tab::shared().layerReady.load()) {
+        if (g_origGridDraw && slotScreen && drakan_menu_screens::saveModern() &&
+            drakan_tab::shared().layerReady.load()) {
             const uint32_t parent = g.read32(active + 0x34); // the screen it returns to (title 8 / pause 0x17)
             const bool fromTitle =
                 titleScreen != 0 ||
@@ -816,8 +820,10 @@ void titleScanSaves(gameui::TitleState& st) {
         if (!drakan_menus::policy::continueConsiders(n, drakan_menus::pageCount(), drakan_menus::quickInLoad()))
             continue;
         std::error_code ec;
-        for (fs::directory_iterator it(root / (std::string(drakan_region::build().saveId) + "Slot" + std::to_string(n)), ec), end; !ec && it != end;
-             it.increment(ec)) {
+        for (fs::directory_iterator
+                 it(root / (std::string(drakan_region::build().saveId) + "Slot" + std::to_string(n)), ec),
+             end;
+             !ec && it != end; it.increment(ec)) {
             if (it->path().extension() != ".rsg")
                 continue;
             std::error_code tec;
@@ -1029,7 +1035,7 @@ void titleExecute(RecompGuest& g, uint32_t active, int id) {
             g_title.scanned = false; // the other game's saves: Continue / Load Game
             // Load Game's native enable state came from the old card: the title's own refresh (message 4) from 37e810.
             if (id == static_cast<int>(titleui::kScreenTitle))
-                g.call(GuestCall(titleui::kFnEnableLoad).arg(g_title.screen));
+                g.call(GuestCall(drakan_region::guestAddress(titleui::kFnEnableLoad)).arg(g_title.screen));
             if (g_title.classic) { // the choice is made: the game's own title menu carries on
                 titleFinish(gameui::Outcome::Confirmed);
                 return titleFallBack("game chosen (Original title menu)");
@@ -1051,7 +1057,7 @@ void titleExecute(RecompGuest& g, uint32_t active, int id) {
 void titleTick(const uint8_t* ram, RecompGuest& g) {
     namespace gui = gameui::addr::gui;
     auto& sh = drakan_menu_screens::shared();
-    const uint32_t active = g.read32(kInvScreenVar);
+    const uint32_t active = g.read32(kMenuActiveScreen);
     const int id = pauseScreenId(g, active);
     const int titleId = static_cast<int>(titleui::kScreenTitle);
     const bool offerInitialChoice = drakan_game::offerInitialChoice();
@@ -1154,7 +1160,7 @@ void titleTick(const uint8_t* ram, RecompGuest& g) {
             st.games.push_back({gi.id, gi.name, gi.description, {}}); // covers: the host side (titleDraw)
         // A campaign's own art replaces the disc's title art under the menu (syncTitleBackdrop, the renderer).
         st.dateOrder = menuDateOrder(g, st.clock24);
-        gameui::readPauseOptions(RdramMemory(ram), st.options);
+        gameui::readPauseOptions(RdramMemory(ram), st.options, kMenuOptions);
         if (++g_title.frames <= 1)
             menuLog("title rows: load %d continue %d quit %d", st.canLoad ? 1 : 0, st.continueSlot, st.canQuit ? 1 : 0);
         std::lock_guard<std::mutex> l(sh.m);
@@ -1208,11 +1214,13 @@ void menuScreensTick(uint8_t* ram, R5900Context* c, PS2Runtime* rt, RecompGuest&
 }
 
 void installMenuScreenHooks(PS2Runtime& rt) {
-    g_origGridDraw = rt.lookupFunction(saveui::kFnGridDraw);
+    if (!drakan_region::supports(drakan_region::Feature::ModernSave))
+        return;
+    g_origGridDraw = rt.lookupFunction(kGridDraw);
     if (!g_origGridDraw || !g_origScreenDraw) {
-        ilog("[menu-screens] 43bfb0 / 2bd1b0 missing: modern title and Save / Load screens off\n");
+        ilog("[menu-screens] native grid or screen draw missing: modern Save / Load screens off\n");
         g_origGridDraw = nullptr;
         return;
     }
-    rt.replaceFunction(saveui::kFnGridDraw, &hookGridDraw);
+    rt.replaceFunction(kGridDraw, &hookGridDraw);
 }

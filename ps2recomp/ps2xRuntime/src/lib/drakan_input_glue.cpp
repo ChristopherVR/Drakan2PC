@@ -110,6 +110,14 @@ static void* hostHwnd() {
 #endif
 }
 
+#ifdef PS2X_HAVE_DRAKAN_INPUT
+void drakanInputSetScriptClientSize() {
+    int width = 0, height = 0;
+    drakan_input::windowClientSize(hostHwnd(), &width, &height);
+    drakan_input::module().setScriptClientSize(width, height);
+}
+#endif
+
 extern std::atomic<bool> g_drakanMovieSeen; // drakan_overrides.cpp
 
 namespace {
@@ -398,6 +406,11 @@ inline bool campaignGoldHidden() {
 int g_quickOperation = 0; // 1 save, 2 load; EE thread, native card transaction in progress
 #include "drakan_pause_screen.inl"
 #include "drakan_menu_screens.inl"
+
+void menuSoundBoundary(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
+    if (const uint32_t sound = drakan_menu_screens::shared().uiSound.exchange(0))
+        tabPlaySound(ram, c, rt, sound);
+}
 #include "drakan_quick_save.inl"
 
 inline void ret(R5900Context* c, int32_t v) {
@@ -1084,8 +1097,7 @@ void hookPadMgrUpdate(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     }
     // A feedback sound of the host-drawn title / pause / Options / Save / Load screens: played as a guest invocation of
     // this thread (tabPlaySound); the thread then re-enters this hook from its entry, with the request taken.
-    if (const uint32_t sound = drakan_menu_screens::shared().uiSound.exchange(0))
-        tabPlaySound(rdram, c, rt, sound); // returns only when nothing was queued
+    menuSoundBoundary(rdram, c, rt);
     if (g_skipBits & 4) {
         static int n = 0;
         if (++n % 100 == 0)
@@ -1129,13 +1141,9 @@ void hookPadMgrUpdate(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         if (drakan_netplay::policy::leaveAfterTitle(g_lastScreen, scr, drakan_netplay::returnToTitleRequested()))
             drakan_netplay::leave();
 #endif
-        if (g_lastScreen == 1 && scr == 8 && toTitle) {
+        if (g_lastScreen == 1 && scr == 8 && toTitle)
             ilog("[in] Quit to Title (modern pause menu): the title menu stays\n");
-        } else if (g_lastScreen == 1 && scr == 8 &&
-                   drakan_cfg::getBool("general", "quit_exits", "DRAKAN_QUIT_EXITS", true)) {
-            ilog("[in] Quit confirmed: closing the game\n");
-            rt->requestStop();
-        }
+        drakan_menus::nativePauseQuitTick(*rt, scr, toTitle);
         g_lastScreen = scr;
     }
     // A GUI screen is open (message / info box with OK, pause menu, inventory ...): even while the camera still runs,
@@ -1165,9 +1173,7 @@ void hookPadMgrUpdate(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     }
     g_wasMenu = !gameplay;
     if (m.scripted()) {
-        int width = 0, height = 0;
-        windowClientSize(hostHwnd(), &width, &height);
-        m.setScriptClientSize(width, height); // headless scripts have no HostInput::poll
+        drakanInputSetScriptClientSize(); // headless scripts have no HostInput::poll
     }
     // Mouse motion is windowed on the refresh grid the engine tick is snapped to (drakan_frame_rate.h).
     const auto beat = drakan_present_clock::g_guestHeartbeat.fetch_add(1, std::memory_order_relaxed);
@@ -1829,6 +1835,31 @@ void drakanInitHostInput(const std::string& ini) {
 #endif
 }
 
+void drakanInstallRegionMenus(PS2Runtime& rt) {
+    g_t0 = std::chrono::steady_clock::now();
+    installPauseScreenHooks(rt);
+    installMenuScreenHooks(rt);
+}
+
+void drakanMenuSoundBoundary(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
+    menuSoundBoundary(ram, c, rt);
+}
+
+void drakanTickRegionMenus(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
+    RecompGuest guest(ram, c, rt);
+    if (drakan_region::supports(drakan_region::Feature::ModernPause) && g_origPauseHandler)
+        pauseTick(ram, guest);
+    else
+        hiddenDrawRestorePending(guest);
+    menuScreensTick(ram, c, rt, guest);
+}
+
+bool drakanKeepTitleAfterModernQuit(int screen) {
+    return screen == static_cast<int>(drakan_region::build().inputFlow.titleScreen) &&
+           g_pauseQuitToTitle.exchange(false) &&
+           std::chrono::steady_clock::now() - g_pauseQuitToTitleAt < std::chrono::seconds(30);
+}
+
 // Both input integrations install the same audited camera hooks.
 void drakanInstallDirectMouse(PS2Runtime& rt) {
     using namespace drakan_region;
@@ -1873,6 +1904,11 @@ void drakanInputBeforePadMgr(uint8_t* ram, R5900Context* context, PS2Runtime* ru
                                 drakan_game::current() == drakan_game::Game::Ootf);
 }
 
+void drakanTickQuickSave(uint8_t* ram, R5900Context* context, PS2Runtime* runtime, int screen, bool gameplay) {
+    RecompGuest guest(ram, context, runtime);
+    quickSaveTick(ram, context, runtime, guest, screen, gameplay);
+}
+
 // The debug menu around the basic-input PadMgr hook (drakan_overrides.cpp, discs without AdvancedInput).
 void drakanDebugMenuBeforePadMgr(uint8_t* ram, R5900Context* context, PS2Runtime* runtime) {
     RecompGuest guest(ram, context, runtime);
@@ -1886,6 +1922,11 @@ void drakanDebugMenuAfterPadMgr(uint8_t* ram, R5900Context* context, PS2Runtime*
 void drakanInputAfterMovement(uint8_t* ram, R5900Context* context, PS2Runtime* runtime) {
     RecompGuest guest(ram, context, runtime);
     module().afterMovementInput(guest);
+}
+
+void drakanInputAfterMenu(uint8_t* ram, R5900Context* context, PS2Runtime* runtime) {
+    RecompGuest guest(ram, context, runtime);
+    module().afterMenuInput(guest);
 }
 
 void drakanInstallInput(PS2Runtime& rt) {
@@ -2060,8 +2101,7 @@ void drakanPortableDebugShop(drakan_input::IGuest& guest, R5900Context* context,
 }
 
 void drakanPortableMenuBoundary(uint8_t* ram, R5900Context* context, PS2Runtime* runtime) {
-    if (const auto request = drakan_menu_screens::shared().uiSound.exchange(0))
-        tabPlaySound(ram, context, runtime, request);
+    menuSoundBoundary(ram, context, runtime);
 }
 void drakanTickPortableMenuHooks(uint8_t* ram, R5900Context* context, PS2Runtime* runtime) {
     RecompGuest guest(ram, context, runtime);

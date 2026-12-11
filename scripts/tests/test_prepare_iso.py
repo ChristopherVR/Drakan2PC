@@ -2,9 +2,11 @@
 
 import importlib.util
 import json
+import struct
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("prepare_iso", ROOT / "scripts/buildtool/prepare_iso.py")
@@ -48,6 +50,37 @@ class RefreshConfigTests(unittest.TestCase):
         (self.work / "local-input.json").unlink()
         with self.assertRaises(ValueError):
             prepare_iso.refresh_config(self.work, self.template, self.repo)
+
+    def test_refuses_to_reuse_a_work_dir_for_the_other_disc(self):
+        with self.assertRaisesRegex(ValueError, "build the other region into a fresh WorkDir"):
+            prepare_iso.refresh_config(self.work, self.template, self.repo, "usa")
+        self.assertFalse((self.work / "config.toml").exists())
+
+    def test_detect_and_incremental_reject_an_unverified_revision_of_either_disc(self):
+        iso_path = self.root / "fixture.iso"
+        args = [
+            "prepare_iso.py",
+            "--iso",
+            str(iso_path),
+            "--output-directory",
+            str(self.work),
+            "--config-template",
+            str(self.template),
+            "--refresh-config",
+        ]
+        elf = bytearray(52)
+        elf[:6] = b"\x7fELF\x01\x01"
+        struct.pack_into("<H", elf, 18, 8)
+        struct.pack_into("<I", elf, 24, 0x100008)
+        for mode in (args, ["prepare_iso.py", "--iso", str(iso_path), "--detect"]):
+            for region in ("pal", "usa"):
+                with self.subTest(region=region, mode=mode[-1]), patch.object(prepare_iso, "Iso") as iso:
+                    _, profile = prepare_iso.region_profile(region)
+                    cnf = f"BOOT2=cdrom0:\\{profile['boot']};1\n".encode("ascii")
+                    iso.return_value.file_bytes.side_effect = (cnf, bytes(elf))
+                    with patch("sys.argv", mode), self.assertRaisesRegex(ValueError, "ELF hash differs"):
+                        prepare_iso.main()
+                    self.assertFalse((self.work / "config.toml").exists())
 
 
 if __name__ == "__main__":

@@ -12,28 +12,197 @@ from pathlib import Path
 # The remaining features still contain PAL addresses/layouts. Move a feature to
 # REQUIREMENTS only after its implementation uses translated addresses/layouts.
 LEGACY_FEATURES = (
-    "ControlsMenu",
-    "FrameRate",
     "DualWield",
-    "SoundDebug",
     "AdvancedInput",
-    "Widescreen",
     "InventoryTypography",
     "SceneHooks",
-    "UiPrompts",
     "Menus",
-    "Subtitles",
 )
 BASELINE = (0x101710, 0x4C3798, 0x4CE028, 0x518E94, 0x4B91D8, 0x516F80, 0x517000, 0x517050, 0x56DF00, 0x4FB60C)
 REQUIREMENTS = {
     "BasicInput": (0x4B0948, 0x4B0BA8, 0x4B0EF8, 0x4B0F78, 0x4B1490, 0x4B1548, 0x4FB60C),
+    "FrameRate": (
+        0x135C40,
+        0x141D80,
+        0x1433C0,
+        0x143448,
+        0x17E478,
+        0x189288,
+        0x1C3028,
+        0x1D78F0,
+        0x1D8660,
+        0x1D86D0,
+        0x1DBFA8,
+        0x1E0048,
+        0x2F90C8,
+        0x2F9520,
+        0x2FA328,
+        0x2FE198,
+        0x325D30,
+        0x325F30,
+        0x3E3610,
+        0x3E4310,
+        0x3E4A00,
+        0x450CF0,
+        0x4BC080,
+        0x4DE604,
+        0x4E8E98,
+        0x4E8EE0,
+        0x4FBB34,
+        0x512DB4,
+        0x51B8B0,
+        0x5565D4,
+    ),
     "MoviePacing": (0x1767A0,),
     "MovieGuard": (0x440610, 0x4FB600),
+    "MovieSkip": (0x440080, 0x4FB600),
     "StereoSync": (0x4DB4F0, 0x4FB6D0),
     "InputFlow": (0x1E3970, 0x4FB60C, 0x4FBAFC, 0x5565D4),
     "OptionsSettings": (0x4424E0,),
+    "UiPrompts": (),  # Resource IDs and texture layouts, no guest addresses.
     "MovementInput": (0x4E90C0, 0x131FA8, 0x4AF7F8),
     "DirectMouseLook": (0x44E4A8, 0x41F848, 0x13EE90, 0x4E8C48, 0x4E9594, 0x4E9558, 0x32CDA8, 0x276E40),
+    "PolyClip": (0x146880,),
+    "TerrainDistance": (0x158148, 0x5565C8),
+    "Widescreen": (
+        0x1480E0,
+        0x132D68,
+        0x132F60,
+        0x139010,
+        0x147690,
+        0x199FF0,
+        0x1535B8,
+        0x133498,
+        0x2C4400,
+        0x5565C8,
+        0x4FB60C,
+        0x5565D4,
+        0x4FBAFC,
+    ),
+    "TitleQuit": (0x43E4C8, 0x2BE528, 0x2C4458, 0x4FB600),
+    "NativeOptions": (0x4424E0, 0x442CB0, 0x2BEBE8, 0x4FB6D0, 0x5565C8),
+    "ControlsMenu": (0x441728, 0x2C8728, 0x5565C8),
+    "NarrationSubtitles": (0x4FB6D0,),
+    "DialoguePresentation": (0x3AFD18, 0x4149A0, 0x5565C8, 0x2865D8, 0x54CDA4),
+    "AudioMix": (0x1E5470,),
+    "SoundDebug": (0x1B1CF8, 0x1B7F30, 0x4DAD58, 0x4DE96C, 0x4E0B1C, 0x5565D4),
+    "SubtitleTest": (0x4149A0, 0x510150, 0x5B5D20),
+    "ClipSubtitles": (0x1E5470, 0x4149A0),
+    "PonytailCloth": (0x11D368, 0x11EAD8, 0x11F1A0, 0x11FD58, 0x4DE604, 0x4DE608),
+    "ExtendedHeap": (
+        0x4AC628,
+        0x4ACEF0,
+        0x4ACC40,
+        0x4BC7B8,
+        0x517084,
+        0x4AC1F0,
+        0x154060,
+        0x157DE8,
+        0x15E5A0,
+        0x4DFF0C,
+    ),
+    "EngineLimits": (
+        0x1431E8,
+        0x4E0AD4,
+        0x4E0AD8,
+        0x4E0ADC,
+        0x12C850,
+        0x4DAE20,
+        0x4DB050,
+        0x2DC718,
+        0x48A4A0,
+        0x5130B0,
+    ),
+    "ModernTitle": (
+        0x2BD1B0,
+        0x2BEA48,
+        0x2BE9A8,
+        0x2BE528,
+        0x2BEC48,
+        0x2BCF80,
+        0x2C6C80,
+        0x43F398,
+        0x4E8C28,
+        0x4FB600,
+        0x4FB60C,
+        0x4FB6D0,
+        0x5565D4,
+    ),
+    "ModernSave": (0x23F170, 0x286170, 0x2885C8, 0x288658, 0x428568, 0x43BFB0, 0x43D028),
+    "ModernPause": (0x431F00, 0x4FBAC8, 0x4FBB70, 0x4FE86C),
+    "ModelDetail": (0x102C90, 0x189B38, 0x18B760, 0x18BA28, 0x4DAD58, 0x4DAE20, 0x4DE968, 0x519A00, 0x51B8B0, 0x5565D4),
+    "DragonLookAhead": (0x274250, 0x372D38),
+    "Lifecycle": (
+        0x1042C8,
+        0x1413C0,
+        0x142E50,
+        0x169C28,
+        0x16ADB8,
+        0x16D4F0,
+        0x16DEF8,
+        0x1C94C8,
+        0x1E3970,
+        0x51B8B0,
+        0x5565D4,
+        0x5B5D20,
+    ),
+    "TextureBudget": (0x1BF3E0, 0x4DB280),
+    "ViewDistance": (
+        0x142F70,
+        0x153828,
+        0x15CBA0,
+        0x152330,
+        0x14B6B8,
+        0x4AC628,
+        0x4ACC40,
+        0x4BC180,
+        0x4DAD58,
+        0x4DC110,
+        0x4DE5E0,
+        0x515260,
+    ),
+    "ItemOverlay": (0x1342E0, 0x3AFF40, 0x4DAD58, 0x5565C8, 0x5565D4),
+    "ViewLayer": (0x112488, 0x1499C8, 0x149D10, 0x14B6B8, 0x5565D4),
+    "MenuTypography": (0x286170, 0x2885C8, 0x2C8728, 0x43D340, 0x4FB60C, 0x5565C8, 0x5565D4),
+    "SceneCamera": (
+        0x139010,
+        0x147690,
+        0x161A78,
+        0x1E8C78,
+        0x1E93B8,
+        0x1E97A0,
+        0x430D68,
+        0x43D340,
+        0x43E4C8,
+        0x4DAD58,
+        0x4FB60C,
+        0x5565C8,
+    ),
+    "NativeMenuMouse": (
+        0x4FB60C,
+        0x5565C8,
+        0x5565D4,
+        0x2CC7C0,
+        0x2BEC48,
+        0x4FB19C,
+        0x4E8C28,
+        0x2885C8,
+        0x2BCF80,
+        0x4FB3D0,
+    ),
+    "SavePages": (
+        0x43B1E8,
+        0x4CE688,
+        0x37E810,
+        0x4FE3B8,
+        0x54E3A0,
+        0x54F040,
+        0x4FB60C,
+        0x5565C8,
+        0x288658,
+        0x2885C8,
+        0x2BE528,
+    ),
     # Menu object, formatter, option runner, input callbacks, world state, player stats and landing damage.
     "DebugMenu": (
         0x4E8D48,
@@ -133,6 +302,9 @@ OBSERVER_FIELDS = (
     "transform_back_z",
 )
 SETTINGS_FIELDS = ("widget_id", "adjust_screen_widget", "adjust_screen_text")
+FRAME_FIELDS = ("player_motion_flags",)
+SAVE_MENU_FIELDS = ("level_change_mode", "load_failure_property")
+LOADING_MENU_FIELDS = ("measure_return", "draw_return", "alternate_draw_return", "engine_mode_flags")
 
 
 def load_profile(registry_path, root, region):
@@ -183,12 +355,33 @@ def validate(region, identity, runtime):
         raise ValueError("MovementInput requires DirectMouseLook")
     if "DebugMenu" in features and not set(features) & {"BasicInput", "AdvancedInput"}:
         raise ValueError("DebugMenu requires an input integration")
+    if "MovieSkip" in features and "MovieGuard" not in features:
+        raise ValueError("MovieSkip requires MovieGuard")
+    if "ModernTitle" in features and not {"InputFlow", "MovieGuard", "NativeOptions", "SavePages"} <= set(features):
+        raise ValueError("ModernTitle requires InputFlow, MovieGuard, NativeOptions and SavePages")
+    if set(features) & {"ModernSave", "ModernPause"} and "ModernTitle" not in features:
+        raise ValueError("ModernSave and ModernPause require the hosted menu integration")
+    if "SceneCamera" in features and "Widescreen" not in features:
+        raise ValueError("SceneCamera requires the shared world render scope")
+    if set(features) & {"ClipSubtitles", "TextureBudget"} and "Lifecycle" not in features:
+        raise ValueError("ClipSubtitles and TextureBudget require Lifecycle")
+    if "ClipSubtitles" in features and "NarrationSubtitles" not in features:
+        raise ValueError("ClipSubtitles requires the narration subtitle overlay")
+    if "SoundDebug" in features and "AudioMix" not in features:
+        raise ValueError("SoundDebug requires AudioMix")
+    if "ViewDistance" in features and not {"ExtendedHeap", "Lifecycle"} <= set(features):
+        raise ValueError("ViewDistance requires ExtendedHeap and Lifecycle")
+    if "MenuTypography" in features and "SceneCamera" not in features:
+        raise ValueError("MenuTypography requires the loading screen renderer scope")
     if type(runtime.get("language_count")) is not int or not 1 <= runtime["language_count"] <= 5:
         raise ValueError("Invalid language count")
     for feature, name, fields in (
         ("InputFlow", "input_flow", FLOW_FIELDS),
         ("OptionsSettings", "settings", SETTINGS_FIELDS),
         ("DirectMouseLook", "camera", CAMERA_FIELDS),
+        ("FrameRate", "frame", FRAME_FIELDS),
+        ("ModernSave", "save_menu", SAVE_MENU_FIELDS),
+        ("MenuTypography", "loading_menu", LOADING_MENU_FIELDS),
     ):
         if feature not in features:
             continue
@@ -221,6 +414,21 @@ def validate(region, identity, runtime):
                     raise ValueError("Camera and input flow layouts disagree")
             if not values["resource_stride"]:
                 raise ValueError("Invalid resource stride")
+        elif feature == "FrameRate":
+            offset = values["player_motion_flags"]
+            if not 0 < offset <= 65532 or offset % 4:
+                raise ValueError("Invalid frame-rate offset")
+        elif feature == "ModernSave":
+            offset = values["level_change_mode"]
+            if offset > 65532 or offset % 4 or not 0 < values["load_failure_property"] <= 65535:
+                raise ValueError("Invalid save menu layout")
+        elif feature == "MenuTypography":
+            returns = [values[key] for key in LOADING_MENU_FIELDS[:3]]
+            if any(not 0 < offset <= 65532 or offset % 4 for offset in returns) or returns != sorted(set(returns)):
+                raise ValueError("Invalid loading menu return offsets")
+            flags = values["engine_mode_flags"]
+            if flags > 65532 or flags % 4:
+                raise ValueError("Invalid loading menu engine flags offset")
         elif (
             values["widget_id"] > 65534
             or values["widget_id"] % 2
@@ -274,6 +482,8 @@ def validate(region, identity, runtime):
             raise ValueError("Movie layout exceeds supported bounds")
         if not 1 <= values["fps_numerator"] / values["fps_denominator"] <= 120:
             raise ValueError("Movie rate must be between 1 and 120 fps")
+        if "MovieSkip" in features and values["screen_count"] <= 0x1E:
+            raise ValueError("MovieSkip requires the intro and logo screen slots")
     if "StereoSync" in features:
         audio = runtime.get("audio", {})
         if set(audio) != set(AUDIO_FIELDS):
@@ -296,6 +506,11 @@ def render(region, identity, runtime):
     flow = ", ".join(str(number(runtime.get("input_flow", {}).get(key, 0))) + "u" for key in FLOW_FIELDS)
     settings = ", ".join(str(number(runtime.get("settings", {}).get(key, 0))) + "u" for key in SETTINGS_FIELDS)
     camera = ", ".join(str(number(runtime.get("camera", {}).get(key, 0))) + "u" for key in CAMERA_FIELDS)
+    frame = ", ".join(str(number(runtime.get("frame", {}).get(key, 0))) + "u" for key in FRAME_FIELDS)
+    save_menu = ", ".join(str(number(runtime.get("save_menu", {}).get(key, 0))) + "u" for key in SAVE_MENU_FIELDS)
+    loading_menu = ", ".join(
+        str(number(runtime.get("loading_menu", {}).get(key, 0))) + "u" for key in LOADING_MENU_FIELDS
+    )
     pairs = sorted((number(a), number(b)) for a, b in runtime["addresses"].items())
     rows = "\n".join(f"    {{0x{a:08x}u, 0x{b:08x}u}}," for a, b in pairs)
     return (
@@ -304,7 +519,8 @@ def render(region, identity, runtime):
         "namespace drakan_region {\n"
         f"inline constexpr Profile kProfile{{{fields}, {str(identity['vmode'] == 'NTSC').lower()},\n"
         f"    {str(runtime['identity_addresses']).lower()}, {features}, {{{movie}}}, {{{audio}}},\n"
-        f"    {{{flow}}}, {{{settings}}}, {runtime['language_count']}u, {{{camera}}}}};\n"
+        f"    {{{flow}}}, {{{settings}}}, {runtime['language_count']}u, {{{camera}}}, {{{frame}}}, {{{save_menu}}},\n"
+        f"    {{{loading_menu}}}}};\n"
         f"inline constexpr std::array<AddressPair, {len(pairs)}> kAddressPairs = {{{{\n{rows}\n}}}};\n"
         "} // namespace drakan_region\n"
     )

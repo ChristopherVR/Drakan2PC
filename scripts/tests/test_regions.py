@@ -79,6 +79,20 @@ class RegionProfileTests(unittest.TestCase):
         for entry in config["stubs"]:
             self.assertIn(int(entry.split("@0x")[1], 16), starts, entry)
 
+    def test_usa_config_carries_the_verified_water_patches(self):
+        pal = tomllib.loads((ROOT / "configs/drakan.toml").read_text(encoding="utf-8"))
+        usa = tomllib.loads((ROOT / "configs/drakan-usa.toml").read_text(encoding="utf-8"))
+        sites = {0x161C10, 0x161C14, 0x161C60, 0x161C64, 0x162E6C, 0x162E70, 0x162EC0, 0x162EC4}
+        self.assertEqual(
+            {int(patch["address"], 0): patch["value"] for patch in usa["patches"]["instructions"]},
+            {
+                int(patch["address"], 0) - 0x60: patch["value"]
+                for patch in pal["patches"]["instructions"]
+                if int(patch["address"], 0) in sites
+            },
+        )
+        self.assertNotIn("variants", usa)
+
     def test_runtime_usa_table_agrees_with_the_maps(self):
         profile = json.loads((ROOT / REGIONS["regions"]["usa"]["runtime_profile"]).read_text())
         pairs = [(int(a, 16), int(b, 16)) for a, b in profile["addresses"].items()]
@@ -98,7 +112,13 @@ class RegionProfileTests(unittest.TestCase):
         for offset in (0x498, 0x4D4):
             maps[0x4E90C0 + offset] = maps[0x4E90C0] + offset
         # Rows the maps cannot confirm were read from both bodies by hand (regions.md "Runtime address table").
-        hand_checked = {0x00516F80, 0x0056DF00}  # sceSdRemote's end-function slot and RPC buffer
+        hand_checked = {
+            0x004BC080,  # SleepThread SDK stub, verified from the worker's direct call and syscall selector.
+            0x004BC180,  # SignalSema SDK stub, verified by syscall selector 66.
+            0x00516F80,  # sceSdRemote's end-function slot
+            0x0056DF00,  # sceSdRemote's RPC buffer
+            0x0054E3A0,  # load-slot caption format, verified against the native slot builders
+        }
         for pal, usa in pairs:
             if pal in hand_checked:
                 continue
@@ -124,6 +144,35 @@ class RegionProfileTests(unittest.TestCase):
             0x5565D4,
             *runtime_profile.REQUIREMENTS["DirectMouseLook"],
             *runtime_profile.REQUIREMENTS["DebugMenu"],
+            0x440080,
+            *runtime_profile.REQUIREMENTS["PolyClip"],
+            *runtime_profile.REQUIREMENTS["TerrainDistance"],
+            *runtime_profile.REQUIREMENTS["TitleQuit"],
+            *runtime_profile.REQUIREMENTS["SavePages"],
+            *runtime_profile.REQUIREMENTS["NativeMenuMouse"],
+            *runtime_profile.REQUIREMENTS["NativeOptions"],
+            *runtime_profile.REQUIREMENTS["ControlsMenu"],
+            *runtime_profile.REQUIREMENTS["DialoguePresentation"],
+            *runtime_profile.REQUIREMENTS["AudioMix"],
+            *runtime_profile.REQUIREMENTS["SoundDebug"],
+            *runtime_profile.REQUIREMENTS["SubtitleTest"],
+            *runtime_profile.REQUIREMENTS["Lifecycle"],
+            *runtime_profile.REQUIREMENTS["TextureBudget"],
+            *runtime_profile.REQUIREMENTS["PonytailCloth"],
+            *runtime_profile.REQUIREMENTS["ExtendedHeap"],
+            *runtime_profile.REQUIREMENTS["EngineLimits"],
+            *runtime_profile.REQUIREMENTS["ModernTitle"],
+            *runtime_profile.REQUIREMENTS["ModernSave"],
+            *runtime_profile.REQUIREMENTS["ModernPause"],
+            *runtime_profile.REQUIREMENTS["SceneCamera"],
+            *runtime_profile.REQUIREMENTS["ModelDetail"],
+            *runtime_profile.REQUIREMENTS["DragonLookAhead"],
+            *runtime_profile.REQUIREMENTS["ViewDistance"],
+            *runtime_profile.REQUIREMENTS["ItemOverlay"],
+            *runtime_profile.REQUIREMENTS["ViewLayer"],
+            *runtime_profile.REQUIREMENTS["MenuTypography"],
+            *runtime_profile.REQUIREMENTS["FrameRate"],
+            *runtime_profile.REQUIREMENTS["Widescreen"],
         ):
             incomplete = copy.deepcopy(profile)
             del incomplete["addresses"][f"0x{address:08x}"]
@@ -133,6 +182,10 @@ class RegionProfileTests(unittest.TestCase):
         del incomplete["audio"]
         with self.assertRaisesRegex(ValueError, "explicit audio layout"):
             runtime_profile.validate("usa", identity, incomplete)
+        incomplete = copy.deepcopy(profile)
+        incomplete["features"].remove("Lifecycle")
+        with self.assertRaisesRegex(ValueError, "require Lifecycle"):
+            runtime_profile.validate("usa", identity, incomplete)
         for field in runtime_profile.MOVIE_FIELDS:
             incomplete = copy.deepcopy(profile)
             del incomplete["movie"][field]
@@ -141,7 +194,7 @@ class RegionProfileTests(unittest.TestCase):
 
     def test_input_and_settings_layouts_fail_closed(self):
         identity, profile = runtime_profile.load_profile(ROOT / "scripts/buildtool/regions.json", ROOT, "usa")
-        for layout in ("input_flow", "settings", "camera"):
+        for layout in ("input_flow", "settings", "camera", "save_menu", "loading_menu"):
             for field in profile[layout]:
                 invalid = copy.deepcopy(profile)
                 del invalid[layout][field]
@@ -156,6 +209,10 @@ class RegionProfileTests(unittest.TestCase):
             ("camera", "camera_pitch", 3),
             ("camera", "player_target", 65536),
             ("camera", "resource_stride", 0),
+            ("save_menu", "level_change_mode", 3),
+            ("save_menu", "load_failure_property", 0),
+            ("loading_menu", "draw_return", 0x4E8),
+            ("loading_menu", "engine_mode_flags", 3),
         ]:
             invalid = copy.deepcopy(profile)
             invalid[layout][key] = value
@@ -178,6 +235,8 @@ class RegionProfileTests(unittest.TestCase):
             lambda p: p["movie"].update(fps_numerator=0),
             lambda p: p["movie"].update(fps_denominator=0),
             lambda p: p["movie"].update(screen_count=257),
+            lambda p: p["movie"].update(screen_count=30),
+            lambda p: p["features"].remove("MovieGuard"),
             lambda p: p["movie"].update(frame_count="0x2d"),
             lambda p: p["audio"].update(manager_stereo=0),
             lambda p: p["addresses"].update({"0x004db4f0": "0x01fffffc"}),

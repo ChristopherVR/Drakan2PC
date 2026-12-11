@@ -25,13 +25,18 @@ namespace drakan_model_detail {
 namespace {
 
 namespace rules = world::model_detail;
+using drakan_region::guestAddress;
 
-constexpr uint32_t kLodSelect = 0x102c90u;      // a0 = skeleton controller, a1 = model resource (or 0), f12 = d^2
-constexpr uint32_t kFarModelSelect = 0x18b760u; // a0 = object, a1 = model resource, f12 = d^2
-constexpr uint32_t kDistanceTest = 0x18ba28u;   // a0 = object, a1 = bounds; v0 = 1 when beyond the draw distance
-constexpr uint32_t kRenderObject = drakan_layout::fn::kRenderObject; // a0 = object
-constexpr uint32_t kObjectVtable = drakan_layout::kHandleVtable;
-constexpr uint32_t kSkinnedModelVtable = 0x519a00u;
+const uint32_t kLodSelect = guestAddress(0x102c90u);      // a0 = skeleton controller, a1 = model resource, f12 = d^2
+const uint32_t kFarModelSelect = guestAddress(0x18b760u); // a0 = object, a1 = model resource, f12 = d^2
+const uint32_t kDistanceTest = guestAddress(0x18ba28u);   // a0 = object, a1 = bounds; v0 = 1 beyond the draw distance
+const uint32_t kRenderObject = guestAddress(drakan_layout::fn::kRenderObject);
+const uint32_t kObjectVtable = guestAddress(drakan_layout::kHandleVtable);
+const uint32_t kSkinnedModelVtable = guestAddress(0x519a00u);
+const uint32_t kViewDistanceCells = guestAddress(0x4de968u);
+const uint32_t kCameraPosition = guestAddress(drakan_layout::kWorldView) + drakan_layout::kWorldViewCameraPos;
+const uint32_t kModelManager = guestAddress(drakan_layout::kModelManager);
+const uint32_t kEngineContext = guestAddress(drakan_layout::kEngineContextPtr);
 constexpr uint32_t kRamMask = 0x1fffffffu;
 constexpr uint32_t kRamSize = PS2_RAM_SIZE;
 constexpr uint32_t kDrawDistance = 0xf8u;           // object: f32 draw distance
@@ -39,7 +44,6 @@ constexpr uint32_t kDrawDistanceMode = 0x30000000u; // object +4: 0 = no own dra
 constexpr float kPickupDrawFactor = 4.0f;
 constexpr uint32_t kSizeDrawDistance = 0x10000000u;  // object +4 mode: radius x 70.71 (0x17f8d8)
 constexpr uint32_t kSpriteAnimationClass = 0x10001u; // engine class of sprite animations (rfl 1)
-constexpr uint32_t kViewDistanceCells = 0x4de968u;   // level view distance in cells (f32), world +0x388
 constexpr float kCellUnits = 2048.0f;
 
 std::atomic<bool> g_installed{false};
@@ -208,8 +212,8 @@ void logReport() {
     std::unordered_map<uint32_t, uint32_t> models;
     if (g_ram && !g_logState.extra.empty())
         for (uint32_t b = 0; b < 128; ++b)
-            for (uint32_t m = u32(g_ram, drakan_layout::kModelManager + 0x20 + b * 4) & kRamMask, n = 0;
-                 inRam(m, 0xc8) && n < 8192; m = u32(g_ram, m + 20) & kRamMask, ++n)
+            for (uint32_t m = u32(g_ram, kModelManager + 0x20 + b * 4) & kRamMask, n = 0; inRam(m, 0xc8) && n < 8192;
+                 m = u32(g_ram, m + 20) & kRamMask, ++n)
                 models.emplace(u32(g_ram, m), m);
     uint32_t extraVertices = 0, extraPolygons = 0;
     for (const auto& [object, e] : g_logState.extra) {
@@ -339,7 +343,7 @@ void restoreScope(uint8_t* ram, const DrawScope& scope) {
 bool isSpriteAnimation(const uint8_t* ram, uint32_t object) {
     if (!g_effectDistance || (u32(ram, object + 4) & kDrawDistanceMode) != kSizeDrawDistance)
         return false;
-    const uint32_t ctx = u32(ram, drakan_layout::kEngineContextPtr) & kRamMask;
+    const uint32_t ctx = u32(ram, kEngineContext) & kRamMask;
     if (!inRam(ctx, drakan_layout::engine::kResourceDb + 4))
         return false;
     const uint32_t db = u32(ram, ctx + drakan_layout::engine::kResourceDb) & kRamMask;
@@ -414,12 +418,11 @@ void hookDistanceTest(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     LogState::Extra extra;
     const uint32_t bounds = GPR_U32(c, 5) & kRamMask;
     if (g_log && entry && inRam(object, 0x120) && inRam(bounds, 16) && (u32(ram, object + 4) & kDrawDistanceMode)) {
-        const float far = f32(ram, 0x4de968u) * 2048.0f, stored = f32(ram, object + kDrawDistance);
+        const float far = f32(ram, kViewDistanceCells) * kCellUnits, stored = f32(ram, object + kDrawDistance);
         const float limit = (stored < far ? stored : far) + f32(ram, bounds + 12);
         float d2 = 0;
         for (uint32_t i = 0; i < 3; ++i) {
-            const float d = f32(ram, drakan_layout::kWorldView + drakan_layout::kWorldViewCameraPos + 4 * i) -
-                            f32(ram, bounds + 4 * i);
+            const float d = f32(ram, kCameraPosition + 4 * i) - f32(ram, bounds + 4 * i);
             d2 += d * d;
         }
         hiddenAtOne = limit * limit <= d2;
@@ -483,7 +486,7 @@ bool available() {
 void install(PS2Runtime& rt) {
     if (g_installed.load())
         return;
-    if (!drakan_region::build().identityAddresses)
+    if (!drakan_region::supports(drakan_region::Feature::ModelDetail))
         return;
     for (const uint32_t address : {kLodSelect, kFarModelSelect, kDistanceTest, kRenderObject})
         if (!rt.hasFunction(address))

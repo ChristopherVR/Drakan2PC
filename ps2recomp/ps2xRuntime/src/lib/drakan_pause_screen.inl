@@ -54,8 +54,24 @@ PS2Runtime::RecompiledFunction g_origPauseHandler = nullptr, g_origScreenDraw = 
 std::atomic<bool> g_pauseQuitToTitle{false};
 std::chrono::steady_clock::time_point g_pauseQuitToTitleAt{};
 
-constexpr uint32_t kPauseSlot = 0x4fb66cu; // screen manager 0x4fb610 + 4 * 0x17
-constexpr int kPauseActionFrames = 240;    // time-out of one step of an action (EE frames)
+constexpr int kPauseActionFrames = 240; // time-out of one step of an action (EE frames)
+const uint32_t kMenuActiveScreen = drakan_region::guestAddress(kInvScreenVar);
+const uint32_t kMenuOptions = drakan_region::guestAddress(gameui::addr::options::kObject);
+const uint32_t kMenuScreenTable = drakan_region::guestAddress(0x4fb600u) + drakan_region::build().movie.screenEntries;
+const uint32_t kPauseSlot = kMenuScreenTable + 4 * drakan_region::build().inputFlow.pauseScreen;
+const uint32_t kPauseHandler = drakan_region::guestAddress(0x431f00u);
+const uint32_t kMenuDraw = drakan_region::guestAddress(0x2bd1b0u);
+const uint32_t kMenuShowWidget = drakan_region::guestAddress(0x2bea48u);
+const uint32_t kMenuEnableWidget = drakan_region::guestAddress(0x2be9a8u);
+const uint32_t kMenuFocusWidget = drakan_region::guestAddress(0x2be528u);
+const gameui::SummaryAddresses kPauseSummary = {
+    drakan_region::guestAddress(gameui::addr::kContextPtr), kMenuActiveScreen,
+    drakan_region::guestAddress(gameui::addr::kStatsBlock), drakan_region::guestAddress(gameui::addr::kDecodeKey),
+    drakan_region::guestAddress(gameui::addr::kQuestTable)};
+
+uint32_t menuOptionField(uint32_t canonical) {
+    return kMenuOptions + (canonical - gameui::addr::options::kObject);
+}
 
 void pauseLog(const char* fmt, ...) {
     static unsigned lines = 0;
@@ -92,13 +108,13 @@ bool pauseValidPtr(uint32_t a) {
     return a >= 0x100000u && a < PS2_RAM_SIZE - 0x100u;
 }
 uint32_t pauseScreenObject(RecompGuest& g, uint32_t id) {
-    return g.read32(gameui::addr::gui::kScreenTable + 4u * id);
+    return g.read32(kMenuScreenTable + 4u * id);
 }
 int pauseScreenId(RecompGuest& g, uint32_t screen) {
     return pauseValidPtr(screen) ? static_cast<int>(g.read32(screen + 0x18)) : -1;
 }
 uint32_t pauseActive(RecompGuest& g) {
-    return g.read32(kInvScreenVar);
+    return g.read32(kMenuActiveScreen);
 }
 // Depth of an owned native screen over the pause: Options 1, Audio / Controller 2, the box the host answers 3 (0 =
 // not owned).
@@ -177,7 +193,7 @@ void pauseFallBack(const char* why) {
 // 431f00(screen, widget, msg): the pause handler. Message 3 opens (binds the host screen), 6 closes.
 void hookPauseHandler(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     uint32_t refresh = 0;
-    if (c->pc == 0x431f00u) {
+    if (c->pc == kPauseHandler) {
         const uint32_t screen = getRegU32(c, 4), msg = getRegU32(c, 6);
 #if defined(PS2X_HAVE_DRAKAN_SETTINGS)
         if (drakan_netplay::coopLink().active) {
@@ -203,7 +219,7 @@ void hookPauseHandler(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     if (refresh && c->pc == ra) {
         RecompGuest g(ram, c, rt);
         if (pauseRowEnabled(g, refresh, 0x2312))
-            g.call(GuestCall(0x2be9a8u).arg(refresh).arg(0x2312u).arg(0));
+            g.call(GuestCall(kMenuEnableWidget).arg(refresh).arg(0x2312u).arg(0));
     }
 }
 
@@ -332,9 +348,9 @@ struct HiddenDraw {
 // drawn the same way: open, active, invisible.
 void hookScreenDraw(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     const uint32_t screen = getRegU32(c, 4) & 0x1fffffffu;
-    if (c->pc == 0x2bd1b0u && menuScreenDraw(ram, c, rt, screen))
+    if (c->pc == kMenuDraw && menuScreenDraw(ram, c, rt, screen))
         return; // a modern title / Save / Load screen's page (or the title's Options screens)
-    if (c->pc != 0x2bd1b0u || !pauseHosted()) {
+    if (c->pc != kMenuDraw || !pauseHosted()) {
         g_origScreenDraw(ram, c, rt);
         return;
     }
@@ -384,7 +400,7 @@ bool pausePress(RecompGuest& g, uint32_t screen, uint16_t id) {
     if (!w)
         return false;
     if (g.read32(screen + 0x84) != w) {
-        g.call(GuestCall(0x2be528u).arg(screen).arg(w));
+        g.call(GuestCall(kMenuFocusWidget).arg(screen).arg(w));
         ex.focusAt = ex.wait;
         return false;
     }
@@ -463,7 +479,7 @@ void pauseExecuteStage2(RecompGuest& g, const gameui::PauseAction& a, int wait) 
         case K::SetMasterVolume:
         case K::SetMusicVolume: {
             const bool master = a.kind == K::SetMasterVolume;
-            const uint32_t field = master ? opt::kMasterVolume : opt::kMusicVolume;
+            const uint32_t field = menuOptionField(master ? opt::kMasterVolume : opt::kMusicVolume);
             const int32_t v = std::clamp<int32_t>(a.value, 0, 100);
             if (static_cast<int32_t>(g.read32(field)) == v) {
                 if (ex.phase)
@@ -480,8 +496,10 @@ void pauseExecuteStage2(RecompGuest& g, const gameui::PauseAction& a, int wait) 
                 if (!w)
                     return refuse("no slider widget");
                 // 441440 stores int(value * 100): a little above v / 100 so the float truncates to v (1.0 clamps).
-                g.call(GuestCall(gui::kFnSliderSet).argf((static_cast<float>(v) + 0.25f) / 100.0f).arg(w));
-                g.post(GuestCall(gui::kFnPostMessage).arg(active).arg(w).arg(1));
+                g.call(GuestCall(drakan_region::guestAddress(gui::kFnSliderSet))
+                           .argf((static_cast<float>(v) + 0.25f) / 100.0f)
+                           .arg(w));
+                g.post(GuestCall(drakan_region::guestAddress(gui::kFnPostMessage)).arg(active).arg(w).arg(1));
                 ex.phase = 1;
                 return;
             }
@@ -494,10 +512,10 @@ void pauseExecuteStage2(RecompGuest& g, const gameui::PauseAction& a, int wait) 
         case K::SetVibration:
         case K::SetReversePitch: {
             const bool audio = a.kind == K::SetSubtitles || a.kind == K::SetStereo;
-            const uint32_t field = a.kind == K::SetSubtitles   ? opt::kSubtitles
-                                   : a.kind == K::SetStereo    ? opt::kStereo
-                                   : a.kind == K::SetVibration ? opt::kVibration
-                                                               : opt::kReversePitch;
+            const uint32_t field = menuOptionField(a.kind == K::SetSubtitles   ? opt::kSubtitles
+                                                   : a.kind == K::SetStereo    ? opt::kStereo
+                                                   : a.kind == K::SetVibration ? opt::kVibration
+                                                                               : opt::kReversePitch);
             const uint32_t id = a.kind == K::SetSubtitles   ? gui::kAudioSubtitles
                                 : a.kind == K::SetStereo    ? gui::kAudioStereo
                                 : a.kind == K::SetVibration ? gui::kControllerVibration
@@ -523,7 +541,7 @@ void pauseExecuteStage2(RecompGuest& g, const gameui::PauseAction& a, int wait) 
         }
         case K::SetControllerScheme: {
             const int32_t v = std::clamp<int32_t>(a.value, 0, opt::kSchemeCount - 1);
-            const int32_t cur = static_cast<int32_t>(g.read32(opt::kControllerScheme));
+            const int32_t cur = static_cast<int32_t>(g.read32(menuOptionField(opt::kControllerScheme)));
             if (cur == v) {
                 if (ex.taps)
                     pauseLog("scheme %d after %d presses", v, ex.taps);
@@ -550,10 +568,12 @@ void pauseExecuteStage2(RecompGuest& g, const gameui::PauseAction& a, int wait) 
             // glue clears the flag and presses once: the defaults (442328, 441198, 445380) apply on the GUI's own
             // dispatch, not inside the hidden draw (which runs without preemption), and no box opens.
             const uint32_t options = pauseScreenObject(g, gui::kScreenOptions);
-            const bool restored = g.read32(opt::kMasterVolume) == 100 && g.read32(opt::kMusicVolume) == 80 &&
-                                  g.read32(opt::kSubtitles) == 1 && g.read32(opt::kStereo) == 1 &&
-                                  g.read32(opt::kControllerScheme) == 0 && g.read32(opt::kVibration) == 1 &&
-                                  g.read32(opt::kReversePitch) == 0;
+            const bool restored =
+                g.read32(menuOptionField(opt::kMasterVolume)) == 100 &&
+                g.read32(menuOptionField(opt::kMusicVolume)) == 80 && g.read32(menuOptionField(opt::kSubtitles)) == 1 &&
+                g.read32(menuOptionField(opt::kStereo)) == 1 &&
+                g.read32(menuOptionField(opt::kControllerScheme)) == 0 &&
+                g.read32(menuOptionField(opt::kVibration)) == 1 && g.read32(menuOptionField(opt::kReversePitch)) == 0;
             if (ex.phase == 1 && restored) {
                 pauseLog("defaults restored %d frames after the press: volume 100 / 80, subtitles 1, stereo 1, "
                          "scheme 0, vibration 1, pitch 0",
@@ -742,7 +762,7 @@ void pauseExecute(RecompGuest& g) {
     if (focus != target) {
         // Focus the row with the GUI's plain setter (2be528, as pausePress does), not with UP / DOWN taps: the taps
         // played the native focus tick for every row on the way, after the host menu's own tick for the move.
-        g.call(GuestCall(0x2be528u).arg(screen).arg(target));
+        g.call(GuestCall(kMenuFocusWidget).arg(screen).arg(target));
         return;
     }
     if (wait % 3 != 1)
@@ -760,7 +780,7 @@ void pauseTick(uint8_t* ram, RecompGuest& g) {
         // Pause menu switched to Modern while the native pause page is up (or after it fell back): bind to the open
         // page now instead of at the next Esc.
         const uint32_t slot = g.read32(kPauseSlot);
-        if (pauseValidPtr(slot) && g.read32(kInvScreenVar) == slot &&
+        if (pauseValidPtr(slot) && g.read32(kMenuActiveScreen) == slot &&
             pauseScreenId(g, slot) == static_cast<int>(gameui::addr::gui::kScreenPause)) {
             if (g_pause.screen)
                 pauseEnd("modern pause chosen again");
@@ -776,7 +796,7 @@ void pauseTick(uint8_t* ram, RecompGuest& g) {
         pauseEnd("screen gone");
         return;
     }
-    const uint32_t active = g.read32(kInvScreenVar);
+    const uint32_t active = g.read32(kMenuActiveScreen);
     // A save closes every screen (GUI event 0x18: the game resumes), while the manager's pause slot keeps the object.
     g_pause.noScreenFrames = pauseValidPtr(active) ? 0 : g_pause.noScreenFrames + 1;
     if (g_pause.noScreenFrames >= 10) {
@@ -815,7 +835,7 @@ void pauseTick(uint8_t* ram, RecompGuest& g) {
         st.canOptions = pauseRowEnabled(g, g_pause.screen, 0x2313);
         st.canQuit = pauseRowEnabled(g, g_pause.screen, 0x2315);
         st.canQuitToTitle = st.canQuit;
-        gameui::readPauseOptions(RdramMemory(ram), st.options); // the Audio / Controller pages' values
+        gameui::readPauseOptions(RdramMemory(ram), st.options, kMenuOptions);
         std::lock_guard<std::mutex> l(sh.m);
         st.location = sh.state.location;
         if (++g_pause.frames <= 1 || st.canSave != sh.state.canSave || st.canLoad != sh.state.canLoad)
@@ -826,7 +846,7 @@ void pauseTick(uint8_t* ram, RecompGuest& g) {
     RdramMemory mem(ram);
     gameui::Snapshot& back = sh.model.back();
     back.authored = g_pauseObjectives;
-    const gameui::ReadStatus rs = gameui::readSnapshot(mem, g_pause.reader, back);
+    const gameui::ReadStatus rs = gameui::readPauseSnapshot(mem, g_pause.reader, back, kPauseSummary);
     if (drakan_game::current() == drakan_game::Game::Ootf)
         gameui::applyOotfObjectiveRules(back, g_pause.levelTitle);
     back.spellsEnabled = !campaignSpellsOff(); // no mana bar in a campaign without spells
@@ -858,24 +878,33 @@ void pauseTick(uint8_t* ram, RecompGuest& g) {
     }
 }
 
+bool installHostedMenuDrawHooks(PS2Runtime& rt) {
+    g_origScreenDraw = rt.lookupFunction(kMenuDraw);
+    if (!g_origScreenDraw)
+        return false;
+    rt.replaceFunction(kMenuDraw, &hookScreenDraw);
+    g_origWidgetShow = rt.lookupFunction(kMenuShowWidget);
+    g_origWidgetEnable = rt.lookupFunction(kMenuEnableWidget);
+    if (g_origWidgetShow && g_origWidgetEnable) {
+        rt.replaceFunction(kMenuShowWidget, &hookWidgetSetter<0>);
+        rt.replaceFunction(kMenuEnableWidget, &hookWidgetSetter<1>);
+    } else {
+        ilog("[menu-screens] widget changes during a hidden draw are not followed\n");
+    }
+    return true;
+}
+
 void installPauseScreenHooks(PS2Runtime& rt) {
-    g_origPauseHandler = rt.lookupFunction(0x431f00u);
-    g_origScreenDraw = rt.lookupFunction(0x2bd1b0u);
-    if (!g_origPauseHandler || !g_origScreenDraw) {
-        ilog("[pause-screen] 431f00 / 2bd1b0 missing: modern pause menu off\n");
-        g_origPauseHandler = g_origScreenDraw = nullptr;
+    const bool drawReady = installHostedMenuDrawHooks(rt);
+    if (!drakan_region::supports(drakan_region::Feature::ModernPause))
+        return;
+    g_origPauseHandler = rt.lookupFunction(kPauseHandler);
+    if (!g_origPauseHandler || !drawReady) {
+        ilog("[pause-screen] native pause or screen draw missing: modern pause menu off\n");
+        g_origPauseHandler = nullptr;
         return;
     }
-    rt.replaceFunction(0x431f00u, &hookPauseHandler);
-    rt.replaceFunction(0x2bd1b0u, &hookScreenDraw);
-    g_origWidgetShow = rt.lookupFunction(0x2bea48u);
-    g_origWidgetEnable = rt.lookupFunction(0x2be9a8u);
-    if (g_origWidgetShow && g_origWidgetEnable) {
-        rt.replaceFunction(0x2bea48u, &hookWidgetSetter<0>);
-        rt.replaceFunction(0x2be9a8u, &hookWidgetSetter<1>);
-    } else {
-        ilog("[pause-screen] 2bea48 / 2be9a8 missing: widget changes during a hidden draw are not followed\n");
-    }
+    rt.replaceFunction(kPauseHandler, &hookPauseHandler);
 }
 
 // A match ends for this player on its own (the results screen: the host chose Back to lobby / Next map / Rematch, or

@@ -2,6 +2,7 @@
 #include "drakan_widescreen.h"
 #include "drakan_text.h"
 #include "drakan_guest_layout.h"
+#include "drakan_region.h"
 #include "drakan_widescreen_policy.h"
 #include "drakan_inventory_viewport_policy.h"
 #include "drakan_widescreen_scope.h"
@@ -37,18 +38,22 @@
 
 namespace drakan_ws {
 namespace {
+using drakan_region::guestAddress;
+
 // Guest addresses (SCES_500.06, see docs/reference/widescreen.md section 2)
-constexpr uint32_t kCameraUpdateMat = 0x1480e0u; // FUN_001480e0: copies the 2x3 view template, multiplies row 0 / 1 by
-                                                 // obj+0x48 / +0x4c; once per camera update
-constexpr uint32_t kSetViewport = 0x132d68u;     // FUN_00132d68: computes obj+0x48 / +0x4c
-constexpr uint32_t kCropViewport = 0x132f60u;    // later screen-manager crop, after full viewport setup
-constexpr uint32_t kRenderWorld = 0x139010u;
-constexpr uint32_t kEndWorld = 0x147690u; // only RA 0x139344 ends the world before native HUD/GUI callbacks
-constexpr uint32_t kBuildFrustum = 0x199ff0u;
-constexpr uint32_t kViewCells = 0x1535b8u; // terrain draw cell rect from the far corners of the view
-constexpr float kEdgeCullMargin = 1.1f;    // view cell rect: 10 % wider and taller than the projection
-constexpr uint32_t kRenderObjPtr = drakan_layout::kRenderViewPtr;          // *(u32*)0x5565c8 = render / viewport object
-constexpr uint32_t kScreenManagerActive = drakan_layout::kActiveScreenPtr; // active GUI screen object, its id at +0x18
+const uint32_t kCameraUpdateMat = guestAddress(0x1480e0u);
+const uint32_t kSetViewport = guestAddress(0x132d68u);
+const uint32_t kRenderWorld = guestAddress(0x139010u);
+const uint32_t kViewCells = guestAddress(0x1535b8u);
+// The matching callers have the same return offsets in both executables.
+const detail::GuestCallSite kEndWorld{guestAddress(0x147690u), kRenderWorld + 0x334u};
+const detail::GuestCallSite kBuildFrustum{guestAddress(0x199ff0u), guestAddress(0x133498u) + 0x70u};
+const detail::GuestCallSite kCropViewport{guestAddress(0x132f60u), guestAddress(0x2c4400u) + 0x44u};
+constexpr float kEdgeCullMargin = 1.1f; // view cell rect: 10 % wider and taller than the projection
+const uint32_t kRenderObjPtr = guestAddress(drakan_layout::kRenderViewPtr);
+const uint32_t kScreenManagerActive = guestAddress(drakan_layout::kActiveScreenPtr);
+const uint32_t kEngineContextPtr = guestAddress(drakan_layout::kEngineContextPtr);
+const uint32_t kScriptedInput = guestAddress(0x4fbafcu);
 constexpr float k43 = 4.0f / 3.0f;
 
 PS2Runtime::RecompiledFunction g_origCameraUpdateMat = nullptr;
@@ -127,7 +132,7 @@ int activeScreenId() {
     const uint32_t s = rd(kScreenManagerActive);
     if (s < 0x100000u || s + 0x20u >= PS2_RAM_SIZE)
         return -1;
-    return static_cast<int>(rd(s + 0x18u));
+    return static_cast<int>(rd(s + drakan_region::build().inputFlow.screenId));
 }
 
 // Id of the screen below the active one (screen+0x34, the screen stack), -1 = none.
@@ -145,7 +150,7 @@ int parentScreenId() {
     const uint32_t p = rd(s + 0x34u) & 0x1FFFFFFFu;
     if (p < 0x100000u || p + 0x20u >= PS2_RAM_SIZE)
         return -1;
-    return static_cast<int>(rd(p + 0x18u));
+    return static_cast<int>(rd(p + drakan_region::build().inputFlow.screenId));
 }
 
 uint32_t renderObject() {
@@ -204,12 +209,13 @@ void hookRenderWorld(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
                 std::memcpy(&v, rdram + a, 4);
             return v;
         };
-        scripted = read(0x4fbafc);
-        ctx = read(drakan_layout::kEngineContextPtr);
-        handle = ctx ? read(ctx + drakan_layout::engine::kCameraActor) : 0;
-        inner = handle ? read(handle + 0xfc) : 0;
-        camera = inner ? read(inner + 0x10) : 0;
-        mode = camera ? read(camera + 0x14c) : 0;
+        const auto& flow = drakan_region::build().inputFlow;
+        scripted = read(kScriptedInput);
+        ctx = read(kEngineContextPtr);
+        handle = ctx ? read(ctx + flow.contextCamera) : 0;
+        inner = handle ? read(handle + flow.handleInner) : 0;
+        camera = inner ? read(inner + flow.innerData) : 0;
+        mode = camera ? read(camera + flow.cameraMode) : 0;
         const float fov = (!scripted && mode == 6 ? g_fovScale.load(std::memory_order_relaxed) : 1.0f) *
                           g_levelZoom.load(std::memory_order_relaxed);
         g_projectionScope.begin(thread, GPR_U32(c, 31), g_projAspect.load(std::memory_order_relaxed), fov);
@@ -248,7 +254,7 @@ void hookRenderWorld(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 void hookEndWorld(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     // Installed before scene_camera: its outer sink drains prior VIF/GS work,
     // then this chained hook restores native projection before GUI callbacks.
-    if (c->pc == kEndWorld && GPR_U32(c, 31) == 0x139344u)
+    if (kEndWorld.matches(c->pc, GPR_U32(c, 31)))
         closeWorldProjection(rt->eeScheduler().currentThreadId());
     g_origEndWorld(rdram, c, rt);
 }
@@ -264,7 +270,7 @@ void hookBuildFrustum(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         std::memcpy(&sy, rdram + obj + 0x4c, 4);
         if (detail::correctFrustumWidth(g_projectionScope, rt->eeScheduler().currentThreadId(), c->pc, GPR_U32(c, 31),
                                         GPR_U32(c, 4) & 0x1fffffffu, obj, input, GPR_U32(c, 29) & 0x1fffffffu, focal,
-                                        sx, width)) {
+                                        sx, width, kBuildFrustum)) {
             std::memcpy(rdram + input, &width, 4);
             // FOV changes both axes; CPU culling must match the GPU projection.
             if (g_projectionScope.fovScale != 1.0f && std::isfinite(sy) && sy < -1e-6f) {
@@ -355,7 +361,7 @@ void hookCropViewport(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         const char* p = std::getenv("DRAKAN_INVENTORY_VIEWPORT_LOG");
         return p && std::atoi(p) > 0;
     }();
-    if (c->pc == kCropViewport && GPR_U32(c, 31) == 0x2c4444u &&
+    if (kCropViewport.matches(c->pc, GPR_U32(c, 31)) &&
         detail::inventoryCropScreen(activeScreenId(), parentScreenId()) == 21) {
         const uint32_t obj = renderObject();
         if (obj) {
@@ -365,7 +371,8 @@ void hookCropViewport(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
             float expanded = c->f[12];
             if (detail::inventoryWorldCrop(c->pc, GPR_U32(c, 31), 21, GPR_U32(c, 4) & 0x1fffffffu, obj, frameWidth,
                                            viewportWidth, static_cast<int32_t>(GPR_U32(c, 5)),
-                                           g_inventoryHudScale.load(std::memory_order_relaxed), expanded)) {
+                                           g_inventoryHudScale.load(std::memory_order_relaxed), expanded,
+                                           kCropViewport.entry, kCropViewport.returnPc)) {
                 static unsigned cropLogs = 0;
                 if (logInventory && cropLogs++ < 24)
                     std::fprintf(
@@ -432,26 +439,26 @@ void install(PS2Runtime& rt, uint8_t* rdram, const std::atomic<uint64_t>* vsyncT
     g_rdram = rdram;
     g_vsync = vsyncTick;
     if (rt.hasFunction(kCameraUpdateMat) && rt.hasFunction(kSetViewport) && rt.hasFunction(kRenderWorld) &&
-        rt.hasFunction(kEndWorld) && rt.hasFunction(kBuildFrustum)) {
+        rt.hasFunction(kEndWorld.entry) && rt.hasFunction(kBuildFrustum.entry)) {
         g_origCameraUpdateMat = rt.lookupFunction(kCameraUpdateMat);
         rt.replaceFunction(kCameraUpdateMat, &hookCameraUpdateMat);
         g_origSetViewport = rt.lookupFunction(kSetViewport);
         rt.replaceFunction(kSetViewport, &hookSetViewport);
         g_origRenderWorld = rt.lookupFunction(kRenderWorld);
         rt.replaceFunction(kRenderWorld, &hookRenderWorld);
-        g_origEndWorld = rt.lookupFunction(kEndWorld);
-        rt.replaceFunction(kEndWorld, &hookEndWorld);
-        g_origBuildFrustum = rt.lookupFunction(kBuildFrustum);
-        rt.replaceFunction(kBuildFrustum, &hookBuildFrustum);
+        g_origEndWorld = rt.lookupFunction(kEndWorld.entry);
+        rt.replaceFunction(kEndWorld.entry, &hookEndWorld);
+        g_origBuildFrustum = rt.lookupFunction(kBuildFrustum.entry);
+        rt.replaceFunction(kBuildFrustum.entry, &hookBuildFrustum);
         if (rt.hasFunction(kViewCells)) {
             g_origViewCells = rt.lookupFunction(kViewCells);
             rt.replaceFunction(kViewCells, &hookViewCells);
         }
     } else
         std::fprintf(stderr, "[ws] projection functions not found: widescreen unavailable\n");
-    if (rt.hasFunction(kCropViewport)) {
-        g_origCropViewport = rt.lookupFunction(kCropViewport);
-        rt.replaceFunction(kCropViewport, &hookCropViewport);
+    if (rt.hasFunction(kCropViewport.entry)) {
+        g_origCropViewport = rt.lookupFunction(kCropViewport.entry);
+        rt.replaceFunction(kCropViewport.entry, &hookCropViewport);
     }
     const char* l = std::getenv("DRAKAN_WS_LOG");
     g_wsLog = l ? std::atoi(l) : 0;

@@ -6,16 +6,15 @@
 #include <utility>
 int main() {
     using drakan_frame_rate::useForwardWalkJump;
-    assert(useForwardWalkJump(0x2f94b0, 2, 19, 0x101, 0, 1168));
-    assert(!useForwardWalkJump(0x2f94b8, 2, 19, 0x101, 0, 1168));
-    assert(!useForwardWalkJump(0x2f94b0, 0, 19, 0x101, 0, 1168));
-    assert(!useForwardWalkJump(0x2f94b0, 2, 17, 0x101, 0, 1168));
-    assert(!useForwardWalkJump(0x2f94b0, 2, 19, 0, 0, 1168));
-    assert(!useForwardWalkJump(0x2f94b0, 2, 19, 2, 0, 1168));
-    assert(!useForwardWalkJump(0x2f94b0, 2, 19, 3, 0, 1168));
-    assert(!useForwardWalkJump(0x2f94b0, 2, 19, 0x101, 1, 1168));
-    assert(!useForwardWalkJump(0x2f94b0, 2, 19, 0x101, 0, 1000));
-    assert(!useForwardWalkJump(0x2f94b0, 2, 19, 0x101, 0, 0));
+    assert(useForwardWalkJump(2, 19, 0x101, 0, 1168));
+    assert(!useForwardWalkJump(0, 19, 0x101, 0, 1168));
+    assert(!useForwardWalkJump(2, 17, 0x101, 0, 1168));
+    assert(!useForwardWalkJump(2, 19, 0, 0, 1168));
+    assert(!useForwardWalkJump(2, 19, 2, 0, 1168));
+    assert(!useForwardWalkJump(2, 19, 3, 0, 1168));
+    assert(!useForwardWalkJump(2, 19, 0x101, 1, 1168));
+    assert(!useForwardWalkJump(2, 19, 0x101, 0, 1000));
+    assert(!useForwardWalkJump(2, 19, 0x101, 0, 0));
     using drakan_frame_rate::restoreGroundSnapMotion;
     const float snap[3] = {0, -35, 0}, walk[3] = {-7.03125f, -0.015625f, -0.0625f};
     float velocity[3] = {0, -1050, 0};
@@ -42,20 +41,17 @@ int main() {
     assert(slower[0] == 0 && slower[2] == 0);
     assert(moving[0] == -3 && moving[2] == 1);
     using drakan_frame_rate::cadenceCount;
-    constexpr unsigned pc = 0x4bc080, ra = 0x1d7a24;
     for (unsigned n = 0; n < 100; ++n) {
-        assert(cadenceCount(n, false, pc, ra) == n);
-        assert(cadenceCount(n, true, pc + 8, ra) == n);
-        assert(cadenceCount(n, true, pc, ra + 4) == n);
-        assert(cadenceCount(n, true, pc, ra) == (n == 2 || n == 3 ? 4 : n));
+        assert(cadenceCount(n, false) == n);
+        assert(cadenceCount(n, true) == (n == 2 || n == 3 ? 4 : n));
     }
-    assert(cadenceCount(0xffffffffu, true, pc, ra) == 0xffffffffu);
+    assert(cadenceCount(0xffffffffu, true) == 0xffffffffu);
     for (bool higher : {false, true}) {
         unsigned count = 0, wakes = 0;
         // Mirrors native increment -> SleepThread -> test, including the case
         // where a queued wake makes SleepThread return directly.
         while (count < 4) {
-            count = cadenceCount(count + 1, higher, pc, ra);
+            count = cadenceCount(count + 1, higher);
             ++wakes;
         }
         assert(wakes == (higher ? 2u : 4u));
@@ -63,14 +59,13 @@ int main() {
     // The far-object pass keeps colours only no draw could rebuild (inventory page grid).
     using drakan_frame_rate::keepUnrebuildableLighting;
     using drakan_frame_rate::ObjectLighting;
-    constexpr unsigned pass = drakan_frame_rate::kFarLightingRelease, vt = drakan_frame_rate::kSceneObjectVtable;
+    constexpr unsigned vt = 0x51b8b0u;
     const ObjectLighting grid{vt, 0xffffffffu, 0, 0x17eb090u};
-    assert(keepUnrebuildableLighting(pass, grid));
-    assert(!keepUnrebuildableLighting(pass + 4, grid));                                  // other callers of +11c
-    assert(!keepUnrebuildableLighting(pass, {vt, 0x131u, 0, 0x17eb090u}));               // layer lights rebuild it
-    assert(!keepUnrebuildableLighting(pass, {vt, 0xffffffffu, 0x165272cu, 0x17eb090u})); // light link rebuilds it
-    assert(!keepUnrebuildableLighting(pass, {vt, 0xffffffffu, 0, 0}));                   // nothing to keep
-    assert(!keepUnrebuildableLighting(pass, {vt + 8, 0xffffffffu, 0, 0x17eb090u}));      // not a scene object
+    assert(keepUnrebuildableLighting(vt, grid));
+    assert(!keepUnrebuildableLighting(vt, {vt, 0x131u, 0, 0x17eb090u}));               // layer lights rebuild it
+    assert(!keepUnrebuildableLighting(vt, {vt, 0xffffffffu, 0x165272cu, 0x17eb090u})); // light link rebuilds it
+    assert(!keepUnrebuildableLighting(vt, {vt, 0xffffffffu, 0, 0}));                   // nothing to keep
+    assert(!keepUnrebuildableLighting(vt, {vt + 8, 0xffffffffu, 0, 0x17eb090u}));      // not a scene object
     // A rope update: 0 s until the objects it carries are bound to it, then steps of at most the console's 1/30 s.
     using drakan_frame_rate::ropeTicks;
     constexpr float tick30 = drakan_frame_rate::kRopeTickLimit;

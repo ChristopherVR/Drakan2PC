@@ -23,6 +23,8 @@ namespace drakan_menus {
 void install(PS2Runtime& rt);
 // EE frame boundary: persist native options and publish save-browser geometry.
 void tick(uint8_t* ram, R5900Context* ctx, PS2Runtime* rt);
+// Native pause Quit returns to the title after a Yes from its own confirmation box.
+void nativePauseQuitTick(PS2Runtime& rt, int screen, bool keepTitle = false);
 // Signed native-canvas offset for the loading label plus ornamental bar.
 float loadingGroupOffset(uint8_t* ram, R5900Context* ctx, PS2Runtime* rt);
 struct Pager {

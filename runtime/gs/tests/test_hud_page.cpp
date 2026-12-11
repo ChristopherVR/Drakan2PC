@@ -194,6 +194,10 @@ int main() {
     if (largeDialogue.x(256) != 256 || largeDialogue.y(512) != 512 || std::fabs(largeDialogue.y(482) - 470) > .0001f ||
         std::fabs(wideDialogue.scaleX - 1.05f) > .0001f || subtitleMap(512, 512, 1, 1.25f, 1.4f).scaleX != 1.4f)
         return 42;
+    const auto wideNativeDialogue = subtitleMap(640, 448, 1, 1, 1.4f, .75f);
+    if (std::fabs(wideNativeDialogue.x(80) - 12.8f) > .0001f ||
+        std::fabs(wideNativeDialogue.x(560) - 627.2f) > .0001f || wideNativeDialogue.scaleY != 1.4f)
+        return 43;
     for (float aspect : {4.0f / 3, 16.0f / 9, 21.0f / 9, 32.0f / 9})
         for (float size : {.55f, 1.f, 1.5f}) {
             const auto map = subtitleMap(512, 512, (4.0f / 3) / aspect, size);

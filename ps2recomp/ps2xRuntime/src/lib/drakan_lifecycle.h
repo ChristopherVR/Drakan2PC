@@ -7,7 +7,7 @@
 // must not block. Guest calls from a listener go through callGuest() (nested call on a copy of the context, no
 // preemption), so only call guest functions that do not wait on a semaphore held by another guest thread.
 //
-// Addresses are SCES-500.06 (PAL) only; other disc profiles log "not installed" and never fire an event.
+// Disc profiles provide the guest entry points. Campaign-specific fixes and path rewriting still use PAL layouts.
 #pragma once
 
 #include <cstdint>
@@ -80,7 +80,7 @@ void setLevelNameMapper(std::function<std::string(const std::string&)> mapper);
 // A level load can be pointed at another file before the engine sees it: `rewriter(path, fromSave)` returns the path to
 // load instead, or an empty string to keep it. Unlike a file redirect the engine then knows the level by its real name
 // (exits, arrival markers and saves work). Used by the editor play test to put New Game's opening level (`Level 0 -
-// Intro`) straight on the tested level (drakan_playtest.cpp). Pass an empty function to clear. EE game thread.
+// Intro`) straight on the tested level (drakan_game.cpp). Pass an empty function to clear. EE game thread.
 void setLevelPathRewriter(std::function<std::string(const std::string&, bool)> rewriter);
 
 // While `veto` returns true the save writer (0x169c28: menu save, quick save, level-change save) does not run: the call

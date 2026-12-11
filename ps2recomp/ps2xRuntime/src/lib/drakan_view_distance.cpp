@@ -30,28 +30,29 @@ namespace {
 
 namespace rules = world::view_distance;
 namespace farland = world::far_land;
+using drakan_region::guestAddress;
 
-constexpr uint32_t kSetFog = 0x142f70u;         // a0 = world, f12 = far (cells), f13 = fog range (cells)
-constexpr uint32_t kTerrainView = 0x153828u;    // a0 = terrain, a1 = underwater pass: grid radius from world +0x388
-constexpr uint32_t kObjectActivity = 0x15cba0u; // a0 = layer: objects within min(+0xf8, far) of the camera
-constexpr uint32_t kWorld = 0x4de5e0u;          // the world (the only one the setter is called with in play)
-constexpr uint32_t kFar = 0x388u;               // f32 far, cells
-constexpr uint32_t kFarSquared = 0x38cu;        // f32 (far * 2048)^2, read by the sound code
-constexpr uint32_t kRecord = 0x394u;            // 8 x f32 fog record
+const uint32_t kSetFog = guestAddress(0x142f70u);         // a0 = world, f12 = far (cells), f13 = fog range (cells)
+const uint32_t kTerrainView = guestAddress(0x153828u);    // a0 = terrain, a1 = underwater pass
+const uint32_t kObjectActivity = guestAddress(0x15cba0u); // a0 = layer: objects within min(+0xf8, far) of the camera
+const uint32_t kWorld = guestAddress(0x4de5e0u);
+constexpr uint32_t kFar = 0x388u;        // f32 far, cells
+constexpr uint32_t kFarSquared = 0x38cu; // f32 (far * 2048)^2, read by the sound code
+constexpr uint32_t kRecord = 0x394u;     // 8 x f32 fog record
 constexpr uint32_t kRamSize = 32u * 1024u * 1024u;
 
 // Far scenery: the terrain draw walks the view layer's visible list (layer +0x70 u16 list, +0x78 count).
-constexpr uint32_t kTerrainDraw = 0x152330u; // a0 = terrain (layers at +8, count at +0x10)
-constexpr uint32_t kCellLookup = 0x14b6b8u;  // cell lookup: searches the old layer's list (actors, the view)
-constexpr uint32_t kViewLayer =
-    drakan_layout::kWorldView + drakan_layout::kWorldViewLayer; // index of the layer the camera is in, -1 for none
+const uint32_t kTerrain = guestAddress(0x4dc110u);
+const uint32_t kTerrainDraw = guestAddress(0x152330u); // a0 = terrain (layers at +8, count at +0x10)
+const uint32_t kCellLookup = guestAddress(0x14b6b8u);  // searches the old layer's list (actors, the view)
+const uint32_t kViewLayer = guestAddress(drakan_layout::kWorldView) + drakan_layout::kWorldViewLayer;
 constexpr uint32_t kLayerStride = 0x164u;
 constexpr uint32_t kLayerList = 0x70u;
 constexpr uint32_t kLayerListCount = 0x78u;
-constexpr uint32_t kMalloc = drakan_layout::fn::kMalloc; // a0 = size
-constexpr uint32_t kFree = drakan_layout::fn::kFree;     // a0 = block
-constexpr uint32_t kSignalSema = 0x4bc180u;              // a0 = semaphore
-constexpr uint32_t kHeapSemaWord = 0x515260u;            // the semaphore the game holds round its heap calls
+const uint32_t kMalloc = guestAddress(drakan_layout::fn::kMalloc);
+const uint32_t kFree = guestAddress(drakan_layout::fn::kFree);
+const uint32_t kSignalSema = guestAddress(0x4bc180u);
+const uint32_t kHeapSemaWord = guestAddress(0x515260u); // the semaphore the game holds round its heap calls
 constexpr size_t kMaxEntries = 4096;
 
 std::atomic<bool> g_installed{false};
@@ -112,9 +113,7 @@ std::vector<std::vector<farland::Point>> g_farTargets;
 // Lists per view layer and camera cell (x, z: 2048 units, height: 1024), bounded.
 std::unordered_map<uint64_t, std::vector<uint16_t>> g_farLists;
 constexpr size_t kFarListsMax = 1024;
-constexpr uint32_t kCameraPos =
-    drakan_layout::kWorldView +
-    drakan_layout::kWorldViewCameraPos; // camera position x, y, z (the object distance test reads it)
+const uint32_t kCameraPos = guestAddress(drakan_layout::kWorldView) + drakan_layout::kWorldViewCameraPos;
 
 inline bool inRam(uint32_t a, uint32_t bytes) {
     return a >= 0x100000u && bytes <= kRamSize && a <= kRamSize - bytes;
@@ -268,7 +267,7 @@ const std::vector<uint16_t>& sceneryList(const uint8_t* ram, uint32_t base, uint
 // 0x50 / 0xa0 hide the two triangles), heights +0x28 (u16, y = origin y + 2 * h - 65536; one height with flag
 // 0x400000), type +0x4c, flags +0x50 (bit 0: not drawn).
 void farLandSnapshotLocked(const uint8_t* ram, uint32_t ramBytes) {
-    const uint64_t identity = drakan_scene_geometry::layoutIdentity(ram, ramBytes);
+    const uint64_t identity = drakan_scene_geometry::layoutIdentity(ram, ramBytes, kTerrain);
     if (identity == g_farIdentity && g_farGround)
         return;
     g_farIdentity = identity;
@@ -276,8 +275,8 @@ void farLandSnapshotLocked(const uint8_t* ram, uint32_t ramBytes) {
     g_farTargets.clear();
     g_farLists.clear();
     g_bufKey = ~0ull;
-    const uint32_t base = u32(ram, 0x4dc118) & 0x1fffffffu, count = u32(ram, 0x4dc120);
-    if (identity && count <= kMaxEntries && inGuest(base, count * kLayerStride)) {
+    if (identity) {
+        const uint32_t base = u32(ram, kTerrain + 8), count = u32(ram, kTerrain + 0x10);
         g_farLayers.resize(count);
         for (uint32_t i = 0; i < count; ++i) {
             const uint32_t a = base + i * kLayerStride, type = u32(ram, a + 0x4c), flags = u32(ram, a + 0x50);
@@ -513,8 +512,8 @@ bool available() {
 void install(PS2Runtime& rt) {
     if (g_installed.load())
         return;
-    if (!drakan_region::build().identityAddresses || !rt.hasFunction(kSetFog) || !rt.hasFunction(kTerrainView) ||
-        !rt.hasFunction(kObjectActivity))
+    if (!drakan_region::supports(drakan_region::Feature::ViewDistance) || !rt.hasFunction(kSetFog) ||
+        !rt.hasFunction(kTerrainView) || !rt.hasFunction(kObjectActivity))
         return;
     configure(static_cast<float>(drakan_cfg::getFloat("video", "view_distance", "DRAKAN_VIEW_DISTANCE", 1.0)));
     g_log = std::getenv("DRAKAN_VIEW_DISTANCE_LOG") != nullptr;

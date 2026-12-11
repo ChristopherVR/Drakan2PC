@@ -102,6 +102,30 @@ void testCodec() {
     CHECK(latin1ToUtf8("\xe9t\xe9", 3) == "\xc3\xa9t\xc3\xa9");
 }
 
+void testPauseReaderUsesTheDiscAddresses() {
+    World world;
+    constexpr uint32_t delta = 0x4000;
+    const SummaryAddresses relocated{addr::kContextPtr + delta, addr::kTopScreenPtr + delta, addr::kStatsBlock + delta,
+                                     addr::kDecodeKey + delta, addr::kQuestTable + delta};
+    for (const uint32_t address :
+         {addr::kContextPtr, addr::kTopScreenPtr, addr::kDecodeKey, addr::kQuestTable, addr::kQuestCount}) {
+        world.g.w32(address + delta, world.g.rd(address));
+        world.g.w32(address, 0);
+    }
+    for (uint32_t offset = addr::stats::kHp; offset <= addr::stats::kLevel; offset += 4)
+        world.g.w32(relocated.stats + offset, world.g.rd(addr::kStatsBlock + offset));
+
+    ReaderState state;
+    Snapshot snapshot;
+    CHECK(readPauseSnapshot(world.g.mem(), state, snapshot, relocated) == ReadStatus::Ok);
+    CHECK(snapshot.stats.hp == 84 && snapshot.stats.gold == 376 && snapshot.stats.level == 1);
+    CHECK(snapshot.quests.size() == 2 && snapshot.quests.front().text.find("Lady Myschala") != std::string::npos);
+    CHECK(snapshot.items.empty());
+    world.g.w32(relocated.context, 0);
+    CHECK(readPauseSnapshot(world.g.mem(), state, snapshot, relocated) == ReadStatus::NoContext);
+    CHECK(snapshot.stats.hp == 0 && snapshot.quests.empty());
+}
+
 void testExternalBowAndQuiver() {
     World w;
     w.g.setProp(w.g.rd(w.bow + addr::actor::kProps), addr::props::kBowAmmoObject, 0);
@@ -1223,6 +1247,7 @@ void testScreenGoldHiddenInCampaign() {
 int main() {
     testCodec();
     testReader();
+    testPauseReaderUsesTheDiscAddresses();
     testExternalBowAndQuiver();
     testWeaponEffects();
     testElixirStack();

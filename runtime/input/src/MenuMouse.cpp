@@ -30,7 +30,6 @@ constexpr uint32_t kWDirty = 0x50;
 constexpr uint32_t kWVtbl = 0x54;
 constexpr uint32_t kAudioScreen = 13, kAudioMaster = 0x2351, kAudioMusic = 0x2352;
 constexpr uint32_t kSliderMin = 0x7c, kSliderMax = 0x80, kSliderValue = 0x84, kSliderStep = 0x88;
-constexpr uint32_t kPostScreenMessage = 0x2bcf80;
 
 bool mapGuiPoint(const MenuMouseSample& s, const MenuView& v, int screenW, int screenH, int* gx, int* gy,
                  bool clampToView) {
@@ -104,12 +103,12 @@ bool isAudioVolume(IGuest& g, uint32_t screen, uint32_t widget) {
 
 // The original Audio screen draws a filled bar over a centred skin sprite (2c5638's 0x1000 path).
 // The widget's rectangle spans the row, while the bar sprite extends below it.
-bool readVolumeArt(IGuest& g, uint32_t widget, VolumeArt& art) {
+bool readVolumeArt(IGuest& g, uint32_t skin, uint32_t widget, VolumeArt& art) {
     if ((g.read32(widget + kWFlags) & 0x5000u) != 0x1000u)
         return false;
     const int width = g.readS16(widget + kWRect + 4);
-    const auto baseWidth = g.read32(0x4fb3d8u), baseHeight = g.read32(0x4fb3dcu);
-    const auto backdropU = g.read32(0x4fb3d0u), fillU = g.read32(0x4fb3e0u), fillWidth = g.read32(0x4fb3e8u);
+    const auto baseWidth = g.read32(skin + 8), baseHeight = g.read32(skin + 12);
+    const auto backdropU = g.read32(skin), fillU = g.read32(skin + 0x10), fillWidth = g.read32(skin + 0x18);
     if (width <= 0 || !baseWidth || baseWidth > static_cast<unsigned>(width) || !baseHeight || baseHeight > 512 ||
         fillU < backdropU || fillU - backdropU >= baseWidth || !fillWidth ||
         fillWidth > baseWidth - (fillU - backdropU))
@@ -124,14 +123,14 @@ bool readVolumeArt(IGuest& g, uint32_t widget, VolumeArt& art) {
     return true;
 }
 
-bool sliderTrack(IGuest& g, uint32_t w, SliderTrack& result) {
+bool sliderTrack(IGuest& g, uint32_t skin, uint32_t w, SliderTrack& result) {
     result.minimum = g.readF(w + kSliderMin);
     result.maximum = g.readF(w + kSliderMax);
     const float range = result.maximum - result.minimum;
     if (!std::isfinite(range) || range <= 0)
         return false;
     VolumeArt art;
-    if (readVolumeArt(g, w, art)) {
+    if (readVolumeArt(g, skin, w, art)) {
         result.start = art.fillLeft;
         result.travel = art.fillWidth;
         return true;
@@ -140,8 +139,9 @@ bool sliderTrack(IGuest& g, uint32_t w, SliderTrack& result) {
     const float step = g.readF(w + kSliderStep);
     if (!std::isfinite(step) || step < 0)
         return false;
-    const int marginL = static_cast<int32_t>(g.read32(0x4fb408u)), marginR = static_cast<int32_t>(g.read32(0x4fb438u));
-    const int minThumb = static_cast<int32_t>(g.read32(0x4fb3f8u));
+    const int marginL = static_cast<int32_t>(g.read32(skin + 0x38));
+    const int marginR = static_cast<int32_t>(g.read32(skin + 0x68));
+    const int minThumb = static_cast<int32_t>(g.read32(skin + 0x28));
     const int track = g.readS16(w + 0x20) - marginL - marginR;
     if (track <= 0)
         return false;
@@ -151,10 +151,10 @@ bool sliderTrack(IGuest& g, uint32_t w, SliderTrack& result) {
     return result.travel > 0;
 }
 
-bool sliderThumbCenter(IGuest& g, uint32_t w, int* center) {
+bool sliderThumbCenter(IGuest& g, uint32_t skin, uint32_t w, int* center) {
     SliderTrack track;
     const float current = g.readF(w + kSliderValue);
-    if (!sliderTrack(g, w, track) || !std::isfinite(current))
+    if (!sliderTrack(g, skin, w, track) || !std::isfinite(current))
         return false;
     const float fraction =
         (std::clamp(current, track.minimum, track.maximum) - track.minimum) / (track.maximum - track.minimum);
@@ -225,7 +225,7 @@ bool MenuMouse::insideLabel(IGuest& g, uint32_t w, int gx, int x, int ww) const 
     if (len == 0)
         return true;
     const int tw =
-        static_cast<int>(g.call(GuestCall(0x2885c8).arg(str).arg(1).arg(0).arg(static_cast<uint32_t>(len + 1))));
+        static_cast<int>(g.call(GuestCall(a_.textWidth).arg(str).arg(1).arg(0).arg(static_cast<uint32_t>(len + 1))));
     if (tw <= 0 || tw > ww)
         return true;
     const int half = (tw + 0x24 + 6) / 2 + 12; // text + icon, small margin
@@ -241,7 +241,7 @@ uint32_t MenuMouse::hitTest(IGuest& g, uint32_t screen, int gx, int gy) const {
         const int x = g.readS16(w + kWRect), y = g.readS16(w + kWRect + 2), ww = g.readS16(w + kWRect + 4),
                   hh = g.readS16(w + kWRect + 6);
         VolumeArt art;
-        const bool filledBar = isAudioVolume(g, screen, w) && readVolumeArt(g, w, art);
+        const bool filledBar = isAudioVolume(g, screen, w) && readVolumeArt(g, a_.sliderSkin, w, art);
         const bool inside = filledBar ? gx >= art.left && gx < art.left + art.width && gy >= art.top && gy < art.bottom
                                       : gx >= x && gx < x + ww && gy > y && gy < y + hh;
         if (inside && canFocus(g, w) && insideLabel(g, w, gx, x, ww))
@@ -379,7 +379,7 @@ void MenuMouse::updateVolumeDrag(IGuest& g, const MenuMouseSample& sample, const
     if (volumeDrag_.phase == VolumeDrag::Dragging) {
         SliderTrack track;
         int gx = 0, gy = 0;
-        if (sliderTrack(g, widget, track) && mapGuiPoint(sample, view, width, height, &gx, &gy, true)) {
+        if (sliderTrack(g, a_.sliderSkin, widget, track) && mapGuiPoint(sample, view, width, height, &gx, &gy, true)) {
             const float fraction = std::clamp(static_cast<float>(gx - track.start) / track.travel, 0.0f, 1.0f);
             const float value = std::lerp(track.minimum, track.maximum, fraction);
             if (value != g.readF(widget + kSliderValue)) {
@@ -394,7 +394,7 @@ void MenuMouse::updateVolumeDrag(IGuest& g, const MenuMouseSample& sample, const
         return;
     // The native handler applies the audible volume and saves its options. It can wait on audio resources.
     if (g.readF(widget + kSliderValue) != volumeDrag_.initial) {
-        if (!g.post(GuestCall(kPostScreenMessage).arg(volumeDrag_.screen).arg(widget).arg(1)))
+        if (!g.post(GuestCall(a_.postScreenMessage).arg(volumeDrag_.screen).arg(widget).arg(1)))
             return;
         volumeDrag_.phase = VolumeDrag::Posted;
     } else
@@ -1596,7 +1596,7 @@ MenuMouseResult MenuMouse::update(IGuest& g, const MenuMouseSample& s, const Men
             GuestCall pc;
             int pressX = gx, thumbCenter = 0;
             const bool jump = g.readS16(hit + kWType) == 9 && (g.read32(hit + kWFlags) & 0x4000u) != 0 &&
-                              sliderThumbCenter(g, hit, &thumbCenter);
+                              sliderThumbCenter(g, a_.sliderSkin, hit, &thumbCenter);
             if (jump)
                 pressX = thumbCenter; // grab the thumb, then drag it to the click: the value follows the pointer
             if (g.readS16(hit + kWType) != 3 &&

@@ -10,6 +10,7 @@ using Sink = void (*)(PS2Runtime&, const gsr::SceneGuideCamera&, void*);
 // Install once after widescreen/other game hooks and before runtime.run().
 // Does not replace the widescreen hook at 0x1480e0.
 bool install(PS2Runtime&, const std::atomic<uint64_t>* vsyncTick, Sink, void* opaque);
+bool installSubtitlePresentation(PS2Runtime&, const std::atomic<uint64_t>* vsyncTick, Sink);
 void setEnabled(bool enabled);
 // Private renderer protocol using the existing packet layout, not a camera:
 // sourcePc=0x139010, flags=0 opens engineWorldOpen before ANY world draw.
@@ -24,7 +25,8 @@ void endWorldPhase(PS2Runtime&); // early-return cleanup only
 // host's icon crops and restores the frame under them (gsr::OverlayContext::gridSrv). False when nothing was sent.
 bool gridCapture(PS2Runtime&, bool begin, float x0, float y0, float x1, float y1);
 void setDialogueScale(float scale);
-// Subtitle_Draw uses sourcePc=0x3afd18, reserved=1/0 for entry/return and viewportOffset[0] for the scale.
+// Subtitle_Draw uses sourcePc=0x3afd18, reserved=1/0 for entry/return, viewportOffset[0] for the scale and
+// viewportOffset[1] for the longest line as a fraction of the native canvas.
 // Its last font DMA can follow the return; the renderer retains only cells
 // inside the observed subtitle band through the display-frame tail.
 } // namespace drakan_scene_camera

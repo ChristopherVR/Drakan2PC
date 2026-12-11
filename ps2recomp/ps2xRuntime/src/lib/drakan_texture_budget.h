@@ -3,7 +3,7 @@
 #include <vector>
 class PS2Runtime;
 namespace drakan_texture_budget {
-// PAL: while a campaign pack is played, or a level from a pack is loaded in any game (a direct start, the editor's play
+// While a campaign pack is played, or a level from a pack is loaded in any game (a direct start, the editor's play
 // test, a multiplayer map), raises the native texture cache budget (0x566666 bytes in a level) to 8 MiB whenever the
 // cache would overflow. A STOMP cut scene only starts once everything its first 4 s use is loaded; with the converted
 // Order of the Flame levels the full cache could not take the next scene's textures, so Ruined Village's scene 1.2a

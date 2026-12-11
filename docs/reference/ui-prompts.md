@@ -4,6 +4,10 @@ Status (2026-10-16, polished): implemented and verified in the running game (tit
 Branch `drakan-ui` of `tools/PS2Recomp` (worktree `tools/PS2Recomp-ui`, build dir `build/recomp_ui/`), libraries `runtime/hle` (override layer)
 and `runtime/ui` (generator). Screenshots: `build/screenshots/prompts_*.png`.
 
+PAL and USA use the same prompt generator and font atlas code on Windows (2026-12-10). The disc-backed tests
+validated all three prompt textures and English XDB entries on each ISO, and the Controller screen showed the
+keyboard and mouse prompts in both play builds. The selected prompt style remains a PC Settings option.
+
 Everything the player sees about the DualShock comes from four places. All four are rewritten **at load time from the original disc data**
 (the override sees the entry the game requested), so no copyrighted asset is stored and the prompts follow `drakan_input.ini`.
 

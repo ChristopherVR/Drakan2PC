@@ -2,6 +2,13 @@
 
 Status 2026-10-17 (branch `drakan-snd`; the fix itself is `drakan` commit 997ee7a). User report: "some in-game audio is not playing, like attacking things".
 
+The PC Settings **Voice Volume** and **Effects Volume** controls share the same sound-instance gain hook on PAL
+and USA. The disc profile supplies the native entry address. Both releases use the same sound descriptor fields
+to identify speech and effects, and retain native gain for the music and interface categories excluded by the hook.
+Paired Windows runs confirmed the configured Voice and Effects multipliers. The `DRAKAN_SND_DBG` probes for
+playback, listener-relative gain and final gain use the selected disc's guest addresses. All three logs were
+verified on both discs during the same opening dialogue.
+
 ## 1. Verdict
 
 **Root cause: the recompiler translated the R5900 `SQRT.S` with the wrong operand.** The EE's instruction is `SQRT.S fd, ft` (the source is the `ft`

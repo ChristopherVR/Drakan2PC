@@ -1,6 +1,7 @@
 #pragma once
-#include <cstdint>
+#include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 namespace gsr::hud {
 
@@ -250,10 +251,12 @@ struct CornerMap {
 struct SubtitleBounds {
     float top = 1e30f, bottom = -1e30f;
     float scale = 1.0f;
-    void reset(float nextScale = 1.0f) {
+    float lineFraction = 0.0f;
+    void reset(float nextScale = 1.0f, float nextLineFraction = 0.0f) {
         top = 1e30f;
         bottom = -1e30f;
         scale = nextScale;
+        lineFraction = nextLineFraction;
     }
     void set(float y0, float y1) {
         top = y0;
@@ -315,14 +318,14 @@ constexpr bool splitCornerBatch(float x0, float y0, float x1, float y1, float wi
 constexpr CornerMap tutorialMap(float width, float aspectScale, float size) {
     return {width * 0.5f, 0, aspectScale * size, size};
 }
-constexpr CornerMap subtitleMap(float width, float height, float aspectScale, float size, float textScale = 1.0f) {
+constexpr CornerMap subtitleMap(float width, float height, float aspectScale, float size, float textScale = 1.0f,
+                                float lineFraction = 0.0f) {
     const float originalX = aspectScale * size;
     float x = originalX * textScale;
     if (textScale > 1.0f) {
-        // The guest wraps at 350 units on a 512-wide canvas. Leave a margin for shadows.
-        const float limit = originalX > 1.4f ? originalX : 1.4f;
-        if (x > limit)
-            x = limit;
+        // Leave room for glyph shadows beyond the widest line. Keep the existing 1.4 cap on narrower text.
+        const float fit = lineFraction > 0.0f && lineFraction <= 1.0f ? 0.96f / lineFraction : 1.4f;
+        x = std::min(x, std::max(originalX, std::min(fit, 1.4f)));
     }
     return {width * 0.5f, height, x, size * textScale};
 }

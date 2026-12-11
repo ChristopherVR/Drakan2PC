@@ -10,6 +10,7 @@ every `[mmio]` instruction address and every `sub_XXXXXXXX` in `[performance]` i
 * config_overrides.json beside the maps -> hand-checked region address;
 * otherwise the entry must be listed in allowed_missing, or generation fails.
 
+Instruction patches are carried over only at sites approved in config_overrides.json.
 No ELF is read; the output contains public address metadata only.
 
 Run with:  python -I analysis/scripts/region_config.py --map analysis/regions/usa
@@ -25,6 +26,7 @@ import csv
 import json
 import os
 import re
+import tomllib
 from pathlib import Path
 
 
@@ -79,7 +81,19 @@ def main() -> None:
         return None
 
     text = args.template.read_text(encoding="utf-8")
-    # Instruction patches and function variants depend on the PAL executable's exact instruction words.
+    approved_patches = [int(address, 0) for address in overrides.get("instruction_patches", [])]
+    translated_patches = []
+    if approved_patches:
+        template_patches = {
+            int(patch["address"], 0): patch["value"]
+            for patch in tomllib.loads(text).get("patches", {}).get("instructions", [])
+        }
+        for address in approved_patches:
+            target = translate(address, False)
+            if address not in template_patches or target is None:
+                ap.exit(1, f"Approved instruction patch {address:#x} has no reference patch or mapped site\n")
+            translated_patches.append(f'  {{ address = "{target:#x}", value = "{template_patches[address]}" }},\n')
+    # Preserve only approved instructions. Variants also depend on runtime selection and guest layouts.
     text = re.sub(r"(?ms)\n(?:#[^\n]*\n)*(?:\[patches\]|\[\[variants\]\])\n.*?^\]\n", "", text)
     dropped = []
 
@@ -126,6 +140,9 @@ def main() -> None:
     body = re.sub(r'(?m)^input = "[^"]*"', f'input = "../build/local-game/{args.boot}"', body)
     body = re.sub(r'(?m)^functions_csv = "[^"]*"', f'functions_csv = "{args.functions_csv}"', body)
     body = re.sub(r'(?m)^jump_tables_csv = "[^"]*"', f'jump_tables_csv = "{args.jump_tables_csv}"', body)
+    if translated_patches:
+        body += "\n[patches]\n# Verified instruction sites from the reference config.\ninstructions = [\n"
+        body += "".join(translated_patches) + "]\n"
     args.out.write_text(header + body, encoding="utf-8", newline="\n")
     print(f"wrote {args.out}; dropped {len(dropped)}: {', '.join(dropped)}")
 

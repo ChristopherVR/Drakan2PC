@@ -141,10 +141,17 @@ bool drakanOpenAndroidDisc(hle::IsoFs& iso, std::string* error);
 #if defined(PS2X_HAVE_DRAKAN_INPUT)
 void drakanInitHostInput(const std::string& ini);
 void drakanInstallDirectMouse(PS2Runtime& rt);
+void drakanInstallRegionMenus(PS2Runtime& rt);
+void drakanMenuSoundBoundary(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
+void drakanTickRegionMenus(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
+bool drakanKeepTitleAfterModernQuit(int screen);
 void drakanInputAfterMovement(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
 bool drakanInputGameplay(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
 bool drakanInputAutostartReady(int playRun);
 void drakanInputBeforePadMgr(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
+void drakanInputSetScriptClientSize();
+void drakanInputAfterMenu(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
+void drakanTickQuickSave(uint8_t* ram, R5900Context* context, PS2Runtime* runtime, int screen, bool gameplay);
 void drakanDebugMenuBeforePadMgr(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
 void drakanDebugMenuAfterPadMgr(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
 void drakanInstallInput(PS2Runtime& rt); // drakan_input_glue.cpp
@@ -221,9 +228,11 @@ void hookMovieScreenTick(uint8_t* rdram, R5900Context* ctx, PS2Runtime* runtime)
 #else
     constexpr bool escape = false;
 #endif
-    if (ctx->pc == kMovieScreenTick && (skipStartup || escape)) {
+    static const uint32_t movieScreenTick = drakan_region::guestAddress(kMovieScreenTick);
+    static const uint32_t entries =
+        drakan_region::guestAddress(kScreenManager) + drakan_region::build().movie.screenEntries;
+    if (ctx->pc == movieScreenTick && (skipStartup || escape)) {
         const uint32_t screen = getRegU32(ctx, 4);
-        const uint32_t entries = kScreenManager + drakan_region::build().movie.screenEntries;
         const bool logo = screen == READ32(entries + 4 * gameui::addr::title::kScreenLogoMovie);
         const bool intro = screen == READ32(entries + 4 * gameui::addr::title::kScreenIntroMovie);
         // The disc movies use the native IPU decoder regardless of whether FFmpeg is available for HD movies.
@@ -242,7 +251,7 @@ void hookMovieScreenTick(uint8_t* rdram, R5900Context* ctx, PS2Runtime* runtime)
                 }
                 std::fprintf(stderr, "[drakan] %s skipped before playback\n", logo ? "boot logo" : "New Game movie");
                 SET_GPR_U32(ctx, 4, screen + static_cast<int16_t>(READ16(slot)));
-                (void)runtime->dispatchGuestBranch(rdram, ctx, close, kMovieScreenTick, 0,
+                (void)runtime->dispatchGuestBranch(rdram, ctx, close, movieScreenTick, 0,
                                                    PS2Runtime::GuestBranchKind::IndirectJump, "movie screen close");
                 return;
             }
@@ -265,7 +274,7 @@ void hookMovieDone(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         c->pc = getRegU32(c, 31);
         return;
     }
-    if constexpr (drakan_region::supports(drakan_region::Feature::Subtitles))
+    if constexpr (drakan_region::supports(drakan_region::Feature::NarrationSubtitles))
         drakan_subtitles::stop(); // the movie (narration) is over
     g_origMovieDone(rdram, c, rt);
 }
@@ -350,8 +359,7 @@ void hookOptionsHandler(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
             c->pc = getRegU32(c, 31);
             return;
         }
-        if (drakan_region::supports(drakan_region::Feature::Menus) && id == 0x2343u) // PAL autosave
-        {
+        if (drakan_region::supports(drakan_region::Feature::NativeOptions) && id == 0x2343u) {
             SET_GPR_S32(c, 2, 0);
             c->pc = getRegU32(c, 31);
             return;
@@ -363,7 +371,7 @@ void hookOptionsHandler(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 void hookOptionsClose(uint8_t*, R5900Context* c, PS2Runtime*) {
     // Options are already durable; use the ordinary window close instead
     // of the retail "Save the new settings?" memory-card confirmation.
-    c->pc = 0x2bebe8u;
+    c->pc = drakan_region::guestAddress(0x2bebe8u);
 }
 
 #if defined(__ANDROID__)
@@ -1336,12 +1344,16 @@ void soundPump(HleHost* h) {
     bool testSubDone = false;
     while (!h->stopping.load() && !h->runtime->isStopRequested()) {
         std::this_thread::sleep_for(std::chrono::milliseconds(4));
-        if (drakan_region::supports(drakan_region::Feature::Subtitles) && testSub && !testSubDone && h->rdramPtr &&
+        if (drakan_region::supports(drakan_region::Feature::SubtitleTest) && testSub && !testSubDone && h->rdramPtr &&
             nowS() >= testSubAt) {
             testSubDone = true;
-            constexpr uint32_t kScratch = 0x5b5d20u; // the speech controller's own text buffer (0x2800 bytes)
-            std::strncpy(reinterpret_cast<char*>(h->rdramPtr + kScratch), testSub, 0x27ffu);
-            h->runtime->eeScheduler().postGuestCall(0x4149a0u, 0x5102b0u, kScratch, 0u, 0u, nullptr);
+            const uint32_t scratch = drakan_region::guestAddress(drakan_layout::kSpeechTextBuffer);
+            const uint32_t subtitle = drakan_region::guestAddress(0x510150u) + 0x160u;
+            auto* text = reinterpret_cast<char*>(h->rdramPtr + scratch);
+            std::strncpy(text, testSub, 0x27ffu);
+            text[0x27ffu] = '\0';
+            h->runtime->eeScheduler().postGuestCall(drakan_region::guestAddress(0x4149a0u), subtitle, scratch, 0u, 0u,
+                                                    nullptr);
             std::fprintf(stderr, "[drakan] DRAKAN_TEST_SUB: SetSubtitle queued ('%s')\n", testSub);
         }
         std::vector<spu2::SdrCallbackMsg> msgs;
@@ -1525,7 +1537,7 @@ void traceHook(uint8_t* rdram, R5900Context* ctx, PS2Runtime* rt) {
             return g_traceOrig[N](rdram, ctx, rt);
         }
         std::fprintf(stderr, "%s\n", line);
-        if (g_traceAddr[N] == 0x4149a0u) {
+        if (g_traceAddr[N] == drakan_region::guestAddress(0x4149a0u)) {
             // SetSubtitle(Subtitle*, const char* text, int speaker): log the text of every subtitle the game shows.
             const uint32_t t = getRegU32(ctx, 5) & 0x1FFFFFFFu;
             char text[161] = {};
@@ -1579,14 +1591,20 @@ void installTraceHooks(PS2Runtime& rt, const std::vector<uint32_t>& addrs, std::
     }
 }
 
-// DRAKAN_SND_DBG=1: logs the game's sound manager decisions (all addresses are SCES_500.06 EE code, see
-// docs/reference/sound-debug.md):
+// DRAKAN_SND_DBG=1: logs the game's sound manager decisions (docs/reference/sound-debug.md):
 //   [play]    PlaySound (FUN_001b7f30): id, flags, emitter position, range cull verdict, result (0 = no instance
 //   created) [gain]    distance gain of a positional sound (FUN_001b1cf8) with the listener-relative distance it used
 //   [setgain] the gain the instance finally got (FUN_001e5470); gain=0 for a sound inside its range was the sqrt.s bug
 PS2Runtime::RecompiledFunction g_playSoundOrig = nullptr, g_gainOrig = nullptr, g_setGainOrig = nullptr;
 std::atomic<int> g_playSoundLog{0}, g_gainLog{0}, g_setGainLog{0};
 bool g_soundDebug = false;
+const uint32_t kSetSoundGain = drakan_region::guestAddress(0x1e5470u);
+const uint32_t kPlaySound = drakan_region::guestAddress(0x1b7f30u);
+const uint32_t kDistanceGain = drakan_region::guestAddress(0x1b1cf8u);
+const uint32_t kSoundCullRange = drakan_region::guestAddress(0x4de96cu);
+const uint32_t kSoundListener = drakan_region::guestAddress(0x4e0b1cu);
+const uint32_t kSoundWorldView = drakan_region::guestAddress(drakan_layout::kWorldView);
+const uint32_t kSoundEngineContext = drakan_region::guestAddress(drakan_layout::kEngineContextPtr);
 
 inline uint32_t sdbgRd32(uint8_t* rdram, uint32_t a) {
     uint32_t v = 0;
@@ -1603,6 +1621,8 @@ inline float sdbgF(uint32_t bits) {
 }
 
 void soundDebugPlayHook(uint8_t* rdram, R5900Context* ctx, PS2Runtime* rt) {
+    if (ctx->pc != kPlaySound)
+        return g_playSoundOrig(rdram, ctx, rt);
     const uint32_t mgr = getRegU32(ctx, 4), id = getRegU32(ctx, 5), pos = getRegU32(ctx, 6), flags = getRegU32(ctx, 7);
     float px = 0, py = 0, pz = 0;
     if (pos >= 0x100000u) {
@@ -1613,18 +1633,18 @@ void soundDebugPlayHook(uint8_t* rdram, R5900Context* ctx, PS2Runtime* rt) {
     g_playSoundOrig(rdram, ctx, rt);
     if (g_playSoundLog.fetch_add(1) < 4000)
         std::fprintf(stderr, "[play %.3f] id=%x flags=%x ra=%x pos=(%.1f %.1f %.1f) cull2=%.3g mgrMute=%x -> v0=%x\n",
-                     nowS(), id, flags, getRegU32(ctx, 31), px, py, pz, sdbgF(sdbgRd32(rdram, 0x4de96c)),
+                     nowS(), id, flags, getRegU32(ctx, 31), px, py, pz, sdbgF(sdbgRd32(rdram, kSoundCullRange)),
                      sdbgRd32(rdram, mgr + 0x458), getRegU32(ctx, 2));
 }
 
 void soundDebugGainHook(uint8_t* rdram, R5900Context* ctx, PS2Runtime* rt) {
     const uint32_t inst = getRegU32(ctx, 4);
-    if (g_gainLog.fetch_add(1) < 3000) {
-        const uint32_t lm = sdbgRd32(rdram, 0x4e0b1c), h = lm ? (sdbgRd32(rdram, lm + 0x24) & 0xffffu) : 0u,
-                       gctx = sdbgRd32(rdram, drakan_layout::kEngineContextPtr);
+    if (ctx->pc == kDistanceGain && g_gainLog.fetch_add(1) < 3000) {
+        const uint32_t lm = sdbgRd32(rdram, kSoundListener), h = lm ? (sdbgRd32(rdram, lm + 0x24) & 0xffffu) : 0u,
+                       gctx = sdbgRd32(rdram, kSoundEngineContext);
         const uint32_t lobj = h ? sdbgRd32(rdram, sdbgRd32(rdram, gctx + 0x7c) + (h - 1) * 8) : 0u;
-        float lx = sdbgF(sdbgRd32(rdram, drakan_layout::kWorldView)), ly = sdbgF(sdbgRd32(rdram, 0x4dad5c)),
-              lz = sdbgF(sdbgRd32(rdram, 0x4dad60));
+        float lx = sdbgF(sdbgRd32(rdram, kSoundWorldView)), ly = sdbgF(sdbgRd32(rdram, kSoundWorldView + 4)),
+              lz = sdbgF(sdbgRd32(rdram, kSoundWorldView + 8));
         if (lobj) {
             lx = sdbgF(sdbgRd32(rdram, lobj + 0x14));
             ly = sdbgF(sdbgRd32(rdram, lobj + 0x18));
@@ -1642,13 +1662,11 @@ void soundDebugGainHook(uint8_t* rdram, R5900Context* ctx, PS2Runtime* rt) {
 
 void soundSetGainHook(uint8_t* rdram, R5900Context* ctx, PS2Runtime* rt) {
     const uint32_t inst = getRegU32(ctx, 4);
-    if (g_soundDebug && g_setGainLog.fetch_add(1) < 3000)
-        std::fprintf(stderr, "[setgain %.3f] inst=%x id=%x gain=%g voice=%d\n", nowS(), inst,
-                     sdbgRd32(rdram, inst + 0xc), ctx->f[12], static_cast<int32_t>(sdbgRd32(rdram, inst + 0x78)));
     using namespace drakan_audio_mix;
     const int voices = voiceVolume.load(std::memory_order_relaxed),
               effects = effectsVolume.load(std::memory_order_relaxed);
-    if (ctx->pc == 0x1e5470u && inst >= 0x100000u) {
+    if (ctx->pc == kSetSoundGain && inst >= 0x100000u) {
+        const float nativeGain = ctx->f[12];
         const uint32_t id = sdbgRd32(rdram, inst + 0xc);
         const bool call = isArokhCall(id);
         if (call && drakan_game::current() == drakan_game::Game::Ootf)
@@ -1656,6 +1674,7 @@ void soundSetGainHook(uint8_t* rdram, R5900Context* ctx, PS2Runtime* rt) {
         if (voices != 100 || effects != 100) {
             const uint32_t desc = sdbgRd32(rdram, inst + 0x10);
             if (desc >= 0x100000u && sdbgRd32(rdram, desc) == id) {
+                // The paired native constructors and sound record loaders use these same fields.
                 const uint32_t category = sdbgRd32(rdram, desc + 0x3c);
                 if (category != 2 && category != 4) {
                     // The converter adds lip tracks to effects as well as dialogue. Identify its dialogue by text.
@@ -1666,27 +1685,32 @@ void soundSetGainHook(uint8_t* rdram, R5900Context* ctx, PS2Runtime* rt) {
                 }
             }
         }
+        if (g_soundDebug && g_setGainLog.fetch_add(1) < 3000)
+            std::fprintf(stderr, "[setgain %.3f] inst=%x id=%x gain=%g voice=%d native=%g\n", nowS(), inst, id,
+                         ctx->f[12], static_cast<int32_t>(sdbgRd32(rdram, inst + 0x78)), nativeGain);
     }
     g_setGainOrig(rdram, ctx, rt);
 }
 
-void soundDebugInstall(PS2Runtime& rt) {
+void audioMixInstall(PS2Runtime& rt) {
     const char* e = std::getenv("DRAKAN_SND_DBG");
     g_soundDebug = e && e[0] == '1';
-    if constexpr (drakan_region::build().identityAddresses) {
-        drakan_audio_mix::setVolumes(drakan_cfg::getInt("audio", "voice_volume", nullptr, 100),
-                                     drakan_cfg::getInt("audio", "effects_volume", nullptr, 100));
-        g_setGainOrig = rt.lookupFunction(0x1e5470u);
-        if (g_setGainOrig)
-            rt.replaceFunction(0x1e5470u, &soundSetGainHook);
-    }
+    drakan_audio_mix::setVolumes(drakan_cfg::getInt("audio", "voice_volume", nullptr, 100),
+                                 drakan_cfg::getInt("audio", "effects_volume", nullptr, 100));
+    g_setGainOrig = rt.lookupFunction(kSetSoundGain);
+    if (g_setGainOrig)
+        rt.replaceFunction(kSetSoundGain, &soundSetGainHook);
+}
+
+void soundDebugInstall(PS2Runtime& rt) {
     if (!g_soundDebug)
         return;
     struct Hook {
         uint32_t addr;
         PS2Runtime::RecompiledFunction* orig;
         PS2Runtime::RecompiledFunction hook;
-    } hooks[] = {{0x1b7f30u, &g_playSoundOrig, &soundDebugPlayHook}, {0x1b1cf8u, &g_gainOrig, &soundDebugGainHook}};
+    } hooks[] = {{kPlaySound, &g_playSoundOrig, &soundDebugPlayHook},
+                 {kDistanceGain, &g_gainOrig, &soundDebugGainHook}};
     for (const Hook& h : hooks) {
         *h.orig = rt.lookupFunction(h.addr);
         if (*h.orig)
@@ -2174,6 +2198,8 @@ void hookRegionPadGetState(uint8_t*, R5900Context* c, PS2Runtime*) {
 void hookRegionPadMgr(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     while (drakan_pause::holdRequested() && !rt->isStopRequested())
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    if constexpr (drakan_region::supports(drakan_region::Feature::ModernTitle))
+        drakanMenuSoundBoundary(rdram, c, rt);
     auto& m = *g_regionInput;
     const drakan_input_flow::Reader flow({rdram, PS2_RAM_SIZE});
     const int screen = flow.screen();
@@ -2188,7 +2214,11 @@ void hookRegionPadMgr(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     m.setActiveScreen(screen);
     m.setMenuActive(!playing);
     m.setMenuContext(drakan_input_flow::inMask(screen, drakan_region::build().inputFlow.cursorScreens));
+    if (m.scripted())
+        drakanInputSetScriptClientSize();
     m.beginFrame();
+    if constexpr (drakan_region::supports(drakan_region::Feature::TitleQuit))
+        drakan_menus::nativePauseQuitTick(*rt, screen, drakanKeepTitleAfterModernQuit(screen));
     if (m.scripted()) {
         const auto& ev = m.scriptEvents();
         const char* dir = std::getenv("DRAKAN_SHOT_DIR");
@@ -2213,6 +2243,13 @@ void hookRegionPadMgr(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
             rt->requestStop();
         }
     }
+    if constexpr (drakan_region::supports(drakan_region::Feature::SavePages) ||
+                  drakan_region::supports(drakan_region::Feature::NativeOptions))
+        drakan_menus::tick(rdram, c, rt);
+    if constexpr (drakan_region::supports(drakan_region::Feature::ModernTitle))
+        drakanTickRegionMenus(rdram, c, rt);
+    if constexpr (drakan_region::supports(drakan_region::Feature::SavePages))
+        drakanTickQuickSave(rdram, c, rt, screen, playing);
     if constexpr (drakan_region::supports(drakan_region::Feature::DebugMenu))
         drakanDebugMenuBeforePadMgr(rdram, c, rt);
     if constexpr (drakan_region::supports(drakan_region::Feature::DirectMouseLook))
@@ -2220,13 +2257,14 @@ void hookRegionPadMgr(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     g_origRegionPadMgr(rdram, c, rt);
     if constexpr (drakan_region::supports(drakan_region::Feature::MovementInput))
         drakanInputAfterMovement(rdram, c, rt);
+    if constexpr (drakan_region::supports(drakan_region::Feature::NativeMenuMouse))
+        drakanInputAfterMenu(rdram, c, rt);
     if constexpr (drakan_region::supports(drakan_region::Feature::DebugMenu))
         drakanDebugMenuAfterPadMgr(rdram, c, rt);
 }
 void hookRegionPadRead(uint8_t* rdram, R5900Context* c, PS2Runtime*) {
     const uint32_t port = getRegU32(c, 4), slot = getRegU32(c, 5), buf = getRegU32(c, 6);
     drakan_input::InputModule& m = *g_regionInput;
-    const auto now = std::chrono::steady_clock::now();
     uint8_t s[32];
     if (!m.fillPadSample(static_cast<int>(port), static_cast<int>(slot), s)) {
         returnS32(c, 0);
@@ -2236,8 +2274,9 @@ void hookRegionPadRead(uint8_t* rdram, R5900Context* c, PS2Runtime*) {
         drakan_input_flow::skipMemoryCardWarning(s, g_regionInputStart);
     if (port == 0 && g_regionAutoPressMs > 0 && !(g_regionAutoStart && (g_regionSteady || g_regionPlayRun > 0)) &&
         !drakan_settings_host::isOpen()) { // DRAKAN_AUTOPRESS test aid, as the stock pad stub
-        const long t =
-            static_cast<long>(std::chrono::duration_cast<std::chrono::milliseconds>(now - g_regionInputStart).count());
+        const long t = static_cast<long>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - g_regionInputStart)
+                .count());
         if (t > 3000 && (g_regionAutoPressUntil <= 0 || t < g_regionAutoPressUntil) && t % g_regionAutoPressMs < 150) {
             s[3] &= static_cast<uint8_t>(~0x40u); // CROSS
             if (g_regionAutoStart)
@@ -2269,6 +2308,8 @@ void installRegionInput(PS2Runtime& runtime) {
         drakanInitHostInput(ini);
     }
     drakanInstallDirectMouse(runtime);
+    if constexpr (drakan_region::supports(drakan_region::Feature::ModernTitle))
+        drakanInstallRegionMenus(runtime);
     if constexpr (drakan_region::supports(drakan_region::Feature::DebugMenu))
         drakan_debug_menu::install(runtime);
     g_regionInput = &module;
@@ -2412,8 +2453,8 @@ void installEngineModules(PS2Runtime& runtime) {
     using drakan_region::Feature;
     using drakan_region::guestAddress;
     using drakan_region::supports;
-    std::fprintf(stderr, "[drakan] disc profile %s: features=0x%x\n", drakan_region::build().id,
-                 drakan_region::build().features);
+    std::fprintf(stderr, "[drakan] disc profile %s: features=0x%llx\n", drakan_region::build().id,
+                 static_cast<unsigned long long>(drakan_region::build().features));
     // libipu constant tables of this game (docs/reference/fmv.md: matrix data 0x517000, CLUT 0x517050); the stub's
     // defaults belong to another game
     ps2_stubs::setIpuInitTables(guestAddress(0x517000u), guestAddress(0x517050u), 0u);
@@ -2448,32 +2489,35 @@ void installEngineModules(PS2Runtime& runtime) {
     drakan_texscale::install(runtime);   // fast surface downscale (PAL)
     installNullControllerGuard(runtime); // objects without a controller in the scene walk (PAL)
     drakan_stomp_probe::install(runtime);
-    if constexpr (supports(Feature::Subtitles))
-        drakan_clip_subtitles::install(runtime); // timed pages of a pack's voice clips (PAL)
+    if constexpr (supports(Feature::ClipSubtitles))
+        drakan_clip_subtitles::install(runtime);
     drakan_texture_budget::install(runtime);
     drakan_save_reference_probe::install(runtime);
-    drakan_lifecycle::install(runtime); // engine lifecycle events (PAL addresses; no-op elsewhere)
-    drakan_alwarren_barriers::install();
+    drakan_lifecycle::install(runtime);
+    if constexpr (drakan_region::build().identityAddresses)
+        drakan_alwarren_barriers::install();
     drakan_alwarren_flames::install(runtime);
     drakan_visibility_restore::install(runtime);
     drakan_rift_crystal::install(runtime);
     drakan_rift_boss::install(runtime);
     drakan_levelchange::install(runtime);  // host-triggered level change through the exit triggers (PAL)
     drakan_polyclip::install(runtime);     // near-plane clip for projected polygons (ribbons crossing the camera)
-    drakan_view_layer::install(runtime);   // the view keeps to the player's layer behind interior walls (issue #6, PAL)
+    drakan_view_layer::install(runtime);   // the view keeps to the player's layer behind interior walls (issue #6)
     drakan_melee_trace::install(runtime);  // DRAKAN_MELEE_TRACE: log the player's swings and contacts (diagnosis, PAL)
     drakan_model_detail::install(runtime); // LOD and draw distance factors for models (PAL)
-    drakan_terrain_distance::install(runtime); // ground texture distance factor of the terrain (PAL)
-    drakan_view_distance::install(runtime);    // view distance and distance fog factor (PAL)
+    drakan_terrain_distance::install(runtime); // ground texture distance factor of the terrain
+    drakan_view_distance::install(runtime);    // view distance and distance fog factor
     drakan_engine_limits::install(runtime);    // shadow distance, model / animation cache budgets (PAL)
     drakan_model_lights::install(runtime);     // more than three point lights per model (PAL)
     drakan_vertex_lighting::install(runtime);  // per-vertex model lighting in native code (PAL)
-    drakan_item_overlay::install(runtime);     // depth clear under quick bar item parts (issue 22, PAL)
+    drakan_item_overlay::install(runtime);     // depth clear under quick bar item parts (issue #22)
     // Arokh's flight look-ahead: objects he starts inside do not stop him (PAL; DRAKAN_DRAGON_RAY_TRACE).
     drakan_dragon_flight::install(runtime);
     drakan_queen_shilla::install(runtime);
-    // Rynn's ponytail cloth: walking no longer holds it out level (PAL; DRAKAN_PONYTAIL, DRAKAN_PONYTAIL_LOG).
+    // Rynn's ponytail cloth: walking no longer holds it out level (DRAKAN_PONYTAIL, DRAKAN_PONYTAIL_LOG).
     drakan_ponytail::install(runtime);
+    if constexpr (supports(Feature::AudioMix))
+        audioMixInstall(runtime);
     if constexpr (supports(Feature::SoundDebug))
         soundDebugInstall(runtime);
     if constexpr (supports(Feature::AdvancedInput)) {
@@ -2491,8 +2535,8 @@ void installEngineModules(PS2Runtime& runtime) {
     if constexpr (supports(Feature::InventoryTypography))
         drakan_inventory_typography::install(runtime, &runtime.memory().gs().vsyncTick);
 #ifdef PS2X_HAVE_GSR
-    if constexpr (supports(Feature::SceneHooks))
-        drakan_dlss::installSceneHooks(runtime);
+    if constexpr (supports(Feature::SceneCamera) || supports(Feature::DialoguePresentation))
+        drakan_dlss::installRenderHooks(runtime);
 #endif
     // Living foliage: wind in grass and the leaves of trees, off by default (PAL). After the object motion hooks, so
     // its part draw hooks run outside theirs and the tracker sees the per-tree leaf copies the chain references.
@@ -3208,7 +3252,7 @@ void installMovieAndOptionsHooks(PS2Runtime& runtime) {
     } movieHooks[] = {
         {supports(Feature::MoviePacing),
          {guestAddress(kMovieDecodeStep), &hookMovieDecodeStep, &g_origMovieDecodeStep}},
-        {drakan_region::build().identityAddresses, {kMovieScreenTick, &hookMovieScreenTick, &g_origMovieScreenTick}},
+        {supports(Feature::MovieSkip), {guestAddress(kMovieScreenTick), &hookMovieScreenTick, &g_origMovieScreenTick}},
         {supports(Feature::MovieGuard), {guestAddress(kMovieDoneThunk), &hookMovieDone, &g_origMovieDone}},
     };
     for (const auto& h : movieHooks)
@@ -3216,8 +3260,8 @@ void installMovieAndOptionsHooks(PS2Runtime& runtime) {
             installHooks(runtime, {h.hook});
     if (supports(Feature::OptionsSettings) &&
         installHooks(runtime, {{guestAddress(kOptionsHandler), &hookOptionsHandler, &g_origOptionsHandler}})) {
-        if constexpr (supports(Feature::Menus)) // native autosave is still a reference-disc feature
-            runtime.replaceFunction(0x442cb0u, &hookOptionsClose);
+        if constexpr (supports(Feature::NativeOptions))
+            runtime.replaceFunction(guestAddress(0x442cb0u), &hookOptionsClose);
     }
 }
 
@@ -3280,13 +3324,13 @@ void applyDrakanOverrides(PS2Runtime& runtime) {
     hle::setVerbose(g_logBudget.load() > 0);
     std::fprintf(stderr, "[drakan] HLE: %zu files in '%s', language root %s, delivery %s\n", host->fs.entries().size(),
                  iso.c_str(), lang.c_str(), directDelivery ? "direct" : "rpc1301");
-    if constexpr (supports(Feature::Subtitles))
+    if constexpr (supports(Feature::NarrationSubtitles))
         host->iop.res.setRequestObserver(&drakan_subtitles::onResourceRequest); // narration subtitles trigger
     g_host = std::move(host);
     runtime.replaceFunction(guestAddress(kSdRemote), &hookSdRemote);
     startSound(*g_host);
     drakan_settings_host::setAudio(&g_host->audio);
-    if constexpr (supports(Feature::Subtitles)) {
+    if constexpr (supports(Feature::NarrationSubtitles)) {
         drakan_subtitles::init(&g_host->audio, runtime.memory().getRDRAM(), drakan_language::effectiveName());
     }
     // Guest liveness watchdog: the vblank counter is advanced by the EE scheduler thread. If it stops (EE held /
@@ -3301,8 +3345,11 @@ void applyDrakanOverrides(PS2Runtime& runtime) {
     drakan_pause::setAudio(&g_host->audio);
     installMovieAndOptionsHooks(runtime);
 
-    if constexpr (supports(Feature::Menus)) {
-        drakan_menus::install(runtime);      // title Quit, save pages (drakan_menus.cpp)
+    if constexpr (supports(Feature::Menus) || supports(Feature::MenuTypography) || supports(Feature::TitleQuit) ||
+                  supports(Feature::SavePages) || supports(Feature::NativeMenuMouse) ||
+                  supports(Feature::NativeOptions))
+        drakan_menus::install(runtime);
+    if constexpr (supports(Feature::ModernSave)) {
         drakan_save_guard::install(runtime); // saves made with another build of a mod pack are refused
     }
 

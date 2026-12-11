@@ -7,7 +7,6 @@
 #include "input/GuestInterface.h"
 #include "input/HostInput.h"
 #include "input/MenuMouse.h"
-#include "input/MenuMouse.h"
 #include "input/PadSynth.h"
 #include "input/Script.h"
 #include <atomic>
@@ -111,6 +110,8 @@ public:
 
     // Delivers ACT:/CMD: bindings and menu input. Returns callbacks that must run on the guest scheduler, in order.
     std::vector<GuestCall> afterPadMgrUpdate(IGuest& g);
+    void setMenuMouseProfile(const MenuMouseAddrs& addresses);
+    void afterMenuInput(IGuest& g);
     // Shared native walk delivery without menu, inventory or arbitrary command hooks.
     void afterMovementInput(IGuest& g);
 
@@ -369,6 +370,8 @@ private:
     int hostCursorX_ = -1, hostCursorY_ = -1;
     void queueHostScreenEvents(const FrameInput& f);
     std::atomic<bool> overlayCursor_{false};
+    void updateMenuMouse(IGuest& g);
+    bool menuMouseProfileSet_ = false;
     MenuMouse mm_;
     mutable std::mutex viewM_;
     MenuView view_;

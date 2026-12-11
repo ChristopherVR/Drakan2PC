@@ -17,8 +17,8 @@
 
 namespace drakan_clip_subtitles {
 namespace {
-constexpr uint32_t kSetGain = 0x1e5470u;     // sound instance gain update, a0 = instance (once per tick while it plays)
-constexpr uint32_t kSetSubtitle = 0x4149a0u; // SetSubtitle(subtitle object, text, speaker)
+const uint32_t kSetGain = drakan_region::guestAddress(0x1e5470u);
+const uint32_t kSetSubtitle = drakan_region::guestAddress(0x4149a0u);
 // sound instance: +4 handle (unique per play), +0xc sound id, +0x10 descriptor record, +0x78 SPU2 voice (-1: none yet)
 // descriptor record: +0 sound id, +0x34 f32 clip length in seconds, +0x50 text
 constexpr uint32_t kInstHandle = 4, kInstId = 0xc, kInstRecord = 0x10, kInstVoice = 0x78;
@@ -41,7 +41,7 @@ uint32_t u32(const uint8_t* rdram, uint32_t address) {
 
 void setGainHook(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     const uint32_t inst = getRegU32(c, 4);
-    if (ok(inst, 0x80)) {
+    if (c->pc == kSetGain && ok(inst, 0x80)) {
         const uint32_t handle = u32(rdram, inst + kInstHandle), record = u32(rdram, inst + kInstRecord);
         if (static_cast<int32_t>(u32(rdram, inst + kInstVoice)) >= 0 && ok(record, 0x58) &&
             u32(rdram, record + kRecordId) == u32(rdram, inst + kInstId) && g_started.start(inst, handle)) {
@@ -88,7 +88,7 @@ void setSubtitleHook(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 void install(PS2Runtime& rt) {
     if (const char* off = std::getenv("DRAKAN_CLIP_SUBTITLES"); off && off[0] == '0')
         return;
-    if (!drakan_region::build().identityAddresses || !rt.hasFunction(kSetGain) || !rt.hasFunction(kSetSubtitle))
+    if (!rt.hasFunction(kSetGain) || !rt.hasFunction(kSetSubtitle))
         return;
     g_log = drakan_cfg::diagnosticValue("DRAKAN_SUB_LOG") != nullptr;
     g_setGain = rt.lookupFunction(kSetGain);

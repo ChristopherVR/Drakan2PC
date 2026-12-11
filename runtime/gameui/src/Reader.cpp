@@ -89,15 +89,15 @@ std::optional<std::string> lookupString(const IGuestMemory& m, uint32_t mgr, uin
     return std::nullopt;
 }
 
-ReadStatus findRoots(const IGuestMemory& m, GuestRoots& r) {
+ReadStatus findRoots(const IGuestMemory& m, GuestRoots& r, const SummaryAddresses& addresses) {
     r = {};
-    r.ctx = m.read32(a::kContextPtr);
+    r.ctx = m.read32(addresses.context);
     if (!isRamPointer(r.ctx))
         return ReadStatus::NoContext;
     r.res = m.read32(r.ctx + a::ctx::kResourceDb);
     r.strings = m.read32(r.ctx + a::ctx::kStringMgr);
-    r.key = m.read32(a::kDecodeKey);
-    r.topScreen = m.read32(a::kTopScreenPtr);
+    r.key = m.read32(addresses.decodeKey);
+    r.topScreen = m.read32(addresses.topScreen);
     if (isRamPointer(r.topScreen))
         r.topScreenId = m.read32(r.topScreen + a::screen::kId);
 
@@ -126,8 +126,8 @@ ReadStatus findRoots(const IGuestMemory& m, GuestRoots& r) {
     return ReadStatus::Ok;
 }
 
-void readStats(const IGuestMemory& m, uint32_t key, CharacterStats& out) {
-    auto dec = [&](uint32_t off) { return static_cast<int32_t>(decodeValue(m.read32(a::kStatsBlock + off), key)); };
+void readStats(const IGuestMemory& m, uint32_t key, CharacterStats& out, uint32_t statsBlock) {
+    auto dec = [&](uint32_t off) { return static_cast<int32_t>(decodeValue(m.read32(statsBlock + off), key)); };
     out.hp = dec(a::stats::kHp);
     out.hpMax = dec(a::stats::kHpMax);
     out.mana = dec(a::stats::kMana);
@@ -409,10 +409,12 @@ void readSpells(const IGuestMemory& m, const GuestRoots& r, SpellBook& out) {
     }
 }
 
-void readQuests(const IGuestMemory& m, const GuestRoots& r, std::vector<QuestEntry>& out) {
+void readQuests(const IGuestMemory& m, const GuestRoots& r, std::vector<QuestEntry>& out,
+                const SummaryAddresses& addresses) {
     out.clear();
-    const uint32_t table = m.read32(a::kQuestTable);
-    const uint32_t count = std::min(m.read32(a::kQuestCount), a::quest::kMaxQuests);
+    const uint32_t table = m.read32(addresses.questTable);
+    const uint32_t countAddress = addresses.questTable + (a::kQuestCount - a::kQuestTable);
+    const uint32_t count = std::min(m.read32(countAddress), a::quest::kMaxQuests);
     if (!isRamPointer(table))
         return;
     for (uint32_t i = 0; i < count; ++i) {
@@ -500,7 +502,41 @@ void readHeldKeys(const IGuestMemory& m, const GuestRoots& r, Snapshot& out) {
     }
 }
 
+void readObjectiveActors(const IGuestMemory& m, const GuestRoots& r, Snapshot& out) {
+    if (std::any_of(out.authored.begin(), out.authored.end(), [](const AuthoredObjective& o) { return o.keyCode > 0; }))
+        readHeldKeys(m, r, out);
+    if (std::any_of(out.authored.begin(), out.authored.end(), [](const AuthoredObjective& o) {
+            return o.milestone == OotfMilestone::ReleaseArokh || o.afterMilestone == OotfMilestone::ReleaseArokh;
+        })) {
+        const uint32_t dragon = riderDragonPartner(m, r, r.player);
+        out.linkedDragonRunning =
+            r.onDragon || (dragon && (m.read32(dragon + a::actor::kFlags) & a::actor::kRunning) &&
+                           resourceClass(m, r.res, m.read16(dragon + a::actor::kResIndex)) == a::cls::kDragon);
+    }
+}
+
 } // namespace
+
+ReadStatus readPauseSnapshot(const IGuestMemory& m, ReaderState& state, Snapshot& out,
+                             const SummaryAddresses& addresses) {
+    out.sequence = ++state.sequence;
+    out.stats = {};
+    out.quests.clear();
+    out.heldKeyCodes.clear();
+    out.linkedDragonRunning = false;
+    out.ootfLairEntered = false;
+    out.ootfArokhReleased = false;
+    out.objectiveRegion.reset();
+
+    GuestRoots roots;
+    const ReadStatus status = findRoots(m, roots, addresses);
+    if (status != ReadStatus::NoContext) {
+        readStats(m, roots.key, out.stats, addresses.stats);
+        readQuests(m, roots, out.quests, addresses);
+        readObjectiveActors(m, roots, out);
+    }
+    return status;
+}
 
 ReadStatus readSnapshot(const IGuestMemory& m, ReaderState& state, Snapshot& out) {
     out.sequence = ++state.sequence;
@@ -545,16 +581,7 @@ ReadStatus readSnapshot(const IGuestMemory& m, ReaderState& state, Snapshot& out
         r.ctl = r.player + a::player::kController;
         st = ReadStatus::Ok;
     }
-    if (std::any_of(out.authored.begin(), out.authored.end(), [](const AuthoredObjective& o) { return o.keyCode > 0; }))
-        readHeldKeys(m, r, out);
-    if (std::any_of(out.authored.begin(), out.authored.end(), [](const AuthoredObjective& o) {
-            return o.milestone == OotfMilestone::ReleaseArokh || o.afterMilestone == OotfMilestone::ReleaseArokh;
-        })) {
-        const uint32_t dragon = riderDragonPartner(m, r, r.player);
-        out.linkedDragonRunning =
-            r.onDragon || (dragon && (m.read32(dragon + a::actor::kFlags) & a::actor::kRunning) &&
-                           resourceClass(m, r.res, m.read16(dragon + a::actor::kResIndex)) == a::cls::kDragon);
-    }
+    readObjectiveActors(m, r, out);
     if (st != ReadStatus::Ok)
         return st;
 

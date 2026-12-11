@@ -9,7 +9,6 @@
 #pragma once
 
 #include <cstdint>
-#include <string>
 
 namespace drakan_input {
 class IGuest;
@@ -17,8 +16,7 @@ class IGuest;
 
 namespace drakan_playtest {
 
-// EE thread, every PadMgr_Update (after drakan_arena::beforePadMgr). Does nothing unless DRAKAN_PLAYTEST_POS (or
-// DRAKAN_START_LEVEL with DRAKAN_START_LEVEL_FROM="Level 0 - Intro", see introToLevel) is set.
+// EE thread, every PadMgr_Update (after drakan_arena::beforePadMgr). Handles actor placement and playtest controls.
 void beforePadMgr(drakan_input::IGuest& guest, uint8_t* rdram);
 
 // Input-script `place x y z [yaw]` (test aid): move the controlled actor again later in the run, with the same rules
@@ -27,10 +25,6 @@ void requestPlace(const float pos[3], float yaw, bool hasYaw);
 
 // Pure parser for the environment value (unit tested): up to four floats separated by spaces or commas.
 bool parsePose(const char* text, float pos[3], float& yaw, bool& hasYaw);
-
-// The path New Game's opening level load (`.../Level 0 - Intro/Level 0 - Intro.lvl`) is turned into for `level`
-// (`.../<level>/<level>.lvl`, same folder layout); empty for any other file (the intro folder's Out.lvl included).
-std::string introToLevel(const std::string& path, const std::string& level);
 
 // DRAKAN_FAST_START=1 (the editor's Play, with DRAKAN_START_LEVEL): true once, the first time the title menu asks, so
 // it starts New Game at once instead of waiting for the next auto-press tap. Any thread.

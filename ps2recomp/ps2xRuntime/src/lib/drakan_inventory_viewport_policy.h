@@ -15,8 +15,8 @@ inline int inventoryCropScreen(int active, int parent) {
 // (132f60). Inventory's own grid/preview calls use different return PCs.
 inline bool inventoryWorldCrop(uint32_t pc, uint32_t caller, int screen, uint32_t object, uint32_t renderer,
                                uint32_t frameWidth, uint32_t viewportWidth, int32_t offset, float hudScale,
-                               float& scale) {
-    if (pc != 0x132f60u || caller != 0x2c4444u || screen != 21 || !renderer || object != renderer || frameWidth < 2 ||
+                               float& scale, uint32_t entryPc = 0x132f60u, uint32_t returnPc = 0x2c4444u) {
+    if (pc != entryPc || caller != returnPc || screen != 21 || !renderer || object != renderer || frameWidth < 2 ||
         frameWidth > 2048 || viewportWidth != frameWidth || offset < 0 || offset > int32_t(frameWidth) ||
         !std::isfinite(hudScale) || hudScale <= 0 || hudScale >= 1 || !std::isfinite(scale) || scale <= 0 || scale >= 1)
         return false;

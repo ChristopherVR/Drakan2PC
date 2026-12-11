@@ -17,6 +17,18 @@ std::string getString(const char*, const char*, const char*, const char* value) 
 }
 } // namespace drakan_cfg
 int main(int argc, char** argv) {
+    {
+        constexpr uint32_t palOption = 0x4fb740u, usaOption = 0x4fc5c0u;
+        const uint32_t option = drakan_region::build().ntsc ? usaOption : palOption;
+        std::vector<uint8_t> ram(usaOption + sizeof(uint32_t));
+        drakan_subtitles::g_rdram = ram.data();
+        if (drakan_subtitles::gameOptionOn())
+            return 49;
+        ram[option] = 1;
+        if (!drakan_subtitles::gameOptionOn())
+            return 50;
+        drakan_subtitles::g_rdram = nullptr;
+    }
     double clock = 0;
     drakan_subtitles::g_track.setClock([&] { return clock; });
     drakan_subtitles::g_track.start({{0, 1000, "first"}, {1000, 3000, "second"}});

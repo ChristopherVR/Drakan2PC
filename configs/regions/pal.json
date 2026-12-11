@@ -13,14 +13,40 @@
     "UiPrompts",
     "OptionsSettings",
     "Menus",
-    "Subtitles",
+    "SubtitleTest",
     "StereoSync",
     "MoviePacing",
     "MovieGuard",
+    "MovieSkip",
     "InputFlow",
     "DirectMouseLook",
     "MovementInput",
-    "DebugMenu"
+    "DebugMenu",
+    "PolyClip",
+    "TerrainDistance",
+    "TitleQuit",
+    "SavePages",
+    "NativeMenuMouse",
+    "NativeOptions",
+    "NarrationSubtitles",
+    "DialoguePresentation",
+    "AudioMix",
+    "PonytailCloth",
+    "ExtendedHeap",
+    "EngineLimits",
+    "ModernTitle",
+    "ModernSave",
+    "ModernPause",
+    "SceneCamera",
+    "ModelDetail",
+    "DragonLookAhead",
+    "ViewDistance",
+    "ViewLayer",
+    "ItemOverlay",
+    "MenuTypography",
+    "Lifecycle",
+    "TextureBudget",
+    "ClipSubtitles"
   ],
   "movie": {
     "fps_index": "0xa8",
@@ -127,5 +153,18 @@
       402657345,
       268439625
     ]
+  },
+  "frame": {
+    "player_motion_flags": "0xab0"
+  },
+  "save_menu": {
+    "level_change_mode": "0x1e4",
+    "load_failure_property": "0x105"
+  },
+  "loading_menu": {
+    "measure_return": "0x4e8",
+    "draw_return": "0x538",
+    "alternate_draw_return": "0x564",
+    "engine_mode_flags": "0x4c4"
   }
 }

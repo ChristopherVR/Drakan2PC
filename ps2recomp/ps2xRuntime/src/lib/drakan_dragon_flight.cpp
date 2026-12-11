@@ -15,9 +15,10 @@
 namespace drakan_dragon_flight {
 namespace {
 using Fn = PS2Runtime::RecompiledFunction;
+using drakan_region::guestAddress;
 // 0x372d38 (cell, from, delta, hit out, hit object out, polygons, terrain triangle out, ...): world ray, 1 on a hit.
-constexpr uint32_t kWorldRay = 0x372d38u;
-constexpr uint32_t kLookAheadBegin = 0x274250u, kLookAheadEnd = 0x274710u; // the dragon's look-ahead (the caller)
+const uint32_t kWorldRay = guestAddress(0x372d38u);
+const uint32_t kLookAheadReturn = guestAddress(0x274250u) + 0x230u;
 constexpr uint32_t kWorldBox = 0xb8u; // object + 0xb8: its world box (minimum corner, three scaled edges)
 constexpr uint32_t kDragonAi = 0x267cf0u;
 constexpr uint32_t kGroundedUpdate = 0x274c18u;
@@ -125,7 +126,7 @@ void groundedUpdateEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 
 void rayEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     const uint32_t ra = getRegU32(c, 31);
-    if (ra < drakan_region::guestAddress(kLookAheadBegin) || ra >= drakan_region::guestAddress(kLookAheadEnd)) {
+    if (c->pc != kWorldRay || ra != kLookAheadReturn) {
         g_origRay(rdram, c, rt);
         return;
     }
@@ -166,14 +167,12 @@ void rayEntry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 } // namespace
 
 void install(PS2Runtime& rt) {
-    if (!drakan_region::build().identityAddresses)
-        return;
-    if (rt.hasFunction(kDragonAi)) {
+    if (drakan_region::build().identityAddresses && rt.hasFunction(kDragonAi)) {
         g_extendedCall = 0;
         g_origAi = rt.lookupFunction(kDragonAi);
         rt.replaceFunction(kDragonAi, &dragonAiEntry);
     }
-    if (rt.hasFunction(kGroundedUpdate)) {
+    if (drakan_region::build().identityAddresses && rt.hasFunction(kGroundedUpdate)) {
         g_alwarren = false;
         using drakan_lifecycle::Kind;
         drakan_lifecycle::subscribe(Kind::BeforeLevelLoad, [](const auto&) { g_alwarren = false; });
@@ -184,14 +183,14 @@ void install(PS2Runtime& rt) {
         g_origGroundedUpdate = rt.lookupFunction(kGroundedUpdate);
         rt.replaceFunction(kGroundedUpdate, &groundedUpdateEntry);
     }
-    if (!rt.hasFunction(drakan_region::guestAddress(kWorldRay)))
+    if (!drakan_region::supports(drakan_region::Feature::DragonLookAhead) || !rt.hasFunction(kWorldRay))
         return;
     const char* e = std::getenv("DRAKAN_DRAGON_RAY_TRACE");
     g_trace = e && *e && *e != '0';
     if (const char* n = std::getenv("DRAKAN_DRAGON_RAY_LINES"); n && *n)
         g_limit = std::atoi(n);
-    g_origRay = rt.lookupFunction(drakan_region::guestAddress(kWorldRay));
-    rt.replaceFunction(drakan_region::guestAddress(kWorldRay), &rayEntry);
+    g_origRay = rt.lookupFunction(kWorldRay);
+    rt.replaceFunction(kWorldRay, &rayEntry);
 }
 
 } // namespace drakan_dragon_flight

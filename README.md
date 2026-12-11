@@ -81,9 +81,10 @@ A short excerpt from the locally generated 4x HD intro pack. The movie pack itse
 
 ## Supported disc
 
-Use your own **PAL (SCES-500.06)** or **USA (SCUS-971.28)** disc as a plain `.iso` image. The builder checks the
-disc's boot executable and selects its profile automatically. USA support is experimental on Windows, native Linux
-and AppImage. Browser and Android builds require PAL. Saves are region-specific.
+The builder detects the region from your plain `.iso` image and verifies its boot executable. PAL (SCES-500.06)
+is the reference release. USA (SCUS-971.28) is experimental on Windows, native Linux and AppImage. On Windows it supports PC Settings, direct mouse look,
+widescreen and FOV, 30 FPS, 60 FPS and uncapped gameplay, Modern title, pause and manual Save / Load, mouse navigation
+in native menus, quicksave and quickload, HD textures, and English narration subtitles. Each release has its own saves.
 [USA disc support](docs/guides/install.md#usa-disc-support-experimental) · [Feature matrix](docs/reference/regions.md#feature-matrix)
 
 ## Getting started

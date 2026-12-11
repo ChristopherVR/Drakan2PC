@@ -123,12 +123,22 @@ if(DRAKAN_BUILD_RUNTIME_TESTS)
         target_link_libraries(subtitle_render_test PRIVATE drakan_settings drakan::options)
         add_test(NAME subtitle_render_test COMMAND subtitle_render_test)
 
-        # Host-side subtitle toggle contract (previously registered from the ps2xRuntime build, where it never ran).
-        add_executable(drakan_subtitle_toggle_test
-            "${DRAKAN_PS2RECOMP_DIR}/ps2xRuntime/tests/subtitle_toggle_test.cpp")
-        target_compile_definitions(drakan_subtitle_toggle_test PRIVATE PS2X_HAVE_DRAKAN_SETTINGS=1)
-        target_link_libraries(drakan_subtitle_toggle_test PRIVATE drakan_settings drakan::hle drakan::spu2 drakan::options)
-        add_test(NAME drakan_subtitle_toggle_test COMMAND drakan_subtitle_toggle_test)
+        drakan_component_require(world)
+        include("${DRAKAN_ROOT_DIR}/cmake/DiscProfile.cmake")
+        foreach(region IN ITEMS pal usa)
+            set(subtitle_test drakan_subtitle_toggle_test)
+            if(region STREQUAL "usa")
+                string(APPEND subtitle_test "_usa")
+            endif()
+            add_executable(${subtitle_test}
+                "${DRAKAN_PS2RECOMP_DIR}/ps2xRuntime/tests/subtitle_toggle_test.cpp"
+                "${DRAKAN_PS2RECOMP_DIR}/ps2xRuntime/src/lib/drakan_region.cpp")
+            drakan_configure_disc_profile(${subtitle_test} "${region}")
+            target_compile_definitions(${subtitle_test} PRIVATE PS2X_HAVE_DRAKAN_SETTINGS=1)
+            target_link_libraries(${subtitle_test} PRIVATE drakan_settings drakan::hle drakan::input
+                drakan::spu2 drakan::world drakan::options)
+            add_test(NAME ${subtitle_test} COMMAND ${subtitle_test})
+        endforeach()
 
         add_executable(settings_demo tests/settings_demo.cpp)
         target_link_libraries(settings_demo PRIVATE drakan_settings d3d11 dxgi windowscodecs ole32 dbghelp drakan::options)

@@ -26,6 +26,7 @@ constexpr int kMaxFan = 8;
 std::atomic<bool> g_installed{false};
 std::atomic<bool> g_enabled{true};
 PS2Runtime::RecompiledFunction g_orig = nullptr;
+uint32_t g_fanDraw = 0;
 world::polyclip::Params g_params;
 bool g_log = false;
 std::atomic<uint64_t> g_calls{0}, g_clipped{0}, g_dropped{0}, g_preempted{0};
@@ -155,7 +156,7 @@ void hookFanDraw(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
             if (!g_guard.claim(sp) && ++g_collisions <= 8)
                 std::fprintf(stderr, "[polyclip] guard: sp 0x%x maps to a slot a preempted draw may still read\n", sp);
         }
-        if (g_forceEvery && pc == kFanDraw && ++g_forceTick % g_forceEvery == 0) {
+        if (g_forceEvery && pc == g_fanDraw && ++g_forceTick % g_forceEvery == 0) {
             // A checkpoint already due here unwinds at the hook's entry (pc is still the entry), exactly like the
             // pre-call check of PS2_JAL: the scheduler calls the hook again later.
             if (rt->cpTick(PS2Runtime::kCpFlushCycles)) {
@@ -176,9 +177,9 @@ void hookFanDraw(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
             g_guard.wrote(at, ram + at, static_cast<size_t>(m) * sizeof(Vertex));
         SET_GPR_U64(c, 5, at);
         SET_GPR_U64(c, 6, static_cast<uint64_t>(m));
-        c->pc = kFanDraw;
+        c->pc = g_fanDraw;
         callOrig();
-        return c->pc == ra || (c->pc == kFanDraw && !g_ps2Unwinding);
+        return c->pc == ra || (c->pc == g_fanDraw && !g_ps2Unwinding);
     });
     const int drawn = r.drawn;
     if (r.preempted) {
@@ -227,7 +228,10 @@ bool enabled() {
 void install(PS2Runtime& rt) {
     if (g_installed.load())
         return;
-    if (!drakan_region::build().identityAddresses || !rt.hasFunction(kFanDraw))
+    if (!drakan_region::supports(drakan_region::Feature::PolyClip))
+        return;
+    const uint32_t fanDraw = drakan_region::guestAddress(kFanDraw);
+    if (!rt.hasFunction(fanDraw))
         return;
     configure(drakan_cfg::getBool("video", "poly_near_clip", "DRAKAN_POLY_NEAR_CLIP", true));
     if (const char* e = std::getenv("DRAKAN_POLY_NEAR_W"))
@@ -247,8 +251,9 @@ void install(PS2Runtime& rt) {
             (void)Clock::now();
         g_nowNs = nsBetween(a, Clock::now()) / 20000;
     }
-    g_orig = rt.lookupFunction(kFanDraw);
-    rt.replaceFunction(kFanDraw, &hookFanDraw);
+    g_fanDraw = fanDraw;
+    g_orig = rt.lookupFunction(fanDraw);
+    rt.replaceFunction(fanDraw, &hookFanDraw);
     g_installed = true;
     std::fprintf(stderr, "[polyclip] installed (%s, near depth %.1f)\n", g_enabled ? "on" : "off", g_params.nearW);
 }

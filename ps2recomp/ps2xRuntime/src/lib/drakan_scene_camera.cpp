@@ -1,5 +1,6 @@
 #include "drakan_scene_camera.h"
 #include "drakan_config.h"
+#include "drakan_guest_call.h"
 #include "drakan_guest_layout.h"
 #include "drakan_scene_camera_policy.h"
 #include "drakan_game.h"
@@ -7,6 +8,7 @@
 #include "drakan_widescreen_scope.h"
 #include "drakan_menus.h"
 #include "drakan_inventory_views.h"
+#include "drakan_region.h"
 #include "ps2_runtime.h"
 #include "ps2_runtime_macros.h"
 #include "runtime/ee_scheduler.h"
@@ -24,10 +26,37 @@
 namespace drakan_scene_camera {
 namespace {
 using Packet = gsr::SceneGuideCamera;
+using drakan_region::guestAddress;
+constexpr uint32_t kBeginMarker = 0x1e8c78u;
+constexpr uint32_t kViewportMarker = 0x1e93b8u;
+constexpr uint32_t kPreviewMarker = 0x1e97a0u;
+constexpr uint32_t kInventoryMarker = 0x430d68u;
+constexpr uint32_t kTitleMarker = 0x43e4c8u;
+constexpr uint32_t kLoadingMarker = 0x43d340u;
+constexpr uint32_t kWaterMarker = 0x161a78u;
+constexpr uint32_t kEndWorldMarker = 0x147690u;
+constexpr uint32_t kWorldMarker = 0x139010u;
+const uint32_t kBegin = guestAddress(kBeginMarker);
+const uint32_t kViewport = guestAddress(kViewportMarker);
+const uint32_t kPreview = guestAddress(kPreviewMarker);
+const uint32_t kInventory = guestAddress(kInventoryMarker);
+const uint32_t kTitle = guestAddress(kTitleMarker);
+const uint32_t kLoading = guestAddress(kLoadingMarker);
+const uint32_t kWater = guestAddress(kWaterMarker);
+const uint32_t kEndWorld = guestAddress(kEndWorldMarker);
+const uint32_t kEndWorldReturn = guestAddress(kWorldMarker) + 0x334u;
+const uint32_t kWorldView = guestAddress(drakan_layout::kWorldView);
+const uint32_t kActiveScreen = guestAddress(drakan_layout::kActiveScreenPtr);
+const uint32_t kRenderView = guestAddress(drakan_layout::kRenderViewPtr);
 PS2Runtime::RecompiledFunction origBegin = nullptr, origViewport = nullptr, origPreview = nullptr;
 PS2Runtime::RecompiledFunction origEndWorld = nullptr;
 PS2Runtime::RecompiledFunction origInventoryDraw = nullptr, origLoadingDraw = nullptr;
 PS2Runtime::RecompiledFunction origTitleDraw = nullptr;
+constexpr uint32_t kSubtitleMarker = 0x3afd18u; // Renderer phase id shared by all disc profiles.
+const uint32_t kSubtitleDraw = drakan_region::guestAddress(kSubtitleMarker);
+const uint32_t kSubtitleView = drakan_region::guestAddress(0x5565c8u);
+const uint32_t kSubtitleTextWidth = drakan_region::guestAddress(0x2865d8u);
+const uint32_t kSubtitleTextStyle = drakan_region::guestAddress(0x54cda4u);
 PS2Runtime::RecompiledFunction origSubtitleDraw = nullptr;
 PS2Runtime::RecompiledFunction origWaterDraw = nullptr;
 struct SubtitleScope {
@@ -148,7 +177,7 @@ bool range(uint32_t a, uint32_t bytes) {
     return a >= 0x100000u && bytes <= PS2_RAM_SIZE && a <= PS2_RAM_SIZE - bytes;
 }
 int screen(const uint8_t* ram) {
-    uint32_t p = rd(ram, drakan_layout::kActiveScreenPtr) & 0x1fffffffu;
+    uint32_t p = rd(ram, kActiveScreen) & 0x1fffffffu;
     return range(p, 0x1c) ? (int)rd(ram, p + 0x18) : -1;
 }
 // Deny known front-end/loading/movie screens; retain gameplay/pause/subtitles.
@@ -165,20 +194,20 @@ void begin(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
         return;
     }
     // Interior resume PCs must not reinterpret overwritten argument registers.
-    if (c->pc == 0x1e8c78u) {
+    if (c->pc == kBegin) {
         Pending item;
         Packet& p = item.p;
         p.serial = ++nextSerial;
         p.captureTick = ticks ? ticks->load(std::memory_order_relaxed) : 0;
-        p.sourcePc = 0x1e8c78;
+        p.sourcePc = kBeginMarker;
         p.rendererAddress = GPR_U32(c, 4) & 0x1fffffffu;
         p.sourceAddress = GPR_U32(c, 5) & 0x1fffffffu;
         p.guiScreen = screen(ram);
-        const uint32_t obj = rd(ram, drakan_layout::kRenderViewPtr) & 0x1fffffffu;
+        const uint32_t obj = rd(ram, kRenderView) & 0x1fffffffu;
         if (range(p.sourceAddress, 48) && range(obj, 0x110)) {
             float s[12], raw[12], expected[12];
             std::memcpy(s, ram + p.sourceAddress, 48);
-            std::memcpy(raw, ram + drakan_layout::kWorldView, 48);
+            std::memcpy(raw, ram + kWorldView, 48);
             std::memcpy(expected, raw, 48);
             const float sx = rf(ram, obj + 0x48), sy = rf(ram, obj + 0x4c);
             p.projectionScale[0] = sx;
@@ -257,7 +286,7 @@ void emitViewport(uint8_t* ram, R5900Context* c, PS2Runtime* rt, bool preview) {
         p.guiScreen = screen(ram);
         p.captureTick = ticks ? ticks->load(std::memory_order_relaxed) : 0;
     }
-    p.sourcePc = preview ? 0x1e97a0u : 0x1e93b8u;
+    p.sourcePc = preview ? kPreviewMarker : kViewportMarker;
     const uint32_t params = GPR_U32(c, 5) & 0x1fffffffu;
     if (range(params, 32)) {
         p.fogClamp[1] = rf(ram, params + 0x1c);
@@ -344,7 +373,7 @@ void viewport(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
         origViewport(ram, c, rt);
         return;
     }
-    if (c->pc == 0x1e93b8u)
+    if (c->pc == kViewport)
         emitViewport(ram, c, rt, false);
     origViewport(ram, c, rt);
 }
@@ -353,7 +382,7 @@ void preview(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
         origPreview(ram, c, rt);
         return;
     }
-    if (c->pc == 0x1e97a0u)
+    if (c->pc == kPreview)
         emitViewport(ram, c, rt, true);
     origPreview(ram, c, rt);
 }
@@ -362,12 +391,12 @@ void inventoryDraw(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     // any inventory background/section geometry. The active screen global
     // can name a help popup while the inventory is drawn behind it; use this.
     const uint32_t self = GPR_U32(c, 4) & 0x1fffffffu;
-    if (c->pc == 0x430d68u && GPR_U32(c, 6) == 10 && range(self, 0x1c) && rd(ram, self + 0x18) == 0x15 && enabled() &&
+    if (c->pc == kInventory && GPR_U32(c, 6) == 10 && range(self, 0x1c) && rd(ram, self + 0x18) == 0x15 && enabled() &&
         sink) {
         Packet p;
         p.serial = ++nextSerial;
         p.captureTick = ticks ? ticks->load(std::memory_order_relaxed) : 0;
-        p.sourcePc = 0x430d68u;
+        p.sourcePc = kInventoryMarker;
         p.sourceAddress = self;
         p.guiScreen = 0x15;
         // An Order-of-the-Flame style view (full-screen map, bottom strip) is centred instead of left-anchored.
@@ -383,12 +412,11 @@ void inventoryDraw(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 }
 void titleDraw(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     const uint32_t self = GPR_U32(c, 4) & 0x1fffffffu;
-    if (c->pc == 0x43e4c8u && GPR_U32(c, 6) == 10 && range(self, 0x1c) && rd(ram, self + 0x18) == 8 && enabled() &&
-        sink) {
+    if (c->pc == kTitle && GPR_U32(c, 6) == 10 && range(self, 0x1c) && rd(ram, self + 0x18) == 8 && enabled() && sink) {
         Packet p;
         p.serial = ++nextSerial;
         p.captureTick = ticks ? ticks->load(std::memory_order_relaxed) : 0;
-        p.sourcePc = 0x43e4c8u;
+        p.sourcePc = kTitleMarker;
         p.sourceAddress = self;
         p.guiScreen = 8;
         p.reserved = gsr::titleBackdropRevision();
@@ -402,11 +430,11 @@ void loadingDraw(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     // The loading renderer can run before the input/settings tick observes
     // screen 14. Order its GUI canvas before its first bar/text submission,
     // so it cannot inherit gameplay HUD size/anchors or the previous camera.
-    if (c->pc == 0x43d340u && enabled() && sink) {
+    if (c->pc == kLoading && enabled() && sink) {
         Packet p;
         p.serial = ++nextSerial;
         p.captureTick = ticks ? ticks->load(std::memory_order_relaxed) : 0;
-        p.sourcePc = 0x43d340u;
+        p.sourcePc = kLoadingMarker;
         p.sourceAddress = GPR_U32(c, 4) & 0x1fffffffu;
         p.guiScreen = 14;
         p.flags = 0;
@@ -417,20 +445,38 @@ void loadingDraw(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     }
     origLoadingDraw(ram, c, rt);
 }
+float subtitleLineFraction(uint8_t* ram, const R5900Context& c, PS2Runtime& rt, uint32_t object) {
+    const uint32_t view = rd(ram, kSubtitleView);
+    const uint32_t canvasWidth = range(view, 0xfc) ? rd(ram, view + 0xf8) : 0;
+    if (!canvasWidth || !range(object, 0x24 + 4 * 0x400))
+        return 0.0f;
+    const uint32_t lines = rd(ram, object + 0x20);
+    const uint32_t font = rd(ram, object), style = rd(ram, kSubtitleTextStyle);
+    uint32_t width = 0;
+    for (uint32_t i = 0; i < std::min(lines, 4u); ++i) {
+        const uint32_t line = object + 0x24 + i * 0x400;
+        const auto measure = drakan_input::GuestCall(kSubtitleTextWidth).arg(line).arg(font).arg(style).arg(0).arg(0);
+        const uint32_t measured = drakan_guest::callImmediate(ram, c, rt, measure).value_or(0);
+        width = std::max(width, std::min(measured, canvasWidth));
+    }
+    return float(width) / float(canvasWidth);
+}
 void subtitleDraw(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     const int thread = rt->eeScheduler().currentThreadId();
     auto& scope = subtitleScopes[thread];
-    auto marker = [&](bool active) {
+    const float scale = dialogueScale.load(std::memory_order_relaxed);
+    auto marker = [&](bool active, float lineFraction = 0.0f) {
         Packet p;
-        p.sourcePc = 0x3afd18u;
+        p.sourcePc = kSubtitleMarker;
         p.reserved = active ? 1u : 0u;
-        p.viewportOffset[0] = dialogueScale.load(std::memory_order_relaxed);
+        p.viewportOffset[0] = scale;
+        p.viewportOffset[1] = lineFraction;
         p.captureTick = ticks ? ticks->load(std::memory_order_relaxed) : 0;
         // The sink drains earlier VIF/GIF work before publishing the marker.
         if (sink)
             sink(*rt, p, sinkUser);
     };
-    if (c->pc == 0x3afd18u) {
+    if (c->pc == kSubtitleDraw) {
         const uint32_t object = GPR_U32(c, 4) & 0x1fffffffu;
         // These are the display buffers after the game's page selection and
         // wrapping. Keep descriptor text and timing escapes intact.
@@ -444,7 +490,7 @@ void subtitleDraw(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
         scope.active =
             enabled() && sink && range(object, 0x24) && rd(ram, object + 0x20) > 0 && rd(ram, object + 0x10) != 3;
         if (scope.active)
-            marker(true);
+            marker(true, scale > 1.0f ? subtitleLineFraction(ram, *c, *rt, object) : 0.0f);
     }
     origSubtitleDraw(ram, c, rt);
     // Interior resumes are hooked too: a guest yield must not end the scope
@@ -459,12 +505,12 @@ void waterDraw(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     auto& scope = waterScopes[thread];
     auto marker = [&](bool active) {
         Packet p;
-        p.sourcePc = 0x161a78u;
+        p.sourcePc = kWaterMarker;
         p.reserved = active ? 1u : 0u;
         if (sink)
             sink(*rt, p, sinkUser);
     };
-    if (c->pc == 0x161a78u) {
+    if (c->pc == kWater) {
         scope.returnPc = GPR_U32(c, 31);
         scope.active = enabled() && sink && drakan_ws::renderingWorld(thread);
         if (scope.active)
@@ -484,12 +530,12 @@ void endWorld(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
         origEndWorld(ram, c, rt);
         return;
     }
-    if (c->pc == 0x147690u && GPR_U32(c, 31) == 0x139344u && sink) {
+    if (c->pc == kEndWorld && GPR_U32(c, 31) == kEndWorldReturn && sink) {
         if (resetDiagnostics.on())
             ++resetDiagnostics.worldEnds;
         Packet p;
         p.flags = Packet::EndWorld;
-        p.sourcePc = 0x147690u;
+        p.sourcePc = kEndWorldMarker;
         p.captureTick = ticks ? ticks->load(std::memory_order_relaxed) : 0;
         sink(*rt, p, sinkUser);
         havePublished = false; // the next engine frame can reuse an unchanged camera
@@ -510,7 +556,7 @@ void beginWorldPhase(PS2Runtime& rt) {
     Packet p;
     p.serial = ++nextSerial;
     p.captureTick = ticks ? ticks->load(std::memory_order_relaxed) : 0;
-    p.sourcePc = 0x139010u;
+    p.sourcePc = kWorldMarker;
     p.flags = 0;
     sink(rt, p, sinkUser);
     havePublished = false; // the following validated camera is a separate event
@@ -520,7 +566,7 @@ void endWorldPhase(PS2Runtime& rt) {
         return;
     Packet p;
     p.captureTick = ticks ? ticks->load(std::memory_order_relaxed) : 0;
-    p.sourcePc = 0x139010u;
+    p.sourcePc = kWorldMarker;
     p.flags = Packet::EndWorld;
     sink(rt, p, sinkUser);
     havePublished = false;
@@ -543,37 +589,30 @@ bool gridCapture(PS2Runtime& rt, bool begin, float x0, float y0, float x1, float
 bool install(PS2Runtime& rt, const std::atomic<uint64_t>* tick, Sink cb, void* opaque) {
     if (installed)
         return installed == &rt;
-    if (!cb || !rt.hasFunction(0x1e8c78u) || !rt.hasFunction(0x1e93b8u) || !rt.hasFunction(0x1e97a0u) ||
-        !rt.hasFunction(0x147690u) || !rt.hasFunction(0x430d68u) || !rt.hasFunction(0x43d340u))
+    if (!cb || !rt.hasFunction(kBegin) || !rt.hasFunction(kViewport) || !rt.hasFunction(kPreview) ||
+        !rt.hasFunction(kEndWorld) || !rt.hasFunction(kInventory) || !rt.hasFunction(kLoading))
         return false;
     ticks = tick;
     sink = cb;
     sinkUser = opaque;
-    origBegin = rt.lookupFunction(0x1e8c78u);
-    origViewport = rt.lookupFunction(0x1e93b8u);
-    origPreview = rt.lookupFunction(0x1e97a0u);
-    rt.replaceFunction(0x1e8c78u, &begin);
-    rt.replaceFunction(0x1e93b8u, &viewport);
-    rt.replaceFunction(0x1e97a0u, &preview);
-    origEndWorld = rt.lookupFunction(0x147690u);
-    rt.replaceFunction(0x147690u, &endWorld);
-    origInventoryDraw = rt.lookupFunction(0x430d68u);
-    rt.replaceFunction(0x430d68u, &inventoryDraw);
-    origLoadingDraw = rt.lookupFunction(0x43d340u);
-    rt.replaceFunction(0x43d340u, &loadingDraw);
-    origTitleDraw = rt.lookupFunction(0x43e4c8u);
+    origBegin = rt.lookupFunction(kBegin);
+    origViewport = rt.lookupFunction(kViewport);
+    origPreview = rt.lookupFunction(kPreview);
+    rt.replaceFunction(kBegin, &begin);
+    rt.replaceFunction(kViewport, &viewport);
+    rt.replaceFunction(kPreview, &preview);
+    origEndWorld = rt.lookupFunction(kEndWorld);
+    rt.replaceFunction(kEndWorld, &endWorld);
+    origInventoryDraw = rt.lookupFunction(kInventory);
+    rt.replaceFunction(kInventory, &inventoryDraw);
+    origLoadingDraw = rt.lookupFunction(kLoading);
+    rt.replaceFunction(kLoading, &loadingDraw);
+    origTitleDraw = rt.lookupFunction(kTitle);
     if (origTitleDraw)
-        rt.replaceFunction(0x43e4c8u, &titleDraw);
-    origSubtitleDraw = rt.lookupFunction(0x3afd18u);
-    if (!origSubtitleDraw)
-        return false;
-    setDialogueScale(static_cast<float>(drakan_cfg::getFloat("subtitles", "dialogue_scale", nullptr, 1.0)));
-    for (uint32_t pc :
-         {0x3afd18u, 0x3afdccu, 0x3afe20u, 0x3afe44u, 0x3afe64u, 0x3afe88u, 0x3afeb0u, 0x3afeccu, 0x3aff00u, 0x3aff08u})
-        rt.replaceFunction(pc, &subtitleDraw);
-    origWaterDraw = rt.lookupFunction(0x161a78u);
+        rt.replaceFunction(kTitle, &titleDraw);
+    origWaterDraw = rt.lookupFunction(kWater);
     if (origWaterDraw)
-        for (uint32_t pc = 0x161a78u; pc < 0x1626a8u; pc += 4)
+        for (uint32_t pc = kWater; pc < kWater + 0xc30u; pc += 4)
             if (rt.hasFunction(pc) && rt.lookupFunction(pc) == origWaterDraw)
                 rt.replaceFunction(pc, &waterDraw);
     using drakan_lifecycle::Event;
@@ -582,6 +621,20 @@ bool install(PS2Runtime& rt, const std::atomic<uint64_t>* tick, Sink cb, void* o
     drakan_lifecycle::subscribe(Kind::AfterLevelLoad,
                                 [](const Event& e) { snowProfile = e.ok ? gsr::snow::profileForLevel(e.level) : 0; });
     installed = &rt;
+    return true;
+}
+bool installSubtitlePresentation(PS2Runtime& rt, const std::atomic<uint64_t>* tick, Sink cb) {
+    if (!kSubtitleDraw || !cb)
+        return false;
+    origSubtitleDraw = rt.lookupFunction(kSubtitleDraw);
+    if (!origSubtitleDraw)
+        return false;
+    ticks = tick;
+    sink = cb;
+    setDialogueScale(static_cast<float>(drakan_cfg::getFloat("subtitles", "dialogue_scale", nullptr, 1.0)));
+    // The draw routine has the same display buffers and recompiler resume offsets on both discs.
+    for (uint32_t offset : {0u, 0xb4u, 0x108u, 0x12cu, 0x14cu, 0x170u, 0x198u, 0x1b4u, 0x1e8u, 0x1f0u})
+        rt.replaceFunction(kSubtitleDraw + offset, &subtitleDraw);
     return true;
 }
 } // namespace drakan_scene_camera

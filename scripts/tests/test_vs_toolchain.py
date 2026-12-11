@@ -18,9 +18,10 @@ VS2022_PREVIEW = vs.Instance(r"C:\Program Files\Microsoft Visual Studio\2022\Pre
 INSIDERS = vs.Instance(r"C:\Program Files\Microsoft Visual Studio\18\Insiders", "18.13.12412.241", True)
 
 
-def cache(folder, generator, instance):
+def cache(folder, generator, instance, instance_type="INTERNAL"):
     Path(folder, "CMakeCache.txt").write_text(
-        f"CMAKE_GENERATOR:INTERNAL={generator}\nCMAKE_GENERATOR_INSTANCE:INTERNAL={instance}\n", encoding="utf-8"
+        f"CMAKE_GENERATOR:INTERNAL={generator}\nCMAKE_GENERATOR_INSTANCE:{instance_type}={instance}\n",
+        encoding="utf-8",
     )
 
 
@@ -42,6 +43,13 @@ class ChooseTests(unittest.TestCase):
     def test_existing_tree_keeps_its_instance(self):
         caches = [("Visual Studio 16 2019", "C:/Program Files (x86)/Microsoft Visual Studio/2019/BuildTools")]
         self.assertEqual(vs.choose([VS2022, VS2019], caches), VS2019)
+
+    def test_tree_keeps_instance_passed_as_an_untyped_cmake_option(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            cache(folder, VS2019.generator, VS2019.generator_instance, "UNINITIALIZED")
+            self.assertEqual(vs.choose([VS2022, VS2019], [vs.cached(folder)]), VS2019)
+            self.assertEqual(vs.stale([folder], VS2019), [])
 
     def test_tree_of_a_removed_instance_is_stale(self):
         with tempfile.TemporaryDirectory() as temp:

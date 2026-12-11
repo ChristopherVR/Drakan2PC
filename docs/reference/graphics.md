@@ -607,7 +607,7 @@ divides `s` by the factor for the length of the call, which moves both the cut-o
 by that factor (rules and numbers: `runtime/world/include/world/TerrainDistance.h`). No level data, material or code
 changes. It costs terrain passes: about twice as many splat passes and vertices at factor 2 at the Surdana start.
 
-**Extended game heap** (`[general] heap_extend`, `extended_heap_mb`, PAL; `drakan_extended_heap.cpp`): the game has one
+**Extended game heap** (`[general] heap_extend`, `extended_heap_mb`; `drakan_extended_heap.cpp`): both disc profiles use the shared allocator hooks. The game has one
 heap (newlib's dlmalloc: malloc `0x4ac628`, realloc `0x4acef0`, free `0x4acc40`) that grows by sbrk (`0x4bc7b8`) up to
 `EndOfHeap` (0x1f00000, under the main stack and the runtime's RPC pool): about 25 MB. The engine builds a draw block
 per terrain layer in view (`FUN_00154060` .. `FUN_00157a08`: chunk records, group arrays and draw pages of 0x400 bytes
@@ -680,5 +680,5 @@ an item over the finished world after a depth-only clear (`1342e0` -> `146df8`, 
 projected box of the item handle only (handle `+0xb8`, projected by `1336a8`). The item's part objects (instance
 `+0x108`, drawn by `3b0868`) are outside that box, so nearer level geometry hid them (GitHub issue 22: the club's head
 behind a tree trunk); the original code has the same gap. `drakan_item_overlay.cpp` widens the rectangle of that one
-call (return address `3b0784`) by the parts' projected boxes; the GS packet stays the game's own.
+call (return address `3b0784` on PAL and `3b05a4` on USA) by the parts' projected boxes. The GS packet stays the game's own.
 `DRAKAN_ITEM_OVERLAY_DEPTH=0` turns it off. Details: [issue-22-quick-slot-depth.md](../journal/2026-11-28/issue-22-quick-slot-depth.md).

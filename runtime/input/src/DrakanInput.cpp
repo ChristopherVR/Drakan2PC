@@ -546,7 +546,7 @@ bool InputModule::fillPadSample(int port, int /*slot*/, uint8_t out[32]) {
         const bool direct = cfg_.lookMode == LookMode::Direct && !(dragon_ && cfg_.dragonStick);
         FrameInput f = frame_;
         const bool inventory = menu && mm_.activeScreenId() == kInventoryScreenId;
-        if (inventory &&
+        if (inventory && camera_.advancedInput &&
             cfg_.inventoryMouse) { // right click is handled by MenuMouse there (SELECT closes the inventory)
             f.mouseDown &= static_cast<uint8_t>(~MBTN_RIGHT);
             f.mousePressed &= static_cast<uint8_t>(~MBTN_RIGHT);
@@ -1431,6 +1431,60 @@ void InputModule::updateWalkCommand(IGuest& g) {
     }
 }
 
+void InputModule::setMenuMouseProfile(const MenuMouseAddrs& addresses) {
+    std::lock_guard<std::mutex> lock(m_);
+    mm_.setAddrs(addresses);
+    menuMouseProfileSet_ = true;
+}
+
+void InputModule::afterMenuInput(IGuest& g) {
+    std::lock_guard<std::mutex> lock(m_);
+    updateMenuMouse(g);
+}
+
+void InputModule::updateMenuMouse(IGuest& g) {
+    if (hostOwned() || !frame_.focused || !layerIsMenu_) {
+        mm_.reset(&g);
+        return;
+    }
+    if (!cfg_.menuMouse)
+        return;
+    if (!menuMouseProfileSet_) {
+        MenuMouseAddrs a;
+        a.activeScreenVar = cfg_.addrActiveScreenVar;
+        a.screenObjVar = cfg_.addrScreenPtr;
+        a.ctxVar = cfg_.addrCtxPtr;
+        a.mouseCallback = cfg_.addrMouseCallback;
+        a.uiEntry = cfg_.addrUiEntry;
+        a.capturedWidgetVar = cfg_.addrCapturedWidgetVar;
+        mm_.setAddrs(a);
+    }
+    MenuMouseOptions mo;
+    mo.inventoryMouse = camera_.advancedInput && cfg_.inventoryMouse;
+    mo.inventoryClickSquare = cfg_.inventoryClickSquare;
+    mm_.setOptions(mo);
+    MenuMouseSample ms;
+    ms.focused = frame_.focused;
+    ms.clientW = static_cast<float>(frame_.clientW);
+    ms.clientH = static_cast<float>(frame_.clientH);
+    ms.cx = static_cast<float>(frame_.cursorX);
+    ms.cy = static_cast<float>(frame_.cursorY);
+    ms.inside = frame_.clientW > 0 && frame_.clientH > 0 && frame_.cursorX >= 0 && frame_.cursorY >= 0 &&
+                frame_.cursorX < frame_.clientW && frame_.cursorY < frame_.clientH;
+    ms.down = frame_.mouseDown;
+    ms.pressed = frame_.mousePressed;
+    ms.released = frame_.mouseReleased;
+    ms.wheel = frame_.wheel;
+    MenuView v;
+    {
+        std::lock_guard<std::mutex> lk(viewM_);
+        v = view_;
+    }
+    const MenuMouseResult r = mm_.update(g, ms, v, cfg_.menuCursorIdleMs);
+    if (r.padTap)
+        injectPadTap(r.padTap, 1);
+}
+
 std::vector<GuestCall> InputModule::afterPadMgrUpdate(IGuest& g) {
     std::lock_guard<std::mutex> lock(m_);
     std::vector<GuestCall> breathCallbacks;
@@ -1519,50 +1573,9 @@ std::vector<GuestCall> InputModule::afterPadMgrUpdate(IGuest& g) {
         }
     }
 
-    if (blocked) {
-        mm_.reset(&g);
-        return breathCallbacks;
-    }
-
-    // ---- mouse on the game's own menus (hover / click / wheel)
-    if (!layerIsMenu_) {
-        mm_.reset(&g);
-    } else if (cfg_.menuMouse) {
-        MenuMouseAddrs a;
-        a.activeScreenVar = cfg_.addrActiveScreenVar;
-        a.screenObjVar = cfg_.addrScreenPtr;
-        a.ctxVar = cfg_.addrCtxPtr;
-        a.mouseCallback = cfg_.addrMouseCallback;
-        a.uiEntry = cfg_.addrUiEntry;
-        a.capturedWidgetVar = cfg_.addrCapturedWidgetVar;
-        mm_.setAddrs(a);
-        MenuMouseOptions mo;
-        mo.inventoryMouse = cfg_.inventoryMouse;
-        mo.inventoryClickSquare = cfg_.inventoryClickSquare;
-        mm_.setOptions(mo);
-        MenuMouseSample ms;
-        ms.focused = frame_.focused;
-        ms.clientW = static_cast<float>(frame_.clientW);
-        ms.clientH = static_cast<float>(frame_.clientH);
-        ms.cx = static_cast<float>(frame_.cursorX);
-        ms.cy = static_cast<float>(frame_.cursorY);
-        ms.inside = frame_.clientW > 0 && frame_.clientH > 0 && frame_.cursorX >= 0 && frame_.cursorY >= 0 &&
-                    frame_.cursorX < frame_.clientW && frame_.cursorY < frame_.clientH;
-        ms.down = frame_.mouseDown;
-        ms.pressed = frame_.mousePressed;
-        ms.released = frame_.mouseReleased;
-        ms.wheel = frame_.wheel;
-        MenuView v;
-        {
-            std::lock_guard<std::mutex> lk(viewM_);
-            v = view_;
-        }
-        const MenuMouseResult r = mm_.update(g, ms, v, cfg_.menuCursorIdleMs);
-        if (r.padTap)
-            injectPadTap(r.padTap, 1);
-    }
+    updateMenuMouse(g);
     // ---- legacy menu cursor / clicks (UNVERIFIED, behind config flags)
-    if (!layerIsMenu_)
+    if (blocked || !layerIsMenu_)
         return breathCallbacks;
     if (cfg_.menuCursor && frame_.clientW > 0 && frame_.clientH > 0) {
         uint32_t scr = g.read32(cfg_.addrScreenPtr);

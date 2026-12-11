@@ -7,15 +7,15 @@
 namespace drakan_scene_geometry {
 // Cheap per-world boundary check. Do not wait for the periodic full terrain hash when the loader replaces layer
 // storage. Exclude animated light/color contents; their changes are not new resource lifetimes.
-inline uint64_t layoutIdentity(const uint8_t* ram, uint32_t bytes) {
-    if (!ram || bytes < 0x4dc124)
+inline uint64_t layoutIdentity(const uint8_t* ram, uint32_t bytes, uint32_t terrain = 0x4dc110u) {
+    if (!ram || !terrain || bytes < 0x14 || terrain > bytes - 0x14)
         return 0;
     const auto read = [&](uint32_t p) {
         uint32_t value;
         std::memcpy(&value, ram + p, sizeof(value));
         return value;
     };
-    const uint32_t base = read(0x4dc118), count = read(0x4dc120);
+    const uint32_t base = read(terrain + 8), count = read(terrain + 0x10);
     if (!count || count > 4096 || base < 0x100000 || uint64_t(base) + uint64_t(count) * 0x164 > bytes)
         return 0;
     uint64_t hash = 14695981039346656037ull;

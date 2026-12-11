@@ -2,6 +2,7 @@
 // over the Original title menu, and the title backdrop picture of the chosen game.
 #if defined(PS2X_HAVE_DRAKAN_SETTINGS)
 #include "drakan_settings_host_internal.h"
+#include "drakan_region.h"
 
 #if defined(_WIN32)
 #include "drakan_update.h"
@@ -234,7 +235,7 @@ void titleDraw(const dsettings::SettingsOverlay::ScreenFrame& f, bool background
         gameui::TitleConfig cfg; // its Theme reads the active skin
         cfg.screen.measure = tu.renderer.measure();
         cfg.pcSettingsPages = cfg.unifiedOptions = g_pcs != nullptr && !debugNoPages;
-        cfg.showMultiplayer = drakan_netplay::wanted();
+        cfg.showMultiplayer = drakan_region::build().identityAddresses && drakan_netplay::wanted();
         cfg.showSwitchCampaigns = true;     // shown only while more than one game is installed
         cfg.showCoop = cfg.showMultiplayer; // New Game asks Solo / Co-op (Co-op is not in the Multiplayer menu)
         return cfg;

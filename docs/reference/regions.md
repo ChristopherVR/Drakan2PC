@@ -71,7 +71,7 @@ such offsets (`runtime/gameui/include/gameui/Addresses.h`, `runtime/input/includ
 | Step | Where | What |
 | --- | --- | --- |
 | Profiles | `scripts/buildtool/regions.json` | boot name, serial, memory-card id, ELF size/SHA-256, recompiler config, function/jump-table CSVs, VU offsets, status, runtime profile path |
-| Disc check | `scripts/buildtool/prepare_iso.py` | reads `SYSTEM.CNF BOOT2`, picks the profile, verifies the ELF hash, writes `region` / `boot` / `serial` into `local-input.json`; the default template `configs/drakan.toml` is swapped for the region's (`configs/drakan-usa.toml`). `--detect` prints `pal` / `usa`. `--refresh-config` refuses an ISO of the other region. |
+| Disc check | `scripts/buildtool/prepare_iso.py` | reads `SYSTEM.CNF BOOT2`, picks the profile, verifies the ELF hash, writes `region` / `boot` / `serial` into `local-input.json`; the default template `configs/drakan.toml` is swapped for the region's (`configs/drakan-usa.toml`). `--detect` verifies the ELF before printing `pal` / `usa`. Incremental builds verify the supplied ISO again and refuse it if its region differs from the work directory. |
 | Recompiler input | `configs/drakan-usa.toml`, `analysis/regions/usa/{functions,jumptables}.csv` | generated (below); PAL inputs unchanged |
 | Runtime prep | `scripts/prepare_local_runtime.py` | accepts either verified ELF; VU image identical |
 | Build | `Build-LocalGame.ps1` | reads `local-input.json`, passes `-DDRAKAN_GAME_REGION=<region>`, uses `<WorkDir>/<boot>`; a non-PAL build deploys to `dist/DrakanPC-<region>` so it never replaces the PAL play folder |
@@ -100,8 +100,8 @@ This is the reusable path for **migrated** features, not an assertion that all P
 `generate_runtime_profile.py` explicitly blocks the remaining unported capabilities on non-reference ELFs. To migrate
 one, replace its absolute accesses with verified translations, introduce typed class-specific offsets (never a global
 USA `-4` adjustment), audit its callers and renderer dependencies, then define its required addresses and enable it
-in each audited profile. Bow/command integration, menus/save UI, inventory/map, widescreen/scene hooks and subtitles remain.
-The basic-input path uses the shared input module and direct camera hooks; unaudited advanced menu/command hooks remain disabled.
+in each audited profile. Bow aiming, advanced commands, inventory and map, scene models, and mod voice subtitles
+still need their own audits. Both input paths use the shared input module and direct camera hooks.
 
 ### Wrong disc or build
 
@@ -109,7 +109,7 @@ The basic-input path uses the shared input module and direct camera hooks; unaud
 | --- | --- |
 | `Build-LocalGame.ps1 -Incremental` on a WorkDir of the other region | `prepare_iso.py --refresh-config` stops: "holds a … build but the ISO is …; build the other region into a fresh WorkDir" |
 | `Build-Drakan.ps1` / installer with the other disc than last time | `build/game` is deleted and rebuilt from scratch for the new disc; still deployed to `dist/DrakanPC` |
-| `drakan.exe` started with the other release's disc image (`drakan.ini [general] iso`, `DRAKAN_ISO`) | logs and shows "Drakan: wrong disc for this build" and exits (checked: USA build + PAL ISO) |
+| `drakan.exe` started with the other release's disc image (`drakan.ini [general] iso`, `DRAKAN_ISO`) | rejects startup with "Drakan: wrong disc for this build" (verified in both directions) |
 | Saves | the game writes its own id: PAL `mc0/BESCES-50006…`, USA `mc0/BASCUS-97128…`; neither release lists the other's saves |
 | Play folders | `Build-LocalGame.ps1`: PAL `dist/DrakanPC`, USA `dist/DrakanPC-usa`; the installer always uses `dist/DrakanPC` |
 
@@ -118,7 +118,7 @@ The basic-input path uses the shared input module and direct camera hooks; unaud
 `ps2_stubs::setIpuInitTables` (libipu tables 0x5163e0 / 0x516430), `LoadIopModules` (0x1016b0) and
 `sceSifLoadModuleBuffer` (0x4c45e8) skipped (IOP modules are HLE'd), newlib `rand` (0x4cee98, `_impure_ptr`
 0x51826c), `sceSdRemote` (0x4ba570; RPC buffer 0x56e6c0, end-function slot 0x516360), the RSRCIOP file/resource
-services, SPU2 output, `DRAKAN_TRACE_FN`, and input: `installRegionInput` (`drakan_overrides.cpp`, Windows, selected by the `BasicInput` capability) replaces
+services, SPU2 output, `DRAKAN_TRACE_FN`, and input: `installRegionInput` (`drakan_overrides.cpp`, selected by `BasicInput`) replaces
 the libpad 2.2 entry points (`scePadInit` 0x4b0080, `PortOpen` 0x4b02e0, `Read` 0x4b0630, `GetState` 0x4b06b0,
 `SetMainMode` 0x4b0bc8, `SetActDirect` 0x4b0c80) with the input module's pad sample, as the PAL glue does.
 The native PadMgr frame hook publishes profile-driven screen/camera flow and runs the common pause policy.
@@ -171,8 +171,10 @@ Ghidra found 12,128 USA functions (99.42 % of `.text`); `region_map.py` splits G
 matched PAL entry is also a USA entry (`functions.csv`). Regenerate `configs/drakan-usa.toml` whenever
 `configs/drakan.toml` changes. A regression test compares the regenerated output to the committed config. The
 translation tool reads hand-checked entries and `allowed_missing` from `config_overrides.json` beside the maps;
-new missing exports cause an error before output is written. PAL instruction patches and function variants stay
-in the PAL configuration. There are no USA-specific mapping defaults in the tool.
+new missing exports cause an error before output is written. The same file lists the instruction patch sites verified
+on USA. All eight stock water UV sites are 0x60 bytes earlier and contain identical original instructions, so both
+disc configurations use the same signed texture-origin correction. The three mod-dependent variants still require
+runtime support on USA before they can be enabled. There are no USA-specific mapping defaults in the tool.
 
 ## NTSC
 
@@ -198,20 +200,29 @@ has not appeared during gameplay. Scripted input cancels pending opening/resume.
 frame boundary. Both releases combine the bounded camera chain with recent native look callbacks on foot or the
 controlled dragon class while mounted. An active camera alone does not prove control during the opening walk. Flow never depends on the Auto Mount Dragon option.
 
+The basic and advanced SDK input paths use the same host initialization for Win32, GLFW and the browser event
+backend. Both use the same boot-time `skip_memcard_warning` option and Cross pulse, which stops when the game
+requests the logo movie. The USA Linux and browser builds still need end-to-end validation.
+
 The basic input backend honors `DRAKAN_INPUT_INI`, polls once per native PadMgr update, releases the cursor
 in interactive menus, and preserves profile camera addresses across settings reloads. PC Settings displays
 the effective look mode and disables controls requiring unavailable profile features (modern bow aim,
-widescreen/FOV, world rate, modern menus, dual wield, subtitles and scene enhancements). Display/window,
+dual wield, Modern inventory and map, and scene-model enhancements). Display/window,
 audio and basic input controls remain usable. Unsupported game-command and quick-slot actions are omitted
 from the binding editor without rewriting existing bindings. The language selector follows the profile's language count.
 
-USA's retail Save Settings button and close confirmation remain intact. Only the reference profile's `Menus`
-capability installs native option autosave and bypasses the confirmation. PC overlay Apply/OK persists its own
-INI settings on both discs.
+The shared native Options code saves changes automatically on both discs and closes Options directly. The PC
+overlay Apply/OK persists its own INI settings.
+
+`TitleQuit` and `SavePages` share the native title Quit confirmation, keyboard and pad page navigation, and
+the quicksave transaction. The profiles translate the active screen, focus routine and card/UI hooks. The four
+native slot-name pointers are validated before the shared code changes their contents. The original executable
+chooses each disc's save directory prefix.
 
 ## Feature matrix
 
-USA baseline observed on 2026-10-29 (Windows, D3D11), with profile/movie changes on 2026-10-30. "Ran" = seen working in a run; see [Validation](#validation).
+Windows validation is current through 11 December 2026. See [Validation](#validation) and the
+[11 December journal](../journal/2026-12-11/usa-memory-and-menus.md) for the paired runs.
 
 | Feature | PAL | USA |
 | --- | --- | --- |
@@ -219,27 +230,90 @@ USA baseline observed on 2026-10-29 (Windows, D3D11), with profile/movie changes
 | Keyboard in menus (arrows), Esc pause, WASD movement | yes | ran |
 | Mouse look | direct (camera hooks) | direct yaw/pitch, persistence, idle stability and sensitivity reload measured by harness |
 | Gamepad (XInput through the input module) | yes | not tested |
-| Bindings from `drakan_input.ini` | yes | defaults ran; custom bindings not tested |
+| Bindings from `drakan_input.ini` | yes | defaults and reconfigured quicksave/quickload keys tested |
+| Keyboard/mouse button prompts and HD native fonts | yes | Controller screen and both font atlases checked on Windows |
 | F1 PC settings, Options > PC Settings, overlay input isolation | yes | harness passed; both close policies and preexisting-pause ownership checked |
 | Native in-game key binding screen | yes | no |
-| Widescreen / FOV | yes | no (see What is left) |
-| Frame-rate options, PC frame pacing | yes | no |
+| Widescreen / FOV | yes | 16:9 and 100° FOV in Surdana, with native inventory crop exercised on Windows |
+| Frame-rate options, PC frame pacing | yes | 30 FPS, 60 FPS, and uncapped gameplay measured on both Windows builds |
 | Movie pacing / destroyed-screen completion guard | yes | implemented through the profile; see Validation |
+| Skip boot logo / Escape to skip intro | yes | both paths passed on Windows, including Escape during active playback |
 | Free mouse combat / camera follow | yes | shared code; native melee/target/block and flight steering checked |
 | Keyboard strafing / native walk command | yes | profile-driven; movement and native walk press/release checked |
 | Modern bow aim, dual wield, quick slots | yes | no |
-| Modern Tab inventory, M map, mouse on native menus | yes | no |
-| Quicksave / quickload, 16 save pages, title Quit | yes | no |
+| Mouse on native menus and save pages | yes | clicked Load Game, page 2, Slot 5 and pause Options on Windows. Audio slider drag changed the native US volume. |
+| Native option autosave and restart | yes | changed Master Volume with the mouse, returned to the title, and restored the volume in a fresh process |
+| Native Controls typography | yes | Rynn and Arokh label widths and positions verified against the native canvas on Windows |
+| Modern Tab inventory and M map | yes | no |
+| Native title and pause Quit | yes | title Cancel and Yes passed, pause Yes follows `quit_exits` |
+| Native save and load pages (16 slots by default) | yes | created and reloaded Slot 5, and wrapped between page 1 and the quicksave page with all eight manual pages enabled |
+| Quicksave and quickload | yes | F5 wrote and replaced Slot 33, F8 restored it into gameplay on Windows |
 | Native saving / loading | yes | created and loaded a native USA save in an isolated card |
-| Subtitles | yes | no |
-| Memory-card warning auto-skip | yes | enabled by the profile input hook |
-| Sound | yes | HLE active; stereo-option synchronization enabled; not listened to |
-| HD textures, DLSS, scene enhancements | yes | HD pack staged, not checked; scene hooks no |
+| Modern title menu | yes | Continue loaded Slot 5 from page 2 on both Windows builds; the USA build opened the hosted native Options page |
+| Modern pause, Save and Load | yes | matching health and objectives, page navigation, thumbnails, save creation, overwrite, in-game reload, and return to title verified on Windows |
+| English intro and ending narration subtitles | yes | shared overlay; intro cue timing and native Show Subtitles toggle verified on Windows; live ending still to check |
+| Gameplay dialogue text cleanup and scaling | yes | D3D11 native story lines at 1.00× and 1.40× |
+| Mod voice clip subtitles | yes | both Windows builds displayed both pages of the same timed pack clip |
+| Native subtitle test injection | yes | both Windows builds passed the synthetic text to the native subtitle setter |
+| Memory-card warning auto-skip | yes | passed on Windows with an empty card and other automatic button input disabled |
+| Sound | yes | HLE and stereo-option sync active, with non-silent 48 kHz output captured in Surdana on Windows |
+| Independent Voice and Effects volume | yes | verified on Windows at 25% Voice and 50% Effects with the same soundtrack, effects and unaffected menu sounds |
+| Positional sound diagnostics | yes | both Windows builds logged playback, listener-relative gain and final gain |
+| View distance and far scenery | yes | both Windows builds matched fog scaling and widened Ravenshold's native scenery lists |
+| Camera layer and terrain lookup | yes | matching alchemist replay and zero mismatches in over 65,000 verified native lookups on each disc |
+| Native menu and loading typography | yes | both Windows builds used the decorative loading font at the paired native call sites |
+| Native 3D item-overlay depth clear | yes | shared hook and paired native draw calls; multipart bounds pass policy tests and still need a live widening check |
+| HD textures | yes | D3D11 texture replacement logged during the same Surdana load on both Windows builds |
+| Scene camera and ambient occlusion | yes | world, preview, and end-of-world camera events recorded; both SSAO and HBAO ran on Windows |
+| DLSS, scene models, ray tracing | yes | further audit needed |
+| Projected-polygon near clip and ground texture distance | yes | USA clip stress run passed; both builds changed the view scale to 0.8 at 1.25x in Surdana |
+| Ponytail cloth cadence and drag correction | yes | both Windows builds exercised the shared hook while Rynn walked in Surdana |
+| Extended guest heap and terrain page pool | yes | both Windows builds crossed 32 MB and separately allocated native terrain pages from the pool |
+| Level-load, save-write, save-restore and mount lifecycle | yes | paired Windows load and restore event order, quicksave lookup and mounted transition verified |
+| Direct New Game level path | yes | both Windows builds started Ravenshold by its own name, then wrote and reloaded a native quicksave with a title confirmation and with automatic input |
+| Native texture cache budget | yes | both Windows builds raised the native cache to 8 MiB and reported it at level load |
+| Shadow distance, model and animation cache budgets, AI run cap | yes | live Surdana shadow and AI limits agree; resource budget hooks verified on both Windows builds |
 | Native Linux / AppImage builds | yes | experimental, with region-specific input enabled and launch testing still open |
 | Browser builds | yes | PAL ISO required |
-| Wrong-disc guard | yes | ran (USA build + PAL ISO) |
+| Wrong-disc guard | yes | both the builder and the deployed executable rejected the opposite ISO in each direction |
 
 ## Validation
+
+2026-12-11 ([view distance and menus journal](../journal/2026-12-11/usa-view-distance-and-menus.md)): both Windows
+builds used the decorative loading font and matched fog scaling and far scenery in Ravenshold. The alchemist
+replay exercised the camera-layer hook on region-native saves and verified terrain lookup against each
+disc's original routine. Both builds also loaded Ravenshold directly from New Game and quicksaved and reloaded it
+under its own name on separate native cards.
+
+2026-12-11 ([lifecycle and sound journal](../journal/2026-12-11/usa-lifecycle-and-sound.md)): the standard Windows
+builder deployed both discs. A fresh Surdana run per region wrote and reloaded Slot 33 twice, with paired
+lifecycle events, the flat reference lookup, and isolated region-native cards. The shared texture-budget
+hook honored the 8 MiB override on both builds. Both Ravenshold runs recorded the mount transition and exercised
+the flight look-ahead hook. Both builds logged positional audio and displayed two timed pages from the same
+subtitle mod fixture.
+
+2026-12-10 ([native menus and saves journal](../journal/2026-12-10/usa-parity-native-menus.md)): the native title Quit
+confirmation closes the USA and PAL play builds. Both write a native Surdana save in their own Slot 5 folder and
+reload the save from page 2 after restarting. The USA quicksave smoke test wrote and overwrote Slot 33, restored
+it with F8, and opened pause afterwards. A copied USA card also loaded from the title using a rebound key.
+Both builds closed the playing New Game movie after Escape and generated keyboard prompts from their own disc.
+Cancel in the title Quit box restores the title focus in both builds. The native pause Quit exits by default
+and returns to the title with `quit_exits = 0`.
+
+2026-12-10 ([widescreen reference](widescreen.md)): both discs selected a 16:9 projection in Surdana and used the
+same base projection scales at 100° FOV. The frustum and native inventory crop use the translated call sites.
+The Windows builder also retained the cached Visual Studio instance regardless of the CMake cache entry's type.
+
+Android SDK and NDK provisioning passed locally. A USA ARM64 build check reached CMake configuration, then stopped
+because the pinned wgpu-native Android SDK archive could not be fetched from GitHub. The emulator's ADB server was
+also unavailable. WSL denied access when enumerating distributions, so Linux and browser play checks remain open.
+
+2026-12-10 ([input and build journal](../journal/2026-12-10/usa-parity-input-and-build.md)): the Windows USA build
+deployed to `dist/DrakanPC-usa`. It skipped the memory-card warning and logo, reached the title with an empty card
+and other automatic button input disabled, and exited cleanly. Both builds reached Surdana and logged terrain
+draws with the configured 1.25x ground-texture distance before exiting cleanly. A USA run with a lowered clipping
+threshold exercised over 9,000 clipped fans and reported no scratch violations or slot collisions. Both verified
+discs were rejected when supplied to the other region's incremental build directory.
 
 2026-10-30 ([combat/flight journal](../journal/2026-10-30/usa-combat-flight.md)): paired PAL/USA native-save
 runs passed melee equip, target lock, target damage, block/release and survival checks. Movement runs passed
@@ -272,6 +346,46 @@ presses), Esc closed the pause menu, W walked Rynn forward and relative mouse mo
 was rebuilt incrementally after each step and a run from `dist/DrakanPC` still installed the full PC feature set and
 reached the title.
 
+## Full PAL and USA parity goal
+
+**Status: open.** Full feature parity is the completion criterion. Keep working through the feature matrix
+and record paired results for each target. A feature is complete when the same player workflow passes on
+PAL and USA with the same settings and the standard build or installer.
+
+The same supported build and install flows should accept either verified ISO. The ISO selects the executable
+and profile automatically. The USA build should offer the same PC features and settings as PAL on every target
+where PAL offers them, including the current Android preview. Each disc keeps its native save identity,
+languages, original content and movie cadence. The runtime continues to require the disc matching its compiled ELF.
+
+Reuse the shared build pipeline, filesystem, HLE, VU code and host features. The migration is primarily in
+the features that read or modify guest state. The older USA executable has different function addresses and
+object layouts, and the current feature matrix predates some PAL-only fixes. Maintain one implementation per
+PC feature and describe verified executable differences in the profiles. Use the function and data maps
+to find candidates, verify them against both executables, then add the required addresses and typed layouts
+to the disc profiles. Grade each feature by the behavior observed on both discs. Keep unmapped hooks disabled
+and have profile generation reject any missing dependencies for features that are enabled.
+
+| Order | Work | Evidence required |
+| --- | --- | --- |
+| 1 | Establish the current Windows baseline and inventory the missing features. Audit `LEGACY_FEATURES`, `identityAddresses` gates, PAL address constants and renderer `sourcePc` checks, plus build and harness assumptions. Check PAL instruction patches and function variants separately because the USA config generator drops them. | Build and boot from each owned ISO using the standard builder. Record which current PAL features, fixes and defaults are present, disabled or unverified for USA. |
+| 2 | Migrate menus, controller and keyboard bindings, save UI, inventory, map, quick slots, advanced combat and flight. Start with menus and saves, where `drakan_menus.cpp` already uses the profile's save ID. | Run equivalent traces on both discs with native saves and isolated test cards. Cover title and pause navigation, custom bindings, quicksave/quickload, save pages, inventory, map, combat and mounted flight. |
+| 3 | Migrate runtime fixes, rendering and content integration. Include frame pacing, widescreen/FOV, scene hooks, subtitles, heap and engine limits, HD textures, supported DLSS paths, and shipped mod/campaign integration. Verify USA instruction patches individually where needed. | Compare the same scenes and settings on both discs, with equivalent audio/video and English subtitle timing on each disc. Check later campaign transitions, save reloads and a representative set of shipped fixes. |
+| 4 | Migrate the multiplayer hooks and test fixtures, then verify the remaining build targets. The native Linux and AppImage builders accept USA experimentally. Browser and Android still require PAL. | Pass two-instance arena, co-op, PvP and level-change tests where supported. Compare USA Linux startup, menus and gameplay against PAL, and verify browser and Android before lifting their restrictions. |
+
+Close the goal when every shipped PC feature has paired PAL/USA evidence on its supported targets, the stock
+build and install paths work with either ISO without manual region selection, and the wrong-disc and save-isolation
+checks pass. An environment blocker leaves the affected verification open. Update the feature matrix, installer
+and player guides before marking USA support validated.
+
+The remaining Windows work includes Advanced Input, the Modern inventory and map, the scene-model and motion
+readers, host-triggered level changes, multiplayer and campaign-specific hooks. The shared lifecycle now provides
+the load and restore events those modules can use. Test multiplayer against matching native cards on each disc.
+Linux and browser verification require an accessible Linux host, and Android verification requires the pinned
+WebGPU SDK and an accessible Android test device or emulator.
+
+Commit only public profile metadata, original port code and test sources. Keep ISO/ELF data, generated game code,
+saves and captures local.
+
 ## What is left
 
 Rough effort, per area, to bring a PC feature to USA (address translation through `guestAddress()` plus an audit of
@@ -283,25 +397,33 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Keyboard / mouse / gamepad pad path | 7 | done |
 | Movie pacing, movie-done crash guard | 3 + movie/screen layout | migrated to profiles |
 | Options "PC Settings", F1, pause/input integration | handler + frame hook + explicit flow/settings layouts | done; harness checked |
-| Menus (title Quit, 16 save pages, quick save; `BESCES-50006` folder names → `drakan_region::build().saveId`) | ~25 | 1–2 days |
+| Native title Quit, save pages and quick save/load | 13 + native screen and slot layouts | migrated and exercised on Windows |
+| Native menu mouse | widget and slider layouts with profiled globals and callbacks | migrated and exercised on Windows |
+| Native option autosave and Controls typography | paired native options table, window hook and text functions | migrated and exercised on Windows |
+| Voice and Effects volume | paired sound-gain entry and identical instance and descriptor fields | migrated and exercised on Windows |
+| Modern menus | GUI, options and rendering hooks | title, pause and manual Save / Load exercised on Windows; inventory and level-change save prompts remain |
 | Direct mouse camera look/follow | 8 addresses + explicit camera layout | done; PAL/USA harness measured |
 | Keyboard strafe/native walk | 3 addresses; shares camera stick-map layout | done; PAL/USA movement and flight checked |
 | Remaining input glue (bow aim, commands, quick slots; `runtime/input/Config.h`) | remaining player/item offsets and hooks | further audit needed |
-| Widescreen / FOV, frame rate, scene camera and DLSS scene hooks, GS `sourcePc` scene ids | ~60 | 2–3 days |
+| Widescreen / FOV | 9 paired functions and render/input globals | migrated on Windows |
+| Frame rate | profile addresses, return sites, and player motion flags | all three world-rate settings exercised on Windows |
+| Scene camera and GS phases | camera capture, paired render scope and stable GS phase IDs | migrated and exercised on Windows |
+| DLSS scene models and object motion | resource data and per-object renderer call sites | further audit needed |
 
 | Inventory / Tab screen / typography / map mouse (`gameui/Addresses.h`) | ~80, player object offsets shifted | 3–4 days |
 | Dual wield, object motion, parry/combat audits | ~40 | 1–2 days |
-| Multiplayer arenas / PvP (`drakan_arena`, `drakan_pvp`, `drakan_ghost`; logs "disabled: no address translation") | ~20 addresses, all `exact` or `neighbour` in `analysis/regions/usa/*_map.csv` (below), plus the typed player layout | 3–4 days, not started: no USA disc to run it |
-| Subtitles (SetSubtitle, speech buffer; English USA speech timings differ) | ~5 + new subtitle timings | 1 day |
+| Multiplayer arenas / PvP (`drakan_arena`, `drakan_pvp`, `drakan_ghost`; logs "disabled: no address translation") | ~20 addresses, all `exact` or `neighbour` in `analysis/regions/usa/*_map.csv` (below), plus the typed player layout | further layout audit and paired play tests needed |
+| Narration subtitles | shared resource trigger and native option | intro verified on Windows; ending soundtrack compared, live ending still to check |
+| Gameplay subtitle presentation | paired native draw entry, resume sites and text fields | migrated and exercised on Windows |
+| Mod voice clip subtitles and subtitle test injection | speech buffer and lifecycle hooks | paired live pack cues verified; reset behavior covered by the subtitle contract tests |
+| Level-load/save lifecycle and texture cache | native lifecycle entry points, texture manager and cache callback | migrated; campaign integration and host level changes still need audits |
 | Browser/Linux USA build and play validation (boot filename already profile-driven) | — | still to validate |
 
-Widescreen was examined on 2026-10-29 and left for later (beyond the half-day box): its six hooks (0x1480e0,
-0x132d68, 0x132f60, 0x139010, 0x147690, 0x199ff0) and return-address checks (0x139344, 0x2c4444) all map to
-"exact" USA bodies, and `SetViewport` / `CropViewport` have no differing object offsets, but it also reads
-`ctx+0x4b4` (the camera handle), which is `+0x4b0` in 15 USA loads of other object types while `+0x4b4` stays in 231 others (another
-class), plus camera `+0x14c` and screen `+0x18/+0x34`, and it is coupled to the scene camera, the settings overlay and
-the renderer's PAL `sourcePc` scene ids (`gs_gsr_bridge.cpp`, `runtime/gs`). The frame-rate module has 11 code
-addresses in functions without a USA match. Player-object offsets shift by 4 from about 0xa3c (e.g. `+0x1028` →
+Widescreen uses the profile's verified camera chain and screen ID offset. The render, terrain-cell and viewport
+hooks are paired, including the original return offsets in the world-end, first-frustum and inventory crop callers.
+The scene-camera hooks translate guest entry points, globals, and the world-end call site. The renderer continues to use
+the same phase IDs for both discs. The object-motion and scene-model readers still need an audit. Player-object offsets shift by
+4 from about 0xa3c (e.g. `+0x1028` →
 `+0x1024`, `+0x1030` → `+0x102c`, `+0x1040` → `+0x103c`), which affects the Tab/inventory and spell code.
 
 `analysis/regions/usa/function_map.csv` maps 99.8 % of the PAL functions, so code addresses are mostly mechanical;
@@ -325,8 +447,9 @@ arena would not work with them alone: it reads **PAL object layouts**. To enable
    "Structure layouts": `+0xab0` -> `+0xaac`), so each must be audited and moved into a typed `Profile` layout like
    `CameraLayout`. The inventory cell stride (16) and the world snapshot layout (`runtime/world`) must be re-checked too.
 3. Re-run `scripts/harness/arena_two_instances.py` against a USA play folder; the PAL harness numbers are the reference.
-The disc itself has the same levels, so `configs/mp_maps.ini` positions carry over unchanged. Not done here: no USA disc was
-available to verify any of it, and an unverified mapping would silently misread RAM.
+The disc itself has the same levels, so `configs/mp_maps.ini` positions carry over unchanged. The initial audit predated
+access to the USA disc. The current work has verified the ISO and native play build, so the arena can be tested once
+its player and world layouts are migrated.
 
 ### Finding the multiplayer addresses for a new disc (2026-11-01)
 
@@ -335,5 +458,5 @@ level-change / lifecycle hooks (`inventory`) and finds signature-based candidate
 then `table`). Only unique hits are reported; on the USA ELF 68 of 79 are unique and all 68 agree with `function_map.csv`
 / `data_map.csv`, 2 are ambiguous (`0x13b7c0`, `0x3d5a30`), 9 are range ends or scratch addresses that are not symbols.
 Candidates are not audited entries: layouts must still be ported. On a non-PAL profile the runtime logs
-"[region] multiplayer, co-op, arena, level change and the lifecycle hooks are disabled for disc profile ..." once.
+"[region] multiplayer, co-op, arena and host level change are disabled for disc profile ..." once.
 Notes: [journal](../journal/2026-11-01/usa-multiplayer-addresses.md).

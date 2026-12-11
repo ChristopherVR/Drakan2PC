@@ -4,6 +4,7 @@
 #pragma once
 #include <cstdint>
 
+#include "gameui/Addresses.h"
 #include "gameui/GuestMemory.h"
 
 namespace gameui {
@@ -39,6 +40,6 @@ struct PauseOptionsState {
 
 // Reads the seven fields. A value out of its range (no options object yet, foreign memory) makes the state invalid;
 // the values are stored clamped either way. Returns `out.valid`.
-bool readPauseOptions(const IGuestMemory& m, PauseOptionsState& out);
+bool readPauseOptions(const IGuestMemory& m, PauseOptionsState& out, uint32_t optionsBase = addr::options::kObject);
 
 } // namespace gameui

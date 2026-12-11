@@ -30,7 +30,7 @@
 namespace drakan_lifecycle {
 namespace {
 
-// SCES-500.06. Guest function addresses go through the disc profile; object offsets are PAL layouts.
+// Guest function addresses go through the disc profile. The lifecycle hooks use matching fields on both discs.
 constexpr uint32_t kLevelLoad = 0x1c94c8u;   // (path char*, flags): 0 on success; flags 0 = fresh, 1 / 3 = from a save
 constexpr uint32_t kSaveWrite = 0x169c28u;   // (engine, ?, path char*, buffer): flushes the kill list first, 0 = ok
 constexpr uint32_t kSaveRestore = 0x16adb8u; // (engine, path char*): the loader; calls Level_Load itself
@@ -142,7 +142,7 @@ void hookSaveFindHandle(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
         return g_origSaveFindHandle(ram, c, rt);
 
     const uint32_t accessor = r.u32(owner + 0x78);
-    if (!Ram::ok(accessor, 0x18) || r.u32(accessor + 0x14) != kSaveGetHandle || r.u16(accessor + 0x10) != 0 ||
+    if (!Ram::ok(accessor, 0x18) || r.u32(accessor + 0x14) != addr(kSaveGetHandle) || r.u16(accessor + 0x10) != 0 ||
         r.u32(owner + 0x58) != 0)
         return g_origSaveFindHandle(ram, c, rt);
 
@@ -472,7 +472,7 @@ std::function<std::string(const std::string&)> g_levelMapper;        // g_vetoM
 std::function<std::string(const std::string&, bool)> g_pathRewriter; // g_vetoM
 // Where a rewritten level path is put for the guest: the tail of the speech controller's text buffer (idle while a
 // level loads; the DRAKAN_LIFECYCLE_EXIT test aid hands the same spot to the level-change entry).
-constexpr uint32_t kRewrittenPath = 0x5b7d20u;
+constexpr uint32_t kRewrittenPathOffset = 0x2000u;
 constexpr size_t kRewrittenPathMax = 0x200;
 
 Event makeEvent(int slot, uint8_t* rdram, R5900Context* c, Pending& p, bool after) {
@@ -561,8 +561,9 @@ void hook(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
             const std::string from = r.str(getRegU32(c, 4));
             const std::string to = rewriter(from, getRegU32(c, 5) != 0);
             if (!to.empty() && to != from && to.size() < kRewrittenPathMax) {
-                std::memcpy(rdram + addr(kRewrittenPath), to.c_str(), to.size() + 1);
-                SET_GPR_U32(c, 4, addr(kRewrittenPath));
+                const uint32_t scratch = addr(drakan_layout::kSpeechTextBuffer) + kRewrittenPathOffset;
+                std::memcpy(rdram + scratch, to.c_str(), to.size() + 1);
+                SET_GPR_U32(c, 4, scratch);
                 std::fprintf(stderr, "[lifecycle] level load '%s' -> '%s'\n", from.c_str(), to.c_str());
             }
         }
@@ -592,7 +593,6 @@ PS2Runtime::RecompiledFunction g_origTick = nullptr;
 // exit goes through a modal screen. Kept for the journal's notes, not part of the default harness.
 constexpr uint32_t kLevelChange = 0x13b7c0u;
 constexpr int kExitPriority = 7; // the game's main thread: a higher priority starves the threads its loader polls
-constexpr uint32_t kScratchPath = 0x5b7d20u; // tail of the speech controller's text buffer (idle in a test run)
 struct ExitTest {
     std::string level;
     uint32_t after = 900, ticks = 0;
@@ -612,8 +612,9 @@ bool exitTestDue(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         return false;
     g_exit.armed = false;
     const std::string path = "cdrom0:/English/Levels/" + g_exit.level + "/" + g_exit.level + ".lvl";
-    std::memcpy(rdram + kScratchPath, path.c_str(), path.size() + 1);
-    rt->eeScheduler().postGuestCall(addr(kLevelChange), kScratchPath, 0, 0, 0, nullptr, kExitPriority);
+    const uint32_t scratch = addr(drakan_layout::kSpeechTextBuffer) + kRewrittenPathOffset;
+    std::memcpy(rdram + scratch, path.c_str(), path.size() + 1);
+    rt->eeScheduler().postGuestCall(addr(kLevelChange), scratch, 0, 0, 0, nullptr, kExitPriority);
     std::fprintf(stderr, "[lifecycle-test] level change to '%s' via %x\n", g_exit.level.c_str(), addr(kLevelChange));
     return true;
 }
@@ -908,33 +909,29 @@ bool destroyActor(const Event& e, uint32_t actor, bool flush) {
 }
 
 void install(PS2Runtime& runtime) {
-    if (g_installed)
+    if (!drakan_region::supports(drakan_region::Feature::Lifecycle) || g_installed)
         return;
     if (const char* off = std::getenv("DRAKAN_LIFECYCLE"); off && off[0] == '0')
         return;
     const char* log = drakan_cfg::diagnosticValue("DRAKAN_LIFECYCLE_LOG");
     g_log = log && log[0] && log[0] != '0';
-    if (!drakan_region::build().identityAddresses) {
-        std::fprintf(stderr, "[lifecycle] not installed: addresses are SCES-500.06 only (profile %s)\n",
-                     drakan_region::build().id);
-        return;
-    }
     const bool level = installSlot<kSlotLevel>(runtime, kLevelLoad, Kind::BeforeLevelLoad, Kind::AfterLevelLoad);
     const bool save = installSlot<kSlotSave>(runtime, kSaveWrite, Kind::BeforeSaveWrite, Kind::AfterSaveWrite);
     const char* fastLookup = std::getenv("DRAKAN_QUICKSAVE_FAST_LOOKUP");
-    if (save && (!fastLookup || fastLookup[0] != '0') && runtime.hasFunction(kSaveFindHandle)) {
-        g_origSaveFindHandle = runtime.lookupFunction(kSaveFindHandle);
-        runtime.replaceFunction(kSaveFindHandle, &hookSaveFindHandle);
+    const uint32_t saveFindHandle = addr(kSaveFindHandle);
+    if (save && (!fastLookup || fastLookup[0] != '0') && runtime.hasFunction(saveFindHandle)) {
+        g_origSaveFindHandle = runtime.lookupFunction(saveFindHandle);
+        runtime.replaceFunction(saveFindHandle, &hookSaveFindHandle);
     }
     const bool restore =
         installSlot<kSlotRestore>(runtime, kSaveRestore, Kind::BeforeSaveRestore, Kind::AfterSaveRestore);
-    if (level) {
+    if (level && drakan_region::build().identityAddresses) {
         subscribe(Kind::AfterLevelLoad, hideAirCurrentMarkers);
         subscribe(Kind::AfterLevelLoad, fixSuccubusLairFlight);
         subscribe(Kind::BeforeLevelLoad, [](const Event&) { g_bridgeParticlesAfterFlush = 0; });
         subscribe(Kind::AfterLevelLoad, queueVolcanicBridgeParticles);
     }
-    if (restore) {
+    if (restore && drakan_region::build().identityAddresses) {
         subscribe(Kind::AfterSaveRestore, hideAirCurrentMarkers);
         subscribe(Kind::AfterSaveRestore, fixSuccubusLairFlight);
         subscribe(Kind::AfterSaveRestore, restoreSuccubusLairGhostVulnerability);
@@ -973,7 +970,7 @@ void install(PS2Runtime& runtime) {
         subscribe(g_kill.before, killTestBefore);
         subscribe(g_kill.after, killTestAfter);
     }
-    if (const char* x = std::getenv("DRAKAN_LIFECYCLE_EXIT"); x && *x) {
+    if (const char* x = std::getenv("DRAKAN_LIFECYCLE_EXIT"); drakan_region::build().identityAddresses && x && *x) {
         g_exit.level = x;
         if (const size_t at = g_exit.level.find('@'); at != std::string::npos) {
             g_exit.after = static_cast<uint32_t>(std::strtoul(g_exit.level.c_str() + at + 1, nullptr, 10));

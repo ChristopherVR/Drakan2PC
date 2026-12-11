@@ -5,10 +5,8 @@
 namespace drakan_frame_rate {
 // Native keyboard Walk also forces the vertical dodge (state 19) in jump-start, before it tests forward speed.
 // Keep that action for stationary/backward/sideways input; a moving forward PC walk uses the normal jump path.
-inline bool useForwardWalkJump(uint32_t ra, uint32_t flags, uint32_t state, uint32_t forward, uint32_t sideways,
-                               float speed) {
-    return ra == 0x2f94b0u && (flags & 2u) && state == 19 && (forward & 1u) && !(forward & 2u) && !(sideways & 3u) &&
-           speed > 1000.0f;
+inline bool useForwardWalkJump(uint32_t flags, uint32_t state, uint32_t forward, uint32_t sideways, float speed) {
+    return (flags & 2u) && state == 19 && (forward & 1u) && !(forward & 2u) && !(sideways & 3u) && speed > 1000.0f;
 }
 
 // A ground snap can leave only vertical displacement in the position history, while the collision-resolved
@@ -25,10 +23,9 @@ inline void restoreGroundSnapMotion(float* velocity, const float* displacement, 
     }
 }
 
-// Only the graphics worker's SleepThread call participates. Other threads,
-// resumed syscalls, counter overflow and the original cadence are unchanged.
-constexpr uint32_t cadenceCount(uint32_t count, bool higher, uint32_t pc, uint32_t ra) {
-    return higher && pc == 0x4bc080u && ra == 0x1d7a24u && count >= 2 && count < 4 ? 4 : count;
+// The display worker uses two wakes instead of four at 60 Hz.
+constexpr uint32_t cadenceCount(uint32_t count, bool higher) {
+    return higher && count >= 2 && count < 4 ? 4 : count;
 }
 
 // Scene objects (vtable 51b8b0) keep their per-vertex colours at +78. The pass 189288 frees the colours of objects
@@ -37,17 +34,14 @@ constexpr uint32_t cadenceCount(uint32_t count, bool higher, uint32_t pc, uint32
 // none, so the draw clears its lighting flags +74 for good and it is drawn with the default colour 0x7f. The inventory
 // page grid is such an object: 13af38 lights it once when the page is built. At the faster cadence the pass can run
 // between that and the grid's first draw, so the grid lost its lines on some opens.
-inline constexpr uint32_t kFarLightingRelease = 0x18938cu; // return address of the vtable +11c call in 189288
-inline constexpr uint32_t kSceneObjectVtable = 0x51b8b0u;
-
 struct ObjectLighting {
     uint32_t vtable = 0, layer = 0, lightSource = 0, colours = 0; // +0, +7c, (*(+a0))[1] or 0, +78
 };
 
 // True when the far-object pass is about to free colours that no draw can rebuild.
-constexpr bool keepUnrebuildableLighting(uint32_t ra, const ObjectLighting& object) {
-    return ra == kFarLightingRelease && object.vtable == kSceneObjectVtable && object.layer == 0xffffffffu &&
-           object.lightSource == 0 && object.colours != 0;
+constexpr bool keepUnrebuildableLighting(uint32_t sceneObjectVtable, const ObjectLighting& object) {
+    return object.vtable == sceneObjectVtable && object.layer == 0xffffffffu && object.lightSource == 0 &&
+           object.colours != 0;
 }
 
 // Engine tick time while presentation is vsync-locked. Every shown frame lasts whole refreshes, but 1c3028 reads the

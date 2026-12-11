@@ -1,9 +1,12 @@
-// SCES-500.06 native Controls screen typography. No guest calls or allocation.
+// Native Controls screen typography. No guest calls or allocation.
 #pragma once
 #include "ps2_runtime.h"
 #include "drakan_guest_layout.h"
+#include "drakan_region.h"
 #include <cstring>
 namespace drakan_controls_menu {
+inline constexpr uint32_t kControlsHandler = 0x441728u;
+inline constexpr uint32_t kWidgetText = 0x2c8728u;
 inline PS2Runtime::RecompiledFunction original = nullptr, originalText = nullptr;
 inline bool span(uint32_t p, uint32_t n) {
     return p >= 0x100000u && p < PS2_RAM_SIZE && n <= PS2_RAM_SIZE - p;
@@ -16,7 +19,8 @@ inline uint32_t word(const uint8_t* ram, uint32_t p) {
 inline void layout(uint8_t* ram, uint32_t screen) {
     if (!span(screen, 0xa0) || word(ram, screen + 0x18) != 10)
         return;
-    const auto gui = word(ram, drakan_layout::kRenderViewPtr);
+    static const auto view = drakan_region::guestAddress(drakan_layout::kRenderViewPtr);
+    const auto gui = word(ram, view);
     if (!span(gui, 0x100))
         return;
     const auto width = word(ram, gui + 0xf8);
@@ -38,14 +42,16 @@ inline void layout(uint8_t* ram, uint32_t screen) {
     }
 }
 inline void hook(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x441728u)
+    static const auto handler = drakan_region::guestAddress(kControlsHandler);
+    if (c->pc == handler)
         layout(ram, getRegU32(c, 4));
     original(ram, c, rt);
 }
 inline void textHook(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     const auto widget = getRegU32(c, 4);
     uint16_t id = 0;
-    if (c->pc == 0x2c8728u && span(widget, 0x80))
+    static const auto text = drakan_region::guestAddress(kWidgetText);
+    if (c->pc == text && span(widget, 0x80))
         std::memcpy(&id, ram + widget + 0x14, 2);
     const auto parent = (id == 0x2363 || id == 0x2364 || id == 0x238c) ? word(ram, widget + 8) : 0u;
     const auto screen = span(parent, 0x1c) ? word(ram, parent + 0x18) : ~0u;
@@ -68,11 +74,13 @@ inline void textHook(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     std::memcpy(ram + widget + 0x10, &restored, 4);
 }
 inline void install(PS2Runtime& rt) {
-    original = rt.lookupFunction(0x441728u);
+    const auto handler = drakan_region::guestAddress(kControlsHandler);
+    const auto text = drakan_region::guestAddress(kWidgetText);
+    original = rt.lookupFunction(handler);
     if (original)
-        rt.replaceFunction(0x441728u, &hook);
-    originalText = rt.lookupFunction(0x2c8728u);
+        rt.replaceFunction(handler, &hook);
+    originalText = rt.lookupFunction(text);
     if (originalText)
-        rt.replaceFunction(0x2c8728u, &textHook);
+        rt.replaceFunction(text, &textHook);
 }
 } // namespace drakan_controls_menu

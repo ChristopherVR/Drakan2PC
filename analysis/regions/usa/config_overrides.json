@@ -1,5 +1,5 @@
 {
-  "_comment": "Hand-verified SDK entries and absent SDK 2.3 exports; evidence in docs/reference/regions.md.",
+  "_comment": "Hand-verified SDK entries, absent SDK 2.3 exports, and water UV patch sites; evidence in docs/reference/regions.md.",
   "manual_addresses": {
     "0x004b07b8": "0x004aff10",
     "0x004b9140": "0x004ba4f0",
@@ -11,5 +11,15 @@
     "sceSifUnloadModule@0x004C35D8",
     "sceSifSearchModuleByName@0x004C3668",
     "sceSifSearchModuleByAddress@0x004C3708"
+  ],
+  "instruction_patches": [
+    "0x161c10",
+    "0x161c14",
+    "0x161c60",
+    "0x161c64",
+    "0x162e6c",
+    "0x162e70",
+    "0x162ec0",
+    "0x162ec4"
   ]
 }

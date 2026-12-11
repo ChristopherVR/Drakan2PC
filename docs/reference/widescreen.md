@@ -1,5 +1,12 @@
 # Widescreen (16:9, 21:9) for the Windows port
 
+PAL and USA use the same projection and culling hooks on Windows. The disc profiles map the render functions and
+the camera/input globals. The original call-site offsets within the matched callers are shared.
+
+The Windows builds both used a 16:9 gameplay projection and the same 100° FOV scales in Surdana (2026-12-10).
+They also ran the expanded world crop behind the native inventory. Renderer scene capture and DLSS have their
+own regional audit, tracked in [Disc regions](regions.md).
+
 Gameplay now retains its established widescreen state while native screen `-1`
 remains active. Previously, a camera update gap could expire that state after
 six display ticks and switch both projection and presentation to 4:3 during a

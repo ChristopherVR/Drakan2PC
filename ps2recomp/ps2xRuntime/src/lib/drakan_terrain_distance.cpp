@@ -21,13 +21,14 @@ namespace rules = world::terrain_distance;
 
 constexpr uint32_t kChunkDraw = 0x158148u; // a0 = layer, a1 = draw page: emits the base pass and the splat passes
 constexpr uint32_t kViewPointer = drakan_layout::kRenderViewPtr; // pointer to the view the terrain draw reads
-constexpr uint32_t kViewScale = 0x3cu; // view: f32 the chunk distance is multiplied with (1.0 in play)
+constexpr uint32_t kViewScale = 0x3cu;                           // PAL and USA view offset for the chunk distance scale
 constexpr uint32_t kRamMask = 0x1fffffffu;
 constexpr uint32_t kRamSize = PS2_RAM_SIZE;
 
 std::atomic<bool> g_installed{false};
 std::atomic<float> g_factor{rules::kOff};
 PS2Runtime::RecompiledFunction g_orig = nullptr;
+uint32_t g_chunkDraw = 0, g_viewPointer = 0;
 bool g_log = false;
 
 // The one call whose view scale is changed. The chunk draw does not nest; a call that was suspended by the scheduler
@@ -62,7 +63,7 @@ void enter(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     if (!(factor > rules::kOff))
         return;
     uint32_t view;
-    std::memcpy(&view, ram + kViewPointer, 4);
+    std::memcpy(&view, ram + g_viewPointer, 4);
     view &= kRamMask;
     if (!inRam(view, kViewScale + 4))
         return;
@@ -91,7 +92,7 @@ void leave(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
 }
 
 void hookChunkDraw(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == kChunkDraw)
+    if (c->pc == g_chunkDraw)
         enter(ram, c, rt);
     g_orig(ram, c, rt);
     leave(ram, c, rt);
@@ -114,12 +115,17 @@ bool available() {
 void install(PS2Runtime& rt) {
     if (g_installed.load())
         return;
-    if (!drakan_region::build().identityAddresses || !rt.hasFunction(kChunkDraw))
+    if (!drakan_region::supports(drakan_region::Feature::TerrainDistance))
+        return;
+    const uint32_t chunkDraw = drakan_region::guestAddress(kChunkDraw);
+    if (!rt.hasFunction(chunkDraw))
         return;
     configure(static_cast<float>(drakan_cfg::getFloat("video", "terrain_distance", "DRAKAN_TERRAIN_DISTANCE", 1.0)));
     g_log = std::getenv("DRAKAN_TERRAIN_DISTANCE_LOG") != nullptr;
-    g_orig = rt.lookupFunction(kChunkDraw);
-    rt.replaceFunction(kChunkDraw, &hookChunkDraw);
+    g_chunkDraw = chunkDraw;
+    g_viewPointer = drakan_region::guestAddress(kViewPointer);
+    g_orig = rt.lookupFunction(chunkDraw);
+    rt.replaceFunction(chunkDraw, &hookChunkDraw);
     g_installed = true;
     std::fprintf(stderr, "[terrain-distance] installed (ground texture distance x%.2f)\n", g_factor.load());
 }
