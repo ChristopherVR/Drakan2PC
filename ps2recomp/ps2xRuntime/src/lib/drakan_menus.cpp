@@ -70,6 +70,7 @@ constexpr uint32_t kFnSetFocus = 0x2be528u;      // (screen, widget) focus a wid
 constexpr uint32_t kFnScreenFactory = 0x2c4458u; // (manager, screen id, parent, request, 1): screen 1 = yes / no box,
                                                  // the answer is message 0x10 to the parent
 constexpr uint32_t kScreenManager = 0x4fb600u;
+constexpr uint32_t kLoadNativeFont = 0x285aa8u;
 constexpr uint32_t kDrawText = 0x286170u;
 constexpr uint32_t kDrawWidgetText = 0x2c8728u;
 constexpr uint32_t kDrawLoading = 0x43d340u;
@@ -105,7 +106,25 @@ PS2Runtime::RecompiledFunction g_origKey = nullptr, g_origSprintf = nullptr, g_o
 PS2Runtime::RecompiledFunction g_origText = nullptr, g_origTextWidth = nullptr;
 PS2Runtime::RecompiledFunction g_origWidgetText = nullptr;
 PS2Runtime::RecompiledFunction g_origSaveCtor = nullptr;
+PS2Runtime::RecompiledFunction g_origLoadNativeFont = nullptr;
 std::optional<int> g_loadingLabelX;
+
+void loadNativeFont(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
+    constexpr uint32_t kTexture = 0x24, kResourceState = 8, kVtable = 0x18, kOpenStream = 0x9c;
+    const uint32_t font = getRegU32(c, 4);
+    if (c->pc == guestAddress(kLoadNativeFont) && guest::isHeapPtr(font, kTexture + 4)) {
+        const uint32_t texture = guest::read32(ram, font + kTexture);
+        if (guest::isHeapPtr(texture, kVtable + 4) && (guest::read8(ram, texture + kResourceState) & 3u) == 3u) {
+            const uint32_t vtable = guest::read32(ram, texture + kVtable);
+            if (guest::isHeapPtr(vtable, kOpenStream + 4) && !guest::read32(ram, vtable + kOpenStream)) {
+                // An arena load can retire an uninitialized font's resource while the font still caches it.
+                // Resolve the texture again through the native font loader.
+                guest::write32(ram, font + kTexture, 0);
+            }
+        }
+    }
+    g_origLoadNativeFont(ram, c, rt);
+}
 
 void loadingText(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
     constexpr auto layout = drakan_region::build().loadingMenu;
@@ -1127,6 +1146,7 @@ void install(PS2Runtime& rt) {
         installNativeOptions();
 #endif
     if constexpr (supports(Feature::MenuTypography)) {
+        hook(guestAddress(kLoadNativeFont), g_origLoadNativeFont, &loadNativeFont, "native font cache");
         hook(guestAddress(kDrawWidgetText), g_origWidgetText, &crispSelectedText, "selected menu typography");
         hook(guestAddress(kDrawText), g_origText, &loadingText, "loading font");
         hook(guestAddress(kFnTextWidth), g_origTextWidth, &loadingWidth, "loading font metrics");

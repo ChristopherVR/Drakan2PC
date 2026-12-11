@@ -443,7 +443,7 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Multiplayer character assets | verified disc-derived previews and motion pack | [both discs produced all 15 previews and the same motion payloads](../journal/2026-12-11/multiplayer-character-assets-disc-parity.md) |
 | Multiplayer replicas and local peer sessions | native actor creation, weapon attachments, controller lists, lifecycle and fixed-rate UDP | [Windows mirror and same-disc peer sessions passed](../journal/2026-12-11/multiplayer-ghost-disc-parity.md). Roster stand-ins still need paired checks |
 | Campaign co-op | peer sessions, native messages, level following and chest state | [paired Windows exit, chest loot, outgoing claims, incoming damage and late-join chest and door catch-up](../journal/2026-12-11/multiplayer-coop-disc-parity.md). USA also passed off-hand claims on Windows and hosting a session from the native Linux title. Native join, PAL off-hand claims, live door replication and host migration remain open |
-| Multiplayer arenas and PvP | arena and PvP hooks, player and actor layouts | PAL started Surdana Meadow with the level filter running. The same USA launch stops while initializing the native gameplay HUD. Paired matches, ranged combat and lobby playback remain open |
+| Multiplayer arenas and PvP | arena and PvP hooks, player and actor layouts | PAL and USA started filtered Surdana Meadow with the HUD active. The repaired native Linux USA run created arena pickups. Paired matches, ranged combat and versus lobby playback remain open |
 | Narration subtitles | shared resource trigger and native option | intro verified on Windows; ending soundtrack compared, live ending still to check |
 | Gameplay subtitle presentation | paired native draw entry, resume sites and text fields | migrated and exercised on Windows |
 | Mod voice clip subtitles and subtitle test injection | speech buffer and lifecycle hooks | paired live pack cues verified; reset behavior covered by the subtitle contract tests |
@@ -469,11 +469,15 @@ The region profiles now supply the arena hooks and the equipment and spell offse
 arena reaches the native level loader on both discs. The level filter retained 3,518 Surdana actors and 290 City of the
 Damned actors on each disc. The retained City of the Damned actor stream matched byte for byte.
 
-PAL opened the gameplay HUD and entered Surdana Meadow with the filter enabled. USA opened the same screen (`0x11`)
-but stopped in the native font loader (`0x285a74`), where its resource had an empty callback slot. USA reached the arena
-world in the control replay with `DRAKAN_ARENA_NOFILTER=1`. The filtered launch still failed with PvP disabled, the stock
-fonts and control prompts selected, and a longer HLE resource delay. Re-run `scripts/harness/arena_two_instances.py`
-after fixing the filtered startup so placement, pickups and scoring are tested in a campaign-free world.
+PAL opened the gameplay HUD and entered Surdana Meadow with the filter enabled. On USA, the same HUD (`0x11`)
+initially stopped in the native font loader (`0x285a74`). The plain font cached a texture resource with a live
+stream callback before the level loaded. After filtering, the HUD found that resource retired with its callback
+slot cleared. Leaving the level unfiltered bypassed the failure. Disabling PvP and the font overrides and
+increasing the HLE resource delay left the filtered failure reproducible.
+
+The native font hook clears that expired cache entry before the original loader resolves the font. The USA Linux
+replay entered filtered Surdana Meadow and created the configured native pickup actors. Two-peer placement, pickup
+replication and scoring still need paired checks through `scripts/harness/arena_two_instances.py`.
 
 ### Finding the multiplayer addresses for a new disc (2026-11-01)
 

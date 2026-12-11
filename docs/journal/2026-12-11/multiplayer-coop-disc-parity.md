@@ -33,9 +33,9 @@ claim carried 7 damage, the host applied both claims, and both processes quit cl
 still open.
 
 In `{pal,usa}-coop-chest-late-join`, each host sent an open door and an open chest to a late guest. The guests
-opened the matching native door and chest. The chest replayed the host's loot on USA. All four processes quit
-cleanly. The first live door fixture did not open the host's door in either build. Live door replication and host
-migration remain open. These checks use the Windows command-line session switches.
+opened the matching native door and chest and received the host's loot seed. All four processes quit cleanly.
+Late-join loot spawning, live door replication and host migration still need checks. These replays use the
+Windows command-line session switches.
 
 On native Linux USA, **New Game → Co-op → Host Game → Begin Game** opened the campaign lobby and connected the
 local player to a Surdana session. The run used the Modern title and no matchmaking environment switches.
