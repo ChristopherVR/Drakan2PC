@@ -61,7 +61,7 @@ For the USA APK, use `/sdcard/Android/data/org.drakanpc.game.usa/files/` as the 
 
 ## Include Order of the Flame
 
-The converted Order of the Flame campaign currently requires a PAL build.
+The converted Order of the Flame campaign requires a pack built for the same PAL or USA disc as the APK.
 
 Pass `-ModDirectory "/path/to/mods"` when the directory contains your locally converted `ootf-levels.zip`. For example, use `-ModDirectory dist/DrakanPC/mods` if the pack is already installed in your local PC play folder. The private APK installs the pack on the first launch and enables it for new installs. In **Switch Campaigns**, tap a campaign to see its cover and description, then tap **Play**. Allow space for the installed pack in addition to the APK.
 

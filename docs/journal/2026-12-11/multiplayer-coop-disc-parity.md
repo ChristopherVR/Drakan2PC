@@ -70,4 +70,10 @@ received the corresponding 40 scaled damage. The guest hit with native spell pro
 JoinRynn winning 5–0 at the frag limit before clean exits. The replay used controlled target placement and an 8×
 damage multiplier. The menu harness still expected Surdana Meadow, so its custom map-name assertion failed.
 In `pal-linux-arena-ranged-grounded`, the host picked up, equipped and fired the same native bow, and the server
-credited an arrow kill. PAL spell hit verification remains open.
+credited an arrow kill. The follow-up `pal-linux-arena-ranged-adopt` again replicated arrow damage and credited
+an arrow kill, with clean exits.
+
+The freshly built PAL Windows client passed all 14 menu checks in `pal-win-native-menu-ranged`. The guest landed
+five native spell hits, the host received the resulting deaths and both clients reported the same 5–0 frag-limit
+result before clean exits. The host equipped and fired the native bow during this run. The accepted PAL arrow hits
+are in the separate native Linux replays.

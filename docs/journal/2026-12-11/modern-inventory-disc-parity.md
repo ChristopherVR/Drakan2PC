@@ -37,4 +37,20 @@ strip closed in both replays. The completed runs are under the Linux build check
 `build/harness/*-linux-modern-inventory-complete`. The initial software-renderer replays reached their deadline
 during Tab. The longer deadline allowed both runs to finish. In `build/harness/*-linux-mounted-modern-inventory`,
 both Linux replays recorded Arokh (`0x1001c`) as the controlled actor while Tab and Map were open in Ravenshold.
-Both returned to flight and quit cleanly. Longer Journal entries still need paired checks.
+Both returned to flight and quit cleanly.
+
+The Windows PAL Shadowmire save showed four primary and two optional quests. The wheel moved from the completed
+Surdana objective to the last optional quest and back. In `{pal,usa}-win-journal-extended-native`, both editions
+loaded seven displayed entries from matching quest tables seeded into copies of their own saves. The wheel selected
+the completed primary entry and moved into the optional list. Both screens showed the same order and details and
+returned to gameplay before clean exits. The original cards were kept separate from the fixtures.
+
+The installed Android previews use the native inventory presentation. Both editions opened it with the touch
+overlay, selected the Journal and Map, dismissed native help and returned to gameplay. The PAL replay used
+Surdana and the USA replay used the converted Ruined Village.
+
+A 20-record fixture exposed a stop at the final visible Journal row. Wheel and vertical controller input now follow
+the full quest order, skipping section headings and bringing the selected row into view. The standalone regression
+test crosses from the last visible primary quest into the optional list, reaches the end and returns to the first
+quest. The rebuilt Windows clients did the same in `{pal,usa}-win-journal-scroll-fixed`. Both selected the same final
+optional quest, returned to the first entry, closed the Journal and quit cleanly.
