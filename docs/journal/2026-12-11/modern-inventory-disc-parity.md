@@ -24,5 +24,16 @@ also covers a held controller Start. Inventory format strings resolve in all six
 Private Windows evidence is under `build/harness/*-modern-paired-final` and
 `build/harness/*-modern-inventory-skills-survey`. Summon and Journal evidence is under
 `build/harness/*-parity-summon-confirm` and `build/harness/*-parity-skill-points-confirm`. The logic and locale tests
-also cover fitted map geometry, button ownership and localized templates. Native Linux playback, spending and
-refunding points in the Modern Skills page, longer Journal navigation and mounted inventory remain open.
+also cover fitted map geometry, button ownership and localized templates.
+
+In `build/harness/*-parity-skill-keyboard`, the working native Archery level went from 1 to 2 and back to 1 on
+both discs. Unspent points went from 1 to 0 and back to 1. The committed level stayed at 1 through the replay.
+In the paired Windows `*-parity-mounted` runs, both Tab and the full-screen Map opened in Ravenshold while Arokh
+remained the controlled actor (`0x1001c`). Closing each view returned to mounted play, and both runs quit cleanly.
+
+Both native Linux WebGPU builds restored their own quicksave, equipped the dagger and scimitar through Modern
+Tab, selected The Palace in the full-screen Map, used the item strip and exited each view. Rynn moved after the
+strip closed in both replays. The completed runs are under the Linux build checkout's
+`build/harness/*-linux-modern-inventory-complete`. The initial software-renderer replays reached their deadline
+during Tab. The longer deadline allowed both runs to finish. Mounted Linux inventory and longer Journal entries
+still need paired checks.
