@@ -1,6 +1,7 @@
-// EE-thread-only bridge for the blocking Quick Inventory command (SCES_500.06).
+// EE-thread-only bridge for the blocking Quick Inventory command.
 // Native pad dispatch may yield; RecompGuest's synchronous nested calls cannot.
 #pragma once
+#include "input/QuickSlots.h"
 #include <bitset>
 #include <cstdint>
 
@@ -8,8 +9,9 @@ namespace drakan_input {
 class QuickInventoryBridge {
 public:
     template <class Guest, class Call, class Log>
-    bool intercept(Guest& g, const Call& call, bool enabled, Log log) {
-        if (call.addr != 0x131fa8u || call.integers().size() < 5 || call.integerRegisters()[1] != 0x403au)
+    bool intercept(Guest& g, const Call& call, uint32_t invokeCallback, bool enabled, Log log) {
+        if (call.addr != invokeCallback || call.integers().size() < 5 ||
+            call.integerRegisters()[1] != quickslot::kCmdQuickInventory)
             return false;
         const unsigned source = call.integerRegisters()[2] & 0x1ffu;
         if (!enabled) {
@@ -24,14 +26,16 @@ public:
         }
         // The live keymap accounts for the user's controller scheme. The pad
         // dispatch table holds 17 {action, button mask, ...} records.
-        for (unsigned n = 0; n < 17; ++n) {
-            const uint32_t action = g.read32(0x4e9800u + n * 12);
-            const uint32_t mask = g.read32(0x4e9804u + n * 12);
+        const uint32_t device = call.integerRegisters()[0];
+        for (unsigned n = 0; n < quickslot::kPadTableCount; ++n) {
+            const uint32_t record = device + quickslot::kPadTable + n * quickslot::kPadTableStride;
+            const uint32_t action = g.read32(record);
+            const uint32_t mask = g.read32(record + 4);
             if (action >= 512 || !mask || mask > 0xffffu || (mask & (mask - 1)))
                 continue;
-            if (g.read16(call.integerRegisters()[0] + 8 + action * 2) != 0x403au)
+            if (g.read16(device + quickslot::kKeymap + action * 2) != quickslot::kCmdQuickInventory)
                 continue;
-            device_ = call.integerRegisters()[0];
+            device_ = device;
             action_ = action;
             mask_ = static_cast<uint16_t>(mask);
             held_.set(source);
@@ -46,7 +50,8 @@ public:
 
     template <class Guest>
     uint16_t buttons(Guest& g, bool enabled) {
-        if (!enabled || (mask_ && g.read16(device_ + 8 + action_ * 2) != 0x403au))
+        if (!enabled ||
+            (mask_ && g.read16(device_ + quickslot::kKeymap + action_ * 2) != quickslot::kCmdQuickInventory))
             reset();
         return held_.any() ? mask_ : 0;
     }

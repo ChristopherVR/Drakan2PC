@@ -310,11 +310,12 @@ public:
     void write32(uint32_t a, uint32_t v) override { guest::write32(m_rdram, a, v); }
     std::optional<uint32_t> callImmediate(const GuestCall& c) override {
         const auto& input = module();
-        if (drakan_region::supports(drakan_region::Feature::AdvancedInput) &&
-            g_quickInventory.intercept(*this, c, !input.menuActive() && input.frame().focused && !input.suspended(),
-                                       ilog))
+        if (drakan_region::supports(drakan_region::Feature::DirectCommands) &&
+            g_quickInventory.intercept(*this, c, drakan_region::guestAddress(0x131fa8u),
+                                       !input.menuActive() && input.frame().focused && !input.suspended(), ilog))
             return 1;
-        const bool trace = c.addr == 0x131fa8u && drakan_cfg::diagnosticValue("DRAKAN_COMBAT_CALL_TRACE");
+        const bool trace =
+            c.addr == drakan_region::guestAddress(0x131fa8u) && drakan_cfg::diagnosticValue("DRAKAN_COMBAT_CALL_TRACE");
         const auto& registers = c.integerRegisters();
         if (trace)
             ilog("[combat-call] enter target=%x cmd=%x action=%x pressed=%u sp=%x\n", c.addr, registers[1],
@@ -1946,6 +1947,11 @@ void drakanInputAfterMovement(uint8_t* ram, R5900Context* context, PS2Runtime* r
 void drakanInputAfterMenu(uint8_t* ram, R5900Context* context, PS2Runtime* runtime) {
     RecompGuest guest(ram, context, runtime);
     module().afterMenuInput(guest);
+}
+
+void drakanInputAfterCommands(uint8_t* ram, R5900Context* context, PS2Runtime* runtime) {
+    RecompGuest guest(ram, context, runtime);
+    drakan_guest::runCurrentSequence(ram, *context, *runtime, module().afterCommandInput(guest));
 }
 
 void drakanInstallInput(PS2Runtime& rt) {

@@ -66,6 +66,7 @@ REQUIREMENTS = {
     "WideTerrainChunks": (0x154060, 0x154D98, 0x158148, 0x159998, 0x15C948, 0x15CBA0, 0x15E418, 0x165840),
     "MapMouse": (0x1468A0, 0x1C1E90, 0x1C2574, 0x1D9DE8, 0x3937C8, 0x439B28, 0x43A330, 0x4FBB70),
     "QuickSlots": (0x23CB64, 0x33EAF8, 0x341388, 0x4E90C0, 0x4FBAFC, 0x5565D4),
+    "DirectCommands": (0x131FA8, 0x4AF7F8, 0x4E90C0),
     "LevelChange": (
         0x1E3970,
         0x27D0E0,
@@ -378,6 +379,8 @@ def validate(region, identity, runtime):
         raise ValueError("DirectMouseLook requires an input integration")
     if "MovementInput" in features and "DirectMouseLook" not in features:
         raise ValueError("MovementInput requires DirectMouseLook")
+    if "DirectCommands" in features and "MovementInput" not in features:
+        raise ValueError("DirectCommands requires the profiled PadMgr and timer")
     if "MapMouse" in features and not {"InputFlow", "NativeMenuMouse"} <= set(features):
         raise ValueError("MapMouse requires InputFlow and NativeMenuMouse")
     if "QuickSlots" in features:

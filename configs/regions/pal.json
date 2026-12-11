@@ -49,6 +49,7 @@
     "LevelChange",
     "MapMouse",
     "QuickSlots",
+    "DirectCommands",
     "TextureBudget",
     "ClipSubtitles",
     "VertexLighting",

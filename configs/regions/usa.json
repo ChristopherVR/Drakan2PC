@@ -45,6 +45,7 @@
     "LevelChange",
     "MapMouse",
     "QuickSlots",
+    "DirectCommands",
     "TextureBudget",
     "ClipSubtitles",
     "SubtitleTest",

@@ -62,7 +62,8 @@ enum class Feature : uint8_t {
     WideTerrainChunks,
     LevelChange,
     MapMouse,
-    QuickSlots
+    QuickSlots,
+    DirectCommands
 };
 
 constexpr uint64_t featureBit(Feature feature) {
@@ -191,7 +192,8 @@ inline drakan_input::CameraProfile inputCameraProfile() {
             guestAddress(0x4e90c0),
             guestAddress(0x131fa8),
             guestAddress(0x4af7f8),
-            guestAddress(0x4dba68)};
+            guestAddress(0x4dba68),
+            supports(Feature::QuickSlots)};
 }
 
 } // namespace drakan_region

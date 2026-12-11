@@ -154,6 +154,7 @@ bool drakanInputAutostartReady(int playRun);
 void drakanInputBeforePadMgr(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
 void drakanInputSetScriptClientSize();
 void drakanInputAfterMenu(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
+void drakanInputAfterCommands(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
 void drakanTickQuickSave(uint8_t* ram, R5900Context* context, PS2Runtime* runtime, int screen, bool gameplay);
 void drakanDebugMenuBeforePadMgr(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
 void drakanDebugMenuAfterPadMgr(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
@@ -2266,6 +2267,8 @@ void hookRegionPadMgr(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         drakanInputAfterMenu(rdram, c, rt);
     if constexpr (drakan_region::supports(drakan_region::Feature::DebugMenu))
         drakanDebugMenuAfterPadMgr(rdram, c, rt);
+    if constexpr (drakan_region::supports(drakan_region::Feature::DirectCommands))
+        drakanInputAfterCommands(rdram, c, rt);
 }
 void hookRegionPadRead(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     const uint32_t port = getRegU32(c, 4), slot = getRegU32(c, 5), buf = getRegU32(c, 6);
@@ -2277,7 +2280,8 @@ void hookRegionPadRead(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     }
     if (port == 0)
         drakan_input_flow::skipMemoryCardWarning(s, g_regionInputStart);
-    if constexpr (drakan_region::supports(drakan_region::Feature::QuickSlots)) {
+    if constexpr (drakan_region::supports(drakan_region::Feature::QuickSlots) ||
+                  drakan_region::supports(drakan_region::Feature::DirectCommands)) {
         if (port == 0)
             drakanQuickSlotPadSample(rdram, c, rt, s);
     }

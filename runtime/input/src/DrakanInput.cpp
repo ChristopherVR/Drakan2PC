@@ -1486,15 +1486,17 @@ void InputModule::updateMenuMouse(IGuest& g) {
         injectPadTap(r.padTap, 1);
 }
 
-std::vector<GuestCall> InputModule::afterPadMgrUpdate(IGuest& g) {
+std::vector<GuestCall> InputModule::afterCommandInput(IGuest& g) {
     std::lock_guard<std::mutex> lock(m_);
+    return dispatchCommands(g);
+}
+
+std::vector<GuestCall> InputModule::dispatchCommands(IGuest& g) {
     std::vector<GuestCall> breathCallbacks;
-    restorePadMapping(g);
     // If ownership changed after beginFrame, discard presses and release held
     // commands here on the EE thread. Releases must reach the guest even while
     // the settings overlay owns input.
     const bool blocked = hostOwned() || !frame_.focused;
-    updateWalkCommand(g);
     if (blocked || (dragon_ && sceneHeld_ && !layerIsMenu_)) {
         pending_.erase(
             std::remove_if(pending_.begin(), pending_.end(), [](const CommandEvent& e) { return e.pressed; }),
@@ -1505,7 +1507,7 @@ std::vector<GuestCall> InputModule::afterPadMgrUpdate(IGuest& g) {
     if (!pending_.empty()) {
         constexpr uint32_t kPreviousItem = 0x4034, kNextItem = 0x4035;
         const bool canBrowse =
-            frame_.wheel && camera_.advancedInput && !blocked && !layerIsMenu_ && !dragon_ && !sceneHeld_;
+            frame_.wheel && camera_.quickSlots && !blocked && !layerIsMenu_ && !dragon_ && !sceneHeld_;
         const uint32_t player = canBrowse ? quickSlotPlayer(g, camera_.context) : 0;
         const bool quickBarShown = player && g.read32(player + quickslot::kController + quickslot::kBarShown);
         uint32_t ms = 0;
@@ -1539,6 +1541,16 @@ std::vector<GuestCall> InputModule::afterPadMgrUpdate(IGuest& g) {
         }
         pending_.clear();
     }
+
+    return breathCallbacks;
+}
+
+std::vector<GuestCall> InputModule::afterPadMgrUpdate(IGuest& g) {
+    std::lock_guard<std::mutex> lock(m_);
+    restorePadMapping(g);
+    updateWalkCommand(g);
+    auto breathCallbacks = dispatchCommands(g);
+    const bool blocked = hostOwned() || !frame_.focused;
 
     // Native Circle toggles the bow sight (camera bit 5), as on the original PC. Optional modern mouse aiming is held:
     // a second native press closes only a sight acquired by held RMB. Keep its

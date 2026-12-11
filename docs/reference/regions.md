@@ -100,8 +100,8 @@ This is the reusable path for **migrated** features, not an assertion that all P
 `generate_runtime_profile.py` explicitly blocks the remaining unported capabilities on non-reference ELFs. To migrate
 one, replace its absolute accesses with verified translations, introduce typed class-specific offsets (never a global
 USA `-4` adjustment), audit its callers and renderer dependencies, then define its required addresses and enable it
-in each audited profile. Bow aiming, advanced commands, inventory and map, scene models, and mod voice subtitles
-still need their own audits. Both input paths use the shared input module and direct camera hooks.
+in each audited profile. Bow aiming, the Modern inventory and map, and scene models still need their own audits.
+Both input paths use the shared input module and direct camera hooks.
 
 ### Wrong disc or build
 
@@ -127,9 +127,10 @@ layouts. Direct and emulated-stick modes are available; unsupported profiles ret
 `MovementInput` supplies PadMgr, native callback and timer addresses for shared keyboard strafe/walk code.
 The flag is independent of `AdvancedInput`; the basic backend calls only the migrated movement helper. The native
 map is restored for physical left-stick control and mounted flight. Walk releases on menu/overlay ownership.
-`DRAKAN_INPUT_SCRIPT`, autostart, shots, RAM dumps and scripted exit work through the existing harness. Advanced
-input commands, modern menus and scene hooks still need their own audits. Stereo-option synchronization uses
-translated sound/options objects and explicit field offsets.
+`DRAKAN_INPUT_SCRIPT`, autostart, shots, RAM dumps and scripted exit work through the existing harness.
+`DirectCommands` delivers custom `ACT:` and `CMD:` bindings through the native keymap and callback. Quick Inventory
+uses the current controller scheme's native pad binding so the guest scheduler can finish any work it starts.
+Stereo-option synchronization uses translated sound/options objects and explicit field offsets.
 
 ### Runtime address table
 
@@ -203,15 +204,16 @@ controlled dragon class while mounted. An active camera alone does not prove con
 
 The basic and advanced SDK input paths use the same host initialization for Win32, GLFW and the browser event
 backend. Both use the same boot-time `skip_memcard_warning` option and Cross pulse, which stops when the game
-requests the logo movie. Both discs passed the native Linux quicksave and quickload replay. The paired Linux input
-and browser gameplay and persistence checks are still open.
+requests the logo movie. Both discs passed native Linux quicksave, quickload, and a custom keyboard movement
+binding. Browser gameplay and persistence checks continue below.
 
 The basic input backend honors `DRAKAN_INPUT_INI`, polls once per native PadMgr update, releases the cursor
 in interactive menus, and preserves profile camera addresses across settings reloads. PC Settings displays
 the effective look mode and disables controls requiring unavailable profile features (modern bow aim,
 dual wield, Modern inventory and map, and scene-model enhancements). Display/window,
 audio and basic input controls remain usable. Unsupported game-command and quick-slot actions are omitted
-from the binding editor without rewriting existing bindings. The language selector follows the profile's language count.
+from the binding editor without rewriting existing bindings. The editor offers numbered quick slots and known game
+commands on both discs. The language selector follows the profile's language count.
 
 The shared native Options code saves changes automatically on both discs and closes Options directly. The PC
 overlay Apply/OK persists its own INI settings.
@@ -232,7 +234,7 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Keyboard in menus (arrows), Esc pause, WASD movement | yes | ran |
 | Mouse look | direct (camera hooks) | direct yaw/pitch, persistence, idle stability and sensitivity reload measured by harness |
 | Gamepad (XInput through the input module) | yes | not tested |
-| Bindings from `drakan_input.ini` | yes | defaults and reconfigured quicksave/quickload keys tested |
+| Bindings from `drakan_input.ini` | yes | defaults, reconfigured quicksave/quickload keys, and custom `ACT:`/`CMD:` bindings tested on Windows; custom movement tested on Linux |
 | Keyboard/mouse button prompts and HD native fonts | yes | Controller screen and both font atlases checked on Windows |
 | F1 PC settings, Options > PC Settings, overlay input isolation | yes | harness passed; both close policies and preexisting-pause ownership checked |
 | Native in-game key binding screen | yes | no |
@@ -242,7 +244,7 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Skip boot logo / Escape to skip intro | yes | both paths passed on Windows, including Escape during active playback |
 | Free mouse combat / camera follow | yes | shared code; native melee/target/block and flight steering checked |
 | Keyboard strafing / native walk command | yes | profile-driven; movement and native walk press/release checked |
-| Modern bow aim, dual wield, quick slots | yes | no |
+| Modern bow aim and dual wield | yes | no |
 | Mouse on native menus and save pages | yes | clicked Load Game, page 2, Slot 5 and pause Options on Windows. Audio slider drag changed the native US volume. |
 | Native option autosave and restart | yes | changed Master Volume with the mouse, returned to the title, and restored the volume in a fresh process |
 | Native Controls typography | yes | Rynn and Arokh label widths and positions verified against the native canvas on Windows |
@@ -397,7 +399,7 @@ and player guides before marking USA support validated.
 The remaining Windows work includes Advanced Input, the Modern inventory and full-screen map, the scene-model and motion
 readers, arrival dismounts, multiplayer and campaign-specific hooks. The shared lifecycle now provides
 the load and restore events those modules can use. Test multiplayer against matching native cards on each disc.
-Remaining platform checks include paired Linux input replays, browser gameplay and persistence, and
+Remaining platform checks include Linux controller and combat replays, browser gameplay and persistence, and
 Android saves and the other Android preview features beyond the touch gameplay replay.
 
 Commit only public profile metadata, original port code and test sources. Keep ISO/ELF data, generated game code,
@@ -421,7 +423,7 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Modern menus | GUI, options and rendering hooks | title, pause and manual Save / Load exercised on Windows; inventory and level-change save prompts remain |
 | Direct mouse camera look/follow | 8 addresses + explicit camera layout | done; PAL/USA harness measured |
 | Keyboard strafe/native walk | 3 addresses; shares camera stick-map layout | done; PAL/USA movement and flight checked |
-| Remaining input glue (bow aim, direct commands, controller quick-bar gesture; `runtime/input/Config.h`) | remaining player/item offsets and hooks | numbered Windows quick slots verified. The other workflows still need paired checks |
+| Remaining input glue (bow aim, mounted breath and wheel cycling, controller quick-bar gesture) | remaining player/item offsets and hooks | numbered quick slots and custom native commands verified on Windows. Further combat and controller workflows need paired checks |
 | Widescreen / FOV | 9 paired functions and render/input globals | migrated on Windows |
 | Frame rate | profile addresses, return sites, and player motion flags | all three world-rate settings exercised on Windows |
 | Scene camera and GS phases | camera capture, paired render scope and stable GS phase IDs | migrated and exercised on Windows |
@@ -435,7 +437,7 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Mod voice clip subtitles and subtitle test injection | speech buffer and lifecycle hooks | paired live pack cues verified; reset behavior covered by the subtitle contract tests |
 | Level-load/save lifecycle and texture cache | native lifecycle entry points, texture manager and cache callback | migrated; campaign integration still needs audits |
 | Host-triggered level changes | exit and arrival hooks, actor and trigger records, transition return sites | stock on-foot and mounted routes verified on Windows. An arrival in a level without a dragon still needs a paired check |
-| Browser/Linux USA build and play validation (boot filename already profile-driven) | — | paired Linux saves verified; Linux input and browser gameplay and persistence still open |
+| Browser/Linux USA build and play validation (boot filename already profile-driven) | — | paired Linux saves and a custom movement binding verified; Linux controller and combat, and browser gameplay and persistence still open |
 
 Widescreen uses the profile's verified camera chain and screen ID offset. The render, terrain-cell and viewport
 hooks are paired, including the original return offsets in the world-end, first-frustum and inventory crop callers.

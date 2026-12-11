@@ -110,6 +110,8 @@ public:
 
     // Delivers ACT:/CMD: bindings and menu input. Returns callbacks that must run on the guest scheduler, in order.
     std::vector<GuestCall> afterPadMgrUpdate(IGuest& g);
+    // Delivers ACT:/CMD: bindings independently of the advanced camera and menu hooks.
+    std::vector<GuestCall> afterCommandInput(IGuest& g);
     void setMenuMouseProfile(const MenuMouseAddrs& addresses);
     void afterMenuInput(IGuest& g);
     // Shared native walk delivery without menu, inventory or arbitrary command hooks.
@@ -306,6 +308,7 @@ private:
     bool cameraProfileSet_ = false;
     void applyCameraProfile();
     void updateWalkCommand(IGuest& g);
+    std::vector<GuestCall> dispatchCommands(IGuest& g);
     void applyPendingConfig(); // takes m_
     void applyPendingLocked();
     std::mutex m_; // guest hooks may run on different EE host threads

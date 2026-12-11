@@ -19,8 +19,12 @@ native restore completes the quickload even while the loading screen is visible.
 The paired native Linux runs (`pal-linux-slot-screen-progress` and `usa-linux-slot-screen-progress`) restored each
 disc's isolated Surdana quicksave from the title, replaced it in gameplay, and loaded the new save. The lifecycle
 reported successful native writes and two successful restores on both discs under their own card prefixes. Both
-runs captured the restored world and exited cleanly through the recipe. Linux movement and rebinds still need
-paired checks.
+runs captured the restored world and exited cleanly through the recipe.
+
+The `pal-linux-custom-walk` and `usa-linux-custom-walk` replays loaded the same Surdana landing from each disc's
+card, held a custom `H = LSTICK_UP` binding for 46 input samples, and moved Rynn away from the landing by about
+3,900 game units horizontally. Both runs captured the destination and exited cleanly. Linux controller and
+combat workflows still need paired checks.
 
 ## Browser build and storage
 

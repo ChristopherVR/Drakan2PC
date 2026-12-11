@@ -73,10 +73,11 @@ public:
         require(Feature::MovementInput, {"input.keyboard.strafe", "input.keyboard.dragon_strafe"});
         require(Feature::AdvancedInput, {"input.mouse.bow_aim", "input.menu.inventory_mouse"});
         require(Feature::MovieSkip, {"general.skip_intro_videos"});
-        if (!supports(Feature::AdvancedInput))
-            c.unavailableBindingActions = {"QUICK1",    "QUICK2",   "QUICK3",  "QUICK4", "QUICK5",
-                                           "QUICK6",    "QUICK7",   "QUICK8",  "QUICK9", "ACT:0x114",
-                                           "ACT:0x115", "ACT:0x0e", "ACT:0x17"};
+        if (!supports(Feature::QuickSlots))
+            c.unavailableBindingActions.insert(
+                {"QUICK1", "QUICK2", "QUICK3", "QUICK4", "QUICK5", "QUICK6", "QUICK7", "QUICK8", "QUICK9"});
+        if (!supports(Feature::DirectCommands))
+            c.unavailableBindingActions.insert({"ACT:0x114", "ACT:0x115", "ACT:0x0e", "ACT:0x17"});
         if (!supports(Feature::SavePages))
             c.unavailableBindingActions.insert({"QUICKSAVE", "QUICKLOAD"});
         require(Feature::Widescreen, {"video.aspect", "video.hud_scale", "video.fov", "video.hud_aspect_correct",

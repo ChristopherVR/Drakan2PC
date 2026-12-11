@@ -73,10 +73,11 @@ public:
     void write8(uint32_t address, uint8_t value) override { guest::write8(memory_, address, value); }
     void write32(uint32_t address, uint32_t value) override { guest::write32(memory_, address, value); }
     std::optional<uint32_t> callImmediate(const drakan_input::GuestCall& call) override {
-        if (supports(Feature::AdvancedInput) &&
-            g_quickInventory.intercept(
-                *this, call, !g_controls.menuActive() && g_controls.frame().focused && !g_controls.suspended(),
-                [](const char* text) { std::fputs(text, stderr); }))
+        if (supports(Feature::DirectCommands) &&
+            g_quickInventory.intercept(*this, call, guestAddress(0x131fa8u),
+                                       !g_controls.menuActive() && g_controls.frame().focused &&
+                                           !g_controls.suspended(),
+                                       [](const char* text) { std::fputs(text, stderr); }))
             return 1;
         return drakan_guest::callImmediate(memory_, *context_, *runtime_, call);
     }
@@ -214,14 +215,17 @@ void pad(uint8_t* memory, R5900Context* context, PS2Runtime* runtime) {
         const int slot = drakan_input::quickSlotPressed(g_controls.config(), controls);
         g_quickSlots.tick(guest, slot, gameplay && !g_controls.suspended(), g_controls.config().addrPadMgr, nullptr);
         g_quickOverlay = g_quickSlots.overlay();
-        g_quickButtons = g_quickInventory.buttons(guest, gameplay);
     }
+    if constexpr (supports(Feature::DirectCommands))
+        g_quickButtons = g_quickInventory.buttons(guest, gameplay && !g_controls.suspended());
     g_pad(memory, context, runtime);
     if constexpr (!supports(Feature::AdvancedInput)) {
         if constexpr (supports(Feature::MovementInput))
             g_controls.afterMovementInput(guest);
         if constexpr (supports(Feature::NativeMenuMouse))
             g_controls.afterMenuInput(guest);
+        if constexpr (supports(Feature::DirectCommands))
+            drakan_guest::runCurrentSequence(memory, *context, *runtime, g_controls.afterCommandInput(guest));
         return;
     }
     drakanPortableDebugShop(guest, context, gameplay);

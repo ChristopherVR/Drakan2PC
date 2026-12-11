@@ -67,5 +67,6 @@ struct CameraProfile {
     uint32_t invokeCallback = 0x131fa8;
     uint32_t timerMs = 0x4af7f8;
     uint32_t sequenceManager = 0x4dba68;
+    bool quickSlots = true;
 };
 } // namespace drakan_input

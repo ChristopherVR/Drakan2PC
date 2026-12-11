@@ -278,6 +278,7 @@ class RegionProfileTests(unittest.TestCase):
             lambda p: p["addresses"].pop("0x00131fa8"),
             lambda p: p["addresses"].pop("0x004af7f8"),
             lambda p: p["features"].remove("DirectMouseLook"),
+            lambda p: p["features"].remove("MovementInput"),
             lambda p: p["addresses"].pop("0x004fbac8"),
             lambda p: p["combat_observer"].pop("player_guard_flags"),
             lambda p: p["combat_observer"].update(player_weapon=3),
@@ -291,7 +292,7 @@ class RegionProfileTests(unittest.TestCase):
     def test_debug_menu_requires_an_input_integration(self):
         identity, profile = runtime_profile.load_profile(ROOT / "scripts/buildtool/regions.json", ROOT, "usa")
         invalid = copy.deepcopy(profile)
-        for feature in ("BasicInput", "DirectMouseLook", "MovementInput", "QuickSlots"):
+        for feature in ("BasicInput", "DirectMouseLook", "MovementInput", "QuickSlots", "DirectCommands"):
             invalid["features"].remove(feature)
         with self.assertRaisesRegex(ValueError, "DebugMenu requires an input integration"):
             runtime_profile.validate("usa", identity, invalid)

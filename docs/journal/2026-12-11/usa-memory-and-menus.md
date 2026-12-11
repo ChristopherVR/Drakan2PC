@@ -55,3 +55,11 @@ and depth-based effects. Object motion, scene-model export and DLSS still requir
 Both Windows builds also started a fresh card with the harness directing the first level load to Ravenshold.
 The replays reached the mounted player and flew toward the harbour at 60 FPS. This exercised the later level's
 resources and flight without relying on a save converted from the other disc.
+
+## Custom native command bindings
+
+Both Windows discs used isolated input files to replay `CMD:0x403a` and the stock keymap binding `ACT:0x0e`.
+Both variants raised and released the current scheme's Quick Inventory bit. The first binding equipped the
+dagger marked as a quick item. A separate `CMD:0x4011` binding sent Jump press and release to the native callback
+at `0x131fa8` on PAL and `0x131f48` on USA, with a successful callback return on both edges. Both discs exited
+cleanly. Breaths, wheel cycling with several items, and controller gestures still need paired play tests.
