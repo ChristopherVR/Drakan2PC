@@ -66,3 +66,7 @@ private:
     uint16_t mask_ = 0;
 };
 } // namespace drakan_input
+
+bool drakanInterceptQuickInventoryCommand(drakan_input::IGuest& guest, const drakan_input::GuestCall& call);
+uint16_t drakanQuickInventoryCommandButtons(drakan_input::IGuest& guest, bool gameplay = true);
+void drakanApplyQuickInventoryPad(uint8_t pad[32], uint16_t commandButtons);

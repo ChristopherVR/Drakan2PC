@@ -13,7 +13,6 @@
 #include <thread>
 #endif
 #include "input/DrakanInput.h"
-#include "input/QuickSlots.h"
 #include "ps2_runtime.h"
 #include "runtime/guest_access.h"
 #include "ps2_runtime_macros.h"
@@ -37,6 +36,7 @@ void drakanInstallPortableMenuHooks(PS2Runtime&);
 void drakanTickPortableMenuHooks(uint8_t*, R5900Context*, PS2Runtime*);
 void drakanPortableMenuBoundary(uint8_t*, R5900Context*, PS2Runtime*);
 void drakanPortableDebugShop(drakan_input::IGuest&, R5900Context*, bool gameplay);
+void drakanTickQuickSlots(uint8_t*, R5900Context*, PS2Runtime*, int screen, bool gameplay);
 
 namespace {
 using drakan_region::Feature;
@@ -51,9 +51,6 @@ drakan_input::FrameInput g_hostInput;
 drakan_input::MenuView g_menuView;
 std::atomic<bool> g_controlsReady{false};
 std::atomic<unsigned> g_postsPending{0};
-drakan_input::QuickInventoryBridge g_quickInventory;
-drakan_input::QuickSlotDriver g_quickSlots{drakan_region::quickSlotProfile()};
-drakan_input::QuickSlotDriver::Overlay g_quickOverlay{};
 uint16_t g_quickButtons = 0;
 PS2Runtime::RecompiledFunction g_pad = nullptr, g_look = nullptr, g_follow = nullptr;
 std::array<std::atomic<float>, 8> g_cameraValues{};
@@ -73,11 +70,7 @@ public:
     void write8(uint32_t address, uint8_t value) override { guest::write8(memory_, address, value); }
     void write32(uint32_t address, uint32_t value) override { guest::write32(memory_, address, value); }
     std::optional<uint32_t> callImmediate(const drakan_input::GuestCall& call) override {
-        if (supports(Feature::DirectCommands) &&
-            g_quickInventory.intercept(*this, call, guestAddress(0x131fa8u),
-                                       !g_controls.menuActive() && g_controls.frame().focused &&
-                                           !g_controls.suspended(),
-                                       [](const char* text) { std::fputs(text, stderr); }))
+        if (drakanInterceptQuickInventoryCommand(*this, call))
             return 1;
         return drakan_guest::callImmediate(memory_, *context_, *runtime_, call);
     }
@@ -211,13 +204,10 @@ void pad(uint8_t* memory, R5900Context* context, PS2Runtime* runtime) {
     const bool gameplay = !menu && !scripted && controls.focused && !actor.dragon;
     if constexpr (supports(Feature::BowAim))
         g_controls.updateBowAim(guest);
-    if constexpr (supports(Feature::QuickSlots)) {
-        const int slot = drakan_input::quickSlotPressed(g_controls.config(), controls);
-        g_quickSlots.tick(guest, slot, gameplay && !g_controls.suspended(), g_controls.config().addrPadMgr, nullptr);
-        g_quickOverlay = g_quickSlots.overlay();
-    }
+    if constexpr (supports(Feature::QuickSlots))
+        drakanTickQuickSlots(memory, context, runtime, screenId, gameplay);
     if constexpr (supports(Feature::DirectCommands))
-        g_quickButtons = g_quickInventory.buttons(guest, gameplay && !g_controls.suspended());
+        g_quickButtons = drakanQuickInventoryCommandButtons(guest, gameplay);
     g_pad(memory, context, runtime);
     if constexpr (supports(Feature::InventoryContentMouse))
         drakanPortableDebugShop(guest, context, gameplay);
@@ -348,11 +338,8 @@ void drakanPortableReloadControls(const std::string& path) {
 bool drakanPortablePadSample(int port, int slot, uint8_t out[32]) {
     if (!g_controlsReady.load(std::memory_order_acquire) || !g_controls.fillPadSample(port, slot, out))
         return false;
-    out[2] |= uint8_t(g_quickOverlay.up >> 8);
-    out[3] |= uint8_t(g_quickOverlay.up);
-    const uint16_t down = uint16_t(g_quickButtons | g_quickOverlay.down);
-    out[2] &= uint8_t(~(down >> 8));
-    out[3] &= uint8_t(~down);
+    if (port == 0)
+        drakanApplyQuickInventoryPad(out, g_quickButtons);
     return true;
 }
 

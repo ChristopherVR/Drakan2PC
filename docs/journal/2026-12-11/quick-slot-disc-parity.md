@@ -13,9 +13,23 @@ runtime linked with the portable input changes.
 The Windows input harness later marked the Dagger and Short Wood Bow on separate PAL and USA cards.
 Holding R1 opened the two-item bar at index 0. Moving the right stick moved the selection to index 1
 while the bow remained equipped. Releasing R1 used that selection to put away the bow and closed the bar.
-Both builds reported the native confirmation and exited cleanly. The replay uses the scripted pad,
-so physical controllers and portable hotkeys remain open.
+Both builds reported the native confirmation and exited cleanly.
 
 A separate Windows check sent A through the operating system's XInput interface with a temporary virtual
 Xbox 360 controller. With script input and automatic menu taps disabled, both builds started New Game and
 loaded Surdana on empty, separate cards. Both exited with code 0. This covers host polling and title input.
+
+The browser and Android players now run the same held-button gesture, right-stick stepper and native pad
+override as the desktop player. Both browser builds loaded the two-item Surdana fixture through their own
+save directories, stepped from the dagger to the bow through the standard browser gamepad mapping and
+put away the bow when R1 was released. Both reported the native slot 2 confirmation.
+
+On Android 35, a temporary Xbox-layout controller registered through Android's input stack opened the
+same bar on both builds. USA selected and put away the bow. PAL selected and equipped the bow from the
+dagger, then cycled back to the dagger. PAL loaded the fixture after enabling the existing character-motion
+pack recorded with the save. The test used Android's [uinput tool](https://android.googlesource.com/platform/frameworks/base/+/android-15.0.0_r5/cmds/uinput/README.md).
+
+The PAL native Linux build and the rebuilt USA AppImage selected the second slot, put away the bow and
+exited through the script. The initial USA replay had used an older native play folder. The Windows `1`
+shortcut has paired evidence above. Numbered keyboard shortcuts on the portable targets and physical
+controller hardware still need paired checks.

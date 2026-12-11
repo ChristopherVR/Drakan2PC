@@ -272,7 +272,7 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Native Equipment and inventory tabs by mouse | yes | both Windows builds selected and equipped the dagger, clicked the Spells tab, dismissed its help box, and returned to gameplay |
 | Native Spells, Skills, Journal and shop mouse input | yes | both Windows builds selected Ice Blast and started its summon, spent and refunded an Archery point, kept the wheel inside the Journal page, and bought the same sword at the blacksmith |
 | Native Map mouse input | yes | both Windows builds captured the Palace marker and returned to gameplay after a right-click on the Map |
-| Numbered quick slots and controller quick bar | yes | both Windows builds equipped the first numbered slot. A scripted pad hold opened a two-item bar, the right stick selected the bow, and releasing the hold put the bow away. Physical controllers and portable quick slots still need paired checks |
+| Numbered quick slots and controller quick bar | yes | both Windows builds equipped the first numbered slot. Paired Windows, browser and Android runs opened a two-item bar, used the right stick to select an item, and committed that selection on release. The Linux PAL play build and USA AppImage passed the same controller replay |
 | Native 3D item-overlay depth clear | yes | shared hook and paired native draw calls; multipart bounds pass policy tests and still need a live widening check |
 | HD textures | yes | D3D11 texture replacement logged during the same Surdana load on both Windows builds |
 | Scene camera and ambient occlusion | yes | world, preview, and end-of-world camera events recorded; both SSAO and HBAO ran on Windows |
@@ -441,7 +441,7 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Mod voice clip subtitles and subtitle test injection | speech buffer and lifecycle hooks | paired live pack cues verified; reset behavior covered by the subtitle contract tests |
 | Level-load/save lifecycle and texture cache | native lifecycle entry points, texture manager and cache callback | migrated; campaign integration still needs audits |
 | Host-triggered level changes | exit and arrival hooks, actor and trigger records, transition return sites | stock on-foot and mounted routes verified on Windows, including walking after a mounted arrival in Crystal Mine |
-| Browser/Linux USA build and play validation | — | paired Linux saves and a custom movement binding, and paired browser saves across reloads verified. Linux controller and combat and longer browser play remain open |
+| Browser/Linux USA build and play validation | — | paired Linux saves, a custom movement binding and quick-bar navigation, and paired browser New Game, saves and quick-bar navigation verified. Longer combat and later-level workflows remain open |
 
 Widescreen uses the profile's verified camera chain and screen ID offset. The render, terrain-cell and viewport
 hooks are paired, including the original return offsets in the world-end, first-frustum and inventory crop callers.

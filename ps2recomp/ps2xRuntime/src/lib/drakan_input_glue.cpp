@@ -309,10 +309,7 @@ public:
     void write8(uint32_t a, uint8_t v) override { guest::write8(m_rdram, a, v); }
     void write32(uint32_t a, uint32_t v) override { guest::write32(m_rdram, a, v); }
     std::optional<uint32_t> callImmediate(const GuestCall& c) override {
-        const auto& input = module();
-        if (drakan_region::supports(drakan_region::Feature::DirectCommands) &&
-            g_quickInventory.intercept(*this, c, drakan_region::guestAddress(0x131fa8u),
-                                       !input.menuActive() && input.frame().focused && !input.suspended(), ilog))
+        if (drakanInterceptQuickInventoryCommand(*this, c))
             return 1;
         const bool trace =
             c.addr == drakan_region::guestAddress(0x131fa8u) && drakan_cfg::diagnosticValue("DRAKAN_COMBAT_CALL_TRACE");
@@ -588,10 +585,7 @@ void installQuickInventoryHooks(PS2Runtime& rt) {
     }
 }
 
-void applyQuickInventoryPad(RecompGuest& guest, uint8_t pad[32]) {
-    const auto& input = module();
-    const uint16_t bits =
-        g_quickInventory.buttons(guest, !input.menuActive() && input.frame().focused && !input.suspended());
+void applyQuickInventoryPad(uint8_t pad[32], uint16_t bits) {
     pad[2] |= static_cast<uint8_t>(g_quickInventorySample.suppress >> 8);
     pad[3] |= static_cast<uint8_t>(g_quickInventorySample.suppress);
     pad[2] &= static_cast<uint8_t>(~(g_quickInventorySample.weaponTap >> 8));
@@ -615,7 +609,7 @@ void applyQuickInventoryPad(RecompGuest& guest, uint8_t pad[32]) {
     pad[3] &= static_cast<uint8_t>(~quick.down);
     static uint16_t last = 0;
     if (bits != last && drakan_cfg::diagnosticValue("DRAKAN_COMBAT_CALL_TRACE"))
-        ilog("[quick-inventory] frame=%d native pad overlay %04x -> %04x\n", input.frameNo(), last, bits);
+        ilog("[quick-inventory] frame=%d native pad overlay %04x -> %04x\n", module().frameNo(), last, bits);
     last = bits;
 }
 
@@ -634,7 +628,7 @@ void hookPadRead(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     }
     if (port == 0) {
         RecompGuest guest(rdram, c, rt);
-        applyQuickInventoryPad(guest, s);
+        applyQuickInventoryPad(s, drakanQuickInventoryCommandButtons(guest));
     }
 #if defined(PS2X_HAVE_DRAKAN_SETTINGS)
     // A multiplayer match launched from the title menu skips the New Game intro cut scene with START taps until the
@@ -1865,6 +1859,37 @@ double clockSeconds() {
 }
 } // namespace drakan_menu_screens
 
+bool drakanInterceptQuickInventoryCommand(drakan_input::IGuest& guest, const drakan_input::GuestCall& call) {
+    const auto& input = module();
+    return drakan_region::supports(drakan_region::Feature::DirectCommands) &&
+           g_quickInventory.intercept(guest, call, drakan_region::guestAddress(0x131fa8u),
+                                      !input.menuActive() && input.frame().focused && !input.suspended(), ilog);
+}
+
+uint16_t drakanQuickInventoryCommandButtons(drakan_input::IGuest& guest, bool gameplay) {
+    const auto& input = module();
+    return g_quickInventory.buttons(guest,
+                                    gameplay && !input.menuActive() && input.frame().focused && !input.suspended());
+}
+
+void drakanApplyQuickInventoryPad(uint8_t pad[32], uint16_t commandButtons) {
+    applyQuickInventoryPad(pad, commandButtons);
+}
+
+void drakanInstallQuickSlots(PS2Runtime& rt) {
+    installQuickInventoryHooks(rt);
+}
+
+void drakanTickQuickSlots(uint8_t* ram, R5900Context* context, PS2Runtime* runtime, int screen, bool gameplay) {
+    RecompGuest guest(ram, context, runtime);
+    quickSlotsTick(guest, screen, gameplay);
+}
+
+void drakanQuickSlotPadSample(uint8_t* ram, R5900Context* context, PS2Runtime* runtime, uint8_t pad[32]) {
+    RecompGuest guest(ram, context, runtime);
+    applyQuickInventoryPad(pad, drakanQuickInventoryCommandButtons(guest));
+}
+
 #if defined(PS2X_HAVE_DRAKAN_INPUT)
 void drakanInitHostInput(const std::string& ini) {
 #if defined(_WIN32)
@@ -1889,20 +1914,6 @@ void drakanInstallRegionMenus(PS2Runtime& rt) {
 
 void drakanInstallNativeInventoryMouse(PS2Runtime& rt) {
     installNativeInventoryInteractionHooks(rt);
-}
-
-void drakanInstallQuickSlots(PS2Runtime& rt) {
-    installQuickInventoryHooks(rt);
-}
-
-void drakanTickQuickSlots(uint8_t* ram, R5900Context* context, PS2Runtime* runtime, int screen, bool gameplay) {
-    RecompGuest guest(ram, context, runtime);
-    quickSlotsTick(guest, screen, gameplay);
-}
-
-void drakanQuickSlotPadSample(uint8_t* ram, R5900Context* context, PS2Runtime* runtime, uint8_t pad[32]) {
-    RecompGuest guest(ram, context, runtime);
-    applyQuickInventoryPad(guest, pad);
 }
 
 void drakanMenuSoundBoundary(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
@@ -2147,6 +2158,8 @@ void drakanInstallPortableMenuHooks(PS2Runtime& rt) {
     installMapMouseHooks(rt);
     if constexpr (drakan_region::supports(drakan_region::Feature::InventoryGridMouse))
         installNativeInventoryInteractionHooks(rt);
+    if constexpr (drakan_region::supports(drakan_region::Feature::QuickSlots))
+        drakanInstallQuickSlots(rt);
     if constexpr (drakan_region::supports(drakan_region::Feature::BowAim))
         installBowAimHooks(rt);
     if constexpr (drakan_region::build().identityAddresses &&
