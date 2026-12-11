@@ -51,6 +51,7 @@ enum class Feature : uint8_t {
     SceneCamera,
     ModelDetail,
     DragonLookAhead,
+    DragonPitchHold,
     Lifecycle,
     TextureBudget,
     ClipSubtitles,

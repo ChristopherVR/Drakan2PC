@@ -301,6 +301,7 @@ REQUIREMENTS = {
     "ModernPause": (0x431F00, 0x4FBAC8, 0x4FBB70, 0x4FE86C),
     "ModelDetail": (0x102C90, 0x189B38, 0x18B760, 0x18BA28, 0x4DAD58, 0x4DAE20, 0x4DE968, 0x519A00, 0x51B8B0, 0x5565D4),
     "DragonLookAhead": (0x274250, 0x372D38),
+    "DragonPitchHold": (0x13EDD8, 0x271E18),
     "Lifecycle": (
         0x1042C8,
         0x1413C0,
@@ -622,6 +623,8 @@ def validate(region, identity, runtime):
         raise ValueError("BowAim requires the profiled camera, player and PadMgr layouts")
     if "MountedRiderRecovery" in features and "DirectMouseLook" not in features:
         raise ValueError("MountedRiderRecovery requires the profiled gameplay input boundary")
+    if "DragonPitchHold" in features and "DirectMouseLook" not in features:
+        raise ValueError("DragonPitchHold requires DirectMouseLook")
     if "DragonTargetLock" in features and "DirectMouseLook" not in features:
         raise ValueError("DragonTargetLock requires the profiled gameplay input boundary")
     if "GhostActors" in features and "DirectMouseLook" not in features:

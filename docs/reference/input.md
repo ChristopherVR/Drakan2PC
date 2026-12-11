@@ -54,7 +54,7 @@ he flies where the nose points (W while nose up climbs, nose down dives).
 | `[mouse] dragon_sensitivity` | 1.0 | Multiplier of `sensitivity_x` / `_y` while steering Arokh. |
 | `[mouse] dragon_smoothing` | 0 | Exponential ease of the counts (ms); every count still arrives. |
 | `[mouse] dragon_camera_carry` | 1 | Turns the view with the mouse in the same tick. In flight it also swings the camera position around Arokh. On the ground the native camera controls the eye position, which keeps it from swinging through low ceilings on a mouse turn. |
-| `[mouse] dragon_pitch_up` / `_down` | 0.75 / 1.53 rad | Nose limits for mouse pitch. On PAL, an airborne Arokh holds steep downward mouse aim while hovering. This gives him the angle for the Volcanic sanctum roof shot. |
+| `[mouse] dragon_pitch_up` / `_down` | 0.75 / 1.53 rad | Nose limits for mouse pitch. Both Windows editions hold steep downward mouse aim while Arokh hovers. This gives him the angle for the Volcanic sanctum roof shot. |
 | `[keyboard] dragon_strafe` | 1 | A / D slide him sideways (left stick X on axis 3, the flight model's lateral input) while the mouse turns him, in flight and on the ground while mounted, with `dragon_mode = mouse` and `stick` and either `look_mode` (issue #11; before 2026-11-16 `stick` kept the PS2 mapping). 0, or `[keyboard] strafe = 0`, keeps the PS2 mapping (A / D turn). |
 
 The keys were already right: W / S = forward / back (axis 2), Space (Triangle) climbs, Ctrl / C (Cross) dives. Mouse

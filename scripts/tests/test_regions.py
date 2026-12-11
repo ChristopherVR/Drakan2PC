@@ -381,6 +381,7 @@ class RegionProfileTests(unittest.TestCase):
             "BowEmptyQuiver",
             "BowAim",
             "MountedRiderRecovery",
+            "DragonPitchHold",
             "ParryAudit",
             "DragonTargetLock",
             "InventoryViews",

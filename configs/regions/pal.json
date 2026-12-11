@@ -41,6 +41,7 @@
     "SceneCamera",
     "ModelDetail",
     "DragonLookAhead",
+    "DragonPitchHold",
     "ViewDistance",
     "ViewLayer",
     "ItemOverlay",

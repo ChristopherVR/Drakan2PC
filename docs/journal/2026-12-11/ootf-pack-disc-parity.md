@@ -52,3 +52,14 @@ Xvfb using its extract-and-run path. The paired logs and memory snapshots are in
 In `pal-volcanic-earned-parity`, live input collected the Volcanic rune, opened its lock, took the key, opened the
 cage and mounted Arokh. The replay fired native fire breath inside the sanctum. The designated target remained,
 so the later route and ending were left open. The run saved its progress and quit cleanly.
+
+The USA replay collected the same rune through live input in `usa-volcanic-earned-native-placement`. It stopped
+advancing during the lock sequence, and the driver could no longer complete a scripted exit. The paired lock,
+sanctum and later progression checks are still open.
+
+A separate mounted replay in stock Ravenshold reproduced a difference relevant to the sanctum shot. The USA
+controller levelled to about 0.49 radians down after the mouse stopped. Both controller bodies have the same two
+local rotation calls at the same offsets from their entry points. The runtime now uses the disc profile for those
+calls, with suppression limited to the controlled dragon while the mouse owns a steep downward pitch. The
+rebuilt Windows clients both held 1.53 radians at the last hover snapshot, saved to their own slot 33 and quit
+cleanly. The local replays are `{pal,usa}-win-steep-pitch-{before,fixed}`.
