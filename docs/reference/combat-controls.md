@@ -188,6 +188,10 @@ is drawn, without detaching the bow; enabling again does not automatically equip
 When a skeleton rebuild leaves the left hand vacant, the next pose update reattaches the equipped off-hand
 weapon through the native attachment routine. A drawn bow or an existing attachment still owns the hand.
 
+The disc profile supplies the equipment slots, weapon holders and combo step, along with the translated
+inventory, attachment and pose hooks. Both Windows builds passed the same native inventory and strike checks.
+[Dual-wield disc parity replay](../journal/2026-12-11/dual-wield-disc-parity.md)
+
 Native model it builds on (static, SCES_500.06):
 
 | Piece | Where | What |

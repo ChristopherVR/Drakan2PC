@@ -209,8 +209,8 @@ binding. Browser gameplay and persistence checks continue below.
 
 The basic input backend honors `DRAKAN_INPUT_INI`, polls once per native PadMgr update, releases the cursor
 in interactive menus, and preserves profile camera addresses across settings reloads. PC Settings displays
-the effective look mode and disables controls requiring unavailable profile features, including dual wield and
-the Modern inventory and map. Display/window,
+the effective look mode and disables controls requiring unavailable profile features, including the Modern
+inventory and map. Display/window,
 audio and basic input controls remain usable. Unsupported game-command and quick-slot actions are omitted
 from the binding editor without rewriting existing bindings. The editor offers numbered quick slots and known game
 commands on both discs. The language selector follows the profile's language count.
@@ -246,7 +246,7 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Keyboard strafing / native walk command | yes | profile-driven; movement and native walk press/release checked |
 | Bow recovery after the last arrow | yes | both Windows builds fired the last arrow, cleared the attack state, and allowed Rynn to walk after another attack on an empty bow |
 | Modern bow aim and first-person bow sight | yes | both Windows builds held the draw, fired on release and ran the first-person sight correction |
-| Dual wield | yes | no |
+| Dual wield | yes | both Windows builds equipped a dagger and scimitar through the native inventory, alternated striking hands, routed each blade's hit window and put the off-hand weapon away |
 | Mouse on native menus and save pages | yes | clicked Load Game, page 2, Slot 5 and pause Options on Windows. Audio slider drag changed the native US volume. |
 | Native option autosave and restart | yes | changed Master Volume with the mouse, returned to the title, and restored the volume in a fresh process |
 | Native Controls typography | yes | Rynn and Arokh label widths and positions verified against the native canvas on Windows |
@@ -435,7 +435,7 @@ every struct offset the feature reads against the -4/-2 shifts above):
 
 | Inventory / Tab screen and full-screen map (`gameui/Addresses.h`) | ~80, player object offsets shifted | native section mouse hooks use the disc profiles. Equipment, tabs, shop purchase, Journal, Map input and typography checked. The Modern inventory and map views still need migration |
 | Native parry observer | native attack start, update and damage hooks, player fields, HP setter return site | paired Windows runs entered the dagger parry window and correlated native incoming damage with actual HP loss |
-| Dual wield | equipment selection, attachments and mirrored weapon motion | USA layout and hook audit underway |
+| Dual wield | equipment selection, attachments and mirrored weapon motion | [paired Windows equipment and strike replay](../journal/2026-12-11/dual-wield-disc-parity.md). Enemy hits, off-hand save and restore, and the Modern inventory remain open |
 | Multiplayer arenas / PvP (`drakan_arena`, `drakan_pvp`, `drakan_ghost`; logs "disabled: no address translation") | ~20 addresses, all `exact` or `neighbour` in `analysis/regions/usa/*_map.csv` (below), plus the typed player layout | further layout audit and paired play tests needed |
 | Narration subtitles | shared resource trigger and native option | intro verified on Windows; ending soundtrack compared, live ending still to check |
 | Gameplay subtitle presentation | paired native draw entry, resume sites and text fields | migrated and exercised on Windows |

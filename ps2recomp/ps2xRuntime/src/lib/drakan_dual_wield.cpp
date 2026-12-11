@@ -19,6 +19,7 @@
 #include "drakan_guest_layout.h"
 #include "drakan_ladder.h"
 #include "drakan_pose_mirror.h"
+#include "drakan_region.h"
 #include "gameui/DualWield.h"
 #include "drakan_config.h"
 #include "ps2_runtime.h"
@@ -34,17 +35,25 @@
 namespace drakan_dual_wield {
 namespace {
 using namespace gameui::dualwield;
+using drakan_region::guestAddress;
 
-constexpr uint32_t kFnSlotForItem = 0x344cb8u, kFnAttachEquipped = 0x31ca20u, kFnHolderSwing = 0x49c590u;
-constexpr uint32_t kFnItemDetails = 0x342f90u; // controller vtable +0x2c: (ctl, cell) -> the details text buffers
-constexpr uint32_t kFnWeaponSwing = 0x49a538u; // (weapon data, live): blade bit, swish sound, clears the hit list
-constexpr uint32_t kFnEquip = 0x31e460u;       // (player, inventory cell or -1, equipment slot, flags)
-constexpr uint32_t kFnBoneAttach = 0x13b878u;  // *0x4fd57c: (model, item, bone, 0, 0)
-constexpr uint32_t kFnBoneDetach = 0x13b8c8u;  // *0x4fd580: (model, bone) -> detached item
-constexpr uint32_t kFnHideItem = 0x34d068u, kFnShowItem = 0x34d1f8u; // (item data), updates scene membership too
-constexpr uint32_t kFnModelVisible = 0x17e418u; // (model, visible), the attachment visibility setter
-constexpr uint32_t kContext = drakan_layout::kEngineContextPtr;
-constexpr uint32_t kCtl = 0x584u, kRightHolder = 0xeb4u;
+const uint32_t kFnSlotForItem = guestAddress(0x344cb8u), kFnAttachEquipped = guestAddress(0x31ca20u),
+               kFnHolderSwing = guestAddress(0x49c590u);
+const uint32_t kFnItemDetails =
+    guestAddress(0x342f90u); // controller vtable +0x2c: (ctl, cell) -> the details text buffers
+const uint32_t kFnWeaponSwing =
+    guestAddress(0x49a538u);                       // (weapon data, live): blade bit, swish sound, clears the hit list
+const uint32_t kFnEquip = guestAddress(0x31e460u); // (player, inventory cell or -1, equipment slot, flags)
+const uint32_t kFnBoneAttach = guestAddress(0x13b878u); // *0x4fd57c: (model, item, bone, 0, 0)
+const uint32_t kFnBoneDetach = guestAddress(0x13b8c8u); // *0x4fd580: (model, bone) -> detached item
+const uint32_t kFnHideItem = guestAddress(0x34d068u),
+               kFnShowItem = guestAddress(0x34d1f8u);     // (item data), updates scene membership too
+const uint32_t kFnModelVisible = guestAddress(0x17e418u); // (model, visible), the attachment visibility setter
+const uint32_t kContext = guestAddress(drakan_layout::kEngineContextPtr);
+constexpr uint32_t kCtl = 0x584u;
+constexpr uint32_t kLeftHolder = drakan_region::build().camera.playerLeftHolder;
+constexpr uint32_t kRightHolder = drakan_region::build().camera.playerRightHolder;
+constexpr uint32_t kEquipmentSlots = drakan_region::build().combat.equipmentSlots;
 // Inventory controller (player+0x584): shop mode, selection, slot records (16 bytes, item at +8), the range line of
 // the details text (0x40 bytes).
 constexpr uint32_t kCtlShopMode = 0xcu, kCtlSelection = 0x20u, kCtlSlots = 0x30u, kCtlRangeLine = 0x384u;
@@ -57,9 +66,11 @@ constexpr uint32_t kWeaponFlags = 0x1cu, kWeaponOwner = 0x60u, kWeaponHitCount =
 constexpr uint32_t kBladeLive = 8u, kBladeHit = 0x10u;
 // Pose (docs/reference/combat-controls.md "Dual wielding"): skinning entry and its call from the pose update, the
 // model resource the update publishes, the skeleton's pose records, channels, attachments and the inverse bind table.
-constexpr uint32_t kFnSkin = 0x1165b0u, kSkinFromPoseUpdate = 0x103890u, kPoseResource = 0x4da734u;
+const uint32_t kFnSkin = guestAddress(0x1165b0u), kSkinFromPoseUpdate = guestAddress(0x103890u),
+               kPoseResource = guestAddress(0x4da734u);
 // The actor move (model, world delta, matrix or 0) and its two calls from the root-motion step 0x1198d0.
-constexpr uint32_t kFnMoveActor = 0x17ea70u, kMoveFromRootMotion = 0x11a32cu, kMoveFromRootMotion2 = 0x11a424u;
+const uint32_t kFnMoveActor = guestAddress(0x17ea70u), kMoveFromRootMotion = guestAddress(0x11a32cu),
+               kMoveFromRootMotion2 = guestAddress(0x11a424u);
 constexpr uint32_t kModelMatrix = 0x20u; // 3x3, rows, column vectors (world = M * d)
 constexpr uint32_t kSkFlags = 0x8u, kSkPoseFinal = 0x100000u;
 constexpr uint32_t kSkPose = 0x10cu, kSkPoseCount = 0x114u, kPoseStride = 0x6cu, kPoseBindIndex = 0x68u;
@@ -69,7 +80,7 @@ constexpr uint32_t kChannelNode = 0x4u, kChannelAttach = 0x8u, kChannelExport = 
 constexpr uint32_t kSkAttach = 0xf4u, kSkAttachCount = 0xfcu, kAttachStride = 0x6cu;
 constexpr uint32_t kAttachMatrix = 0xcu, kAttachLocal = 0x3cu;
 constexpr uint32_t kResBind = 0xc8u, kBindStride = 0x40u;
-constexpr uint32_t kPlayerState = 0x94u, kAttacking = 0x80u, kComboStep = 0xb1cu;
+constexpr uint32_t kPlayerState = 0x94u, kAttacking = 0x80u, kComboStep = drakan_region::build().combat.comboStep;
 
 bool g_log = false, g_trace = false; // DRAKAN_DUAL_WIELD_LOG=1 events, =2 also every attack frame
 PS2Runtime::RecompiledFunction g_origSlot = nullptr, g_origAttach = nullptr, g_origSwing = nullptr,
@@ -187,7 +198,7 @@ public:
         const uint32_t actor = u32(ctx() + drakan_layout::engine::kControlledActor);
         return actor ? data(actor) : 0;
     }
-    uint32_t slot(uint32_t player, uint32_t n) const { return u32(player + kPlayerSlots + n * kSlotStride); }
+    uint32_t slot(uint32_t player, uint32_t n) const { return u32(player + kEquipmentSlots + n * kSlotStride); }
     uint32_t holderWeapon(uint32_t holder) const { return object(u16(holder + kHolderRef)); }
     // The item attached to a bone of a model's skeleton (the lookup of the skeleton's detach, 0x103df0).
     uint32_t onBone(uint32_t model, uint32_t bone) const {
@@ -241,7 +252,7 @@ SlotQuery query(const Ram& r, uint32_t player, uint32_t handle, int32_t nativeSl
     q.item = r.item(handle);
     q.right = r.item(r.slot(player, kSlotRight));
     q.offhand = r.item(r.slot(player, kSlotOffhand));
-    q.bowDrawn = r.u32(player + kPlayerLeftHolder) == kBowMode;
+    q.bowDrawn = r.u32(player + kLeftHolder) == kBowMode;
     return q;
 }
 
@@ -498,7 +509,7 @@ void hookSkin(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     if (Ram::ok(model) && sk == r.u32(model + 0x50)) {
         const uint32_t bone = r.prop(model, kPropLeftHand);
         const Item offhand = r.item(r.slot(player, kSlotOffhand));
-        const uint32_t leftHolder = r.holderWeapon(player + kPlayerLeftHolder);
+        const uint32_t leftHolder = r.holderWeapon(player + kLeftHolder);
         // Bow drawing finishes after the equipped-items hook. Reconcile at the completed pose as well, once the
         // holder actually owns the bone (also repairs a save made in the stale attached state).
         if (bone < 0x100u && offhand.melee()) {
@@ -618,7 +629,7 @@ void hookAttachEquipped(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
         return;
     const Item offhand = r.item(r.slot(player, kSlotOffhand));
     const Item onBone = r.item(r.onBone(model, bone));
-    const uint32_t leftHolder = r.holderWeapon(player + kPlayerLeftHolder);
+    const uint32_t leftHolder = r.holderWeapon(player + kLeftHolder);
     // Native bow attach replaces the bone entry without detaching our slot-2 melee weapon. Clear the displaced
     // item's attached flag just as 0x13b8c8 does, or it keeps rendering at its last hand position. Keep the inventory
     // assignment: the normal melee return below reattaches it and restores the flag through 0x13b878.
@@ -627,7 +638,7 @@ void hookAttachEquipped(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     // The native attack controller needs a primary weapon. Dropping it otherwise leaves an unusable weapon marked
     // equipped in the left hand. Put that weapon away through the native inventory path, keeping it available to
     // equip normally. The bow is temporary: preserve the off-hand assignment while its holder owns the left hand.
-    if (offhand.melee() && !r.slot(player, kSlotRight) && !r.holderWeapon(player + kPlayerLeftHolder)) {
+    if (offhand.melee() && !r.slot(player, kSlotRight) && !r.holderWeapon(player + kLeftHolder)) {
         stowOffhand(r, c, player, model, bone);
         return;
     }

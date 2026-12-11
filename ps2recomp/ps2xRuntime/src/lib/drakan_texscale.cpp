@@ -521,7 +521,7 @@ void install(PS2Runtime& runtime) {
     if (const char* m = std::getenv("DRAKAN_TEXSCALE_BPP"))
         g_bppMask = static_cast<uint32_t>(std::atoi(m));
     g_heapCheck = std::getenv("DRAKAN_TEXSCALE_HEAPCHECK") != nullptr;
-    if (g_heapCheck && drakan_region::supports(drakan_region::Feature::DualWield)) {
+    if (g_heapCheck && drakan_region::build().identityAddresses) {
         const uint32_t al = drakan_region::guestAddress(kFnAlloc);
         if (runtime.hasFunction(al)) {
             g_origAlloc = runtime.lookupFunction(al);
@@ -530,7 +530,7 @@ void install(PS2Runtime& runtime) {
     }
     if (!g_native && !g_log)
         return;
-    if (!drakan_region::supports(drakan_region::Feature::DualWield)) // PAL profile
+    if (!drakan_region::build().identityAddresses)
         return;
     const uint32_t a = drakan_region::guestAddress(kFnScale);
     if (!runtime.hasFunction(a))

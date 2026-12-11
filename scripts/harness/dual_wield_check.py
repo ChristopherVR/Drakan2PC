@@ -1,8 +1,8 @@
 """Dual wielding check ([general] dual_wield, docs/reference/combat-controls.md "Dual wielding").
 
-    python scripts/harness/dual_wield_check.py --save <card>/mc0 [--name dualwield] [--cells 1,16]
+    python scripts/harness/dual_wield_check.py --save <card>/mc0 [--region pal|usa] [--quicksave] [--cells 1,16]
 
-Needs a save card (mc0 folder) whose first slot loads Rynn with two one-handed weapons (class 0x1000e, stance 0) in
+Needs a save card (mc0 folder) whose first slot or quicksave loads Rynn with two one-handed weapons (class 0x1000e, stance 0) in
 the inventory, the bow not drawn and nothing in the shield slot. Two game runs through play_run.py, from the play
 folder's exe (dist/DrakanPC) with a run-owned drakan.ini (a copy of the play folder's, window pinned to 1280x960 4:3
 windowed so the native Tab grid sits where the script's cursor expects it, dual_wield = 1, native Tab screen):
@@ -43,7 +43,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PLAY_RUN = ROOT / "scripts" / "harness" / "play_run.py"
 
-# ---- native layout (SCES_500.06) ----
+# ---- native layout ----
 CONTEXT = 0x5565D4
 CLASS_MELEE = 0x1000E
 TYPE_WEAPON = 10
@@ -163,9 +163,19 @@ class State:
         return next((w for w in self.weapons if w.cell == cell), None)
 
 
-def read_state(data: bytes) -> State:
+@dataclass(frozen=True)
+class DiscLayout:
+    context: int
+    slots: int
+    left_holder: int
+
+
+PAL_LAYOUT = DiscLayout(CONTEXT, PLAYER_SLOTS, LEFT_HOLDER)
+
+
+def read_state(data: bytes, layout: DiscLayout = PAL_LAYOUT) -> State:
     r = Ram(data)
-    ctx = r.u32(CONTEXT)
+    ctx = r.u32(layout.context)
 
     def obj(ref):
         if not ref or ref > r.u32(ctx + 0x84) + 1:
@@ -191,9 +201,9 @@ def read_state(data: bytes) -> State:
     if not r.ok(player):
         return st
     model = r.u32(player + 0x80)
-    st.right = r.u32(player + PLAYER_SLOTS)
-    st.shield_slot = r.u32(player + PLAYER_SLOTS + 2 * SLOT_STRIDE)
-    st.bow_drawn = r.u32(player + LEFT_HOLDER) == BOW_MODE
+    st.right = r.u32(player + layout.slots)
+    st.shield_slot = r.u32(player + layout.slots + 2 * SLOT_STRIDE)
+    st.bow_drawn = r.u32(player + layout.left_holder) == BOW_MODE
     st.model_ref = r.u16(model + 0x12)
     sk = r.u32(model + 0x50)
     if r.ok(sk) and r.u32(sk + 8) & 8:
@@ -462,9 +472,17 @@ def check_states(states: dict[str, State], right: int, left: int) -> dict:
 
 
 # ---- runner ----
-def run_game(name: str, save: Path, recipe: str, ini: Path, exe: Path, timeout: int, recipe_dir: Path) -> Path:
+def run_game(
+    name: str, save: Path, recipe: str, ini: Path, exe: Path, timeout: int, recipe_dir: Path, *, quicksave: bool = False
+) -> Path:
     recipe_dir.mkdir(parents=True, exist_ok=True)
     path = recipe_dir / f"{name}.txt"
+    if quicksave:
+        load = ["0 sync screen 8 12", *press(300, "key F8"), "0 sync play 60"]
+        recipe = recipe.replace("0 sync play 60", "\n".join(load), 1)
+        # Keep each press across multiple PadMgr samples even when a rendered frame stalls.
+        events = (line.split(" ", 1) for line in recipe.splitlines()[1:])
+        recipe = "".join(f"{round(int(time) * 60 / 1000)} {command}\n" for time, command in events)
     path.write_text(recipe, encoding="utf-8")
     cmd = [sys.executable, str(PLAY_RUN), "--name", name, "--exe", str(exe), "--save", str(save)]
     cmd += ["--recipe", str(path), "--timeout", str(timeout), "--attempts", "2"]
@@ -487,7 +505,9 @@ def run_game(name: str, save: Path, recipe: str, ini: Path, exe: Path, timeout: 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--save", type=Path, required=True, help="memory card folder (mc0) with the test save in slot 1")
+    ap.add_argument("--save", type=Path, required=True, help="memory card folder (mc0) with the test save")
+    ap.add_argument("--region", choices=("pal", "usa"), default="pal")
+    ap.add_argument("--quicksave", action="store_true", help="load the test save with F8 instead of from slot 1")
     ap.add_argument("--name", default="dualwield", help="run name under build/harness/")
     ap.add_argument("--exe", type=Path, default=ROOT / "dist" / "DrakanPC" / "drakan.exe")
     ap.add_argument("--cells", help="right,left grid cells (skips the scan run)")
@@ -503,8 +523,17 @@ def main() -> int:
     a = ap.parse_args()
     if not a.exe.is_file():
         raise SystemExit(f"{a.exe} not found; build with scripts/buildtool/Build-LocalGame.ps1 first")
-    if not (a.save / "BESCES-50006Slot1").is_dir():
-        raise SystemExit(f"{a.save}: no BESCES-50006Slot1 save folder")
+    regions = json.loads((ROOT / "scripts/buildtool/regions.json").read_text(encoding="utf-8"))["regions"]
+    disc = regions[a.region]
+    slot = f"{disc['save_id']}Slot{33 if a.quicksave else 1}"
+    if not (a.save / slot).is_dir():
+        raise SystemExit(f"{a.save}: no {slot} save folder")
+    profile = json.loads((ROOT / disc["runtime_profile"]).read_text(encoding="utf-8"))
+    layout = DiscLayout(
+        CONTEXT if profile["identity_addresses"] else int(profile["addresses"][f"0x{CONTEXT:08x}"], 0),
+        int(str(profile["combat"]["equipment_slots"]), 0),
+        int(str(profile["camera"]["player_left_holder"]), 0),
+    )
 
     cfg = ROOT / "build" / "harness" / f"{a.name}-config"
     cfg.mkdir(parents=True, exist_ok=True)
@@ -522,8 +551,8 @@ def main() -> int:
         right, left = (int(v) for v in a.cells.split(","))
         right_held = False
     else:
-        scan = run_game(f"{a.name}-scan", a.save, SCAN_RECIPE, ini, a.exe, a.timeout, cfg)
-        st = read_state((scan / "ram_scan.ram").read_bytes())
+        scan = run_game(f"{a.name}-scan", a.save, SCAN_RECIPE, ini, a.exe, a.timeout, cfg, quicksave=a.quicksave)
+        st = read_state((scan / "ram_scan.ram").read_bytes(), layout)
         right, left = pick_cells(st)
         right_held = st.weapon(right) is not None and st.right == st.weapon(right).handle
         print(f"scan: right-hand weapon in cell {right} ({'held' if right_held else 'to equip'}), left in cell {left}")
@@ -535,8 +564,8 @@ def main() -> int:
     fights = max(1, a.fights) if a.engage else 1
     for n in range(1, fights + 1):
         name = a.name if n == 1 else f"{a.name}-fight{n}"
-        out = run_game(name, a.save, recipe, ini, a.exe, a.timeout, cfg)
-        report = evaluate(out, checks, right, left, right_held, a.tolerance)
+        out = run_game(name, a.save, recipe, ini, a.exe, a.timeout, cfg, quicksave=a.quicksave)
+        report = evaluate(out, checks, right, left, right_held, a.tolerance, layout)
         if fights > 1:
             print(f"fight {n}/{fights}: {'PASS' if report['pass'] else 'FAIL'}")
         if report["pass"]:
@@ -550,8 +579,10 @@ def main() -> int:
     return 0 if report["pass"] else 1
 
 
-def evaluate(out: Path, checks: tuple, right: int, left: int, right_held: bool, tolerance: float) -> dict:
-    states = {p.stem: read_state(p.read_bytes()) for p in out.glob("ram_*.ram")}
+def evaluate(
+    out: Path, checks: tuple, right: int, left: int, right_held: bool, tolerance: float, layout: DiscLayout
+) -> dict:
+    states = {p.stem: read_state(p.read_bytes(), layout) for p in out.glob("ram_*.ram")}
     trace = "".join(p.read_text(encoding="latin-1") for p in sorted(out.glob("stdout_*.log")))
     report = dict(cells=dict(right=right, left=left, right_held=right_held))
     report.update(check_states(states, right, left))

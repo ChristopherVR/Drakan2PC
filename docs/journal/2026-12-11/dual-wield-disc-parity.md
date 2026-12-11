@@ -1,0 +1,30 @@
+# Native dual wield on PAL and USA
+
+The USA equipment slots start at player offset `0xa44`. Its left and right weapon holders are at
+`0xe8c` and `0xeb0`, and its combo step is at `0xb18`. Each field is four bytes earlier than on PAL.
+Both discs use the same inventory controller, weapon ownership and skeleton attachment layouts.
+The profile validates the inventory details entry and the return sites reached by the skinning and
+root-motion hooks.
+
+The Windows replay used isolated native Surdana quicksaves. Both started with the bow drawn and
+carried Rynn's Dagger and a Rusty Scimitar bought at the blacksmith for 255 gold. The replay
+equipped the dagger in the native equipment screen, selected and equipped the scimitar, closed
+the screen, attacked six times, then returned to the screen to unequip the scimitar.
+
+| Check | PAL SCES-500.06 | USA SCUS-971.28 |
+| --- | --- | --- |
+| Inventory details | Showed “Equips to left hand”, then “In left hand” | Same |
+| Equipment and attachment | Right hand held the dagger. Slot 2 and left-hand bone 19 held the scimitar, with Rynn as its owner | Same |
+| Strikes | Three right and two left strikes entered the trace, with full pose mirroring on each left strike | Three right and three left strikes entered the trace, with full pose mirroring on each left strike |
+| Blade windows | Four right-only and two left-only observations, with zero wrong-hand observations | Three right-only and three left-only observations, with zero wrong-hand observations |
+| Unequip | Slot 2 and bone 19 were empty. The dagger remained equipped | Same |
+
+The harness also checked the reflected grips and root motion within its existing tolerances.
+Quicksave replays schedule holds by input sample so a renderer stall cannot collapse a press and
+release into the same sample. Both generated disc profiles and the dual-wield harness tests passed.
+
+Reproduce with `scripts/harness/dual_wield_check.py --region pal|usa --quicksave --save <mc0>
+--exe <play-folder>/drakan.exe --cells 16,1`. The local Windows reports are under
+`build/harness/pal-dual-wield-framed` and `build/harness/usa-dual-wield-framed`.
+Enemy hit attribution, saving and restoring with the off-hand already equipped, and the Modern inventory
+remain open in the [parity tracker](../../reference/regions.md).

@@ -174,7 +174,8 @@
   },
   "combat": {
     "equipment_slots": "0xa48",
-    "parry_flags": "0xb28"
+    "parry_flags": "0xb28",
+    "combo_step": "0xb1c"
   },
   "inventory_content": {
     "spell_list": 4136,

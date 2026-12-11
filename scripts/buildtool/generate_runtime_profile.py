@@ -12,12 +12,31 @@ from pathlib import Path
 # The remaining features still contain PAL addresses/layouts. Move a feature to
 # REQUIREMENTS only after its implementation uses translated addresses/layouts.
 LEGACY_FEATURES = (
-    "DualWield",
     "AdvancedInput",
     "Menus",
 )
 BASELINE = (0x101710, 0x4C3798, 0x4CE028, 0x518E94, 0x4B91D8, 0x516F80, 0x517000, 0x517050, 0x56DF00, 0x4FB60C)
 REQUIREMENTS = {
+    "DualWield": (
+        0x103890,
+        0x1165B0,
+        0x11A32C,
+        0x11A424,
+        0x13B878,
+        0x13B8C8,
+        0x17E418,
+        0x17EA70,
+        0x31CA20,
+        0x31E460,
+        0x342F90,
+        0x344CB8,
+        0x34D068,
+        0x34D1F8,
+        0x49A538,
+        0x49C590,
+        0x4DA734,
+        0x5565D4,
+    ),
     "BasicInput": (0x4B0948, 0x4B0BA8, 0x4B0EF8, 0x4B0F78, 0x4B1490, 0x4B1548, 0x4FB60C),
     "FrameRate": (
         0x135C40,
@@ -342,7 +361,7 @@ FEATURES = (*LEGACY_FEATURES, *REQUIREMENTS)
 MOVIE_FIELDS = ("fps_index", "frame_count", "screen_entries", "screen_count", "fps_numerator", "fps_denominator")
 AUDIO_FIELDS = ("option_stereo", "manager_stereo")
 BOW_FIELDS = ("stand_motion", "shot_channel")
-COMBAT_FIELDS = ("equipment_slots", "parry_flags")
+COMBAT_FIELDS = ("equipment_slots", "parry_flags", "combo_step")
 FLOW_FIELDS = (
     "screen_id",
     "title_screen",
@@ -486,6 +505,8 @@ def validate(region, identity, runtime):
         raise ValueError("MountedRiderRecovery requires the profiled gameplay input boundary")
     if "ParryAudit" in features and not {"BowAim", "FrameRate"} <= set(features):
         raise ValueError("ParryAudit requires the profiled player motion layout")
+    if "DualWield" in features and "DirectMouseLook" not in features:
+        raise ValueError("DualWield requires the profiled weapon holders")
     if "MapMouse" in features and not {"InputFlow", "NativeMenuMouse"} <= set(features):
         raise ValueError("MapMouse requires InputFlow and NativeMenuMouse")
     if "InventoryGridMouse" in features and "NativeMenuMouse" not in features:
@@ -531,11 +552,13 @@ def validate(region, identity, runtime):
         ("FrameRate", "frame", FRAME_FIELDS),
         ("InventoryContentMouse", "inventory_content", INVENTORY_CONTENT_FIELDS),
         ("BowAim", "bow", BOW_FIELDS),
-        ("ParryAudit", "combat", COMBAT_FIELDS),
+        ("Combat", "combat", COMBAT_FIELDS),
         ("ModernSave", "save_menu", SAVE_MENU_FIELDS),
         ("MenuTypography", "loading_menu", LOADING_MENU_FIELDS),
     ):
-        if feature not in features and (feature != "FrameRate" or "BowEmptyQuiver" not in features):
+        needs_layout = feature in features or (feature == "FrameRate" and "BowEmptyQuiver" in features)
+        needs_layout = needs_layout or (feature == "Combat" and bool({"DualWield", "ParryAudit"} & set(features)))
+        if not needs_layout:
             continue
         layout = runtime.get(name, {})
         if set(layout) != set(fields):
@@ -570,7 +593,7 @@ def validate(region, identity, runtime):
             offset = values["player_motion_flags"]
             if not 0 < offset <= 65532 or offset % 4:
                 raise ValueError("Invalid frame-rate offset")
-        elif feature in {"InventoryContentMouse", "BowAim", "ParryAudit"}:
+        elif feature in {"InventoryContentMouse", "BowAim", "Combat"}:
             if any(not 0 < offset <= 65532 or offset % 4 for offset in values.values()):
                 raise ValueError(f"Invalid {name} offset")
         elif feature == "ModernSave":

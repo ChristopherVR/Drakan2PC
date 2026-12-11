@@ -126,6 +126,9 @@ class RegionProfileTests(unittest.TestCase):
         for pc, caller in ((0x42B4A0, 0x42B308), (0x435F9C, 0x435B00)):
             maps[pc] = maps[caller] + (pc - caller)
         for pc, caller in (
+            (0x103890, 0x103268),
+            (0x11A32C, 0x1198D0),
+            (0x11A424, 0x1198D0),
             (0x218794, 0x218350),
             (0x2F9610, 0x2F9520),
             (0x301B7C, 0x3016E8),
@@ -197,6 +200,7 @@ class RegionProfileTests(unittest.TestCase):
             *runtime_profile.REQUIREMENTS["InventoryContentMouse"],
             *runtime_profile.REQUIREMENTS["BowAim"],
             *runtime_profile.REQUIREMENTS["ParryAudit"],
+            *runtime_profile.REQUIREMENTS["DualWield"],
             *runtime_profile.REQUIREMENTS["NativeOptions"],
             *runtime_profile.REQUIREMENTS["ControlsMenu"],
             *runtime_profile.REQUIREMENTS["DialoguePresentation"],
@@ -346,6 +350,7 @@ class RegionProfileTests(unittest.TestCase):
             "BowAim",
             "MountedRiderRecovery",
             "ParryAudit",
+            "DualWield",
             "InventoryContentMouse",
         ):
             invalid["features"].remove(feature)

@@ -139,6 +139,7 @@ struct BowLayout {
 struct CombatLayout {
     uint32_t equipmentSlots;
     uint32_t parryFlags;
+    uint32_t comboStep;
 };
 
 struct Profile {
