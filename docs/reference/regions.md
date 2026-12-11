@@ -443,7 +443,7 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Multiplayer character assets | verified disc-derived previews and motion pack | [both discs produced all 15 previews and the same motion payloads](../journal/2026-12-11/multiplayer-character-assets-disc-parity.md) |
 | Multiplayer replicas and local peer sessions | native actor creation, weapon attachments, controller lists, lifecycle and fixed-rate UDP | [Windows mirror and same-disc peer sessions passed](../journal/2026-12-11/multiplayer-ghost-disc-parity.md). Roster stand-ins still need paired checks |
 | Campaign co-op | peer sessions, native messages, level following and chest state | [paired Windows exit, chest loot, outgoing claims and incoming damage](../journal/2026-12-11/multiplayer-coop-disc-parity.md). Off-hand claims, late join, doors and host migration still need paired checks |
-| Multiplayer arenas and PvP | arena and PvP hooks, player and actor layouts | regional arena and PvP hooks are available to Windows command-line sessions. Paired matches, ranged combat and lobby playback still need verification |
+| Multiplayer arenas and PvP | arena and PvP hooks, player and actor layouts | PAL started Surdana Meadow with the level filter running. The same USA launch stops while initializing the native gameplay HUD. Paired matches, ranged combat and lobby playback remain open |
 | Narration subtitles | shared resource trigger and native option | intro verified on Windows; ending soundtrack compared, live ending still to check |
 | Gameplay subtitle presentation | paired native draw entry, resume sites and text fields | migrated and exercised on Windows |
 | Mod voice clip subtitles and subtitle test injection | speech buffer and lifecycle hooks | paired live pack cues verified; reset behavior covered by the subtitle contract tests |
@@ -463,26 +463,17 @@ the same phase IDs for both discs. The object-motion and scene-model readers sti
 the struct-offset audit is the real work. Data addresses come from `data_map.csv` (3,198 PAL addresses with an
 unconflicted USA pair) or, for addresses no matched body references, from reading the code.
 
-### Multiplayer arenas on USA: what is needed (2026-10-31)
+### Multiplayer arena startup on USA
 
-`drakan_arena::install` stops with "disabled: no address translation for this disc profile" because none of its addresses are
-in the audited `addresses` table of `configs/regions/usa.json` (the CSV maps are candidates, not an audited table), and the
-arena would not work with them alone: it reads **PAL object layouts**. To enable it on USA:
+The region profiles now supply the arena hooks and the equipment and spell offsets they use. The Windows command-line
+arena reaches the native level loader on both discs. The level filter retained 3,518 Surdana actors and 290 City of the
+Damned actors on each disc. The retained City of the Damned actor stream matched byte for byte.
 
-1. Add to `configs/regions/usa.json` (PAL -> USA, from `function_map.csv` / `data_map.csv`): engine context `0x5565d4` ->
-   `0x555a54`, stats block `0x4fbac8` -> `0x4fc948`, hp key `0x4fe86c` -> `0x4ff6ec`, handle vtable `0x51b8b0` -> `0x51ac30`, level
-   word `0x4fbaf0` -> `0x4fc970`; functions kill actor `0x1413c0` -> `0x141360`, item factory `0x181ad8` -> `0x181a78`,
-   stow `0x320f70` -> `0x320ea8`, equip message `0x341058` -> `0x340f48`, usability check `0x341858` -> `0x341748`,
-   skill record `0x3d5a30` -> `0x3d5850` (neighbour match, verify), blade hit `0x498020` -> `0x4977f8`, damage method `0x314ab0` ->
-   `0x3149e8`. Ghost and netplay need their own lists (`drakan_ghost.cpp` constants).
-2. Port the layouts: the player data object's inventory controller (`+0x584`), equipment slots (`+0xa48`), state words (`+0x94`,
-   `+0x1040`) and the holders (`+0xeb4`, `+0xe90`) are PAL offsets; the USA object is 4 bytes shorter in places (see
-   "Structure layouts": `+0xab0` -> `+0xaac`), so each must be audited and moved into a typed `Profile` layout like
-   `CameraLayout`. The inventory cell stride (16) and the world snapshot layout (`runtime/world`) must be re-checked too.
-3. Re-run `scripts/harness/arena_two_instances.py` against a USA play folder; the PAL harness numbers are the reference.
-The disc itself has the same levels, so `configs/mp_maps.ini` positions carry over unchanged. The initial audit predated
-access to the USA disc. The current work has verified the ISO and native play build, so the arena can be tested once
-its player and world layouts are migrated.
+PAL opened the gameplay HUD and entered Surdana Meadow with the filter enabled. USA opened the same screen (`0x11`)
+but stopped in the native font loader (`0x285a74`), where its resource had an empty callback slot. USA reached the arena
+world in the control replay with `DRAKAN_ARENA_NOFILTER=1`. The filtered launch still failed with PvP disabled, the stock
+fonts and control prompts selected, and a longer HLE resource delay. Re-run `scripts/harness/arena_two_instances.py`
+after fixing the filtered startup so placement, pickups and scoring are tested in a campaign-free world.
 
 ### Finding the multiplayer addresses for a new disc (2026-11-01)
 
@@ -491,5 +482,5 @@ level-change / lifecycle hooks (`inventory`) and finds signature-based candidate
 then `table`). Only unique hits are reported; on the USA ELF 68 of 79 are unique and all 68 agree with `function_map.csv`
 / `data_map.csv`, 2 are ambiguous (`0x13b7c0`, `0x3d5a30`), 9 are range ends or scratch addresses that are not symbols.
 The profile records the verified subset. The USA Windows build supports command-line peer sessions and campaign co-op.
-The multiplayer lobby and arena modes still depend on the audits above.
+The multiplayer lobby and arena modes still need paired in-game checks.
 Notes: [journal](../journal/2026-11-01/usa-multiplayer-addresses.md).
