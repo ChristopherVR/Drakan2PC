@@ -1431,10 +1431,11 @@ void InputModule::updateWalkCommand(IGuest& g) {
     }
 }
 
-void InputModule::setMenuMouseProfile(const MenuMouseAddrs& addresses) {
+void InputModule::setMenuMouseProfile(const MenuMouseAddrs& addresses, bool inventoryAvailable) {
     std::lock_guard<std::mutex> lock(m_);
     mm_.setAddrs(addresses);
     menuMouseProfileSet_ = true;
+    inventoryMouseAvailable_ = inventoryAvailable;
 }
 
 void InputModule::afterMenuInput(IGuest& g) {
@@ -1460,7 +1461,7 @@ void InputModule::updateMenuMouse(IGuest& g) {
         mm_.setAddrs(a);
     }
     MenuMouseOptions mo;
-    mo.inventoryMouse = camera_.advancedInput && cfg_.inventoryMouse;
+    mo.inventoryMouse = inventoryMouseAvailable_ && cfg_.inventoryMouse;
     mo.inventoryClickSquare = cfg_.inventoryClickSquare;
     mo.mapMouse = cfg_.inventoryMouse;
     mm_.setOptions(mo);

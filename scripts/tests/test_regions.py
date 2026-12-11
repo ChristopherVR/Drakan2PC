@@ -123,6 +123,8 @@ class RegionProfileTests(unittest.TestCase):
             maps[pc] = maps[0x362D38] + (pc - 0x362D38)
         for pc, caller in ((0x1468A0, 0x146880), (0x1C2574, 0x1C1E90), (0x43A330, 0x439B28)):
             maps[pc] = maps[caller] + (pc - caller)
+        for pc, caller in ((0x42B4A0, 0x42B308), (0x435F9C, 0x435B00)):
+            maps[pc] = maps[caller] + (pc - caller)
         maps[0x23CB64] = maps[0x23CAE0] + (0x23CB64 - 0x23CAE0)
         # Rows the maps cannot confirm were read from both bodies by hand (regions.md "Runtime address table").
         hand_checked = {
@@ -163,6 +165,7 @@ class RegionProfileTests(unittest.TestCase):
             *runtime_profile.REQUIREMENTS["TitleQuit"],
             *runtime_profile.REQUIREMENTS["SavePages"],
             *runtime_profile.REQUIREMENTS["NativeMenuMouse"],
+            *runtime_profile.REQUIREMENTS["InventoryGridMouse"],
             *runtime_profile.REQUIREMENTS["NativeOptions"],
             *runtime_profile.REQUIREMENTS["ControlsMenu"],
             *runtime_profile.REQUIREMENTS["DialoguePresentation"],

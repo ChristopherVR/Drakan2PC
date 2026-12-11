@@ -457,7 +457,7 @@ void MenuMouse::captureInventoryCategory(IGuest& g, uint32_t record) {
     if (index >= count)
         return;
     const uint32_t node = g.read32(record + 0x1c), sc = g.read32(a_.screenObjVar), ctx = g.read32(a_.ctxVar);
-    if (!span(node, 0x120) || !span(sc, 0x120) || !span(ctx, 0x4b8) || g.read32(node) != 0x51b8b0u ||
+    if (!span(node, 0x120) || !span(sc, 0x120) || !span(ctx, 0x4b8) || g.read32(node) != a_.categoryNodeVtable ||
         !(g.read32(node + 0x104) & 0x2000u))
         return;
     // 1801d8 returns node+b8 only when 17f938's cached-box bit is set. Do not

@@ -1087,7 +1087,9 @@ void install(PS2Runtime& rt) {
                                                     .textWidth = guestAddress(kFnTextWidth),
                                                     .postScreenMessage = guestAddress(0x2bcf80),
                                                     .sliderSkin = guestAddress(0x4fb3d0),
-                                                    .mapTableVar = guestAddress(0x4fbb70)});
+                                                    .mapTableVar = guestAddress(0x4fbb70),
+                                                    .categoryNodeVtable = guestAddress(0x51b8b0)},
+                                                   supports(Feature::InventoryGridMouse));
     }
     auto hook = [&](uint32_t addr, PS2Runtime::RecompiledFunction& orig, PS2Runtime::RecompiledFunction fn,
                     const char* name) {

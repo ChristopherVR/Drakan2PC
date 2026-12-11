@@ -219,12 +219,16 @@ int main() {
         featureBit(Feature::MoviePacing) | featureBit(Feature::MovieGuard) | featureBit(Feature::StereoSync) |
         featureBit(Feature::InputFlow) | featureBit(Feature::OptionsSettings) | featureBit(Feature::DirectMouseLook) |
         featureBit(Feature::MovementInput) | featureBit(Feature::DebugMenu) | featureBit(Feature::ViewDistance) |
-        featureBit(Feature::ItemOverlay) | featureBit(Feature::MenuTypography) | featureBit(Feature::ViewLayer);
+        featureBit(Feature::ItemOverlay) | featureBit(Feature::MenuTypography) | featureBit(Feature::ViewLayer) |
+        featureBit(Feature::InventoryTypography) | featureBit(Feature::LevelChange) | featureBit(Feature::MapMouse) |
+        featureBit(Feature::ModelLights) | featureBit(Feature::QuickSlots) | featureBit(Feature::VertexLighting) |
+        featureBit(Feature::WideTerrainChunks) | featureBit(Feature::DirectCommands) |
+        featureBit(Feature::BowEmptyQuiver) | featureBit(Feature::InventoryGridMouse);
     assert((build().features & sharedFeatures) == sharedFeatures);
     if (std::strcmp(build().id, "pal") == 0) {
-        assert(build().features == (sharedFeatures | featureBit(Feature::AdvancedInput) |
-                                    featureBit(Feature::DualWield) | featureBit(Feature::InventoryTypography) |
-                                    featureBit(Feature::SceneHooks) | featureBit(Feature::Menus)));
+        assert(build().features ==
+               (sharedFeatures | featureBit(Feature::AdvancedInput) | featureBit(Feature::DualWield) |
+                featureBit(Feature::SceneHooks) | featureBit(Feature::Menus)));
         assert(guestAddress(0x1767a0u) == 0x1767a0u);
         assert(guestAddress(0x123456u) == 0x123456u);
         assert(build().frame.playerMotionFlags == 0xab0u);

@@ -72,6 +72,7 @@ struct MenuMouseAddrs {
     uint32_t postScreenMessage = 0x2bcf80;
     uint32_t sliderSkin = 0x4fb3d0;
     uint32_t mapTableVar = 0x4fbb70;
+    uint32_t categoryNodeVtable = 0x51b8b0;
 };
 
 // Pad bits (drakan_input::Pad) the module wants tapped for the next frame (wheel -> D-pad, click on a screen without

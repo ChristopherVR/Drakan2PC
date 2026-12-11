@@ -146,6 +146,7 @@ void drakanInstallBowEmptyQuiver(PS2Runtime& rt);
 void drakanInitHostInput(const std::string& ini);
 void drakanInstallDirectMouse(PS2Runtime& rt);
 void drakanInstallRegionMenus(PS2Runtime& rt);
+void drakanInstallNativeInventoryMouse(PS2Runtime& rt);
 void drakanInstallQuickSlots(PS2Runtime& rt);
 void drakanTickQuickSlots(uint8_t* ram, R5900Context* context, PS2Runtime* runtime, int screen, bool gameplay);
 void drakanQuickSlotPadSample(uint8_t* ram, R5900Context* context, PS2Runtime* runtime, uint8_t pad[32]);
@@ -2327,6 +2328,8 @@ void installRegionInput(PS2Runtime& runtime) {
     drakanInstallDirectMouse(runtime);
     if constexpr (drakan_region::supports(drakan_region::Feature::ModernTitle))
         drakanInstallRegionMenus(runtime);
+    if constexpr (drakan_region::supports(drakan_region::Feature::InventoryGridMouse))
+        drakanInstallNativeInventoryMouse(runtime);
     if constexpr (drakan_region::supports(drakan_region::Feature::QuickSlots))
         drakanInstallQuickSlots(runtime);
     if constexpr (drakan_region::supports(drakan_region::Feature::DebugMenu))

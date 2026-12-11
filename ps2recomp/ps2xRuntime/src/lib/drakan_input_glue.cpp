@@ -429,9 +429,10 @@ bool inventoryFeedbackAllowed(uint8_t* ram) {
     return activeScreenId(ram) == 0x15 && module().frame().focused && !module().suspended();
 }
 void hookInventoryBorder(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x2c8ff8 && getRegU32(c, 31) == 0x435f9c && inventoryFeedbackAllowed(ram)) {
+    if (c->pc == drakan_region::guestAddress(0x2c8ff8) && inventoryFeedbackAllowed(ram)) {
         RecompGuest g(ram, c, rt);
-        native_feedback::selectionBorder(g, getRegU32(c, 31), getRegU32(c, 8), getRegU32(c, 19));
+        native_feedback::selectionBorder(g, getRegU32(c, 31), getRegU32(c, 8), getRegU32(c, 19),
+                                         drakan_region::guestAddress(native_feedback::kSelectionBorderReturn));
     }
     g_origInventoryBorder(ram, c, rt);
 }
@@ -448,22 +449,27 @@ bool quickSlotMarkerDraw(uint8_t* ram, R5900Context* c) {
     return marker == obj && invHostDrawing();
 }
 void hookInventoryMaterial(uint8_t* ram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x42a4b0 && quickSlotMarkerDraw(ram, c)) {
+    if (drakan_region::supports(drakan_region::Feature::AdvancedInput) && c->pc == 0x42a4b0 &&
+        quickSlotMarkerDraw(ram, c)) {
         static unsigned skips = 0;
         if (skips++ < 3)
             ilog("[tab-screen] quick-slot marker draw skipped (host view, ra %x)\n", getRegU32(c, 31));
         c->pc = getRegU32(c, 31);
         return;
     }
-    if (c->pc == 0x42a4b0 && getRegU32(c, 31) == 0x42b4a0 && inventoryFeedbackAllowed(ram)) {
+    const uint32_t caller = getRegU32(c, 31);
+    const uint32_t categoryTintReturn = drakan_region::guestAddress(native_feedback::kCategoryTintReturn);
+    if (c->pc == drakan_region::guestAddress(0x42a4b0) && caller == categoryTintReturn &&
+        inventoryFeedbackAllowed(ram)) {
         RecompGuest g(ram, c, rt);
-        native_feedback::categoryTint(g, getRegU32(c, 31), getRegU32(c, 6),
-                                      module().menuMouse().inventoryCategoryHovered(g, getRegU32(c, 4)));
+        native_feedback::categoryTint(g, caller, getRegU32(c, 6),
+                                      module().menuMouse().inventoryCategoryHovered(g, getRegU32(c, 4)),
+                                      categoryTintReturn);
     }
     g_origInventoryMaterial(ram, c, rt);
 }
 void hookInventoryCategory(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x42b308u) {
+    if (c->pc == drakan_region::guestAddress(0x42b308u)) {
         RecompGuest g(rdram, c, rt);
         auto& mouse = module().menuMouseRw();
         const auto before = mouse.debug().categoryCaptures;
@@ -477,14 +483,15 @@ void hookInventoryCategory(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     g_origInventoryCategory(rdram, c, rt);
 }
 void hookInventoryGrid(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc != 0x437170u) {
+    if (c->pc != drakan_region::guestAddress(0x437170u)) {
         g_origInventoryGrid(rdram, c, rt);
         return;
     }
     RecompGuest g(rdram, c, rt);
     auto& mouse = module().menuMouseRw();
     mouse.captureInventoryGrid(g, getRegU32(c, 4));
-    tabCaptureGrid(g, getRegU32(c, 4));
+    if constexpr (drakan_region::supports(drakan_region::Feature::AdvancedInput))
+        tabCaptureGrid(g, getRegU32(c, 4));
     const auto& d = mouse.debug();
     if (d.inventoryCaptures > 0 && (d.inventoryCaptures <= 3 || d.inventoryCaptures % 30 == 0))
         ilog("[in] inventory projected grid %.2f,%.2f -> %.2f,%.2f (GUI units, capture=%u frame=%d screen=%d)\n",
@@ -495,7 +502,8 @@ void hookInventoryGrid(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 void hookInventorySelect(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     RecompGuest g(rdram, c, rt);
     auto& m = module();
-    if (c->pc == 0x33eaf8u) {
+    const bool entry = c->pc == drakan_region::guestAddress(0x33eaf8u);
+    if (entry && drakan_region::supports(drakan_region::Feature::AdvancedInput)) {
         const int target = tabSteerCell(g, getRegU32(c, 4));
         if (target >= 0) {
             ilog("[tab-screen] native selection old=%u target=%d\n", g.read32(getRegU32(c, 4) + 0x20), target);
@@ -504,7 +512,7 @@ void hookInventorySelect(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
             return;
         }
     }
-    if (c->pc == 0x33eaf8u && m.menuActive() && m.frame().focused && !m.suspended()) {
+    if (entry && m.menuActive() && m.frame().focused && !m.suspended()) {
         const int target = m.menuMouseRw().takeInventorySelection(g, getRegU32(c, 4));
         if (target >= 0) {
             ilog("[in] inventory mouse native selection controller=%x old=%u target=%d\n", getRegU32(c, 4),
@@ -516,21 +524,25 @@ void hookInventorySelect(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 }
 
 void installNativeInventoryInteractionHooks(PS2Runtime& rt) {
-    installInventoryContentHooks(rt);
-    g_origInventoryGrid = rt.lookupFunction(0x437170u);
-    g_origInventoryCategory = rt.lookupFunction(0x42b308u);
-    g_origInventoryBorder = rt.lookupFunction(0x2c8ff8u);
-    g_origInventoryMaterial = rt.lookupFunction(0x42a4b0u);
+    using drakan_region::guestAddress;
+    if constexpr (drakan_region::supports(drakan_region::Feature::AdvancedInput))
+        installInventoryContentHooks(rt);
+    const uint32_t grid = guestAddress(0x437170u), select = guestAddress(0x33eaf8u), category = guestAddress(0x42b308u),
+                   border = guestAddress(0x2c8ff8u), material = guestAddress(0x42a4b0u);
+    g_origInventoryGrid = rt.lookupFunction(grid);
+    g_origInventoryCategory = rt.lookupFunction(category);
+    g_origInventoryBorder = rt.lookupFunction(border);
+    g_origInventoryMaterial = rt.lookupFunction(material);
     if (g_origInventoryBorder)
-        rt.replaceFunction(0x2c8ff8u, &hookInventoryBorder);
+        rt.replaceFunction(border, &hookInventoryBorder);
     if (g_origInventoryMaterial)
-        rt.replaceFunction(0x42a4b0u, &hookInventoryMaterial);
+        rt.replaceFunction(material, &hookInventoryMaterial);
     if (g_origInventoryCategory)
-        rt.replaceFunction(0x42b308u, &hookInventoryCategory);
-    g_origInventorySelect = rt.lookupFunction(0x33eaf8u);
+        rt.replaceFunction(category, &hookInventoryCategory);
+    g_origInventorySelect = rt.lookupFunction(select);
     if (g_origInventoryGrid && g_origInventorySelect) {
-        rt.replaceFunction(0x437170u, &hookInventoryGrid);
-        rt.replaceFunction(0x33eaf8u, &hookInventorySelect);
+        rt.replaceFunction(grid, &hookInventoryGrid);
+        rt.replaceFunction(select, &hookInventorySelect);
     }
 }
 
@@ -1850,6 +1862,10 @@ void drakanInstallRegionMenus(PS2Runtime& rt) {
     installMapMouseHooks(rt);
 }
 
+void drakanInstallNativeInventoryMouse(PS2Runtime& rt) {
+    installNativeInventoryInteractionHooks(rt);
+}
+
 void drakanInstallQuickSlots(PS2Runtime& rt) {
     installQuickInventoryHooks(rt);
 }
@@ -2050,7 +2066,8 @@ void drakanInstallInput(PS2Runtime& rt) {
     installPauseScreenHooks(rt);
     installMenuScreenHooks(rt);
     installMapMouseHooks(rt);
-    installNativeInventoryInteractionHooks(rt);
+    if constexpr (drakan_region::supports(drakan_region::Feature::InventoryGridMouse))
+        installNativeInventoryInteractionHooks(rt);
     g_origPadMgrUpdate = rt.lookupFunction(kPadMgrUpdate);
     const int skip = g_skipBits = std::getenv("DRAKAN_INPUT_SKIP") ? std::atoi(std::getenv("DRAKAN_INPUT_SKIP"))
                                                                    : 0; // debug: 1 = PadMgr hook, 2 = camera hook
@@ -2105,9 +2122,10 @@ void drakanInstallPortableMenuHooks(PS2Runtime& rt) {
     installPauseScreenHooks(rt);
     installMenuScreenHooks(rt);
     installMapMouseHooks(rt);
+    if constexpr (drakan_region::supports(drakan_region::Feature::InventoryGridMouse))
+        installNativeInventoryInteractionHooks(rt);
     if constexpr (drakan_region::build().identityAddresses &&
                   drakan_region::supports(drakan_region::Feature::AdvancedInput)) {
-        installNativeInventoryInteractionHooks(rt);
         g_origBowAttackReset = rt.lookupFunction(0x307198u);
         if (g_origBowAttackReset)
             rt.replaceFunction(0x307198u, &hookBowAttackReset);

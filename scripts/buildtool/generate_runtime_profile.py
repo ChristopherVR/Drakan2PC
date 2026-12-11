@@ -68,6 +68,7 @@ REQUIREMENTS = {
     "QuickSlots": (0x23CB64, 0x33EAF8, 0x341388, 0x4E90C0, 0x4FBAFC, 0x5565D4),
     "DirectCommands": (0x131FA8, 0x4AF7F8, 0x4E90C0),
     "BowEmptyQuiver": (0x2113B8, 0x305460),
+    "InventoryGridMouse": (0x2C8FF8, 0x33EAF8, 0x42A4B0, 0x42B308, 0x42B4A0, 0x435F9C, 0x437170, 0x51B8B0),
     "LevelChange": (
         0x1E3970,
         0x27D0E0,
@@ -386,6 +387,8 @@ def validate(region, identity, runtime):
         raise ValueError("BowEmptyQuiver requires the profiled player layout")
     if "MapMouse" in features and not {"InputFlow", "NativeMenuMouse"} <= set(features):
         raise ValueError("MapMouse requires InputFlow and NativeMenuMouse")
+    if "InventoryGridMouse" in features and "NativeMenuMouse" not in features:
+        raise ValueError("InventoryGridMouse requires NativeMenuMouse")
     if "QuickSlots" in features:
         if "DirectMouseLook" not in features:
             raise ValueError("QuickSlots requires the profiled player and PadMgr state")

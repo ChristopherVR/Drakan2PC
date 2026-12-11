@@ -75,3 +75,14 @@ each native save was reduced to one arrow. Both replays read one arrow before th
 The attack and bow motion bits cleared, both discs accepted another attack with the empty bow, and Rynn
 walked 892 units in each run before the scripted exit. With the hook disabled, the USA stock bow also recovered
 in this fixture. The original imported-bow lockup and the browser and mobile bow workflows still need paired checks.
+
+## Native inventory pointer
+
+Both Windows builds used the same pointer replay in the native inventory. The live selector moved from the bow
+in cell 1 to the dagger in cell 0. After clicking the dagger and returning to play, both controllers had the
+dagger equipped and the bow unequipped. Clicking the Spells tab displayed its native help box on each disc.
+The recipe confirmed the box, closed the inventory with a right click, and exited from gameplay.
+
+The grid, selector, tab draw, outline draw and tint draw matched their native counterparts. Each of the five live
+tab nodes used the vtable at `0x51b8b0` on PAL and `0x51ac30` on USA. Both render calls kept their original
+argument registers and returned to the paired call sites.

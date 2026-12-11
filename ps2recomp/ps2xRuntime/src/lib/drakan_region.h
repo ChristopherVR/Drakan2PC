@@ -64,7 +64,8 @@ enum class Feature : uint8_t {
     MapMouse,
     QuickSlots,
     DirectCommands,
-    BowEmptyQuiver
+    BowEmptyQuiver,
+    InventoryGridMouse
 };
 
 constexpr uint64_t featureBit(Feature feature) {

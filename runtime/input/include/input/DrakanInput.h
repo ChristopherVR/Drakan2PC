@@ -112,7 +112,7 @@ public:
     std::vector<GuestCall> afterPadMgrUpdate(IGuest& g);
     // Delivers ACT:/CMD: bindings independently of the advanced camera and menu hooks.
     std::vector<GuestCall> afterCommandInput(IGuest& g);
-    void setMenuMouseProfile(const MenuMouseAddrs& addresses);
+    void setMenuMouseProfile(const MenuMouseAddrs& addresses, bool inventoryAvailable);
     void afterMenuInput(IGuest& g);
     // Shared native walk delivery without menu, inventory or arbitrary command hooks.
     void afterMovementInput(IGuest& g);
@@ -375,6 +375,7 @@ private:
     std::atomic<bool> overlayCursor_{false};
     void updateMenuMouse(IGuest& g);
     bool menuMouseProfileSet_ = false;
+    bool inventoryMouseAvailable_ = true;
     MenuMouse mm_;
     mutable std::mutex viewM_;
     MenuView view_;

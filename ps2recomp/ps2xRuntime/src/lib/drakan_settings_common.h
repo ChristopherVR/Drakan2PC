@@ -71,7 +71,9 @@ public:
                  "input.mouse.dragon_mode", "input.mouse.dragon_sensitivity", "input.mouse.dragon_smoothing",
                  "input.mouse.dragon_camera_carry"});
         require(Feature::MovementInput, {"input.keyboard.strafe", "input.keyboard.dragon_strafe"});
-        require(Feature::AdvancedInput, {"input.mouse.bow_aim", "input.menu.inventory_mouse"});
+        require(Feature::AdvancedInput, {"input.mouse.bow_aim"});
+        if (!supports(Feature::InventoryGridMouse) && !supports(Feature::MapMouse))
+            c.unavailableSettings.insert("input.menu.inventory_mouse");
         require(Feature::MovieSkip, {"general.skip_intro_videos"});
         if (!supports(Feature::QuickSlots))
             c.unavailableBindingActions.insert(
