@@ -1680,30 +1680,33 @@ void hookBowLaunch(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 // archer clip finishes, then let the handler put the Stand on as before. Checked on entry: the handler's own motion
 // call can yield, and a resumed handler (pc inside it) is left alone.
 void hookNoArrows(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
-    if (c->pc == 0x2113b8u) {
+    if (c->pc == drakan_region::guestAddress(0x2113b8u)) {
         const uint32_t player = getRegU32(c, 4);
         RecompGuest g(rdram, c, rt);
-        if (bowAttackLeftWithoutArrows(g, player)) {
+        const auto& profile = drakan_region::build();
+        if (bowAttackLeftWithoutArrows(g, player, profile.camera, profile.frame.playerMotionFlags)) {
             static std::atomic<int> logged{0};
             if (logged.fetch_add(1) < 16)
                 ilog("[bow] no arrows left: the running shot is ended (player=%x)\n", player);
-            g.call(GuestCall(0x305460u).arg(player));
+            g.call(GuestCall(drakan_region::guestAddress(0x305460u)).arg(player));
         }
     }
     g_origNoArrows(rdram, c, rt);
 }
 
-// DRAKAN_BOW_EMPTY_QUIVER=0 keeps the native lock-up.
-void installNoArrowsHook(PS2Runtime& rt) {
+} // namespace
+
+void drakanInstallBowEmptyQuiver(PS2Runtime& rt) {
+    if constexpr (!drakan_region::supports(drakan_region::Feature::BowEmptyQuiver))
+        return;
     const char* env = std::getenv("DRAKAN_BOW_EMPTY_QUIVER");
     if (env && *env == '0')
         return;
-    g_origNoArrows = rt.lookupFunction(0x2113b8u);
-    if (g_origNoArrows && rt.hasFunction(0x305460u))
-        rt.replaceFunction(0x2113b8u, &hookNoArrows);
+    const uint32_t noArrows = drakan_region::guestAddress(0x2113b8u);
+    g_origNoArrows = rt.lookupFunction(noArrows);
+    if (g_origNoArrows && rt.hasFunction(drakan_region::guestAddress(0x305460u)))
+        rt.replaceFunction(noArrows, &hookNoArrows);
 }
-
-} // namespace
 
 namespace drakan_tab {
 namespace {
@@ -2080,7 +2083,6 @@ void drakanInstallInput(PS2Runtime& rt) {
             rt.replaceFunction(0x32cf30u, &hookPlayerMotion);
         if (!(skip & 64))
             installBowSightControls(rt);
-        installNoArrowsHook(rt);
         installBowHudHooks(rt);
     }
     if (g_origBowLaunch && !(skip & 64)) // 64: no modern bow aim hook
@@ -2113,7 +2115,6 @@ void drakanInstallPortableMenuHooks(PS2Runtime& rt) {
         if (g_origPlayerMotion)
             rt.replaceFunction(0x32cf30u, &hookPlayerMotion);
         installBowSightControls(rt);
-        installNoArrowsHook(rt);
         installBowHudHooks(rt);
         g_origBowLaunch = rt.lookupFunction(kBowLaunch);
         if (g_origBowLaunch)

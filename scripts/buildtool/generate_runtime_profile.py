@@ -67,6 +67,7 @@ REQUIREMENTS = {
     "MapMouse": (0x1468A0, 0x1C1E90, 0x1C2574, 0x1D9DE8, 0x3937C8, 0x439B28, 0x43A330, 0x4FBB70),
     "QuickSlots": (0x23CB64, 0x33EAF8, 0x341388, 0x4E90C0, 0x4FBAFC, 0x5565D4),
     "DirectCommands": (0x131FA8, 0x4AF7F8, 0x4E90C0),
+    "BowEmptyQuiver": (0x2113B8, 0x305460),
     "LevelChange": (
         0x1E3970,
         0x27D0E0,
@@ -381,6 +382,8 @@ def validate(region, identity, runtime):
         raise ValueError("MovementInput requires DirectMouseLook")
     if "DirectCommands" in features and "MovementInput" not in features:
         raise ValueError("DirectCommands requires the profiled PadMgr and timer")
+    if "BowEmptyQuiver" in features and "DirectMouseLook" not in features:
+        raise ValueError("BowEmptyQuiver requires the profiled player layout")
     if "MapMouse" in features and not {"InputFlow", "NativeMenuMouse"} <= set(features):
         raise ValueError("MapMouse requires InputFlow and NativeMenuMouse")
     if "QuickSlots" in features:
@@ -421,7 +424,7 @@ def validate(region, identity, runtime):
         ("ModernSave", "save_menu", SAVE_MENU_FIELDS),
         ("MenuTypography", "loading_menu", LOADING_MENU_FIELDS),
     ):
-        if feature not in features:
+        if feature not in features and (feature != "FrameRate" or "BowEmptyQuiver" not in features):
             continue
         layout = runtime.get(name, {})
         if set(layout) != set(fields):

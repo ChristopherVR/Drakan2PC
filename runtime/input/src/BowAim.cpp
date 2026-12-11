@@ -537,11 +537,12 @@ uint32_t InputModule::bowShotChannel(IGuest& g, uint32_t player, uint32_t caller
 // attack for good (no walking, turning, jumping or weapon change). Native PS2 behaviour, with any bow and in every
 // input mode; docs/journal/2026-11-28/bow-spam-lockup.md. The caller then ends the shot with the bow's own end of
 // shot (0x305460), as the bow update does when the archer clip finishes.
-bool bowAttackLeftWithoutArrows(IGuest& g, uint32_t player) {
-    if (player < 0x100000u || player > kGuestRamEnd - 0x1000u)
+bool bowAttackLeftWithoutArrows(IGuest& g, uint32_t player, const CameraLayout& camera, uint32_t motionFlags) {
+    const uint32_t lastField = std::max({camera.playerLeftHolder, camera.playerFlags2, motionFlags});
+    if (player < 0x100000u || player > kGuestRamEnd - lastField - sizeof(uint32_t))
         return false;
-    return g.read32(player + 0xe90) == kBowMode && (g.read32(player + 0x94) & 0x80u) &&
-           (g.read32(player + 0xab0) & 0x200000u);
+    return g.read32(player + camera.playerLeftHolder) == kBowMode && (g.read32(player + camera.playerFlags2) & 0x80u) &&
+           (g.read32(player + motionFlags) & 0x200000u);
 }
 
 bool InputModule::bowSightCrosshair(IGuest& g) const {

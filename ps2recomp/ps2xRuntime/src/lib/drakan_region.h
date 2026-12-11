@@ -63,7 +63,8 @@ enum class Feature : uint8_t {
     LevelChange,
     MapMouse,
     QuickSlots,
-    DirectCommands
+    DirectCommands,
+    BowEmptyQuiver
 };
 
 constexpr uint64_t featureBit(Feature feature) {

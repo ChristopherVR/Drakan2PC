@@ -63,3 +63,15 @@ Both variants raised and released the current scheme's Quick Inventory bit. The 
 dagger marked as a quick item. A separate `CMD:0x4011` binding sent Jump press and release to the native callback
 at `0x131fa8` on PAL and `0x131f48` on USA, with a successful callback return on both edges. Both discs exited
 cleanly. Breaths, wheel cycling with several items, and controller gestures still need paired play tests.
+
+## Recovering from the last bow shot
+
+The paired native bow updates call the shot completion routine at the same two offsets. USA uses `0x211300`
+for the no-arrows handler and `0x305398` for completion. The attack bit stays at player `+0x94`, and the left
+holder and motion words move from `+0xe90` and `+0xab0` to `+0xe8c` and `+0xaac`.
+
+Both Windows runs picked up and equipped the native Short Wood Bow. For the last-arrow replays, a copy of
+each native save was reduced to one arrow. Both replays read one arrow before the shot and zero afterward.
+The attack and bow motion bits cleared, both discs accepted another attack with the empty bow, and Rynn
+walked 892 units in each run before the scripted exit. With the hook disabled, the USA stock bow also recovered
+in this fixture. The original imported-bow lockup and the browser and mobile bow workflows still need paired checks.

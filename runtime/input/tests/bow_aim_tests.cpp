@@ -787,25 +787,37 @@ void testWalkingShotChannel() {
 void testBowAttackLeftWithoutArrows() {
     FakeGuest g;
     setup(g);
+    CameraLayout camera;
+    uint32_t motionFlags = 0xab0;
+    const auto shotRunning = [&](uint32_t player) {
+        return bowAttackLeftWithoutArrows(g, player, camera, motionFlags);
+    };
     g.write32(PLAYER + 0x94, 0x80);
     g.write32(PLAYER + 0xab0, 0x300002);
-    CHECK(bowAttackLeftWithoutArrows(g, PLAYER));
+    CHECK(shotRunning(PLAYER));
     g.write32(PLAYER + 0x94, 0x80 | 0x10); // the last arrow shot mid-jump
-    CHECK(bowAttackLeftWithoutArrows(g, PLAYER));
+    CHECK(shotRunning(PLAYER));
     g.write32(PLAYER + 0x94, 0);
-    CHECK(!bowAttackLeftWithoutArrows(g, PLAYER)); // no attack running: an empty quiver at rest, nothing to end
+    CHECK(!shotRunning(PLAYER)); // no attack running: an empty quiver at rest, nothing to end
     g.write32(PLAYER + 0x94, 0x80);
     g.write32(PLAYER + 0xab0, 0x100000);
-    CHECK(!bowAttackLeftWithoutArrows(g, PLAYER)); // no bow shot (+0x305460 would take its melee branch)
+    CHECK(!shotRunning(PLAYER)); // no bow shot (+0x305460 would take its melee branch)
     g.write32(PLAYER + 0xab0, 0x300002);
     g.write32(PLAYER + 0xe90, 4);
-    CHECK(!bowAttackLeftWithoutArrows(g, PLAYER)); // crossbow: its own end of shot, not handled here
+    CHECK(!shotRunning(PLAYER)); // crossbow: its own end of shot, not handled here
     g.write32(PLAYER + 0xe90, 1);
-    CHECK(!bowAttackLeftWithoutArrows(g, PLAYER)); // melee
+    CHECK(!shotRunning(PLAYER)); // melee
     g.write32(PLAYER + 0xe90, 5);
-    CHECK(!bowAttackLeftWithoutArrows(g, 0));      // no player
-    CHECK(!bowAttackLeftWithoutArrows(g, 0x8000)); // not a heap address
-    CHECK(bowAttackLeftWithoutArrows(g, PLAYER));
+    CHECK(!shotRunning(0));      // no player
+    CHECK(!shotRunning(0x8000)); // not a heap address
+    CHECK(shotRunning(PLAYER));
+
+    camera.playerLeftHolder = 0xe8c;
+    motionFlags = 0xaac;
+    CHECK(!shotRunning(PLAYER));
+    g.write32(PLAYER + camera.playerLeftHolder, 5);
+    g.write32(PLAYER + motionFlags, 0x300002);
+    CHECK(shotRunning(PLAYER));
 }
 
 // The crossbow (holder mode 4) holds to aim like the bow: crosshair while held, one Square tap on release.

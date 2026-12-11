@@ -244,6 +244,7 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Skip boot logo / Escape to skip intro | yes | both paths passed on Windows, including Escape during active playback |
 | Free mouse combat / camera follow | yes | shared code; native melee/target/block and flight steering checked |
 | Keyboard strafing / native walk command | yes | profile-driven; movement and native walk press/release checked |
+| Bow recovery after the last arrow | yes | both Windows builds fired the last arrow, cleared the attack state, and allowed Rynn to walk after another attack on an empty bow |
 | Modern bow aim and dual wield | yes | no |
 | Mouse on native menus and save pages | yes | clicked Load Game, page 2, Slot 5 and pause Options on Windows. Audio slider drag changed the native US volume. |
 | Native option autosave and restart | yes | changed Master Volume with the mouse, returned to the title, and restored the volume in a fresh process |

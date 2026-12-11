@@ -138,6 +138,10 @@
 bool drakanOpenAndroidDisc(hle::IsoFs& iso, std::string* error);
 #endif
 
+#if defined(PS2X_HAVE_DRAKAN_INPUT) || defined(PS2X_HAVE_PORTABLE_UI)
+void drakanInstallBowEmptyQuiver(PS2Runtime& rt);
+#endif
+
 #if defined(PS2X_HAVE_DRAKAN_INPUT)
 void drakanInitHostInput(const std::string& ini);
 void drakanInstallDirectMouse(PS2Runtime& rt);
@@ -2491,6 +2495,9 @@ void installEngineModules(PS2Runtime& runtime) {
     }
     // Install wide terrain chunk records before another module wraps the native routines.
     drakan_terrain_chunks::install(runtime);
+#if defined(PS2X_HAVE_DRAKAN_INPUT) || defined(PS2X_HAVE_PORTABLE_UI)
+    drakanInstallBowEmptyQuiver(runtime);
+#endif
     applyTraceEnv(runtime); // DRAKAN_TRACE_FN lists addresses of the running executable, any region
 #if defined(PS2X_HAVE_DRAKAN_INPUT)
     if constexpr (supports(Feature::BasicInput))

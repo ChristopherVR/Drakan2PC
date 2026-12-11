@@ -292,7 +292,14 @@ class RegionProfileTests(unittest.TestCase):
     def test_debug_menu_requires_an_input_integration(self):
         identity, profile = runtime_profile.load_profile(ROOT / "scripts/buildtool/regions.json", ROOT, "usa")
         invalid = copy.deepcopy(profile)
-        for feature in ("BasicInput", "DirectMouseLook", "MovementInput", "QuickSlots", "DirectCommands"):
+        for feature in (
+            "BasicInput",
+            "DirectMouseLook",
+            "MovementInput",
+            "QuickSlots",
+            "DirectCommands",
+            "BowEmptyQuiver",
+        ):
             invalid["features"].remove(feature)
         with self.assertRaisesRegex(ValueError, "DebugMenu requires an input integration"):
             runtime_profile.validate("usa", identity, invalid)
