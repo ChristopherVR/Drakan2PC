@@ -287,7 +287,7 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Shadow distance, model and animation cache budgets, AI run cap | yes | live Surdana shadow and AI limits agree; resource budget hooks verified on both Windows builds |
 | Native Linux / AppImage builds | yes | both AppImages reached the title and rejected the opposite ISO; both native play folders passed title quickload, in-game quicksave, and quickload back to Surdana |
 | Browser builds | yes | both disc builds reached Surdana, saved in separate IndexedDB stores on the same origin, and restored the save after a page reload. A guest crash from an earlier USA replay remains under investigation |
-| Android preview | yes | both ARM64 packages installed side by side, started New Game, reached Surdana, and passed pause and movement by touch on the host Vulkan GPU |
+| Android preview | yes | both ARM64 packages installed side by side, reached Surdana, and passed touch movement, pause, and manual save and reload after an app restart on the host Vulkan GPU |
 | Wrong-disc guard | yes | both the builder and the deployed executable rejected the opposite ISO in each direction |
 
 ## Validation
@@ -401,7 +401,7 @@ The remaining Windows work includes Advanced Input, the Modern inventory and ful
 readers, arrival dismounts, multiplayer and campaign-specific hooks. The shared lifecycle now provides
 the load and restore events those modules can use. Test multiplayer against matching native cards on each disc.
 Remaining platform checks include Linux controller and combat replays, longer browser play and the guest crash, and
-Android saves and the other Android preview features beyond the touch gameplay replay.
+Android controller and later gameplay checks.
 
 Commit only public profile metadata, original port code and test sources. Keep ISO/ELF data, generated game code,
 saves and captures local.

@@ -48,4 +48,9 @@ closed the pause menu by touch, and moved Rynn with the on-screen stick.
 PAL completed the same Surdana pause, resume, and touch movement on Android 35 with the host GPU. The standard
 Windows build entry point produced the USA APK with its own application ID, and both packages installed side by
 side on the 16 GB test emulator. The installer uses separate Android work directories and signing keys for the
-two discs. Native save and reload on Android and the remaining in-game features still need paired checks.
+two discs.
+
+Both apps saved Surdana to the first manual slot through the touch pause menu. Each fresh app process then listed
+its own Surdana save under Continue, loaded it, and returned to the playable world with touch controls visible. The
+USA title had no saved game after PAL wrote its first slot. The runtime reported separate `mc0` paths for the two
+package IDs. Android controller and later gameplay checks remain open.
