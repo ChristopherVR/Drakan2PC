@@ -434,7 +434,8 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | DLSS scene models and object motion | resource managers, pose reader and per-object renderer call sites | both Windows builds replayed stable object motion and evaluated Super Resolution in Surdana. Other scenes and supported ray backends still need paired checks |
 
 | Inventory / Tab screen and full-screen map (`gameui/Addresses.h`) | ~80, player object offsets shifted | native section mouse hooks use the disc profiles. Equipment, tabs, shop purchase, Journal, Map input and typography checked. The Modern inventory and map views still need migration |
-| Dual wield, object motion, parry/combat audits | ~40 | 1–2 days |
+| Native parry observer | native attack start, update and damage hooks, player fields, HP setter return site | paired Windows runs entered the dagger parry window and correlated native incoming damage with actual HP loss |
+| Dual wield | equipment selection, attachments and mirrored weapon motion | USA layout and hook audit underway |
 | Multiplayer arenas / PvP (`drakan_arena`, `drakan_pvp`, `drakan_ghost`; logs "disabled: no address translation") | ~20 addresses, all `exact` or `neighbour` in `analysis/regions/usa/*_map.csv` (below), plus the typed player layout | further layout audit and paired play tests needed |
 | Narration subtitles | shared resource trigger and native option | intro verified on Windows; ending soundtrack compared, live ending still to check |
 | Gameplay subtitle presentation | paired native draw entry, resume sites and text fields | migrated and exercised on Windows |

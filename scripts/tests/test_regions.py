@@ -130,6 +130,7 @@ class RegionProfileTests(unittest.TestCase):
             (0x2F9610, 0x2F9520),
             (0x301B7C, 0x3016E8),
             (0x311314, 0x311220),
+            (0x314ED0, 0x314AB0),
             (0x31DE5C, 0x31DA90),
             (0x1392EC, 0x139010),
             (0x139344, 0x139010),
@@ -195,6 +196,7 @@ class RegionProfileTests(unittest.TestCase):
             *runtime_profile.REQUIREMENTS["InventoryGridMouse"],
             *runtime_profile.REQUIREMENTS["InventoryContentMouse"],
             *runtime_profile.REQUIREMENTS["BowAim"],
+            *runtime_profile.REQUIREMENTS["ParryAudit"],
             *runtime_profile.REQUIREMENTS["NativeOptions"],
             *runtime_profile.REQUIREMENTS["ControlsMenu"],
             *runtime_profile.REQUIREMENTS["DialoguePresentation"],
@@ -251,7 +253,16 @@ class RegionProfileTests(unittest.TestCase):
 
     def test_input_and_settings_layouts_fail_closed(self):
         identity, profile = runtime_profile.load_profile(ROOT / "scripts/buildtool/regions.json", ROOT, "usa")
-        for layout in ("input_flow", "settings", "camera", "save_menu", "loading_menu", "inventory_content", "bow"):
+        for layout in (
+            "input_flow",
+            "settings",
+            "camera",
+            "save_menu",
+            "loading_menu",
+            "inventory_content",
+            "bow",
+            "combat",
+        ):
             for field in profile[layout]:
                 invalid = copy.deepcopy(profile)
                 del invalid[layout][field]
@@ -334,6 +345,7 @@ class RegionProfileTests(unittest.TestCase):
             "BowEmptyQuiver",
             "BowAim",
             "MountedRiderRecovery",
+            "ParryAudit",
             "InventoryContentMouse",
         ):
             invalid["features"].remove(feature)

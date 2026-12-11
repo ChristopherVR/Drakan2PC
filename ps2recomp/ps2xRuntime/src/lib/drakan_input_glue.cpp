@@ -157,10 +157,25 @@ PS2Runtime::RecompiledFunction g_origNoArrows = nullptr;
 PS2Runtime::RecompiledFunction g_parryOriginal[4] = {};
 using ParryReduction = drakan_parry_audit::PendingReduction;
 ParryReduction g_parryPending[64] = {};
+const drakan_parry_audit::Layout kParryAuditLayout = [] {
+    using drakan_region::guestAddress;
+    const auto& region = drakan_region::build();
+    return drakan_parry_audit::Layout{guestAddress(drakan_layout::kEngineContextPtr),
+                                      guestAddress(drakan_layout::kPlayerStats),
+                                      guestAddress(drakan_layout::kHpKey),
+                                      guestAddress(0x192e48u),
+                                      guestAddress(0x314ed0u),
+                                      region.frame.playerMotionFlags,
+                                      region.combat.parryFlags,
+                                      region.bow.shotChannel,
+                                      region.camera.playerLeftHolder,
+                                      region.camera.playerRightHolder,
+                                      region.combat.equipmentSlots};
+}();
 template <int N>
 void hookParry(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     using namespace drakan_parry_audit;
-    const Ram r{rdram};
+    const Ram r{rdram, kParryAuditLayout};
     const auto p = getRegU32(c, 4), arg = getRegU32(c, 5), attacker = getRegU32(c, 6);
     const auto ra = getRegU32(c, 31), stack = getRegU32(c, 29), id = ++serial;
     const int thread = rt->eeScheduler().currentThreadId();
@@ -205,7 +220,9 @@ void installParryAudit(PS2Runtime& rt) {
     const char* env = std::getenv("DRAKAN_PARRY_AUDIT");
     if (!env || std::strcmp(env, "1") != 0)
         return;
-    constexpr uint32_t addresses[] = {0x3016e8u, 0x303ff8u, 0x314578u, 0x3d5710u};
+    using drakan_region::guestAddress;
+    const uint32_t addresses[] = {guestAddress(0x3016e8u), guestAddress(0x303ff8u), guestAddress(0x314578u),
+                                  guestAddress(0x3d5710u)};
     PS2Runtime::RecompiledFunction hooks[] = {hookParry<0>, hookParry<1>, hookParry<2>, hookParry<3>};
     for (int i = 0; i < 4; ++i) {
         g_parryOriginal[i] = rt.lookupFunction(addresses[i]);
@@ -1727,6 +1744,11 @@ void hookNoArrows(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
 
 } // namespace
 
+void drakanInstallParryAudit(PS2Runtime& rt) {
+    if constexpr (drakan_region::supports(drakan_region::Feature::ParryAudit))
+        installParryAudit(rt);
+}
+
 void drakanInstallBowEmptyQuiver(PS2Runtime& rt) {
     if constexpr (!drakan_region::supports(drakan_region::Feature::BowEmptyQuiver))
         return;
@@ -1978,6 +2000,7 @@ bool drakanInputAutostartReady(int playRun) {
 
 void drakanInputBeforePadMgr(uint8_t* ram, R5900Context* context, PS2Runtime* runtime, bool gameplay) {
     RecompGuest guest(ram, context, runtime);
+    drakan_parry_audit::frame = module().frameNo();
 #if defined(PS2X_HAVE_DRAKAN_SETTINGS)
     drakan_dragon_breath::recoverMountedRider(ram, gameplay);
 #endif
@@ -2026,7 +2049,6 @@ void drakanInstallInput(PS2Runtime& rt) {
     module().setDirectLookAvailable(drakan_region::supports(drakan_region::Feature::DirectMouseLook));
     const char* dragonTrace = drakan_cfg::diagnosticValue("DRAKAN_DRAGON_TRACE");
     module().enableDragonTrace(dragonTrace && dragonTrace[0] && dragonTrace[0] != '0');
-    installParryAudit(rt);
     const char* on = std::getenv("DRAKAN_INPUT");
     if (on && on[0] == '0') {
         ilog("[input] DRAKAN_INPUT=0: stock scePad stubs kept\n");
@@ -2180,6 +2202,7 @@ void drakanPortableMenuBoundary(uint8_t* ram, R5900Context* context, PS2Runtime*
 }
 void drakanTickPortableMenuHooks(uint8_t* ram, R5900Context* context, PS2Runtime* runtime) {
     RecompGuest guest(ram, context, runtime);
+    drakan_parry_audit::frame = module().frameNo();
     drakan_menus::tick(ram, context, runtime);
     const int screen = activeScreenId(ram);
     const drakan_input_flow::Reader flow({ram, PS2_RAM_SIZE});

@@ -68,7 +68,8 @@ enum class Feature : uint8_t {
     InventoryGridMouse,
     InventoryContentMouse,
     BowAim,
-    MountedRiderRecovery
+    MountedRiderRecovery,
+    ParryAudit
 };
 
 constexpr uint64_t featureBit(Feature feature) {
@@ -135,6 +136,11 @@ struct BowLayout {
     uint32_t shotChannel;
 };
 
+struct CombatLayout {
+    uint32_t equipmentSlots;
+    uint32_t parryFlags;
+};
+
 struct Profile {
     const char* id;
     const char* bootElf;
@@ -156,6 +162,7 @@ struct Profile {
     uint32_t quickSlotMoveFlags;
     InventoryContentLayout inventoryContent;
     BowLayout bow;
+    CombatLayout combat;
 };
 
 struct AddressPair {

@@ -1,4 +1,4 @@
-// Private SCES_500.06 observer. No guest calls, writes, timing or input changes.
+// Read-only observer for the native parry and damage callbacks.
 #pragma once
 #include "runtime/ps2_memory.h"
 #include "drakan_guest_layout.h"
@@ -9,8 +9,23 @@
 #include <cstdio>
 
 namespace drakan_parry_audit {
+struct Layout {
+    uint32_t context = drakan_layout::kEngineContextPtr;
+    uint32_t stats = drakan_layout::kPlayerStats;
+    uint32_t hpKey = drakan_layout::kHpKey;
+    uint32_t propertyReader = 0x192e48;
+    uint32_t hpUpdateReturn = 0x314ed0;
+    uint32_t motionFlags = 0xab0;
+    uint32_t parryFlags = 0xb28;
+    uint32_t shotChannel = 0xaec;
+    uint32_t leftHolder = 0xe90;
+    uint32_t rightHolder = 0xeb4;
+    uint32_t equipmentSlots = 0xa48;
+};
+
 struct Ram {
     const uint8_t* bytes;
+    Layout layout{};
     bool valid(uint32_t a, uint32_t n = 4) const {
         a &= 0x1fffffffu;
         return a >= 0x100000u && a < PS2_RAM_SIZE && n <= PS2_RAM_SIZE - a;
@@ -35,7 +50,7 @@ struct Ram {
         return valid(inner, 0x14) ? u(inner + 0x10) : 0;
     }
     uint32_t resource(uint32_t handle) const {
-        const auto c = u(drakan_layout::kEngineContextPtr), r = valid(c, 0x324) ? u(c + 0x320) : 0;
+        const auto c = u(layout.context), r = valid(c, 0x324) ? u(c + 0x320) : 0;
         if (!valid(handle, 0x12) || !valid(r, 0x14))
             return 0;
         const auto ix = h(handle + 0x10);
@@ -45,7 +60,7 @@ struct Ram {
         return a <= 0xffffffffu && valid(uint32_t(a), 0x24) ? u(uint32_t(a) + 8) : 0;
     }
     uint32_t reference(uint16_t ref) const {
-        const auto c = u(drakan_layout::kEngineContextPtr);
+        const auto c = u(layout.context);
         if (!valid(c, 0x88) || !ref || ref > u(c + 0x84))
             return 0;
         const uint64_t a = uint64_t(u(c + 0x7c)) + uint64_t(ref - 1) * 8;
@@ -57,19 +72,19 @@ struct Ram {
         if (!valid(handle, 0x58))
             return 0;
         const auto p = u(handle + 0x54), vt = valid(p, 12) ? u(p + 8) : 0;
-        if (!valid(vt, 0x20) || h(vt + 0x18) || u(vt + 0x1c) != 0x192e48 || index >= u(p))
+        if (!valid(vt, 0x20) || h(vt + 0x18) || u(vt + 0x1c) != layout.propertyReader || index >= u(p))
             return 0;
         const uint64_t a = uint64_t(u(p + 4)) + uint64_t(index) * 4;
         return a <= 0xffffffffu && valid(uint32_t(a)) ? uint32_t(a) : 0;
     }
     int hp() const {
-        const uint32_t v = u(0x4fbad4) ^ u(drakan_layout::kHpKey);
+        const uint32_t v = u(layout.stats + 0xc) ^ u(layout.hpKey);
         return int32_t((v >> 8) | (v << 24));
     }
     uint32_t animation(uint32_t p) const {
-        if (!valid(p, 0xaf0))
+        if (!valid(p, layout.shotChannel + 4))
             return 0;
-        const auto handle = u(p + 0x80), slot = u(p + 0xaec);
+        const auto handle = u(p + 0x80), slot = u(p + layout.shotChannel);
         if (!valid(handle, 0x54) || slot > 4096)
             return 0;
         const auto model = u(handle + 0x50);
@@ -112,7 +127,7 @@ struct PendingReduction {
 };
 inline bool hpUpdateMatches(const Ram& r, const PendingReduction& saved, uint32_t ra, uint32_t stats, int newHp,
                             uint32_t player, uint32_t stack, int amount, uint32_t damagePtr) {
-    return saved.id && ra == 0x314ed0u && stats == drakan_layout::kPlayerStats && saved.player == player &&
+    return saved.id && ra == r.layout.hpUpdateReturn && stats == r.layout.stats && saved.player == player &&
            saved.stack == stack && saved.result == amount && r.valid(damagePtr) &&
            saved.result == int32_t(r.u(damagePtr)) && newHp == r.hp() - saved.result;
 }
@@ -135,6 +150,9 @@ inline void state(const Ram& r, const char* kind, uint32_t p, unsigned id = 0, u
     const auto start = r.property(own, (r.u(p + 0x94) & 0x400) ? 0x157 : 0x155);
     const auto duration = r.property(own, (r.u(p + 0x94) & 0x400) ? 0x158 : 0x156);
     const auto reduction = r.property(own, 0x159);
+    const auto& layout = r.layout;
+    const auto weapon = r.h(p + layout.rightHolder + 0x1c);
+    const auto shield = r.u(p + layout.equipmentSlots + 2 * 0x10);
     std::fprintf(stderr,
                  "[parry] "
                  "{\"kind\":\"%s\",\"f\":%d,\"id\":%u,\"hit\":%u,\"complete\":%s,\"player\":%u,\"hp\":%d,\"hp_before\":"
@@ -143,10 +161,11 @@ inline void state(const Ram& r, const char* kind, uint32_t p, unsigned id = 0, u
                  "u,\"shield_class\":%u,\"anim\":%u,\"anim_flags\":%u,\"anim_time\":%.8g,\"anim_speed\":%.8g,\"props_"
                  "valid\":%s,\"start\":%.8g,\"duration\":%.8g,\"percent\":%d}\n",
                  kind, frame, id, hit, complete ? "true" : "false", p, r.hp(), beforeHp, incoming, result, attacker,
-                 src, r.resource(src), r.facing(p, src), r.u(p + 0x90), r.u(p + 0x94), r.u(p + 0xab0), r.u(p + 0xb28),
-                 r.u(p + 0xe90), r.u(p + 0xeb4), r.h(p + 0xed0), r.resource(r.reference(r.h(p + 0xed0))),
-                 r.resource(r.u(p + 0xa68)), anim, r.u(anim), r.f(anim + 0x58), r.f(anim + 0x54),
-                 start && duration && reduction ? "true" : "false", r.f(start), r.f(duration), int32_t(r.u(reduction)));
+                 src, r.resource(src), r.facing(p, src), r.u(p + 0x90), r.u(p + 0x94), r.u(p + layout.motionFlags),
+                 r.u(p + layout.parryFlags), r.u(p + layout.leftHolder), r.u(p + layout.rightHolder), weapon,
+                 r.resource(r.reference(weapon)), r.resource(shield), anim, r.u(anim), r.f(anim + 0x58),
+                 r.f(anim + 0x54), start && duration && reduction ? "true" : "false", r.f(start), r.f(duration),
+                 int32_t(r.u(reduction)));
     if (rows == maxRows)
         std::fprintf(stderr, "[parry] {\"kind\":\"truncated\"}\n");
 }

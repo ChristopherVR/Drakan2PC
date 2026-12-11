@@ -50,6 +50,7 @@
     "BowEmptyQuiver",
     "BowAim",
     "MountedRiderRecovery",
+    "ParryAudit",
     "InventoryGridMouse",
     "InventoryContentMouse",
     "TextureBudget",
@@ -209,11 +210,15 @@
     "0x002fa328": "0x002fa260",
     "0x002fc330": "0x002fc268",
     "0x002fe198": "0x002fe0d0",
+    "0x003016e8": "0x00301620",
     "0x00301b7c": "0x00301ab4",
+    "0x00303ff8": "0x00303f30",
     "0x00305460": "0x00305398",
     "0x00307198": "0x003070d0",
     "0x00311220": "0x00311158",
     "0x00311314": "0x0031124c",
+    "0x00314578": "0x003144b0",
+    "0x00314ed0": "0x00314e08",
     "0x0031de5c": "0x0031dd94",
     "0x003253a0": "0x003252b0",
     "0x00325650": "0x00325560",
@@ -482,6 +487,10 @@
   "bow": {
     "stand_motion": "0xab8",
     "shot_channel": "0xae8"
+  },
+  "combat": {
+    "equipment_slots": "0xa44",
+    "parry_flags": "0xb24"
   },
   "inventory_content": {
     "spell_list": 4132,

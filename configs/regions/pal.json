@@ -53,6 +53,7 @@
     "BowEmptyQuiver",
     "BowAim",
     "MountedRiderRecovery",
+    "ParryAudit",
     "InventoryGridMouse",
     "InventoryContentMouse",
     "TextureBudget",
@@ -170,6 +171,10 @@
   "bow": {
     "stand_motion": "0xabc",
     "shot_channel": "0xaec"
+  },
+  "combat": {
+    "equipment_slots": "0xa48",
+    "parry_flags": "0xb28"
   },
   "inventory_content": {
     "spell_list": 4136,

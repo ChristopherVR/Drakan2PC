@@ -68,6 +68,7 @@ REQUIREMENTS = {
     "DirectCommands": (0x131FA8, 0x4AF7F8, 0x4E90C0),
     "BowEmptyQuiver": (0x2113B8, 0x305460),
     "MountedRiderRecovery": (0x5565D4,),
+    "ParryAudit": (0x192E48, 0x3016E8, 0x303FF8, 0x314578, 0x314ED0, 0x3D5710, 0x4FBAC8, 0x4FE86C, 0x5565D4),
     "BowAim": (
         0x11A488,
         0x11A4E8,
@@ -341,6 +342,7 @@ FEATURES = (*LEGACY_FEATURES, *REQUIREMENTS)
 MOVIE_FIELDS = ("fps_index", "frame_count", "screen_entries", "screen_count", "fps_numerator", "fps_denominator")
 AUDIO_FIELDS = ("option_stereo", "manager_stereo")
 BOW_FIELDS = ("stand_motion", "shot_channel")
+COMBAT_FIELDS = ("equipment_slots", "parry_flags")
 FLOW_FIELDS = (
     "screen_id",
     "title_screen",
@@ -482,6 +484,8 @@ def validate(region, identity, runtime):
         raise ValueError("BowAim requires the profiled camera, player and PadMgr layouts")
     if "MountedRiderRecovery" in features and "DirectMouseLook" not in features:
         raise ValueError("MountedRiderRecovery requires the profiled gameplay input boundary")
+    if "ParryAudit" in features and not {"BowAim", "FrameRate"} <= set(features):
+        raise ValueError("ParryAudit requires the profiled player motion layout")
     if "MapMouse" in features and not {"InputFlow", "NativeMenuMouse"} <= set(features):
         raise ValueError("MapMouse requires InputFlow and NativeMenuMouse")
     if "InventoryGridMouse" in features and "NativeMenuMouse" not in features:
@@ -527,6 +531,7 @@ def validate(region, identity, runtime):
         ("FrameRate", "frame", FRAME_FIELDS),
         ("InventoryContentMouse", "inventory_content", INVENTORY_CONTENT_FIELDS),
         ("BowAim", "bow", BOW_FIELDS),
+        ("ParryAudit", "combat", COMBAT_FIELDS),
         ("ModernSave", "save_menu", SAVE_MENU_FIELDS),
         ("MenuTypography", "loading_menu", LOADING_MENU_FIELDS),
     ):
@@ -565,7 +570,7 @@ def validate(region, identity, runtime):
             offset = values["player_motion_flags"]
             if not 0 < offset <= 65532 or offset % 4:
                 raise ValueError("Invalid frame-rate offset")
-        elif feature in {"InventoryContentMouse", "BowAim"}:
+        elif feature in {"InventoryContentMouse", "BowAim", "ParryAudit"}:
             if any(not 0 < offset <= 65532 or offset % 4 for offset in values.values()):
                 raise ValueError(f"Invalid {name} offset")
         elif feature == "ModernSave":
@@ -658,6 +663,7 @@ def render(region, identity, runtime):
     camera = ", ".join(str(number(runtime.get("camera", {}).get(key, 0))) + "u" for key in CAMERA_FIELDS)
     frame = ", ".join(str(number(runtime.get("frame", {}).get(key, 0))) + "u" for key in FRAME_FIELDS)
     bow = ", ".join(str(number(runtime.get("bow", {}).get(key, 0))) + "u" for key in BOW_FIELDS)
+    combat = ", ".join(str(number(runtime.get("combat", {}).get(key, 0))) + "u" for key in COMBAT_FIELDS)
     inventory_content = ", ".join(
         str(number(runtime.get("inventory_content", {}).get(key, 0))) + "u" for key in INVENTORY_CONTENT_FIELDS
     )
@@ -674,7 +680,7 @@ def render(region, identity, runtime):
         f"inline constexpr Profile kProfile{{{fields}, {str(identity['vmode'] == 'NTSC').lower()},\n"
         f"    {str(runtime['identity_addresses']).lower()}, {features}, {{{movie}}}, {{{audio}}},\n"
         f"    {{{flow}}}, {{{settings}}}, {runtime['language_count']}u, {{{camera}}}, {{{frame}}}, {{{save_menu}}},\n"
-        f"    {{{loading_menu}}}, {runtime.get('quick_slot_move_flags', 0)}u, {{{inventory_content}}}, {{{bow}}}}};\n"
+        f"    {{{loading_menu}}}, {runtime.get('quick_slot_move_flags', 0)}u, {{{inventory_content}}}, {{{bow}}}, {{{combat}}}}};\n"
         f"inline constexpr std::array<AddressPair, {len(pairs)}> kAddressPairs = {{{{\n{rows}\n}}}};\n"
         "} // namespace drakan_region\n"
     )
