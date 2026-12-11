@@ -1,4 +1,4 @@
-"""Generate a private multiplayer character motion pack from the player's PAL disc (no assets are tracked)."""
+"""Generate a private multiplayer character motion pack from the player's verified PS2 disc."""
 
 import argparse
 import hashlib
@@ -10,12 +10,15 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(ROOT / "scripts/buildtool"))
 
 import coop_character_roster as roster
 import lvl_dump
 import odb_fields
 from node_runtime import node_environment
+from prepare_iso import read_verified_boot
 from ui_layout_dump import iso_files, read
 
 
@@ -24,13 +27,14 @@ def main():
     parser.add_argument("--iso", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    root = Path(__file__).resolve().parents[2]
+    region, profile, _ = read_verified_boot(args.iso)
     source_files = [Path(__file__), Path(__file__).with_name("character_motion_retarget.ts")]
-    source_files += list((root / "editor/packages/formats/src").glob("*.ts"))
+    source_files += list((ROOT / "editor/packages/formats/src").glob("*.ts"))
     fingerprint = hashlib.sha256()
     for source in source_files:
         fingerprint.update(source.read_bytes())
     fingerprint.update(str((args.iso.stat().st_size, args.iso.stat().st_mtime_ns)).encode())
+    fingerprint.update(profile["elf_sha256"].encode("ascii"))
     signature = fingerprint.hexdigest()
     if args.out.is_file():
         with zipfile.ZipFile(args.out) as existing:
@@ -78,13 +82,13 @@ def main():
         )
         subprocess.run(
             [node, str(source_files[1]), str(scratch), str(output)],
-            cwd=root,
+            cwd=ROOT,
             env=node_environment(),
             check=True,
         )
         (output / "mod.toml").write_text(
             'id = "drakan-character-motion"\nname = "Original multiplayer character motions"\nversion = "1.0.0"\n'
-            '[target]\nprofile = "pal"\n',
+            f'[target]\nprofile = "{region}"\n',
             newline="\n",
         )
         (output / "signature.txt").write_text(signature)

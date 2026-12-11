@@ -387,9 +387,9 @@ if ($androidBuild -and -not ($GenerateOnly -or $SourceOnly)) {
     & $Python -u $androidBuilder --provision --work-dir $WorkDir
     if ($LASTEXITCODE) { throw 'Android build tools are not ready. Check the setup output above and retry.' }
 }
-if ($gameRegion -eq 'pal' -and -not ($GenerateOnly -or $SourceOnly)) {
+if (-not ($androidBuild -or $GenerateOnly -or $SourceOnly)) {
     # A checkout cloned without --recursive, or GitHub's 'Source code' archive, has no formats submodule
-    # (character_motion.py needs it for a PAL play folder); fetch_formats.py checks it out or downloads the
+    # (character_motion.py needs it for the play folder); fetch_formats.py checks it out or downloads the
     # pinned revision. Checked here, before the long compile, so a missing submodule fails fast.
     Invoke-Checked $Python @('-I',(Join-Path $PSScriptRoot 'fetch_formats.py'),'--repo-root',$RepoRoot)
 }
@@ -639,17 +639,13 @@ if ($windowsHost -and -not $WindowsNinja) {
 $gameExe = Join-Path $gameOutput $gameName
 if (-not (Test-Path -LiteralPath $gameExe -PathType Leaf)) { throw "Build did not produce $gameExe" }
 Write-BuildStep 'Setting up the play folder'
-if ($gameRegion -eq 'pal') {
-    # Private derivatives of the supplied disc, never tracked / downloaded. Cached in the existing WorkDir; copied
-    # through the normal deployment below, so the multiplayer menu has live original meshes on its first launch.
-    Write-Stage (Get-BuildText 'characters_extract')
-    Invoke-Checked $Python @((Join-Path $RepoRoot 'analysis/scripts/character_previews.py'),'--iso',$IsoPath,
-        '--out',(Join-Path $gameOutput 'previews/chars'))
-    Write-Stage (Get-BuildText 'motions_make')
-    Invoke-Checked $Python @('-I',(Join-Path $RepoRoot 'analysis/scripts/character_motion.py'),'--iso',$IsoPath,
-        '--out',(Join-Path $gameOutput 'mods/drakan-character-motion.zip'))
-
-}
+# Private character assets are generated from the supplied disc and deployed through the play-folder setup below.
+Write-Stage (Get-BuildText 'characters_extract')
+Invoke-Checked $Python @((Join-Path $RepoRoot 'analysis/scripts/character_previews.py'),'--iso',$IsoPath,
+    '--out',(Join-Path $gameOutput 'previews/chars'))
+Write-Stage (Get-BuildText 'motions_make')
+Invoke-Checked $Python @('-I',(Join-Path $RepoRoot 'analysis/scripts/character_motion.py'),'--iso',$IsoPath,
+    '--out',(Join-Path $gameOutput 'mods/drakan-character-motion.zip'))
     # The Choose-your-game cover of The Ancients' Gates: the title screen artwork of the supplied disc.
     # The tracked widescreen cover (kit/art/d2-cover.png) is copied; a tree without it cuts the picture from the disc.
     $trackedCover = Join-Path $PSScriptRoot 'kit/art/d2-cover.png'
@@ -756,17 +752,15 @@ if (-not $NoDist) {
     # Likewise the character meshes of the multiplayer menu: previews/ is kept, so a regenerated set (a new pose, new
     # roster) would never reach the play folder. They are cheap to rebuild and derive only from the disc, so replace them.
     $charPreviews = Join-Path $gameOutput 'previews/chars'
-    if ($gameRegion -eq 'pal' -and (Test-Path -LiteralPath $charPreviews -PathType Container)) {
+    if (Test-Path -LiteralPath $charPreviews -PathType Container) {
         $charDest = Join-Path $DistDirectory 'previews/chars'
         New-Item -ItemType Directory -Force -Path $charDest | Out-Null
         Copy-Item -Path (Join-Path $charPreviews '*.dcpm') -Destination $charDest -Force
         Copy-Item -LiteralPath (Join-Path $charPreviews 'source.sha256') -Destination $charDest -Force -ErrorAction SilentlyContinue
     }
-    if ($gameRegion -eq 'pal') {
-        Invoke-Checked $Python @((Join-Path $PSScriptRoot 'install_private_mods.py'),
-            '--source',(Join-Path $gameOutput 'mods/drakan-character-motion.zip'),
-            '--target',(Join-Path $DistDirectory 'mods'),'--activate','drakan-character-motion')
-    }
+    Invoke-Checked $Python @((Join-Path $PSScriptRoot 'install_private_mods.py'),
+        '--source',(Join-Path $gameOutput 'mods/drakan-character-motion.zip'),
+        '--target',(Join-Path $DistDirectory 'mods'),'--activate','drakan-character-motion')
     if ($windowsHost) {
         # The DLSS runtime comes from the player's own NVIDIA SDK download (or an override in local/nvidia/dlss); it is
         # never part of the source tree. Without it the game simply runs without DLSS.
