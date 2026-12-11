@@ -278,8 +278,8 @@ Windows validation is current through 11 December 2026. See [Validation](#valida
 | Direct New Game level path | yes | both Windows builds started Ravenshold by its own name, then wrote and reloaded a native quicksave with a title confirmation and with automatic input |
 | Native texture cache budget | yes | both Windows builds raised the native cache to 8 MiB and reported it at level load |
 | Shadow distance, model and animation cache budgets, AI run cap | yes | live Surdana shadow and AI limits agree; resource budget hooks verified on both Windows builds |
-| Native Linux / AppImage builds | yes | native build loaded a Surdana quicksave; AppImage reached the title and rejected the PAL ISO |
-| Browser builds | yes | PAL ISO required |
+| Native Linux / AppImage builds | yes | both AppImages reached the title and rejected the opposite ISO; the paired native save and input replay is still open |
+| Browser builds | yes | both disc builds reached Surdana locally and used separate IndexedDB stores. The USA browser replay hit a guest crash, and the public builder still requires PAL |
 | Android preview | yes | private ARM64 build reached the title and accepted touch for New Game; public builder still requires PAL |
 | Wrong-disc guard | yes | both the builder and the deployed executable rejected the opposite ISO in each direction |
 
@@ -315,11 +315,11 @@ and returns to the title with `quit_exits = 0`.
 same base projection scales at 100° FOV. The frustum and native inventory crop use the translated call sites.
 The Windows builder also retained the cached Visual Studio instance regardless of the CMake cache entry's type.
 
-2026-12-11 ([platform verification journal](../journal/2026-12-11/usa-platform-verification.md)): the local WSL
-builds used the verified discs and the normal Linux pipeline. The USA native replay restored a Surdana quicksave
-and the USA AppImage reached the title. A private USA browser build started New Game. The USA Android APK
-installed with its own application ID and accepted touch to start New Game, then the emulator's software
-Vulkan device was lost during loading.
+2026-12-11 ([platform verification journal](../journal/2026-12-11/usa-platform-verification.md)): the standard WSL
+pipeline built two AppImages that reached the title and rejected each other's ISO. Both browser builds
+reached Surdana, and the USA build used its own IndexedDB store. A USA browser replay stopped at a missing
+guest call target. The USA Android build reached Surdana with the host GPU and passed touch movement and
+pause navigation after the software Vulkan attempt failed.
 
 2026-12-10 ([input and build journal](../journal/2026-12-10/usa-parity-input-and-build.md)): the Windows USA build
 deployed to `dist/DrakanPC-usa`. It skipped the memory-card warning and logo, reached the title with an empty card
