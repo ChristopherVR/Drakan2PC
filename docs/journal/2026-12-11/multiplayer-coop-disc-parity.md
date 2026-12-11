@@ -32,12 +32,14 @@ In `usa-coop-left-window`, the guest landed two left-hand hits against the creat
 claim carried 7 damage, the host applied both claims, and both processes quit cleanly on Windows. On native Linux
 PAL, `pal-linux-coop-fight` sent and applied several 7-damage left-hand claims against the creature with key
 `b8c48910`. The host quit through its script. The software-rendered guest reached its run deadline after the host
-had applied those claims. The same-platform replays still need to be paired.
+had applied those claims. In `usa-linux-coop-offhand-final`, the guest's left hand produced seven-damage claims for
+`f9758554` and `08f0c821`, which the host applied. The follow-up `pal-linux-coop-offhand-final` applied a matching left-hand claim for
+`49a1c465`. Both clients quit through their scripts in each follow-up.
 
 In `{pal,usa}-coop-chest-late-join`, each host sent an open door and an open chest to a late guest. The guests
 opened the matching native door and chest and received the host's loot seed. All four processes quit cleanly.
-The nearby guests in `{pal,usa}-coop-chest-late-near` also spawned the host's chest loot. Live door replication
-still needs a separate check. These replays use the Windows command-line session switches.
+The nearby guests in `{pal,usa}-coop-chest-late-near` also spawned the host's chest loot. These replays use the
+Windows command-line session switches.
 
 In `{pal,usa}-win-active-migration`, guest Bravo was receiving creatures before Alpha quit.
 The dedicated server then transferred authority to Bravo, which made all 137 keyed creatures real and continued
@@ -54,4 +56,18 @@ through the original intro and quit cleanly. The replay sent controller buttons 
 
 In `{pal,usa}-win-native-campaign-coop`, two Windows clients hosted or joined through **New Game → Co-op** and reached
 Surdana. Each guest matched all 137 of the host's creatures, and both runs passed the 17 menu and gameplay checks.
-The PAL clients reached their scripted exits. The USA clients reached the run deadline after streaming creatures.
+The PAL clients reached their scripted exits. The USA follow-up `usa-win-native-campaign-coop-final` allowed time for
+the full intro and also verified clean exits for both clients.
+
+In `{pal,usa}-win-coop-door-native-placement`, both peers emitted an open event for the Town Door with stable key
+`bf8f29cd` after the guest keyed the level. The guest stayed about 4,600 units away, and its native door state changed
+from closed to open after the host moved toward the door. Catch-up had named door `a6a7c59c` on both discs.
+All four players exited cleanly.
+
+In `usa-win-native-menu-ranged`, the Windows host selected the custom ranged map and the guest joined through the
+LAN list. The host equipped the stock Short Wood Bow and landed a native arrow hit for 5 base damage. The guest
+received the corresponding 40 scaled damage. The guest hit with native spell projectiles and both clients reported
+JoinRynn winning 5–0 at the frag limit before clean exits. The replay used controlled target placement and an 8×
+damage multiplier. The menu harness still expected Surdana Meadow, so its custom map-name assertion failed.
+In `pal-linux-arena-ranged-grounded`, the host picked up, equipped and fired the same native bow, and the server
+credited an arrow kill. PAL spell hit verification remains open.
