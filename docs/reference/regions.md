@@ -402,11 +402,9 @@ build and install paths work with either ISO without manual region selection, an
 checks pass. An environment blocker leaves the affected verification open. Update the feature matrix, installer
 and player guides before marking USA support validated.
 
-The remaining Windows work includes Advanced Input, additional Modern inventory workflows and the level-change
-Save prompt, multiplayer and campaign-specific hooks. The shared lifecycle now provides
-the load and restore events those modules can use. Test multiplayer against matching native cards on each disc.
-Remaining platform checks include Linux controller and combat replays, longer browser play and the guest crash, and
-Android controller and later gameplay checks.
+Remaining Windows checks include mounted breath cycling, target-lock loss, and later campaign progression.
+Other platform checks include Linux controller and mounted combat replays, longer browser play and the guest crash,
+and Android controller, combat and later gameplay. Use matching native cards for each edition.
 
 Commit only public profile metadata, original port code and test sources. Keep ISO/ELF data, generated game code,
 saves and captures local.
@@ -427,7 +425,7 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Native option autosave and Controls typography | paired native options table, window hook and text functions | migrated and exercised on Windows |
 | Native in-game key bindings | Pause Options input capture and persistent gameplay bindings | both Windows builds rebound Move Forward from W to H in game, moved about 117 native units with H and repeated the movement after restarting. Both native Linux builds also saved the new binding, moved Rynn with H, and used H after a complete restart. The shorter restart replays moved about 1,205 native units on PAL and 1,268 on USA before clean exits |
 | Voice and Effects volume | paired sound-gain entry and identical instance and descriptor fields | migrated and exercised on Windows |
-| Modern menus | GUI, options and rendering hooks | title, pause, manual Save / Load and inventory views exercised on Windows. The level-change Save prompt remains open |
+| Modern menus | GUI, options and rendering hooks | title, pause, manual Save / Load and inventory views exercised on Windows. A native walk into the Kragmor return exit opened the modern level-change Save screen on both discs, wrote the Kragmor and Surdana files and resumed play in Surdana. Both saves reloaded into Surdana in fresh processes |
 | Direct mouse camera look/follow | 8 addresses + explicit camera layout | done; PAL/USA harness measured |
 | Keyboard strafe/native walk | 3 addresses; shares camera stick-map layout | done; PAL/USA movement and flight checked |
 | Remaining input glue (mounted breath and wheel cycling) | remaining player/item offsets and hooks | both Windows builds fired the stock fireball and flame stream in Ravenshold. Breath cycling with multiple learned types, damage, landing and portable mounted combat still need paired checks |
@@ -437,7 +435,7 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Scene camera and GS phases | camera capture, paired render scope and stable GS phase IDs | migrated and exercised on Windows |
 | DLSS scene models and object motion | resource managers, pose reader and per-object renderer call sites | both Windows builds replayed stable object motion and evaluated Super Resolution in Surdana. Other scenes and supported ray backends still need paired checks |
 
-| Inventory / Tab screen and full-screen map (`gameui/Addresses.h`) | profile-backed drawing, native state, and equipment and spell fields | paired Windows and native Linux replays covered equipment, The Palace map marker, mounted Tab and Map, and the return to gameplay. Windows covered spell selection and summon, staged skill points and movement between primary and optional Journal records. Both Windows builds scrolled past the first page, reached the final optional quest and returned to the top |
+| Inventory / Tab screen and full-screen map (`gameui/Addresses.h`) | profile-backed drawing, native state, and equipment and spell fields | paired Windows and native Linux replays covered equipment, The Palace map marker, mounted Tab and Map, and the return to gameplay. Windows covered spell selection and summon, staged skill points and movement between primary and optional Journal records. Both Windows and native Linux editions scrolled past the first page, reached the final optional quest and returned to the top |
 | Native parry observer | native attack start, update and damage hooks, player fields, HP setter return site | paired Windows runs entered the dagger parry window and correlated native incoming damage with actual HP loss |
 | Dual wield | equipment selection, attachments and mirrored weapon motion | [Windows and native Linux equipment, enemy hits and off-hand quickload, plus browser hits and off-hand persistence across a page reload](../journal/2026-12-11/dual-wield-disc-parity.md). Android combat still needs paired checks |
 | Multiplayer character assets | verified disc-derived previews and motion pack | [both discs produced all 15 previews and the same motion payloads](../journal/2026-12-11/multiplayer-character-assets-disc-parity.md) |

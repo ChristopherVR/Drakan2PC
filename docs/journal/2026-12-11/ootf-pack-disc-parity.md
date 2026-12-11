@@ -48,3 +48,7 @@ after scripted movement. Actor positions moved 548 world units on PAL and 2,873 
 matching ISO and locally converted campaign through the launcher's environment variables. The package ran under
 Xvfb using its extract-and-run path. The paired logs and memory snapshots are in
 `{pal,usa}-parity-appimage-ootf-restore-iso` under the Linux harness directory.
+
+In `pal-volcanic-earned-parity`, live input collected the Volcanic rune, opened its lock, took the key, opened the
+cage and mounted Arokh. The replay fired native fire breath inside the sanctum. The designated target remained,
+so the later route and ending were left open. The run saved its progress and quit cleanly.

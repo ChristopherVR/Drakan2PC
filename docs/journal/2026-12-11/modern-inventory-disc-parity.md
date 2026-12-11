@@ -54,3 +54,6 @@ the full quest order, skipping section headings and bringing the selected row in
 test crosses from the last visible primary quest into the optional list, reaches the end and returns to the first
 quest. The rebuilt Windows clients did the same in `{pal,usa}-win-journal-scroll-fixed`. Both selected the same final
 optional quest, returned to the first entry, closed the Journal and quit cleanly.
+
+The rebuilt native Linux clients repeated the long-list replay in `{pal,usa}-linux-journal-scroll-fixed`. They
+selected the same last optional quest as Windows, returned to the first entry, closed the Journal and quit cleanly.
