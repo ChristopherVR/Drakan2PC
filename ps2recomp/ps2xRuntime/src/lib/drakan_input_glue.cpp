@@ -1976,8 +1976,11 @@ bool drakanInputAutostartReady(int playRun) {
     return drakan_input_flow::autostartReady(g_lookCalls.load(), playRun);
 }
 
-void drakanInputBeforePadMgr(uint8_t* ram, R5900Context* context, PS2Runtime* runtime) {
+void drakanInputBeforePadMgr(uint8_t* ram, R5900Context* context, PS2Runtime* runtime, bool gameplay) {
     RecompGuest guest(ram, context, runtime);
+#if defined(PS2X_HAVE_DRAKAN_SETTINGS)
+    drakan_dragon_breath::recoverMountedRider(ram, gameplay);
+#endif
     module().beforePadMgrUpdate(guest, module().controlledDragon(guest),
                                 drakan_game::current() == drakan_game::Game::Ootf);
     if constexpr (drakan_region::supports(drakan_region::Feature::BowAim))
@@ -2184,6 +2187,9 @@ void drakanTickPortableMenuHooks(uint8_t* ram, R5900Context* context, PS2Runtime
     pauseTick(ram, guest);
     menuScreensTick(ram, context, runtime, guest);
     const bool gameplay = screen < 0 && !flow.scripted();
+#if defined(PS2X_HAVE_DRAKAN_SETTINGS)
+    drakan_dragon_breath::recoverMountedRider(ram, gameplay && flow.gameplay());
+#endif
     quickSaveTick(ram, context, runtime, guest, screen, gameplay);
 }
 #endif

@@ -67,6 +67,7 @@ REQUIREMENTS = {
     "QuickSlots": (0x23CB64, 0x33EAF8, 0x341388, 0x4E90C0, 0x4FBAFC, 0x5565D4),
     "DirectCommands": (0x131FA8, 0x4AF7F8, 0x4E90C0),
     "BowEmptyQuiver": (0x2113B8, 0x305460),
+    "MountedRiderRecovery": (0x5565D4,),
     "BowAim": (
         0x11A488,
         0x11A4E8,
@@ -479,6 +480,8 @@ def validate(region, identity, runtime):
         raise ValueError("BowEmptyQuiver requires the profiled player layout")
     if "BowAim" in features and not {"DirectMouseLook", "MovementInput"} <= set(features):
         raise ValueError("BowAim requires the profiled camera, player and PadMgr layouts")
+    if "MountedRiderRecovery" in features and "DirectMouseLook" not in features:
+        raise ValueError("MountedRiderRecovery requires the profiled gameplay input boundary")
     if "MapMouse" in features and not {"InputFlow", "NativeMenuMouse"} <= set(features):
         raise ValueError("MapMouse requires InputFlow and NativeMenuMouse")
     if "InventoryGridMouse" in features and "NativeMenuMouse" not in features:

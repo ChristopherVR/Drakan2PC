@@ -156,7 +156,7 @@ bool drakanKeepTitleAfterModernQuit(int screen);
 void drakanInputAfterMovement(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
 bool drakanInputGameplay(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
 bool drakanInputAutostartReady(int playRun);
-void drakanInputBeforePadMgr(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
+void drakanInputBeforePadMgr(uint8_t* ram, R5900Context* context, PS2Runtime* runtime, bool gameplay);
 void drakanInputSetScriptClientSize();
 void drakanInputAfterMenu(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
 void drakanInputAfterCommands(uint8_t* ram, R5900Context* context, PS2Runtime* runtime);
@@ -2265,7 +2265,7 @@ void hookRegionPadMgr(uint8_t* rdram, R5900Context* c, PS2Runtime* rt) {
     if constexpr (drakan_region::supports(drakan_region::Feature::DebugMenu))
         drakanDebugMenuBeforePadMgr(rdram, c, rt);
     if constexpr (drakan_region::supports(drakan_region::Feature::DirectMouseLook))
-        drakanInputBeforePadMgr(rdram, c, rt);
+        drakanInputBeforePadMgr(rdram, c, rt, playing);
     g_origRegionPadMgr(rdram, c, rt);
     if constexpr (drakan_region::supports(drakan_region::Feature::MovementInput))
         drakanInputAfterMovement(rdram, c, rt);

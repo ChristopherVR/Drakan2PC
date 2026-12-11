@@ -427,7 +427,7 @@ every struct offset the feature reads against the -4/-2 shifts above):
 | Modern menus | GUI, options and rendering hooks | title, pause and manual Save / Load exercised on Windows; inventory and level-change save prompts remain |
 | Direct mouse camera look/follow | 8 addresses + explicit camera layout | done; PAL/USA harness measured |
 | Keyboard strafe/native walk | 3 addresses; shares camera stick-map layout | done; PAL/USA movement and flight checked |
-| Remaining input glue (mounted breath and wheel cycling) | remaining player/item offsets and hooks | bow aim, numbered quick slots, custom native commands and scripted quick-bar navigation verified on Windows. Portable controller and further combat workflows need paired checks |
+| Remaining input glue (mounted breath and wheel cycling) | remaining player/item offsets and hooks | both Windows builds fired the stock fireball and flame stream in Ravenshold. Breath cycling with multiple learned types, damage, landing and portable mounted combat still need paired checks |
 | Widescreen / FOV | 9 paired functions and render/input globals | migrated on Windows |
 | Frame rate | profile addresses, return sites, and player motion flags | all three world-rate settings exercised on Windows |
 | Scene camera and GS phases | camera capture, paired render scope and stable GS phase IDs | migrated and exercised on Windows |

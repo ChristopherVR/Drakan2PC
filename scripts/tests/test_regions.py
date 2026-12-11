@@ -333,6 +333,7 @@ class RegionProfileTests(unittest.TestCase):
             "DirectCommands",
             "BowEmptyQuiver",
             "BowAim",
+            "MountedRiderRecovery",
             "InventoryContentMouse",
         ):
             invalid["features"].remove(feature)

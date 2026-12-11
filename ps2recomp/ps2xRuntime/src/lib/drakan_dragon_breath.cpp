@@ -1,4 +1,4 @@
-// Arokh's breath while Rynn rides him (drakan_dragon_breath.h). PAL addresses.
+// Arokh's breath while Rynn rides him (drakan_dragon_breath.h).
 #include "drakan_dragon_breath.h"
 #include "drakan_guest_layout.h"
 #include "drakan_arena.h"
@@ -67,7 +67,7 @@ constexpr uint32_t kPosition = 0x14u;    // handle: float x, y, z
 constexpr float kTakeRadius = 4000.0f;   // a touched power-up's centre is within this of the dragon's
 constexpr float kReleaserRadius = 64.0f; // the generator that released a power-up sits where it floats
 
-bool g_enabled = false, g_log = true, g_give = false;
+bool g_enabled = false, g_give = false;
 uint32_t g_slot1 = 0, g_slot2 = 0;
 std::atomic<int> g_logBudget{64};
 PS2Runtime::RecompiledFunction g_factory = nullptr;
@@ -94,7 +94,11 @@ uint32_t g_riderLogged = 0; // rider handle whose cleared state was logged
 uint32_t g_breathDragon = 0, g_breathCount = 0; // controlled dragon and his breath count at the last tick
 
 void logf(const char* fmt, ...) {
-    if (!g_log || g_logBudget.fetch_sub(1) <= 0)
+    static const bool logging = [] {
+        const char* value = std::getenv("DRAKAN_DRAGON_BREATH_LOG");
+        return !value || value[0] != '0';
+    }();
+    if (!logging || g_logBudget.fetch_sub(1) <= 0)
         return;
     va_list ap;
     va_start(ap, fmt);
@@ -120,7 +124,8 @@ uint32_t resourceRecord(const uint8_t* ram, uint32_t ctx, uint32_t index) {
 uint32_t actorResource(const uint8_t* ram, uint32_t handle) {
     if (!ramPtr(handle, 0x100))
         return 0;
-    return resourceRecord(ram, guest::readHeap32(ram, kContextPtr), guest::readHeap16(ram, handle + 0x10u));
+    return resourceRecord(ram, guest::readHeap32(ram, drakan_region::guestAddress(kContextPtr)),
+                          guest::readHeap16(ram, handle + 0x10u));
 }
 
 uint32_t classOf(const uint8_t* ram, uint32_t handle) {
@@ -550,8 +555,6 @@ void install(PS2Runtime& rt) {
         std::fprintf(stderr, "[dragon-breath] off (DRAKAN_DRAGON_BREATH=0)\n");
         return;
     }
-    if (const char* v = std::getenv("DRAKAN_DRAGON_BREATH_LOG"))
-        g_log = v[0] != '0';
     if constexpr (!drakan_region::build().identityAddresses) {
         std::fprintf(stderr, "[dragon-breath] off: PAL addresses only\n");
         return;
@@ -580,7 +583,27 @@ void install(PS2Runtime& rt) {
     }
 }
 
+void recoverMountedRider(uint8_t* rdram, bool gameplay) {
+    static const bool enabled = [] {
+        const char* setting = std::getenv("DRAKAN_DRAGON_BREATH");
+        return !setting || setting[0] != '0';
+    }();
+    if (!drakan_region::supports(drakan_region::Feature::MountedRiderRecovery) || !enabled || !gameplay ||
+        drakan_lifecycle::transitionActive())
+        return;
+    const uint32_t ctx = guest::readHeap32(rdram, drakan_region::guestAddress(kContextPtr));
+    if (!ramPtr(ctx, drakan_layout::engine::kControlledActor + 4))
+        return;
+    const uint32_t handle = guest::readHeap32(rdram, ctx + drakan_layout::engine::kControlledActor);
+    if (classOf(rdram, handle) != kDragonClass)
+        return;
+    const uint32_t dragon = dataOf(rdram, handle);
+    if (ramPtr(dragon, kRider + 2))
+        releaseRider(rdram, ctx, dragon);
+}
+
 void beforePadMgr(drakan_input::IGuest& guest, uint8_t* rdram, bool gameplay) {
+    recoverMountedRider(rdram, gameplay);
     if (!g_enabled)
         return;
     ++g_ticks;
@@ -615,7 +638,6 @@ void beforePadMgr(drakan_input::IGuest& guest, uint8_t* rdram, bool gameplay) {
     const uint32_t dragon = dataOf(rdram, h);
     if (!ramPtr(dragon, kBreathCount + 4))
         return;
-    releaseRider(rdram, ctx, dragon);
     removeTakenPowerUp(guest, rdram, ctx, h, dragon);
     fixBreathIcons(rdram, ctx, h, dragon);
     fixBreathAlts(rdram, ctx, h, dragon);

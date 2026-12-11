@@ -225,7 +225,8 @@ int main() {
         featureBit(Feature::ModelLights) | featureBit(Feature::QuickSlots) | featureBit(Feature::VertexLighting) |
         featureBit(Feature::WideTerrainChunks) | featureBit(Feature::DirectCommands) |
         featureBit(Feature::BowEmptyQuiver) | featureBit(Feature::BowAim) | featureBit(Feature::InventoryGridMouse) |
-        featureBit(Feature::InventoryContentMouse) | featureBit(Feature::SceneHooks);
+        featureBit(Feature::InventoryContentMouse) | featureBit(Feature::SceneHooks) |
+        featureBit(Feature::MountedRiderRecovery);
     assert((build().features & sharedFeatures) == sharedFeatures);
     if (std::strcmp(build().id, "pal") == 0) {
         assert(build().features == (sharedFeatures | featureBit(Feature::AdvancedInput) |

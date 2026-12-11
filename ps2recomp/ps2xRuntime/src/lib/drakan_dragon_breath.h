@@ -1,4 +1,4 @@
-// Arokh's breath while Rynn rides him (journal docs/journal/2026-11-16/breath-old-saves.md). PAL only.
+// Arokh's breath while Rynn rides him (journal docs/journal/2026-11-16/breath-old-saves.md).
 //
 // 1. The rider's stale attack state. Game_OnInputCommand (0x23ce18) hands the attack command 0x4006 to the mounted
 //    dragon's controller (slot +0x164, which sets bit 1 of his +0x90, the breath) only while the rider's +0x94 has
@@ -29,6 +29,7 @@ namespace drakan_dragon_breath {
 
 void install(PS2Runtime& rt);
 void setIceBreath(std::string_view classes);
+void recoverMountedRider(uint8_t* rdram, bool gameplay);
 // Every PadMgr update on the EE thread; `gameplay` = the world is running (no menu or inventory screen).
 void beforePadMgr(drakan_input::IGuest& guest, uint8_t* rdram, bool gameplay);
 
