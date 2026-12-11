@@ -837,7 +837,7 @@ if(EMSCRIPTEN)
     # pre.js reads the boot ELF name from here (/SCES_500.06 for PAL, /SCUS_971.28 for USA).
     set(DRAKAN_WEB_REGION_JS "${CMAKE_CURRENT_BINARY_DIR}/drakan_web_region.js")
     file(GENERATE OUTPUT "${DRAKAN_WEB_REGION_JS}"
-        CONTENT "Module['drakanBootElf'] = '/${DRAKAN_BOOT_ELF_NAME}';\nModule['drakanBuild'] = '${DRAKAN_REPORT_BUILD}';\nModule['drakanDisc'] = '${DRAKAN_REPORT_DISC}';\n")
+        CONTENT "Module['drakanBootElf'] = '/${DRAKAN_BOOT_ELF_NAME}';\nModule['drakanRegion'] = '${DRAKAN_GAME_REGION}';\nModule['drakanBuild'] = '${DRAKAN_REPORT_BUILD}';\nModule['drakanDisc'] = '${DRAKAN_REPORT_DISC}';\n")
     target_compile_options(raylib PRIVATE -include "${CMAKE_SOURCE_DIR}/runtime/web/raylib_proxy.h")
     target_sources(ps2_runtime PRIVATE src/lib/drakan_web.cpp)
     set_property(TARGET ps2EntryRunner APPEND PROPERTY LINK_DEPENDS

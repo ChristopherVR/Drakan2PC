@@ -5,9 +5,12 @@ Module['preRun'].push(function () {
   ENV['DRAKAN_ISO_URL'] = new URL('disc.iso', document.baseURI).href;
   // The build's boot ELF (drakan_web_region.js, written by CMake); PAL when run without it.
   ENV['DRAKAN_ELF'] = Module['drakanBootElf'] || '/SCES_500.06';
-  ENV['DRAKAN_INI'] = '/persist/drakan.ini';
-  ENV['DRAKAN_INPUT_INI'] = '/persist/drakan_input.ini';
-  ENV['DRAKAN_MEMCARD_DIR'] = '/persist/mc0';
+  const region = Module['drakanRegion'] || 'pal';
+  const storage = region === 'pal' ? '/persist' : '/persist-' + region;
+  ENV['DRAKAN_INI'] = storage + '/drakan.ini';
+  ENV['DRAKAN_INPUT_INI'] = storage + '/drakan_input.ini';
+  ENV['DRAKAN_NATIVE_OPTIONS_INI'] = storage + '/drakan_native_options.ini';
+  ENV['DRAKAN_MEMCARD_DIR'] = storage + '/mc0';
   // The shared WebGPU renderer: its GPU thread owns the canvas (an OffscreenCanvas), so there is no WebGL fallback.
   ENV['PS2X_GS'] = 'gpu';
   // Private renderer comparison, with no additional player UI.
@@ -90,15 +93,15 @@ Module['preRun'].push(function () {
   };
   const originalQueuePersist = IDBFS.queuePersist;
   IDBFS.queuePersist = function (mount) {
-    if (mount.mountpoint !== '/persist') return originalQueuePersist(mount);
+    if (mount.mountpoint !== storage) return originalQueuePersist(mount);
     if (!restored || automatic !== undefined) return;
     automatic = setTimeout(function () {
       automatic = undefined;
       Module['drakanSync']().catch(reportSaveError);
     }, 0);
   };
-  FS.mkdir('/persist');
-  FS.mount(IDBFS, {autoPersist:true}, '/persist');
+  FS.mkdir(storage);
+  FS.mount(IDBFS, {autoPersist:true}, storage);
   addRunDependency('restore-saves');
   FS.syncfs(true, function (error) {
     if (error) { Module['printErr']('Cannot restore browser saves: ' + error); abort(error); }

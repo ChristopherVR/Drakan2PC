@@ -5,11 +5,11 @@ const path = require('node:path');
 const vm = require('node:vm');
 const source = fs.readFileSync(path.resolve(__dirname, '../../runtime/web/pre.js'), 'utf8');
 
-function fixture(hasSettings = true) {
+function fixture(hasSettings = true, region) {
   const state = {calls: [], timers: [], errors: [], saveErrors: [], handlers: {}, active: 0, maximum: 0, foreign: 0,
-                 settings: []};
+                 settings: [], mounted: []};
   const context = {
-    Module: {preRun: [], printErr: text => state.errors.push(text), onSaveError: e => state.saveErrors.push(e)},
+    Module: {preRun: [], drakanRegion: region, printErr: text => state.errors.push(text), onSaveError: e => state.saveErrors.push(e)},
     ENVIRONMENT_IS_PTHREAD: false,
     fetch: async () => ({ok:true, json:async () => ({files:[], metadata:{}})}),
     ENV: {}, URL, document: {baseURI: 'http://127.0.0.1:8715/'},
@@ -20,7 +20,7 @@ function fixture(hasSettings = true) {
       analyzePath: () => ({exists: hasSettings}),
       writeFile: (name, value) => state.settings.push([name, value]),
       mount(backend, options, root) {
-        assert.equal(root, '/persist');
+        state.mounted.push(root);
         assert.equal(options.autoPersist, true);
       },
       syncfs(populate, callback) {
@@ -43,6 +43,7 @@ async function settle() { for (let i = 0; i < 8; ++i) await Promise.resolve(); }
 
 async function run() {
   const {state: s, context: c} = fixture();
+  assert.deepEqual(s.mounted, ['/persist']);
   assert.equal(s.calls.length, 1);
   assert.equal(s.calls[0].populate, true);
   await assert.rejects(c.Module.drakanSync(), /not been restored/);
@@ -58,6 +59,16 @@ async function run() {
   assert.deepEqual(fresh.state.settings, [], 'wait for the save restore before choosing fresh defaults');
   fresh.state.calls[0].finish(null);
   assert.deepEqual(fresh.state.settings, [['/persist/drakan.ini', '[general]\ntitle_menu = modern\npause_menu = modern\n']]);
+
+  const usa = fixture(false, 'usa');
+  assert.deepEqual(usa.state.mounted, ['/persist-usa']);
+  assert.equal(usa.context.ENV.DRAKAN_MEMCARD_DIR, '/persist-usa/mc0');
+  assert.equal(usa.context.ENV.DRAKAN_INPUT_INI, '/persist-usa/drakan_input.ini');
+  assert.equal(usa.context.ENV.DRAKAN_NATIVE_OPTIONS_INI, '/persist-usa/drakan_native_options.ini');
+  usa.state.calls[0].finish(null);
+  assert.equal(usa.state.settings[0][0], '/persist-usa/drakan.ini');
+  usa.context.IDBFS.queuePersist({mountpoint: '/persist-usa'});
+  assert.equal(usa.state.timers.length, 1);
 
   c.IDBFS.queuePersist({mountpoint: '/other'});
   assert.equal(s.foreign, 1);
