@@ -1,6 +1,6 @@
 """Real walk-in level exit: Rynn is placed on (or near) an exit trigger of Surdana (DRAKAN_PLAYTEST_POS, drakan_playtest.cpp), the
 recipe holds W until the game raises the level-change save screen (screen 5; the touch event 0x1001 -> queue -> save
-screen path of docs/journal/2026-10-31/level-change.md), confirms it and follows the loading screen into the new level.
+screen path of docs/journal/2026-10-31/level-change.md), confirms it and waits for control in the new level.
 
     python scripts/harness/level_change_walk.py --exit city
     python scripts/harness/level_change_walk.py --exit 441344,508928 --dist 8000 --bearing -90
@@ -9,7 +9,7 @@ screen path of docs/journal/2026-10-31/level-change.md), confirms it and follows
 `--bearing` degrees (0 = +x, 90 = +z). W walks where the camera looks, which after the placement is +z (Rynn's start
 camera), so the default bearing -90 puts the start due -z of the exit. y is `--y` (the ground height at the exit, dropped
 a little). Output build/harness/<prefix>-walk-<exit>/ (stdout_1.log, shots); the verdict is printed:
-walk-in touched the trigger (save screen opened), the loading screen, the level that loaded, the arrival position.
+walk-in touched the trigger (save screen opened), the level that loaded, and the arrival position.
 Does not touch the player's saves (private memory card, see play_run.py).
 """
 
@@ -50,8 +50,7 @@ clock milliseconds
 0 key up S
 50 shot save_screen
 {confirm}
-0 sync screen 26 2
-50 shot loading
+# A fast transition may finish between input samples. Wait for playable arrival.
 0 sync play 200
 50 shot arrived
 1000 quit
@@ -124,14 +123,15 @@ def main() -> int:
     text = log.read_text(encoding="latin-1") if log.is_file() else ""
     placed = re.findall(r"\[playtest\] (placed|gave up).*", text)
     taken = re.findall(r"\[levelchange\] exit taken in '(.*?)' at (\S+ \S+ \S+)", text)
-    loads = re.findall(r"afterLevelLoad level='(.*?)' path=", text)[2:]
-    arr = re.findall(r"arrival report '(.*?)' frame 200 player \w+ pos (\S+ \S+ \S+)", text)[2:]
+    after_exit = text.partition("[levelchange] exit taken")[2]
+    loads = re.findall(r"afterLevelLoad level='(.*?)' path=", after_exit)
+    arr = re.findall(r"arrival report '(.*?)' frame 200 player \w+ pos (\S+ \S+ \S+)", after_exit)
     saves = re.findall(r"BeforeSaveWrite.*|beforeSaveWrite.*", text)
     print(f"placement: {placed or 'no [playtest] line'}")
     print(f"touched the trigger (exit taken, .rlt written): {taken or 'NO'}")
     print(f"loaded after the walk: {loads or 'nothing'}; arrival at frame 200: {arr or 'n/a'}")
     print(f"save events: {len(saves)}; clean quit: {rc == 0}; output build/harness/{name}")
-    return 0 if taken and loads else 1
+    return 0 if taken and loads and rc == 0 else 1
 
 
 if __name__ == "__main__":
