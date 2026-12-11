@@ -352,7 +352,6 @@ REQUIREMENTS = {
         0x17EA70,
         0x181AD8,
         0x1CCA68,
-        0x240480,
         0x314AB0,
         0x31E460,
         0x320F70,
@@ -361,6 +360,7 @@ REQUIREMENTS = {
         0x341510,
         0x341858,
         0x3422C8,
+        0x38E330,
         0x3D5710,
         0x3D5A30,
         0x3DF550,
@@ -369,7 +369,6 @@ REQUIREMENTS = {
         0x498020,
         0x4FCA40,
         0x4FD184,
-        0x51E3C8,
     ),
     "TextureBudget": (0x1BF3E0, 0x4DB280),
     "ViewDistance": (

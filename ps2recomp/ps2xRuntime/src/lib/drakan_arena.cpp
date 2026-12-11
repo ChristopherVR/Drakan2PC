@@ -1659,10 +1659,27 @@ void armTick(drakan_input::IGuest& guest, uint8_t* rdram, uint32_t actor) {
     g_quickRequest.store(true);
 }
 
-// Test aid DRAKAN_ARENA_SPELL=<index>: gives this instance the spells and selects one (a caster instead of an archer or
-// swordsman). The debug console's "shaman" command unlocks the spells (the string is the game's own, 0x51e3c8); the
-// selector 0x3422c8 (controller = player + 0x584, selected index at controller + 0x4b4) arms it with commit = 1. Posted
-// calls: both play sounds and show messages.
+uint32_t unlockArenaSpells(drakan_input::IGuest& guest, uint8_t* rdram, uint32_t player) {
+    using namespace drakan_arena_power;
+    // The native spell collection starts with its owner pointer, followed by the spell-record table pointer.
+    const uint32_t book = player + kSpellLayout.spellOwnerLink;
+    const uint32_t table = guest::read32(rdram, player + kSpellLayout.spellList);
+    const uint32_t count = guest::read32(rdram, player + kSpellLayout.spellCount);
+    if (!count || count > kMaxSpellSlots || !guest::isHeapPtr(table, count * kSpellRecord) ||
+        !guest::isHeapPtr(guest::read32(rdram, book)))
+        return 0;
+    for (uint32_t i = 0; i < count; ++i) {
+        const uint32_t level = table + i * kSpellRecord;
+        if (needsSpellLevel(static_cast<int32_t>(guest::read32(rdram, level)))) {
+            // The native setter can wait for the spell resource. Give it a scheduler-owned guest stack.
+            guest.post(drakan_input::GuestCall(guestAddress(0x38e330u)).arg(book).arg(i).arg(kMaxSpellLevel));
+            return 0;
+        }
+    }
+    return count;
+}
+
+// Test aid DRAKAN_ARENA_SPELL=<index>: gives this instance the spells and asks the native selector to equip one.
 struct SpellState {
     int phase = 0;
     unsigned next = 0;
@@ -1707,9 +1724,8 @@ void spellTick(drakan_input::IGuest& guest, uint8_t* rdram, uint32_t actor) {
     const uint32_t ctl = player + kCtlOffset;
     g_spell.next = g_ticks + 90;
     if (g_spell.phase == 0) {
-        arenaLog("spell: unlocking the spells (shaman)");
-        guest.post(drakan_input::GuestCall(guestAddress(0x240480u)).arg(guestAddress(0x51e3c8u)));
-        g_spell.phase = 1;
+        if (unlockArenaSpells(guest, rdram, player))
+            g_spell.phase = 1;
     } else if (g_spell.phase == 1) {
         const int idx = std::atoi(e);
         const uint32_t table = guest::read32(rdram, player + kSpellLayout.spellList);
@@ -1732,28 +1748,13 @@ void spellTick(drakan_input::IGuest& guest, uint8_t* rdram, uint32_t actor) {
 
 // Starting power: every arena character is at the maximum level with every spell unlocked, whatever the campaign save
 // behind the match holds (docs/reference/netcode.md "Starting power"). The stats block (level +0x28, experience +0x24,
-// obfuscated like the health words) and the skill records (plain ints) are written straight; the spell list lives in
-// the player's data object, which is new on every level load, so the console's `shaman` (one spell level per call) is
-// posted again after each load until nothing rises any more. Saving is vetoed while the arena mode is on, so a
-// campaign save is never written with these values.
+// obfuscated like the health words) and the skill records (plain ints) are written straight. The native spell upgrade
+// updates each rank and its resource after the new player object is ready. The arena vetoes campaign saves.
 struct PowerState {
-    int shamanCalls = 0;
-    uint32_t lastSum = 0;
     unsigned next = 0;
     unsigned waited = 0;
     bool spellsDone = false;
 } g_power;
-
-uint32_t spellLevelSum(const uint8_t* rdram, uint32_t player) {
-    const uint32_t table = guest::read32(rdram, player + kSpellLayout.spellList);
-    const uint32_t count = guest::read32(rdram, player + kSpellLayout.spellCount);
-    if (!guest::isHeapPtr(table) || count == 0 || count > drakan_arena_power::kMaxSpellSlots)
-        return 0;
-    uint32_t sum = 0;
-    for (uint32_t i = 0; i < count; ++i)
-        sum += guest::read32(rdram, table + i * drakan_arena_power::kSpellRecord);
-    return sum;
-}
 
 void powerTick(drakan_input::IGuest& guest, uint8_t* rdram, uint32_t actor) {
     using namespace drakan_arena_power;
@@ -1791,24 +1792,13 @@ void powerTick(drakan_input::IGuest& guest, uint8_t* rdram, uint32_t actor) {
     const uint32_t player = dataOf(rdram, actor);
     if (!guest::isHeapPtr(player))
         return;
-    if (!guest::isHeapPtr(guest::read32(rdram, player + kSpellLayout.spellList)) ||
-        guest::read32(rdram, player + kSpellLayout.spellCount) == 0) { // the spell list is not built yet
-        if ((g_power.waited += 30) > 1800) {
-            arenaLog("power: no spell list, giving up");
-            g_power.spellsDone = true;
-        }
-        return;
-    }
-    const uint32_t sum = spellLevelSum(rdram, player);
-    if (!callShamanAgain(g_power.lastSum, sum, g_power.shamanCalls)) {
-        arenaLog("power: spells unlocked (level sum %u after %d calls)", sum, g_power.shamanCalls);
+    if (const uint32_t count = unlockArenaSpells(guest, rdram, player)) {
+        arenaLog("power: %u spells unlocked at level %d", count, kMaxSpellLevel);
         g_power.spellsDone = true;
-        return;
+    } else if ((g_power.waited += 30) > 1800) {
+        arenaLog("power: the spell table did not reach the starting ranks");
+        g_power.spellsDone = true;
     }
-    g_power.lastSum = sum;
-    ++g_power.shamanCalls;
-    g_power.next = g_ticks + 45; // the posted call runs on the guest thread; read the result next time
-    guest.post(drakan_input::GuestCall(guestAddress(0x240480u)).arg(guestAddress(0x51e3c8u)));
 }
 
 void boundsTick(drakan_input::IGuest& guest, uint8_t* rdram, uint32_t player) {
@@ -2949,7 +2939,7 @@ void beforePadMgr(drakan_input::IGuest& guest, uint8_t* rdram) {
     pumpSpawns(guest, rdram);
     loadoutTick(guest, rdram, player);
     armTick(guest, rdram, player);
-    // Automatic map captures should never pick up the native "Spells Unlocked" notices.
+    // Automatic map captures keep the preview character's default equipment and progression.
     if (!g_previewCaptureOnly) {
         spellTick(guest, rdram, player);
         powerTick(guest, rdram, player);

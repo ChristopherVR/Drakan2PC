@@ -534,15 +534,14 @@ projectile. Run: `python scripts/harness/netplay_two_instances.py --pvp --weapon
 **Ranged PvP in the arena (2026-11-01, `scripts/harness/arena_ranged.py`, details `docs/journal/2026-11-01/arena-ranged-pvp.md`).**
 A bow cannot come from the arena loadout (the factory's bow is never registered, like the potions); the archer picks Surdana's own
 bow up from the ground (test map `scripts/harness/maps/arena_ranged_test.ini`) and the arena equips it (`DRAKAN_ARENA_EQUIP=bow`:
-waits for a bow, raises the bow skill, quick slot). A caster gets the spells through the debug console's `shaman` and the
-game's own selector (`DRAKAN_ARENA_SPELL=<n>`). Arrows claim 5 (their property `0x1a` reads 0), spells 10 (the projectile's
+waits for a bow, raises the bow skill, quick slot). `DRAKAN_ARENA_SPELL=<n>` grants the spells and equips one through
+the game's own selector. Arrows claim 5 (their property `0x1a` reads 0), spells 10 (the projectile's
 `0x1a` reads 1, which is no damage: only values of 2 or more are trusted); the server caps both. Test aids: `DRAKAN_ARENA_LOADOUT`
 (per-instance loadout), `DRAKAN_PVP_TEST_FRONT=1` (the ghost test placement stays in front).
 
-Not done: PvP while mounted, USA disc (PAL addresses; the module reports "no address translation" and stays off, what it needs: `docs/reference/regions.md`), team
-deathmatch in game (unit tests only), lag compensation, arrow / spell damage per ammunition type and per spell (the claim
-is the starting arrow's 5 / a flat 10), real spell casting verified in game, other players' ping (the protocol has no
-ping field, the scoreboard shows "-" for them).
+Regional arena and PvP hooks run on USA. The [parity tracker](regions.md) records the open match and ranged-combat
+checks. Other open work includes mounted PvP, in-game team deathmatch, lag compensation, per-item arrow and spell
+damage, live spell casting and reporting other players' ping.
 
 ## Match flow and HUD (2026-10-31)
 
@@ -1114,7 +1113,12 @@ from `arena_candidates.py`.
 
 ### Starting power: maximum level, every spell (2026-11-08)
 
-Every arena character (each instance's local player; remote players are ghosts, and there are no bots) starts at the maximum level with all spells unlocked, whatever the campaign save behind the match holds (the inventory used to read "Rynn Level 1"). `powerTick` in `drakan_arena.cpp` runs after the settle sweep of every level load, never while Rynn rides Arokh: it writes the stats block `0x4fbac8` (level `+0x28` = 12 and experience `+0x24` = 219623, the values the "All Experience" debug option reaches, stored as `rotl8(v) ^ key`) and raises every skill record (`*(S+0)`, `0x4c` bytes each, level `+4` to its maximum `+8`, 8). The spell list is in the player data object (`+0x1028`, count `+0x1030`, `0x14`-byte entries, `+0` known level) and is rebuilt on every level load, so the console's `shaman` (`0x240480` with the game's own string `0x51e3c8`, one spell level per call) is posted until the level sum stops rising (at most 8 calls); the check repeats after each load, so arena and map changes keep it. Saving is vetoed while the arena mode is on, and Quit to Title plus Continue loads the save's own stats, so a campaign save is not written with these values. Co-op is not touched (it plays the campaign). Decisions and the stat encoding are in `drakan_arena_power_policy.h` (`arena_power_policy_test`); log lines are `[arena] power: ...`.
+After the settle sweep on each arena load, `powerTick` raises an on-foot player's level to 12 and experience to
+219,623. It writes those encoded stats through the region profile and raises each skill to its record maximum.
+The native spell setter (`0x38e330` PAL, `0x38e1d0` USA) upgrades each spell to level 3 and selects the matching
+spell resource. Each upgrade runs on a scheduler-owned guest thread so the resource load can wait. The arena
+reads back the spell ranks before reporting completion. The arena vetoes campaign saves, and Continue restores the
+campaign's saved stats. Campaign co-op uses the campaign's own progression.
 
 ### Starting loadout, health, limits found
 

@@ -25,11 +25,10 @@ int main() {
     assert(needsSkill(1, 8));
     assert(!needsSkill(8, 8));
     assert(!needsSkill(5, 5));
-    // Spell unlocking: always at least one call; repeat while the sum rises; stop at the cap.
-    assert(callShamanAgain(0, 0, 0));
-    assert(callShamanAgain(0, 10, 1));
-    assert(!callShamanAgain(10, 10, 1));
-    assert(!callShamanAgain(10, 20, kMaxShamanCalls));
+    assert(needsSpellLevel(0));
+    assert(needsSpellLevel(kMaxSpellLevel - 1));
+    assert(!needsSpellLevel(kMaxSpellLevel));
+    assert(!needsSpellLevel(kMaxSpellLevel + 1));
     std::puts("arena_power_policy_test ok");
     return 0;
 }

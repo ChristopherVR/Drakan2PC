@@ -13,7 +13,7 @@ constexpr uint32_t kMaxSkill = 8;       // skill record maximum (melee, archery,
 constexpr uint32_t kSkillRecord = 0x4c; // skill table record size: {id, level, max, name...}
 constexpr uint32_t kSpellRecord = 0x14; // spell table entry size: +0 known level (0 = not learned)
 constexpr uint32_t kMaxSpellSlots = 32; // sanity bound on the spell count
-constexpr int kMaxShamanCalls = 8;      // the console's `shaman` raises every spell by one level per call
+constexpr int32_t kMaxSpellLevel = 3;   // the highest level granted by the native spell upgrade command
 
 // The stats block keeps numbers as rotl32(v, 8) ^ key (rotr8 undoes it); the skill levels are plain.
 constexpr uint32_t encodeStat(int32_t v, uint32_t key) {
@@ -40,10 +40,8 @@ constexpr bool needsSkill(uint32_t level, uint32_t recordMax) {
     return level < skillTarget(recordMax);
 }
 
-// The spell unlock loop: `sum` is the total of the known levels after the last `shaman` call, `previousSum` the total
-// before it, `calls` how many calls have been made. Another call while the last one still raised something.
-constexpr bool callShamanAgain(uint32_t previousSum, uint32_t sum, int calls) {
-    return calls < kMaxShamanCalls && (calls == 0 || sum > previousSum);
+constexpr bool needsSpellLevel(int32_t level) {
+    return level < kMaxSpellLevel;
 }
 
 } // namespace drakan_arena_power

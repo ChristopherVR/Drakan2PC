@@ -3,8 +3,8 @@
     python scripts/harness/arena_ranged.py --port 27200
 
 Alpha (host) gets a bow and arrows (DRAKAN_ARENA_LOADOUT, DRAKAN_ARENA_EQUIP=bow: the arena raises the bow skill the
-bow asks for and equips it), Bravo gets the spells (DRAKAN_ARENA_SPELL=0: the debug console's `shaman` unlocks them,
-the game's selector arms spell 0). Each fires at the other (DRAKAN_PVP_TEST_PLACE / _FRONT hold the other's ghost in front
+bow asks for and equips it), Bravo gets the spells (DRAKAN_ARENA_SPELL=0 gives the native spell levels and equips spell 0).
+Each fires at the other (DRAKAN_PVP_TEST_PLACE / _FRONT hold the other's ghost in front
 of the shooter, the server's reach check is off): the projectile scan sees the arrow / spell cross the ghost, the claim
 is accepted by the server (weapon 2), the victim's instance takes the hit and the match ends with the kills on the
 scoreboard. Private play folders build/arena-ranged-{a,b}, output build/harness/<name>/{a,b}/ + summary.json.
