@@ -13,13 +13,13 @@ GitHub Pages hosts a source-only project website: a landing page, PS2-to-PC feat
 
 The site uses one pinned build dependency, Python-Markdown. There is no frontend dependency installation, remote font, analytics script or game-data build. Existing `BUILDING.md` and the portability reference are rendered from their canonical files rather than copied into a second document.
 
-The visual design follows the game's title screen: a dusk-lit gameplay backdrop, gilt frames with corner studs, cream serif menu text and an ember-orange selected row. The palette is informed by `runtime/settings/src/Menu.cpp`. The mark and stone texture are original SVG source. Display text uses local Castellar with serif fallbacks; body text uses local Goudy Old Style with Palatino/Georgia fallbacks.
+The homepage combines original SVG lettering, a dragon and a sunset landscape (`title.svg`, `flight.svg` and `dusk.svg`). CSS animates the dragon, embers and scroll cue. The scene pauses offscreen and has a pause button. Reduced motion disables these animations. The gameplay backdrop from the media manifest appears behind the guide links. Headings use local Palatino or Georgia and body text uses Segoe UI or a system sans serif.
 
 ## Navigation, theme and install flow
 
-The header holds only the GitHub icon, a light/dark toggle and an **Install** button; all other navigation lives in the docs sidebar (which also carries the search button; `/` still opens search). The theme is stored in `localStorage` (`drakan-theme`), defaults to the OS preference and is applied by an inline script in `template.html` before first paint. Colours are tokens in `site.css`: dark is the dusk/gilt look, light is parchment under the leather header.
+The shared header links to the overview, features, guides, developer documentation and installer. On narrow screens the main links move into a menu. Search is available in the header, the documentation sidebar and via `/`. The theme is stored in `localStorage` (`drakan-theme`), defaults to the OS preference and is applied by an inline script in `template.html` before first paint. The header and illustrated scene stay dark in both themes.
 
-`docs/site/install-flow.html` is the Install page (`get-started.html`): a Windows / Linux / Browser stepper that shows one step at a time through `site.js`, and lists every step when JavaScript is off.
+`docs/site/install-flow.html` is the Install page (`get-started.html`). It shows one step at a time for Windows, Linux, Android or Browser through `site.js`, and lists every step when JavaScript is off.
 
 Step banners are original SVGs in `docs/site/assets/art-*.svg`, listed in `media.json` as `"kind": "art"`, and are used only by the Install page. Guides use real captures instead (see below), placed with `<!-- media:ID -->` under a heading.
 
@@ -36,7 +36,7 @@ Guides use ordinary Markdown image links; the builder expands recognized URLs in
 - plain entries: a figure that opens in the image dialog; `animation_url` adds a Play animation button that swaps in a GIF.
 - `video_url`: a muted, looping MP4 with the `url` image as poster. `site.js` plays it while it is on screen and offers a Play/Pause button; with reduced motion it only plays on request. Without JavaScript the native controls stay.
 - `"kind": "compare"`: the before/after slider. Each scene has `before_url` and `after_url`; `before_label` / `after_label` name the two sides (default Original / HD). Tabs switch scenes; a transparent range input moves the split, so keyboard and touch work. The stage is 16:9 unless `width` / `height` give another shape (the 4:3 movie comparison).
-- `"kind": "backdrop"`: the homepage hero image.
+- `"kind": "backdrop"` supplies the background for the homepage guide links.
 - `"kind": "diagram"`: an original SVG diagram in `docs/site/assets/diagram-*.svg` with `width`, `height`, `alt` and `caption`. Diagrams are committed source, copied into the site and shown at once; they open in the image dialog like captures.
 
 Create every `site-media-*` release with `--prerelease --latest=false`. GitHub's "Latest" release is what

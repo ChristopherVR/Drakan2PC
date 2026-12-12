@@ -1,5 +1,66 @@
 document.documentElement.classList.add('js');
 
+const primary = document.querySelector('.primary');
+const navToggle = document.querySelector('.nav-toggle');
+navToggle.hidden = false;
+function setNav(open) {
+  primary.classList.toggle('is-open', open);
+  navToggle.setAttribute('aria-expanded', String(open));
+}
+navToggle.addEventListener('click', () => {
+  setNav(!primary.classList.contains('is-open'));
+  if (primary.classList.contains('is-open')) primary.querySelector('a').focus();
+});
+document.addEventListener('click', event => {
+  if (!navToggle.contains(event.target)) setNav(false);
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && primary.classList.contains('is-open')) {
+    setNav(false);
+    navToggle.focus();
+  }
+});
+
+const hero = document.querySelector('.hero');
+if (hero) {
+  const embers = hero.querySelector('.embers');
+  const motion = hero.querySelector('.motion');
+  for (let i = 0; i < 54; i++) {
+    const spark = document.createElement('i');
+    spark.style.left = Math.random() * 100 + '%';
+    spark.style.animationDuration = (6 + Math.random() * 9) + 's';
+    spark.style.animationDelay = -Math.random() * 15 + 's';
+    embers.append(spark);
+  }
+  motion.hidden = false;
+  motion.addEventListener('click', () => {
+    const paused = hero.classList.toggle('still');
+    motion.title = paused ? 'Resume scene' : 'Pause scene';
+    motion.setAttribute('aria-label', motion.title);
+  });
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([entry]) => hero.classList.toggle('offscreen', !entry.isIntersecting)).observe(hero);
+  }
+  const sections = [hero, document.getElementById('features'), document.getElementById('guides')];
+  const links = [...primary.querySelectorAll('a')];
+  links[0].href = '#main';
+  links[1].href = '#features';
+  links[2].href = '#guides';
+  function markSection() {
+    const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+    const index = atEnd ? 2 : sections.findLastIndex(section => section.getBoundingClientRect().top < innerHeight * .45);
+    links.forEach((link, i) => {
+      if (i === index) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    });
+  }
+  window.addEventListener('scroll', markSection, {passive: true});
+  markSection();
+} else if (document.body.classList.contains('documentation')) {
+  const index = location.pathname.includes('/development/') ? 3 : 2;
+  primary.querySelectorAll('a')[index].setAttribute('aria-current', 'location');
+}
+
 // Captures stay external. Animations load only when requested, including with reduced motion enabled.
 document.querySelectorAll('.animation-toggle').forEach(button => {
   button.hidden = false;
@@ -203,7 +264,19 @@ function openSearch() {
 }
 document.querySelectorAll('.search-open').forEach(button => { button.hidden = false; button.addEventListener('click', openSearch); });
 document.querySelector('.search-close').addEventListener('click', () => dialog.close());
-dialog.addEventListener('click', event => { if (event.target === dialog && event.offsetX < 0) dialog.close(); });
+dialog.addEventListener('click', event => {
+  if (event.target !== dialog) return;
+  const bounds = dialog.getBoundingClientRect();
+  if (event.clientX < bounds.left || event.clientX > bounds.right ||
+      event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
+});
+// A search field otherwise consumes the first Escape to clear its value in Chrome.
+input.addEventListener('keydown', event => {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    dialog.close();
+  }
+});
 input.addEventListener('input', search);
 document.addEventListener('keydown', event => {
   if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.target.closest('input, textarea, [contenteditable="true"]')) {
@@ -219,7 +292,7 @@ function showTheme() {
   const light = root.dataset.theme === 'light';
   themeToggle.setAttribute('aria-label', light ? 'Switch to dark theme' : 'Switch to light theme');
   themeToggle.setAttribute('aria-pressed', String(light));
-  document.querySelector('meta[name="theme-color"]').content = light ? '#efe3c8' : '#100d0b';
+  document.querySelector('meta[name="theme-color"]').content = light ? '#f7f3eb' : '#0e0f18';
 }
 themeToggle.addEventListener('click', () => {
   root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
