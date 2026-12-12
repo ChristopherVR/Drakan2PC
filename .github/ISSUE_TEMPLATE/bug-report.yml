@@ -1,11 +1,16 @@
 name: Report a bug
-description: Report a problem with gameplay, graphics, audio, controls, or menus.
+description: Report a problem with building or playing Drakan. Have your build version and log ready.
 body:
+  - type: markdown
+    attributes:
+      value: |
+        For a gameplay bug, choose **Report an Issue** from the pause or title menu after the problem occurs.
+        This saves a log and fills in the build and setup when available. Attach the log below so we can trace what happened on your build.
   - type: textarea
     id: behavior
     attributes:
       label: What happened?
-      description: Describe the problem and what you expected to happen instead.
+      description: Describe the problem and what you expected instead. You can add screenshots here.
     validations:
       required: true
   - type: textarea
@@ -19,14 +24,23 @@ body:
     id: build
     attributes:
       label: Drakan PC build
-      description: Enter the builder kit release or source commit, if known.
+      description: Enter the version from DrakanPC-release.txt in the game or builder folder, or the Git commit for a source build.
+    validations:
+      required: true
   - type: textarea
     id: environment
     attributes:
       label: Setup
-      description: Include your OS, disc region, GPU, graphics backend, and any enabled mods that may be relevant.
-  - type: textarea
+      description: Include your OS, disc region (PAL or USA), GPU, graphics backend and any relevant mods.
+    validations:
+      required: true
+  - type: upload
     id: attachments
     attributes:
-      label: Report ZIP, log and screenshots
-      description: Use Report an Issue in the game to capture a session log. On Windows you can also include save slots and a gameplay screenshot in a ZIP. Review the files before attaching them here.
+      label: Session or build log
+      description: >-
+        Attach the session log or a ZIP containing it. For a failed build, attach build-log.txt, build/game-output.log
+        or terminal output saved as a .txt file. Remove personal details, saves and game files before uploading publicly.
+    validations:
+      required: true
+      accept: ".log,.txt,.zip"

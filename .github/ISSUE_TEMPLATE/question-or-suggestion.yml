@@ -1,0 +1,10 @@
+name: Ask a question or suggest a feature
+description: For questions, suggestions and other inquiries. Use the bug or crash form for technical problems.
+body:
+  - type: textarea
+    id: request
+    attributes:
+      label: Question or suggestion
+      description: What would you like to know or change? Include any context that would help us understand your request.
+    validations:
+      required: true

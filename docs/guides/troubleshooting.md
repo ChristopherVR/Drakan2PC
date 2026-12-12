@@ -60,11 +60,16 @@ Return to the same browser profile and site you used to save. Localhost and GitH
 
 ## Report a reproducible problem
 
-Use [GitHub Issues](https://github.com/ChristopherVR/Drakan2PC/issues). Include:
+Choose **Report an Issue** in the pause or title menu, use the crash prompt, or [open a GitHub report](https://github.com/chrisvjrooyen/Drakan2PC/issues/new/choose).
+The game fills in the build and setup when available. You still need to attach the log yourself.
 
-- Your operating system, CPU, GPU, RAM and browser/version if applicable.
-- Your release or commit and whether you used the installer or a source build.
-- Exact steps, the expected result and what happened instead.
-- Relevant error messages, settings and whether the problem remains with optional effects disabled.
+Both the bug and crash forms require your release version (from `DrakanPC-release.txt`) or source commit, your setup, steps to reproduce the problem and a log from the affected run. Include the expected result, what happened instead and any error messages. If it happened only once, say so.
 
-Review logs before sharing personal paths. Do not attach an ISO, ELF, generated game code, built game, saves or extracted assets. Those are not public repository material.
+| Where the problem occurred | Which log to attach |
+| --- | --- |
+| Windows game | Look in `%LOCALAPPDATA%\DrakanPC\reports`. For a freeze, copy `drakan.log` from the game folder before restarting. |
+| Linux game | Follow the link on the local report page or look in `~/.local/state/drakanpc/reports` by default. |
+| Browser player | Download the session log from the report prompt. |
+| Build or installation | Use `build-log.txt`, `build/game-output.log` or terminal output saved as a text file. |
+
+Upload a `.log`, a `.txt` or a `.zip` containing the log. **Attachments are public.** Remove personal paths and check the ZIP contents before uploading. Do not include saves, an ISO, an ELF, generated game code, a built game or extracted assets.

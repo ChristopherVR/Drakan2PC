@@ -1,6 +1,11 @@
 name: Report a crash
-description: Report an unexpected exit or a freeze.
+description: Report an unexpected exit or freeze. Have your build version and log ready.
 body:
+  - type: markdown
+    attributes:
+      value: |
+        If you see a crash prompt, use it to open the report and locate the log.
+        For a Windows freeze, copy `drakan.log` from the game folder **before restarting** so the next run doesn't overwrite it.
   - type: textarea
     id: context
     attributes:
@@ -12,19 +17,30 @@ body:
     id: steps
     attributes:
       label: Can you reproduce it?
-      description: List the steps and how often it happens, if known.
+      description: List the steps and how often it happens. If it happened only once, say what you tried afterward.
+    validations:
+      required: true
   - type: input
     id: build
     attributes:
       label: Drakan PC build
-      description: Enter the builder kit release or source commit, if known.
+      description: Enter the version from DrakanPC-release.txt in the game or builder folder, or the Git commit for a source build.
+    validations:
+      required: true
   - type: textarea
     id: environment
     attributes:
       label: Setup
-      description: Include your OS, disc region, GPU, graphics backend, and any enabled mods that may be relevant.
-  - type: textarea
+      description: Include your OS, disc region (PAL or USA), GPU, graphics backend and any relevant mods.
+    validations:
+      required: true
+  - type: upload
     id: attachments
     attributes:
-      label: Crash log
-      description: Attach the drakan-crash log from the crash prompt or the session log from the affected run, if available. Review it for personal information first.
+      label: Crash or session log
+      description: >-
+        Attach the drakan-crash log, the session log from the affected run or a ZIP containing the log.
+        Remove personal details, saves and game files before uploading publicly.
+    validations:
+      required: true
+      accept: ".log,.txt,.zip"
