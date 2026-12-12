@@ -1,0 +1,27 @@
+# play_run.py --level 4a --env DRAKAN_WORLD_RATE=60 --env DRAKAN_PLAYTEST_GOD=1
+# Land outside the cave, dismount, then approach from inside. Turn while mounting at default mouse sensitivity.
+# Check that Mount has finished before strafing, that Arokh moves and that Cross returns control to Rynn.
+0 sync play 90
+1 place 840000 146800 998600 0
+270 key down C
+480 key up C
+565 dump ram_on_foot
+585 place 840000 145600 995889 3.14159
+850 key down W
+900 mouse 50 0 31
+930 dump ram_mount
+940 key up W
+1110 dump ram_mounted
+1200 key down A
+1320 dump ram_strafe
+1340 key up A
+1360 key down W
+1480 key up W
+1500 dump ram_forward
+1520 pad down CROSS
+1660 pad up CROSS
+1720 dump ram_dismount
+1750 key down W
+1880 key up W
+1900 dump ram_walk
+1950 quit

@@ -45,7 +45,11 @@ State read(Guest& g) {
     if (!result.dragon || !ram(data, 0x98) || !ram(camera, 0x150))
         return result;
     const uint32_t cameraMode = g.read32(camera + 0x14c);
+    // The flight mode can persist during a scene. Exclude camera overrides and native menus too.
+    constexpr uint32_t kCameraOverrides = 0x80u | 0x2000u | 0x20000u;
     result.dragonGameplay = (cameraMode == 1 || cameraMode == 6) &&
+                            !(g.read32(camera + drakan_region::build().camera.cameraFlags) & kCameraOverrides) &&
+                            g.read32(drakan_region::guestAddress(drakan_layout::kActiveScreenPtr)) == 0 &&
                             g.read32(drakan_region::guestAddress(0x4fbafcu)) == 0 &&
                             g.read32(drakan_region::guestAddress(0x4fb730u)) != 0;
     return result;

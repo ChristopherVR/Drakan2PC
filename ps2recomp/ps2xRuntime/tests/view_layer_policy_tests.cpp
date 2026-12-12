@@ -140,7 +140,28 @@ int main() {
     assert(decide(lookup(4, kNoLayer, kNoLayer, false, false)) == Action::Native);
     assert(resolve(Action::Native, lookup(4, kNoLayer, 4, false, false), from(5, true)) == kNoLayer);
     assert(decide(lookup(272, 277, 272, false, false)) == Action::Native);
-    // The range that counts as following: the camera 1500 units behind her is near (2200 with the travel lag); one
+    // Issue #50, Ravenshold. The camera turns into the cave during Mount. The mouth (564) lists the
+    // cave (563), but the cave does not list the mouth. Waiting for the normal placement delay stalls Mount.
+    {
+        Settle s;
+        const bool settling = s.update(true); // control just passed from Rynn to Arokh
+        const bool following = followCamera(-89, 1196, -2066, settling, true, 564);
+        assert(following);
+        const Lookup mount = lookup(564, 563, 564, following, false);
+        assert(decide(mount) == Action::FromActor);
+        assert(resolve(decide(mount), mount, from(563, false)) == 564);
+        assert(resolve(decide(mount), mount, from(564, true)) == 564);
+        assert(decide(lookup(564, 563, 564, following, true)) == Action::Native);
+        // On foot, scripted control and unfiled actors do not bypass the delay.
+        assert(!followCamera(-89, 1196, -2066, settling, false, 564));
+        assert(!followCamera(-89, 1196, -2066, settling, true, kNoLayer));
+        // The landing camera can stall over the same boundary, beyond the normal on-foot range.
+        assert(followCamera(0, 1265, -4220, settling, true, 564));
+        assert(followCamera(0, 1265, -4220, false, true, 564));
+        assert(!followCamera(0, 1265, -4220, false, false, 564));
+        assert(!followCamera(0, 0, kDragonFollowRange + 1, false, true, 564));
+    }
+    // On-foot follow range: the camera 1500 units behind her is near (2200 with the travel lag); one
     // parked 3900 units off after a placement, Arokh's at 4400 and one 5000 units off are not.
     assert(nearActor(1200.0f, 400.0f, 800.0f));
     assert(nearActor(0.0f, 0.0f, kFollowRange));

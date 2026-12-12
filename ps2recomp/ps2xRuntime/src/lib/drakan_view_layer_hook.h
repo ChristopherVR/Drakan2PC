@@ -2,10 +2,12 @@
 // Hook on the cell lookup. The camera caller uses drakan_view_layer.h. The actor reinsertion caller
 // handles the stacked floors under the Ruined Village tomb landing during both save and restore.
 #include "drakan_config.h"
+#include "drakan_controlled_actor.h"
 #include "drakan_guest_layout.h"
 #include "drakan_game.h"
 #include "drakan_region.h"
 #include "drakan_view_layer.h"
+#include "gameui/GuestMemory.h"
 #include "ps2_runtime.h"
 #include "ps2_runtime_macros.h"
 #include "runtime/ee_no_preempt.h"
@@ -414,13 +416,19 @@ inline void lookupHook(uint8_t* ram, R5900Context* ctx, PS2Runtime* rt) {
     settleActor = actor;
     settleLayers = layers;
     std::memcpy(settlePosition, position, sizeof(position));
-    if (settle.update(placed))
-        return;
+    const bool settling = settle.update(placed);
     l.actorLayer = static_cast<int32_t>(guestWord(ram, actor + kActorLayer));
     if (l.actorLayer < 0 || l.actorLayer >= count)
         l.actorLayer = kNoLayer;
-    l.cameraNearActor = nearActor(x - position[0], y - position[1], z - position[2]);
     l.nativeShowsActor = l.native == l.actorLayer || lists(ram, layers, count, l.native, l.actorLayer);
+    // Check the live controller only when the view would lose the actor. At a remount the last input
+    // sample can still describe Rynn. A missing actor layer keeps the usual between-layers handling.
+    bool dragon = false;
+    if (!l.nativeShowsActor && l.actorLayer != kNoLayer) {
+        const gameui::FlatGuestMemory memory(ram, rt->memory().guestRamInUse());
+        dragon = drakan_controlled_actor::read(memory).dragonGameplay;
+    }
+    l.cameraNearActor = followCamera(x - position[0], y - position[1], z - position[2], settling, dragon, l.actorLayer);
     const Action action = decide(l);
     if (action == Action::Native)
         return;

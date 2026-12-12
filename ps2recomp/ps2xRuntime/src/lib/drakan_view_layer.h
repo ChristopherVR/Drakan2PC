@@ -30,19 +30,20 @@
 namespace drakan_view_layer {
 
 constexpr int32_t kNoLayer = -1;
-// On foot the follow camera sits about 1500 units behind Rynn and trails by up to 600 more while she runs. Beyond
-// this range the camera is not following her (parked behind a wall after a placement, still in flight, or behind
-// Arokh, whose camera is 4400 units out and always outdoors) and the engine's own search stands.
+// On foot the follow camera sits about 1500 units behind Rynn and trails by up to 600 more while she runs.
 constexpr float kFollowRange = 2560.0f;
+// In Ravenshold Arokh's camera sits about 2400 units away on the ground and 4406 during landing. Allow some follow
+// lag but leave distant cameras to the engine. Only a live dragon follow camera can use the wider range.
+constexpr float kDragonFollowRange = 5120.0f;
 
-inline bool nearActor(float dx, float dy, float dz) {
-    return dx * dx + dy * dy + dz * dz <= kFollowRange * kFollowRange;
+inline bool nearActor(float dx, float dy, float dz, float range = kFollowRange) {
+    return dx * dx + dy * dy + dz * dz <= range * range;
 }
 
 // A controlled actor that moved further than this between two view updates was not walking, flying or falling: it
 // was placed (a script teleport, a play-test placement, a level arrival, a mount). For kSettleUpdates view updates
-// after that, and after a change of the controlled actor, the rule stands aside, so everything such a move does is
-// the engine's own handling, as before.
+// after that, and after a change of the controlled actor, the on-foot rule stands aside. A mounted
+// camera can already be following Arokh while the mount or landing animation is running (issue #50).
 constexpr float kTeleportStep = 2048.0f;
 constexpr int kSettleUpdates = 600;
 
@@ -54,7 +55,7 @@ inline bool teleported(float dx, float dy, float dz) {
 struct Settle {
     int left = kSettleUpdates; // nothing is known about the first frames of a level either
 
-    // Once per view update. Returns true while the rule must stand aside.
+    // Once per view update. Returns true during the on-foot placement delay.
     bool update(bool placedOrReplaced) {
         if (placedOrReplaced)
             left = kSettleUpdates;
@@ -63,6 +64,14 @@ struct Settle {
         return left > 0;
     }
 };
+
+// The actor must have a valid layer before bypassing the placement delay. Otherwise keep the existing
+// between-layers handling, including the delay for a load or a teleport.
+inline bool followCamera(float dx, float dy, float dz, bool settling, bool dragonGameplay, int32_t actorLayer) {
+    if (dragonGameplay && actorLayer != kNoLayer)
+        return nearActor(dx, dy, dz, kDragonFollowRange);
+    return !settling && nearActor(dx, dy, dz);
+}
 
 enum class Action {
     Native,    // the engine's result stands
